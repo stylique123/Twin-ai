@@ -27,7 +27,8 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
   it('every final-writer branch on the edge is behind finalNow(): the full list', () => {
     const uses = [
       "const factsOnlyNow = (): boolean => finalNow() || factsOnlyWriterOn(",
-      "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support } : {})",
+      "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, measure_only: true } : {})",
+      'if (finalNow() && fwPlan) {\n        // FINAL_WRITER: ONE check.',
       '    if (finalNow()) {\n      const angleRaw',
       '    if (finalNow() && !chosenRows) {\n      const rowsF',
       '? finalNow() ? (fwSel.lead ? { id: fwSel.lead, fit: 0 } : null)',
@@ -47,7 +48,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(EDGE.match(/finalNow\(\)/g)).toHaveLength(uses.length)
     // The only state the final writer sets outside those branches is inert when off.
     expect(EDGE).toContain('        fwRegenerate = true\n')
-    for (const name of ['fwSel', 'fwFlow', 'fwFrom', 'fwRegenerate']) {
+    for (const name of ['fwSel', 'fwFlow', 'fwFrom', 'fwRegenerate', 'fwPlan']) {
       for (const m of EDGE.matchAll(new RegExp(`^.*\\b${name}\\b.*$`, 'gm'))) {
         const line = m[0]
         const declared = /^\s*let fw/.test(line) || line.includes('fwRegenerate = true')
@@ -57,7 +58,22 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     }
   })
   it('the worker only reads the support story from the job; absent, the check is unchanged', () => {
+    // The final writer's check and its 'checked' status run only when the job says final_writer.
+    expect(WORKER).toContain("const plan = extra.final_writer === true ? rec(extra.final_plan) as unknown as BeatPlan : null")
+    expect(WORKER).toContain("const finalChecked = extra.final_writer === true && ")
+    expect(WORKER.match(/final_writer === true/g)).toHaveLength(2)
     expect(WORKER).toContain("supportId: typeof extra.facts_only_support === 'string' ? extra.facts_only_support : null")
+  })
+  it('on the final path the model gate only measures (a log): it never rewrites', () => {
+    expect(EDGE).toContain('final_plan: fwPlan, measure_only: true }')
+    // Spread after the gate's own extras on both enqueues, so it wins.
+    expect(EDGE.match(/Object\.assign\((?:inventionRecheck|rescueRecheck)\.ledger, factsOnlyGateExtras\(\)\)/g)).toHaveLength(2)
+  })
+  it('on the final path there is one check: no trace pass, no second final check, no assembly', () => {
+    const block = EDGE.slice(EDGE.indexOf('if (finalNow() && fwPlan) {'), EDGE.indexOf('      } else {\n        let foPolish: unknown = null'))
+    expect(block.length).toBeGreaterThan(500)
+    expect(block).toContain('checkAgainstPlan(')
+    for (const gone of ['traceAndCut(', 'finalCheck(', 'assembleFromMaterial(', 'traceHooks(']) expect(block).not.toContain(gone)
   })
   it('the shared functions are unchanged when the final-writer inputs are absent', () => {
     const items: WriterItem[] = [
