@@ -132,14 +132,16 @@ export function resolveSourceIds(raw: unknown, items: readonly WriterItem[]): st
 // ── 2. ENOUGH MATERIAL? STOP AND ASK ───────────────────────────────────────
 export type NeedKind = 'story' | 'number' | 'proof' | 'product_fact' | 'steps' | 'opinion'
 export interface FoQuestion { key: string; kind: NeedKind; question: string }
-export interface FoRequest { note: string; goal?: string | null; product?: { id: string; name: string } | null }
+/** `angle` (the picked angle's gist) is set by the final writer only; absent, nothing changes. */
+export interface FoRequest { note: string; goal?: string | null; product?: { id: string; name: string } | null; angle?: string | null }
 export type FoDecision =
   | { action: 'write'; relevant: string[]; questions: [] }
   | { action: 'ask'; relevant: string[]; questions: FoQuestion[]; reason: 'too_little_material' | 'missing_need' }
   | { action: 'stop'; relevant: string[]; questions: []; reason: 'too_little_material_all_asked' }
 
-const slug = (t: string) => [...new Set(String(t ?? '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length >= 4))].sort().slice(0, 5).join('-') || 'general'
-const STORY_ORIGINS = new Set(['her_story', 'her_answer'])
+export const foSlug = (t: string) => [...new Set(String(t ?? '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length >= 4))].sort().slice(0, 5).join('-') || 'general'
+const slug = foSlug
+export const STORY_ORIGINS = new Set(['her_story', 'her_answer'])
 const quote = (t: string) => `"${t.replace(/\s+/g, ' ').trim().slice(0, 80)}"`
 
 /** What this request needs before an honest script exists, each worded for THIS request. */
@@ -173,7 +175,7 @@ export function needsFor(req: FoRequest): FoQuestion[] {
 
 /** Items that share meaning with this request (or belong to its product). */
 export function relevantItems(req: FoRequest, items: readonly WriterItem[], ledger: readonly LedgerItem[] = []): WriterItem[] {
-  const ask = `${req.note ?? ''} ${req.product?.name ?? ''}`
+  const ask = `${req.note ?? ''} ${req.product?.name ?? ''}${req.angle ? ` ${req.angle}` : ''}`
   const productOf = new Map(ledger.map((l) => [l.id, l.product_id]))
   // The request note is the ask itself, never material for it.
   return items.filter((it) => it.layer === 'fact' && it.id !== 'note' && ((req.product?.id && productOf.get(it.id) === req.product.id) || overlap(it.text, ask) > 0))
@@ -1035,7 +1037,7 @@ export function chooseStory(rows: ReadonlyArray<{ id?: unknown; text?: unknown; 
   return near[0]!
 }
 
-export function finalCheck<B extends { section?: unknown; line?: unknown }>(beats: readonly B[], items: readonly WriterItem[], extra: { note?: string; profileTexts?: readonly string[]; targetProductId?: string | null; products?: ReadonlyArray<{ id: string; name: string }>; centerpieceId?: string | null; storyOf?: ReadonlyMap<string, string>; answerIds?: readonly string[] } = {}): { beats: B[]; record: FinalCheck } {
+export function finalCheck<B extends { section?: unknown; line?: unknown }>(beats: readonly B[], items: readonly WriterItem[], extra: { note?: string; profileTexts?: readonly string[]; targetProductId?: string | null; products?: ReadonlyArray<{ id: string; name: string }>; centerpieceId?: string | null; storyOf?: ReadonlyMap<string, string>; answerIds?: readonly string[]; /** Final writer: the one supporting story allowed beside the centerpiece. */ supportId?: string | null } = {}): { beats: B[]; record: FinalCheck } {
   const scope = productScope(extra.targetProductId, extra.products ?? [], items)
   const profileTexts = [...items.filter((it) => it.profile).map((it) => it.text), ...(extra.profileTexts ?? [])].filter((t) => t.trim().split(/\s+/).length >= 3)
   const pool = items.filter((it) => (it.layer === 'fact' || it.opinion) && !it.profile && it.id !== 'note' && !belongsElsewhere(it, scope))
@@ -1112,7 +1114,7 @@ export function finalCheck<B extends { section?: unknown; line?: unknown }>(beat
     const keep: number[] = []
     st.keptSrc.forEach((id, k) => {
       const sid = storyIdOf(id)
-      if (center && sid && sid !== center) { const l = lines[st.keptLog[k]!]!; l.kept = false; l.why = 'other_story' } else keep.push(k)
+      if (center && sid && sid !== center && sid !== (extra.supportId ?? null)) { const l = lines[st.keptLog[k]!]!; l.kept = false; l.why = 'other_story' } else keep.push(k)
     })
     if (keep.length) out.push({ ...st.b, line: keep.map((k) => st.kept[k]).join(' '), _src: keep.map((k) => st.keptSrc[k]).filter((x): x is string => !!x) })
   }
@@ -1123,7 +1125,7 @@ export function finalCheck<B extends { section?: unknown; line?: unknown }>(beat
     const it = items.find((x) => x.id === aid)
     if (!it || it.layer !== 'fact' || it.profile) continue
     const sid = storyIdOf(aid)
-    if (center && sid && sid !== center) continue
+    if (center && sid && sid !== center && sid !== (extra.supportId ?? null)) continue
     if (out.some((b) => (b._src ?? []).includes(aid))) continue
     const text = it.text.replace(/\s+/g, ' ').trim().replace(/([^.!?])$/, '$1.')
     if (!text || out.some((b) => overlap(String(b.line ?? ''), text) >= 0.6)) continue

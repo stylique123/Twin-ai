@@ -114,6 +114,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
+import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, renderStoryPlan, saidWithoutChosen, planFinal, type StorySelection, type FlowState } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -7210,7 +7211,17 @@ async function handle(req: Request): Promise<Response> {
   // FACTS_ONLY_WRITER (panel 14; default OFF, exactly 'on' + test/panel accounts
   // only): four layers, her whole material, every line traced, stop and ask.
   // Off = every branch below is skipped and the request is unchanged.
-  const factsOnlyNow = (): boolean => factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn)
+  // FINAL_WRITER (default OFF, exactly 'on' + test/panel accounts only): the one
+  // final writer. It runs on the facts-only wiring (so `factsOnlyNow()` is true
+  // under it) and every difference from that path is behind that switch.
+  // Off = nothing below changes for anyone.
+  const finalNow = (): boolean => finalWriterOn(Deno.env.get('FINAL_WRITER'), trialOn)
+  const factsOnlyNow = (): boolean => finalNow() || factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn)
+  // Final writer: the stories of this script, where the request is in the flow, and what it is written from.
+  let fwSel: StorySelection = { lead: null, support: null, link: null, others: [] }
+  let fwFlow: FlowState = 'first_build'
+  let fwRegenerate = false
+  let fwFrom: 'material' | 'product_facts' = 'material'
   // The layers the writer was handed (set at the brief; read by the final pass and the trace).
   let foItems: WriterItem[] = []
   // compare-3 proof fixes: the story this request is built on, which story each saved answer belongs to, and the answers given in this request.
@@ -7289,7 +7300,7 @@ async function handle(req: Request): Promise<Response> {
   // FACTS_ONLY_WRITER (spread after panel7GateExtras): no word budget for the
   // worker's refill, and the worker re-runs the trace pass after polish/QC/gate.
   const factsOnlyGateExtras = (): Record<string, unknown> => (factsOnlyNow()
-    ? { word_budget: undefined, facts_only: true, facts_only_centerpiece: foChosenStoryId, facts_only_answer_ids: foAnswerIdsOf(body.readiness_answers), facts_only_story_of: Object.fromEntries(foStoryOf), facts_only_layers: { style: foStyle.map((x) => x.text), background: foBackground.map((x) => x.text), names: [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim()) } }
+    ? { word_budget: undefined, facts_only: true, facts_only_centerpiece: foChosenStoryId, ...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support } : {}), facts_only_answer_ids: foAnswerIdsOf(body.readiness_answers), facts_only_story_of: Object.fromEntries(foStoryOf), facts_only_layers: { style: foStyle.map((x) => x.text), background: foBackground.map((x) => x.text), names: [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim()) } }
     : {})
   const optionalPassTime = (step: string): boolean => {
     // FACTS_ONLY_WRITER: no lengthen passes (length follows her material) and no
@@ -8933,6 +8944,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         .limit(1)
         .maybeSingle()
       if (priorForRef) {
+        fwRegenerate = true
         const verdict = classifyRegenerateInline(
           priorForRef,
           { reference_note, fidelity },
@@ -9461,7 +9473,26 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     }
     const answeredHere = Object.keys((body.readiness_answers ?? {}) as Record<string, unknown>).some((k) => /^mn:fo:/.test(k))
     const skip = (body as { skip_questions?: unknown }).skip_questions === true
-    const d = planAskFirst(foReq, foItemsGap, { ledger: gapLedger, closedKeys, savedAnswers: savedRows.map((r) => String(r.text ?? '')), askedKeys, askedTexts, storiesOnFile, skip, answeredHere, namedStoryId: namedGap?.id ? String(namedGap.id) : null, restingIds: restingGap, savedByStory })
+    // FINAL_WRITER: one question step. Lead and supporting story chosen first;
+    // the angle she picked is part of the request; a skip or an answer in this
+    // request always writes; no story question for a story already on file.
+    let dFinal: { action: 'ask'; tier: 'deepen' | 'gaps' | 'first_story'; story: string | null; questions: Array<{ key: string; kind: string; question: string }> } | { action: 'write'; story: string | null } | { action: 'stop' } | null = null
+    if (finalNow()) {
+      const angleRaw = (body as { angle?: unknown }).angle
+      const angleGist = angleRaw && typeof angleRaw === 'object' ? String((angleRaw as { gist?: unknown }).gist ?? '').trim() : ''
+      const rowsF = storyRowsOf((knowledgeRows as Array<{ id?: unknown; kind?: unknown; text?: unknown; basis?: unknown; product_entity_id?: unknown }>).filter((k) => k.basis !== 'inferred' && k.kind !== 'covered' && factsOnlyKeepsRow(k as never, new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)))), STORY_KINDS)
+        .map((k) => ({ id: k.id, kind: k.kind, text: k.text, product_id: k.product_entity_id }))
+      fwSel = selectStories(rowsF, String(reference_note ?? ''), { recent: recentStorySupply, product: foReq.product, restAfter: STORY_REST_AFTER })
+      foChosenStoryId = fwSel.lead
+      // A story filed as a general fact is a story of its own for the one-story rule.
+      for (const r of rowsF) if (!STORY_KINDS.has(String(r.kind ?? ''))) foStoryOf.set(String(r.id), String(r.id))
+      const leadRow = rowsF.find((r) => String(r.id) === fwSel.lead)
+      const pf = planFinal({ ...foReq, angle: angleGist || null }, foItemsGap, { ledger: gapLedger, closedKeys, savedAnswers: savedRows.map((r) => String(r.text ?? '')), askedKeys, askedTexts, skip, answeredHere, lead: leadRow ? { id: String(leadRow.id), text: String(leadRow.text ?? '') } : null, storyTexts: rowsF.map((r) => String(r.text ?? '')), savedForLead: fwSel.lead ? savedByStory.get(fwSel.lead) ?? [] : [] })
+      fwFlow = skip ? 'skipped' : answeredHere ? 'answered' : fwRegenerate ? 'regenerate' : 'first_build'
+      if (pf.action === 'write') fwFrom = pf.from
+      dFinal = pf
+    }
+    const d = dFinal ?? planAskFirst(foReq, foItemsGap, { ledger: gapLedger, closedKeys, savedAnswers: savedRows.map((r) => String(r.text ?? '')), askedKeys, askedTexts, storiesOnFile, skip, answeredHere, namedStoryId: namedGap?.id ? String(namedGap.id) : null, restingIds: restingGap, savedByStory })
     foGapCtx = { closedKeys, saved: savedRows.map((r) => String(r.text ?? '')), product: foReq.product, askedKeys, askedTexts, optional: null }
     console.log(JSON.stringify({ event: 'facts_only_gap', action: d.action, tier: d.action === 'ask' ? d.tier : null, questions: d.action === 'ask' ? d.questions.length : 0, skip, answered_here: answeredHere }))
     if (d.action === 'stop') {
@@ -9473,7 +9504,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     if (d.action === 'ask') {
       // Shown once: recorded so none of them is ever asked again.
       await admin.from('question_asks').insert(d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }))).then(() => {}, () => {})
-      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, kind: q.kind, question: q.question })) }, 409)
+      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : d.tier === 'first_story' ? 'One question first: a real story of yours for this script. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, kind: q.kind, question: q.question })) }, 409)
     }
   }
   // The panel final pass's view of her material (panel 13b; read at the end).
@@ -10849,15 +10880,24 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // 2 of her last 5 scripts rests (the spend ledger records only the stories a
     // facts-only script actually used; see below).
     // compare-1 (advisor): the story the request names is never rested.
+    // FINAL_WRITER: the lead and the one linked supporting story (rotation is
+    // decided here, at the choice); no story is held back from her material.
+    if (finalNow() && !chosenRows) {
+      const rowsF = storyRowsOf((kRows as Array<{ id?: unknown; kind?: unknown; text?: unknown; basis?: unknown; product_entity_id?: unknown }>).filter((k) => k.basis !== 'inferred' && k.kind !== 'covered'), STORY_KINDS).map((k) => ({ id: k.id, kind: k.kind, text: k.text, product_id: k.product_entity_id }))
+      fwSel = selectStories(rowsF, String(reference_note ?? ''), { recent: recentStorySupply, product: ownedEntity ? { id: String((ownedEntity as { id?: unknown }).id ?? ''), name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, restAfter: STORY_REST_AFTER })
+      for (const r of rowsF) if (!STORY_KINDS.has(String(r.kind ?? ''))) foStoryOf.set(String(r.id), String(r.id))
+    }
     const foNamed = factsOnlyNow() && !chosenRows
-      ? chooseStory((kRows as Array<{ id?: unknown; kind: string; text?: unknown }>).filter((k) => STORY_KINDS.has(String(k.kind ?? ''))), String(reference_note ?? ''), recentStorySupply)
+      ? finalNow() ? (fwSel.lead ? { id: fwSel.lead, fit: 0 } : null)
+        : chooseStory((kRows as Array<{ id?: unknown; kind: string; text?: unknown }>).filter((k) => STORY_KINDS.has(String(k.kind ?? ''))), String(reference_note ?? ''), recentStorySupply)
       : null
+    if (finalNow() && !chosenRows) foChosenStoryId = fwSel.lead
     if (foNamed?.id) foChosenStoryId = foNamed.id
     // compare-3: the named story always wins. Other fitting stories rotate (no
     // one centerpiece in every script), but rotation never leaves the request
     // with no fitting story: the least-told fitting one stays.
     const foKeep = new Set(foNamed?.id ? [String(foNamed.id)] : [])
-    const foRestingAll = factsOnlyNow() && !chosenRows ? restingStoryIds(kRows as Array<{ id?: unknown; kind?: unknown }>, recentStorySupply, STORY_KINDS, STORY_REST_AFTER, foKeep) : new Set<string>()
+    const foRestingAll = factsOnlyNow() && !finalNow() && !chosenRows ? restingStoryIds(kRows as Array<{ id?: unknown; kind?: unknown }>, recentStorySupply, STORY_KINDS, STORY_REST_AFTER, foKeep) : new Set<string>()
     const foFitting = factsOnlyNow() ? [...fittingStoryIds((kRows as Array<{ id?: unknown; kind?: unknown; text?: unknown }>).filter((k) => STORY_KINDS.has(String(k.kind ?? ''))), String(reference_note ?? ''))] : []
     if (foFitting.length && foFitting.every((id) => foRestingAll.has(id))) {
       const leastTold = [...foFitting].sort((a, b) => (recentStorySupply.get(a) ?? 0) - (recentStorySupply.get(b) ?? 0))[0]!
@@ -10865,7 +10905,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     }
     // proof fix 6: one story per script. The other stories that fit this
     // request rest for it, so the writer is handed one centerpiece.
-    if (foNamed?.id) {
+    if (foNamed?.id && !finalNow()) {
       for (const id of foFitting) if (id !== foNamed.id) foRestingAll.add(id)
       for (const k of kRows as Array<{ id?: unknown; kind?: unknown; text?: unknown }>) if (STORY_KINDS.has(String(k.kind ?? '')) && String(k.id ?? '') !== foNamed.id && eventFit(String(k.text ?? ''), String(reference_note ?? '')) > 0) foRestingAll.add(String(k.id))
     }
@@ -12318,7 +12358,10 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         .map((b) => (typeof b?.line === 'string' ? b.line : '')).filter(Boolean).join('\n'))
       const said = recentlySaid(texts)
       const hooksBefore = texts.map((t) => t.split('\n')[0] ?? '').filter(Boolean)
-      recentlySaidBlock = renderRecentlySaid(said, hooksBefore, { strict: trialOn })
+      // FINAL_WRITER: rotation is decided at the story choice, so the stories
+      // chosen for this script are never in the "do not use" list.
+      const chosenTexts = finalNow() ? (knowledgeRows as Array<{ id?: unknown; text?: unknown }>).filter((k) => [fwSel.lead, fwSel.support].includes(String(k.id ?? ''))).map((k) => String(k.text ?? '')) : []
+      recentlySaidBlock = renderRecentlySaid(finalNow() ? saidWithoutChosen(said, chosenTexts) : said, hooksBefore, { strict: trialOn })
       console.log(JSON.stringify({ event: 'recently_said', scripts: texts.length, repeated: said.length }))
     } catch { /* thinner, never wronger */ }
     console.log(JSON.stringify({ event: 'knowledge_route', mode: knowledgeMode, row: knowledgeRoute.row, gaps: knowledgeRoute.gaps, slots: knowledgeRoute.slots.map((x) => `${x.role}:${x.source ?? '-'}`) }))
@@ -13259,8 +13302,19 @@ This is the video's position. Every field below must serve it. If the reference'
           ...pillarsFrom(brief, { uncapped: true }).map((p) => `Her content pillar: ${p}`),
           ...loopPainThemes.map((t) => `Her audience says (outside research, never her experience): ${t}`),
         ], foItems.filter((it) => it.layer === 'background').length + 1)
-        factsOnlyBlock = renderFactsOnlyBlock(foItems, foStyle, foBackground)
-        {
+        // FINAL_WRITER: emphasis, not exclusion. Her other stories are shown as
+        // context; another product's facts stay out of a one-product script.
+        // (The checks below still read the full `foItems`.)
+        factsOnlyBlock = renderFactsOnlyBlock(finalNow() ? emphasise(foItems, fwSel, { targetProductId: pid }) : foItems, foStyle, foBackground)
+        if (finalNow()) {
+          const ansF = foItems.filter((it) => foAnswerIdsOf(body.readiness_answers).includes(it.id) && it.layer === 'fact')
+          const state = renderRequestState({ goal: typeof body.goal === 'string' ? body.goal : null, product: ownedEntity ? String((ownedEntity as { name?: unknown }).name ?? '') : null, angle: pickedAngle ? { kind: String(pickedAngle.kind ?? ''), gist: String(pickedAngle.gist ?? '') } : null, selectedCount: Array.isArray(body.use_knowledge_ids) ? body.use_knowledge_ids.length : 0, targetSeconds: typeof body.target_seconds === 'number' ? body.target_seconds : null, flow: fwFlow, answered: ansF.length })
+          const plan = renderStoryPlan(foItems, fwSel, ansF)
+          factsOnlyBlock += `\n\n${state}${plan ? `\n\n${plan}` : ''}`
+          if (fwFrom === 'product_facts') factsOnlyBlock += '\nNo story of hers is on file for this request, and she skipped the story question: write from her product facts only. No personal story and no first-person event.'
+          factsOnlyBlock += '\nLENGTH: about 70 to 90 spoken words in total. Write at least 6 beats. Reach it with the lead story told in full, her answers, the supporting story if one is named, and her product and general facts as supporting lines (each with its source ref). Never add an event, number, feeling, result or claim that is not in her material.'
+          console.log(JSON.stringify({ event: 'final_writer_plan', lead: !!fwSel.lead, support: !!fwSel.support, link: fwSel.link, others: fwSel.others.length, flow: fwFlow, from: fwFrom }))
+        } else {
           // proof fixes 1 and 6: name the one story and her answers for it.
           const cp = foItems.find((it) => it.id === foChosenStoryId)
           const ans = foItems.filter((it) => foAnswerIdsOf(body.readiness_answers).includes(it.id) && it.layer === 'fact')
@@ -18442,7 +18496,7 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
       try {
         const foProductsF = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id)
         const vpf2 = (vp ?? {}) as { niche?: unknown; sub_niche?: unknown; audience?: unknown; summary?: unknown }
-        const fc = finalCheck(bpo.script as Array<Record<string, unknown>>, foItems, { note: String(reference_note ?? ''), targetProductId: (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null, products: foProductsF, profileTexts: [vpf2.niche, vpf2.sub_niche, vpf2.audience, vpf2.summary].filter((t): t is string => typeof t === 'string'), centerpieceId: foChosenStoryId, storyOf: foStoryOf, answerIds: foAnswerIdsOf(body.readiness_answers) })
+        const fc = finalCheck(bpo.script as Array<Record<string, unknown>>, foItems, { note: String(reference_note ?? ''), targetProductId: (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null, products: foProductsF, profileTexts: [vpf2.niche, vpf2.sub_niche, vpf2.audience, vpf2.summary].filter((t): t is string => typeof t === 'string'), centerpieceId: foChosenStoryId, supportId: finalNow() ? fwSel.support : null, storyOf: foStoryOf, answerIds: foAnswerIdsOf(body.readiness_answers) })
         foCenter = fc.record.centerpiece
         // compare-3 last attempt item 3: an ordinal or "another" line left without
         // its first item after the cuts is renumbered (or its list word dropped).
@@ -18476,11 +18530,12 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
       const cpItem = foItems.find((it) => it.id === (foCenter ?? foChosenStoryId))
       const pieceQ = thin.thin && cpItem ? pieceQuestion(cpItem, { ...qctx, savedForStory: [...foStoryOf.entries()].filter(([, sid]) => sid === cpItem.id).map(([kid]) => foItems.find((x) => x.id === kid)?.text ?? '').filter(Boolean) }) : null
       const thinQ = thin.thin ? (pieceQ && questionRulesOk(pieceQ, foReqT, qctx) ? pieceQ : thinQuestion(foReqT, qctx)) : null
-      const optional = foGapCtx?.optional ?? (thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null)
+      // FINAL_WRITER: the question step already ran; the thin stop and the shipped script never ask another.
+      const optional = finalNow() ? null : foGapCtx?.optional ?? (thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null)
       // A script under 40 spoken words or 3 lines is never shipped (S-2F02FB):
       // a true stop, refunded, with one specific question or a clear next step.
       if (thin.thin && !isShadowRun) {
-        const q = thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null
+        const q = !finalNow() && thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null
         console.log(JSON.stringify({ event: 'facts_only_thin_stop', words: thin.words, lines: thin.lines, asked: !!q }))
         await refundOnce('facts_only_thin')
         if (q) await admin.from('question_asks').insert({ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }).then(() => {}, () => {})

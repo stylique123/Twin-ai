@@ -124,7 +124,7 @@ export function applyFactsOnly(bp: Record<string, unknown>, extra: Record<string
     // passes can add lines after the edge's check). Cuts only; logged per line.
     const note = items.find((it) => it.id === 'note')?.text ?? ''
     const storyOf = new Map(Object.entries(rec(extra.facts_only_story_of)).map(([k, v]) => [k, String(v)]))
-    const fc = finalCheck(bp.script as Array<Record<string, unknown>>, items, { note, targetProductId: target, products, centerpieceId: typeof extra.facts_only_centerpiece === 'string' ? extra.facts_only_centerpiece : null, storyOf, answerIds: Array.isArray(extra.facts_only_answer_ids) ? extra.facts_only_answer_ids.map(String) : [] })
+    const fc = finalCheck(bp.script as Array<Record<string, unknown>>, items, { note, targetProductId: target, products, centerpieceId: typeof extra.facts_only_centerpiece === 'string' ? extra.facts_only_centerpiece : null, storyOf, supportId: typeof extra.facts_only_support === 'string' ? extra.facts_only_support : null, answerIds: Array.isArray(extra.facts_only_answer_ids) ? extra.facts_only_answer_ids.map(String) : [] })
     // compare-3 last attempt item 3: orphan ordinals renumbered after the cuts.
     bp.script = polishFactsOnly(fc.beats as Array<Record<string, unknown> & { line?: unknown }>).beats
     resyncShotListToScript(bp)
