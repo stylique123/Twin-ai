@@ -1,0 +1,91 @@
+// FINAL_WRITER disconnect (default OFF). The old path is unchanged for every
+// account that is not a test account, and for test accounts with the flag off:
+//  1. the switch needs the env value 'on' AND trialOn (test/panel accounts);
+//  2. every final-writer difference on the edge reads `finalNow()`; this test
+//     lists each use, so a new unguarded branch fails here;
+//  3. the shared functions the old paths call behave the same when the final
+//     writer's optional inputs (angle, supportId) are absent.
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { finalWriterOn } from '../../finalWriter'
+import { factsOnlyWriterOn, finalCheck, relevantItems, planAskFirst, type WriterItem } from '../../factsOnly'
+const EDGE = readFileSync(new URL('../../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
+const WORKER = readFileSync(new URL('../../../../../../worker/src/jobs/inventionRecheck.ts', import.meta.url), 'utf8')
+
+describe('FINAL_WRITER: the old path is untouched when it is off', () => {
+  it('a real creator (not a test account) never gets it, whatever the env says', () => {
+    for (const flag of ['on', 'ON', 'true', '1', ' on ', undefined, null, '']) expect(finalWriterOn(flag, false)).toBe(false)
+    // …and with it off, the facts-only switch is exactly what it was.
+    expect(factsOnlyWriterOn('on', false)).toBe(false)
+    expect(factsOnlyWriterOn(undefined, true)).toBe(false)
+  })
+  it('the edge reads the switch only through finalWriterOn, with trialOn', () => {
+    expect(EDGE).toContain("const finalNow = (): boolean => finalWriterOn(Deno.env.get('FINAL_WRITER'), trialOn)")
+    expect(EDGE).toContain("const factsOnlyNow = (): boolean => finalNow() || factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn)")
+    expect(EDGE.match(/Deno\.env\.get\('FINAL_WRITER'\)/g)).toHaveLength(1)
+  })
+  it('every final-writer branch on the edge is behind finalNow(): the full list', () => {
+    const uses = [
+      "const factsOnlyNow = (): boolean => finalNow() || factsOnlyWriterOn(",
+      "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support } : {})",
+      '    if (finalNow()) {\n      const angleRaw',
+      '    if (finalNow() && !chosenRows) {\n      const rowsF',
+      '? finalNow() ? (fwSel.lead ? { id: fwSel.lead, fit: 0 } : null)',
+      'if (finalNow() && !chosenRows) foChosenStoryId = fwSel.lead',
+      'const foRestingAll = factsOnlyNow() && !finalNow() && !chosenRows ? restingStoryIds(',
+      'if (foNamed?.id && !finalNow()) {',
+      'renderFactsOnlyBlock(finalNow() ? emphasise(foItems, fwSel, { targetProductId: pid }) : foItems, foStyle, foBackground)',
+      '        if (finalNow()) {\n          const ansF',
+      'const chosenTexts = finalNow() ? (knowledgeRows',
+      'renderRecentlySaid(finalNow() ? saidWithoutChosen(said, chosenTexts) : said, hooksBefore, { strict: trialOn })',
+      'const optional = finalNow() ? null : foGapCtx?.optional',
+      'const q = !finalNow() && thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null',
+      'supportId: finalNow() ? fwSel.support : null',
+    ]
+    for (const u of uses) expect(EDGE, u).toContain(u)
+    // No use outside the list (the definition line is not a call).
+    expect(EDGE.match(/finalNow\(\)/g)).toHaveLength(uses.length)
+    // The only state the final writer sets outside those branches is inert when off.
+    expect(EDGE).toContain('        fwRegenerate = true\n')
+    for (const name of ['fwSel', 'fwFlow', 'fwFrom', 'fwRegenerate']) {
+      for (const m of EDGE.matchAll(new RegExp(`^.*\\b${name}\\b.*$`, 'gm'))) {
+        const line = m[0]
+        const declared = /^\s*let fw/.test(line) || line.includes('fwRegenerate = true')
+        const guarded = /finalNow\(\)/.test(line) || insideFinalBlock(m.index ?? 0)
+        expect(declared || guarded, line.trim().slice(0, 120)).toBe(true)
+      }
+    }
+  })
+  it('the worker only reads the support story from the job; absent, the check is unchanged', () => {
+    expect(WORKER).toContain("supportId: typeof extra.facts_only_support === 'string' ? extra.facts_only_support : null")
+  })
+  it('the shared functions are unchanged when the final-writer inputs are absent', () => {
+    const items: WriterItem[] = [
+      { ref: 'F1', id: 'a', origin: 'her_story', layer: 'fact', text: 'My first batch separated in the jar overnight, and I threw out forty jars before I got the emulsion right.' },
+      { ref: 'F2', id: 'b', origin: 'her_story', layer: 'fact', text: 'Before Calm Cream, I patch-tested each new version on my inner arm for three days and kept a simple chart of any redness.' },
+      { ref: 'N', id: 'note', origin: 'her_answer', layer: 'fact', text: 'the batch I had to throw out' },
+    ]
+    const beats = [{ section: 'Hook', line: 'My first batch separated in the jar overnight.' }, { section: 'Story', line: 'I patch-tested each new version on my inner arm for three days.' }, { section: 'Payoff', line: 'I threw out forty jars before I got the emulsion right.' }]
+    const base = finalCheck(beats, items, { note: 'the batch I had to throw out', centerpieceId: 'a' })
+    expect(finalCheck(beats, items, { note: 'the batch I had to throw out', centerpieceId: 'a', supportId: null })).toEqual(base)
+    // One story per script still holds on the old facts-only path.
+    expect(base.record.lines.some((l) => l.why === 'other_story')).toBe(true)
+    // With a support story named, that line stays (final writer only).
+    expect(finalCheck(beats, items, { note: 'the batch I had to throw out', centerpieceId: 'a', supportId: 'b' }).record.lines.some((l) => l.why === 'other_story')).toBe(false)
+    const req = { note: 'the batch I had to throw out' }
+    expect(relevantItems({ ...req, angle: null }, items)).toEqual(relevantItems(req, items))
+    expect(planAskFirst({ ...req, angle: undefined }, items)).toEqual(planAskFirst(req, items))
+  })
+})
+
+/** True when the position sits inside one of the `if (finalNow()…) {` blocks. */
+function insideFinalBlock(pos: number): boolean {
+  for (const m of EDGE.matchAll(/if \(finalNow\(\)[^\n]*\{\n/g)) {
+    const start = (m.index ?? 0) + m[0].length
+    let depth = 1
+    let i = start
+    for (; i < EDGE.length && depth > 0; i++) { const c = EDGE[i]; if (c === '{') depth++; else if (c === '}') depth-- }
+    if (pos >= start && pos < i) return true
+  }
+  return false
+}

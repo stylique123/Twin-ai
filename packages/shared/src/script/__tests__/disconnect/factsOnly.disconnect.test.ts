@@ -7,7 +7,7 @@ const WORKER = readFileSync(new URL('../../../../../../worker/src/jobs/invention
 
 describe('FACTS_ONLY_WRITER wiring', () => {
   it('the switch reads only the env value, through factsOnlyWriterOn, for trial accounts', () => {
-    expect(EDGE).toContain("const factsOnlyNow = (): boolean => factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn)")
+    expect(EDGE).toContain("const factsOnlyNow = (): boolean => finalNow() || factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn)")
   })
   it('every facts-only step on the edge sits behind factsOnlyNow()', () => {
     for (const needle of [
@@ -26,7 +26,7 @@ describe('FACTS_ONLY_WRITER wiring', () => {
   it('her gap answers are saved first, before the gap check reads what is closed', () => {
     const save = EDGE.indexOf("const r = await storeAngleAnswer(admin, user, { key, piece: kind === 'story' ? 'story' : kind, answer: v }, pidQ, { topicKey: key })")
     const check = EDGE.indexOf('const closedKeys = closedKeysFrom(')
-    const decide = EDGE.indexOf('const d = planAskFirst(')
+    const decide = EDGE.indexOf('const d = dFinal ?? planAskFirst(')
     expect(save).toBeGreaterThan(0)
     expect(save).toBeLessThan(check)
     expect(check).toBeLessThan(decide)
@@ -67,11 +67,11 @@ describe('FACTS_ONLY_WRITER wiring', () => {
     expect(block).toContain("const fc = finalCheck(")
     expect(block).toContain("await refundOnce('facts_only_thin')")
     expect(block).toMatch(/code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, thin: true/)
-    expect(EDGE).toContain('const foRestingAll = factsOnlyNow() && !chosenRows ? restingStoryIds(')
+    expect(EDGE).toContain('const foRestingAll = factsOnlyNow() && !finalNow() && !chosenRows ? restingStoryIds(')
     expect(EDGE).toContain("!foResting.has(String((k as { id?: unknown }).id ?? ''))")
     // compare-1: the named story is kept out of the resting set.
     expect(EDGE).toContain('restingStoryIds(kRows as Array<{ id?: unknown; kind?: unknown }>, recentStorySupply, STORY_KINDS, STORY_REST_AFTER, foKeep)')
-    expect(EDGE).toMatch(/const foNamed = factsOnlyNow\(\) && !chosenRows\n\s*\? chooseStory\(/)
+    expect(EDGE).toMatch(/const foNamed = factsOnlyNow\(\) && !chosenRows\n\s*\? finalNow\(\) \? \(fwSel\.lead \? \{ id: fwSel\.lead, fit: 0 \} : null\)\n\s*: chooseStory\(/)
     expect(WORKER).toContain('thin_after_worker')
     // compare-1 follow-up: profile notes and her last 3 scripts reach the edge trace.
     expect(EDGE).toContain('const foPriorLines = priorScripts.slice(0, 3)')
