@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { writerItems, QUESTION_BANNED, type WriterItem } from '../factsOnly'
 import { buildLedger } from '../inventionGate'
-import { finalWriterOn, planFinal, selectStories, storyRowsOf, storyLikeText, emphasise, renderStoryPlan, renderRequestState, saidWithoutChosen, firstStoryQuestion, GENERIC_QUESTION, finalThinStopAsks } from '../finalWriter'
+import { finalWriterOn, planFinal, selectStories, storyRowsOf, storyLikeText, emphasise, renderRequestState, saidWithoutChosen, firstStoryQuestion, GENERIC_QUESTION, finalThinStopAsks } from '../finalWriter'
 import { STORY_KINDS } from '../storyRotation'
 
 const FIX = JSON.parse(readFileSync(new URL('../../../../../scripts/ops/fixtures/fictional-panel.json', import.meta.url), 'utf8')) as { creators: Array<{ key: string; stories: Array<{ kind: string; text: string }>; products: Array<{ key: string; name: string; offer?: string; facts: Array<{ field: string; value: string }> }>; answers: Record<string, string> }>; requests: Array<{ creator: string; note: string; product?: string; goal: string }> }
@@ -195,13 +195,6 @@ describe('story selection: one lead, at most one linked support, nothing withhel
     expect(shown.some((x) => x.productId === 'calm-cream')).toBe(true)
     // The checks keep the full list: nothing is removed from `items`.
     expect(s.items.some((x) => x.productId === 'melt-balm')).toBe(true)
-  })
-  it('the brief names the lead and the support, and keeps a feeling or answer with its own story', () => {
-    const s = setup(6)
-    const plan = renderStoryPlan(s.items, s.sel)
-    expect(plan).toContain('THE LEAD STORY OF THIS SCRIPT')
-    expect(plan).toContain('ONE SUPPORTING STORY')
-    expect(plan).toMatch(/belongs to the story it came from/)
   })
 })
 

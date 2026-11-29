@@ -270,8 +270,11 @@ const contentWords = (t: string) => [...new Set(String(t ?? '').toLowerCase().re
 const stem = (w: string) => (w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w)
 // Fix B (owner, 13 Nov): numbers written in words are compared as numbers
 // ("eighty five dollars" = "$85"), with the invention gate's normalizeNumbers.
-const numbersOf = (t: string) => (normalizeNumbers(t).match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(',', '.'))
+export const numbersOf = (t: string) => (normalizeNumbers(t).match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(',', '.'))
 const wordsOf = (t: string) => contentWords(normalizeNumbers(t).replace(/\d+(?:[.,]\d+)?/g, ' '))
+
+/** Stems of the content words of these texts, for `addedBeyond`'s `ignore` (her storytelling words). */
+export const ignoreWordsOf = (texts: readonly string[]): Set<string> => new Set(texts.flatMap((t) => wordsOf(t)).map(stem))
 
 /**
  * Rule E (owner, 13 Nov): common connecting and framing words never count as
@@ -946,6 +949,17 @@ const SAVE_THING_RE = /\bsave (?:this|my) (\w+)/i
 const BACKREF_RE = /\b(?:that (?:whole |same |first |very )?(?:evening|day|night|morning|week|batch|load|time|moment|winter|fair|buyer|customer)|after that|since then|from then on)\b/i
 const contentOf = (t: string) => new Set(String(t ?? '').toLowerCase().match(/[a-z]{4,}/g)?.filter((w) => !STOP.has(w)) ?? [])
 
+/** A call to action, judged against everything she has on file: a DM ask, a restock date, a "save this X" or a number she never gave is not on file. One rule for the final check and the final writer's check. */
+export function ctaCheck(sentence: string, allText: string): 'not_cta' | 'on_file' | 'not_on_file' {
+  if (!(isViewerAsk(sentence) || CLOSE_WORDS.test(sentence) || RESTOCK_RE.test(sentence))) return 'not_cta'
+  const dm = DM_ASK.test(sentence) && !DM_ASK.test(allText) && !/\b(?:dm|direct message)\b/i.test(allText)
+  const restock = (RESTOCK_RE.test(sentence) && !RESTOCK_RE.test(allText)) || (RESTOCK_RE.test(sentence) && /\b(?:today|tonight|tomorrow|this week|right now)\b/i.test(sentence) && !/\b(?:today|tonight|tomorrow|this week|right now)\b/i.test(allText))
+  const save = SAVE_THING_RE.exec(sentence)
+  const saveOff = !!save && !new RegExp(`\\b${save[1]}`, 'i').test(allText) && !/^(?:video|post|reel|one|this)$/i.test(save[1]!)
+  const num = numbersOf(sentence).some((n) => !numbersOf(allText).includes(n))
+  return dm || restock || saveOff || num ? 'not_on_file' : 'on_file'
+}
+
 /**
  * compare-3 last attempt (owner, 28 Nov): when the writer returns under 40
  * spoken words, the script is assembled from her own lines only, in order:
@@ -1067,14 +1081,9 @@ export function finalCheck<B extends { section?: unknown; line?: unknown }>(beat
     for (const sentence of raw.split(SENTENCES).map((x) => x.trim()).filter(Boolean)) {
       const log = (kept_: boolean, why: FinalWhy, src: WriterItem | null = null) => lines.push({ beat: i, line: sentence, source: src ? src.id : null, origin: src ? src.origin : null, kept: kept_, why })
       if (profileTexts.some((t) => overlap(sentence, t) >= 0.5 || (SELF_INTRO.test(sentence) && overlap(sentence, t) >= 0.2)) || SELF_INTRO.test(sentence)) { log(false, 'profile'); continue }
-      const isCta = isViewerAsk(sentence) || CLOSE_WORDS.test(sentence) || RESTOCK_RE.test(sentence)
-      if (isCta) {
-        const dm = DM_ASK.test(sentence) && !DM_ASK.test(allText) && !/\b(?:dm|direct message)\b/i.test(allText)
-        const restock = (RESTOCK_RE.test(sentence) && !RESTOCK_RE.test(allText)) || (RESTOCK_RE.test(sentence) && /\b(?:today|tonight|tomorrow|this week|right now)\b/i.test(sentence) && !/\b(?:today|tonight|tomorrow|this week|right now)\b/i.test(allText))
-        const save = SAVE_THING_RE.exec(sentence)
-        const saveOff = !!save && !new RegExp(`\\b${save[1]}`, 'i').test(allText) && !/^(?:video|post|reel|one|this)$/i.test(save[1]!)
-        const num = numbersOf(sentence).some((n) => !numbersOf(allText).includes(n))
-        if (dm || restock || saveOff || num) { log(false, 'cta_not_on_file'); continue }
+      const cta = ctaCheck(sentence, allText)
+      if (cta !== 'not_cta') {
+        if (cta === 'not_on_file') { log(false, 'cta_not_on_file'); continue }
         kept.push(sentence); keptSrc.push(null); keptLog.push(lines.length); log(true, 'cta_on_file'); continue
       }
       if (/\?\s*$/.test(sentence) && !numbersOf(sentence).length && !FIRST_PERSON_HISTORY.test(sentence)) { kept.push(sentence); keptSrc.push(null); keptLog.push(lines.length); log(true, 'viewer_question'); continue }

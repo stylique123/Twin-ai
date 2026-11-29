@@ -101,7 +101,7 @@ import { readOnlyClient } from '../_shared/readOnlyClient.ts'
 // WRITER RAW (record only, test accounts; kill WRITER_RAW_RECORD=off) — see _shared/writerRaw.ts.
 import { captureWriterRaw, writerRawRecordOn } from '../_shared/writerRaw.ts'
 import { buildLedger as buildInventionLedger, uncheckedRecord as inventionUncheckedRecord, compactLedger as compactInventionLedger, resolveTargetProduct as resolveInventionTarget, writerSupply as buildWriterSupply, blockSpokenPlaceholders, reconcileHookPick, dedupeSpokenLines, dedupByStoryItem, holdSpokenFloor, refillToFloor, refillContextFor, refillArmOf, type RefillArm, type RefillContext, type UncheckedReason, type LedgerItem as InventionLedgerItem } from '../_shared/inventionGate.ts'
-import { chooseTemplates, pickProfile as pickTemplateProfile, renderTemplateBlock, finishTemplate, enforceWordBudget, profileForSeconds, templateIdOf, type TemplatePlan } from '../_shared/scriptTemplates.ts'
+import { chooseTemplates, pickProfile as pickTemplateProfile, renderTemplateBlock, finishTemplate, enforceWordBudget, checkWordBand, profileForSeconds, templateIdOf, type TemplatePlan } from '../_shared/scriptTemplates.ts'
 import { renderTemplateSkeleton, TEMPLATE_SKELETON_MODE } from '../_shared/templateSkeleton.ts'
 // PLANNER SPINE (Phase 4.1, trial only) — see _shared/spinePlanner.ts.
 import { planSpine, renderPlanBlock, planRecord, checkPlanAdherence, mergeQuestions, type SpinePlan } from '../_shared/spinePlanner.ts'
@@ -114,7 +114,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, renderStoryPlan, saidWithoutChosen, planFinal, type StorySelection, type FlowState } from '../_shared/finalWriter.ts'
+import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, saidWithoutChosen, planFinal, buildBeatPlan, renderBeatPlan, checkAgainstPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -7222,6 +7222,8 @@ async function handle(req: Request): Promise<Response> {
   let fwFlow: FlowState = 'first_build'
   let fwRegenerate = false
   let fwFrom: 'material' | 'product_facts' = 'material'
+  // The content of the script, decided in code from her own words before the model writes.
+  let fwPlan: BeatPlan | null = null
   // The layers the writer was handed (set at the brief; read by the final pass and the trace).
   let foItems: WriterItem[] = []
   // compare-3 proof fixes: the story this request is built on, which story each saved answer belongs to, and the answers given in this request.
@@ -7300,7 +7302,7 @@ async function handle(req: Request): Promise<Response> {
   // FACTS_ONLY_WRITER (spread after panel7GateExtras): no word budget for the
   // worker's refill, and the worker re-runs the trace pass after polish/QC/gate.
   const factsOnlyGateExtras = (): Record<string, unknown> => (factsOnlyNow()
-    ? { word_budget: undefined, facts_only: true, facts_only_centerpiece: foChosenStoryId, ...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support } : {}), facts_only_answer_ids: foAnswerIdsOf(body.readiness_answers), facts_only_story_of: Object.fromEntries(foStoryOf), facts_only_layers: { style: foStyle.map((x) => x.text), background: foBackground.map((x) => x.text), names: [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim()) } }
+    ? { word_budget: undefined, facts_only: true, facts_only_centerpiece: foChosenStoryId, ...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, measure_only: true } : {}), facts_only_answer_ids: foAnswerIdsOf(body.readiness_answers), facts_only_story_of: Object.fromEntries(foStoryOf), facts_only_layers: { style: foStyle.map((x) => x.text), background: foBackground.map((x) => x.text), names: [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim()) } }
     : {})
   const optionalPassTime = (step: string): boolean => {
     // FACTS_ONLY_WRITER: no lengthen passes (length follows her material) and no
@@ -13309,11 +13311,15 @@ This is the video's position. Every field below must serve it. If the reference'
         if (finalNow()) {
           const ansF = foItems.filter((it) => foAnswerIdsOf(body.readiness_answers).includes(it.id) && it.layer === 'fact')
           const state = renderRequestState({ goal: typeof body.goal === 'string' ? body.goal : null, product: ownedEntity ? String((ownedEntity as { name?: unknown }).name ?? '') : null, angle: pickedAngle ? { kind: String(pickedAngle.kind ?? ''), gist: String(pickedAngle.gist ?? '') } : null, selectedCount: Array.isArray(body.use_knowledge_ids) ? body.use_knowledge_ids.length : 0, targetSeconds: typeof body.target_seconds === 'number' ? body.target_seconds : null, flow: fwFlow, answered: ansF.length })
-          const plan = renderStoryPlan(foItems, fwSel, ansF)
+          // The beat plan: the content, from her own words, to the word budget of
+          // the requested length (the old writer's profile budget; no "write N and STOP").
+          const band = checkWordBand([], profileForSeconds(body.target_seconds, softwareTargetSec != null))
+          fwPlan = buildBeatPlan(foItems, { sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, budget: { words: band.budget, min: band.min, max: band.max }, productNames: new Map(((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => [String(p.id ?? ''), String(p.name ?? '')])), productFactsOnly: fwFrom === 'product_facts' })
+          const plan = renderBeatPlan(fwPlan)
+          factsOnlyBlock = factsOnlyBlock.replace(/\nLENGTH: at least 6 script beats[^\n]*/, '')
           factsOnlyBlock += `\n\n${state}${plan ? `\n\n${plan}` : ''}`
           if (fwFrom === 'product_facts') factsOnlyBlock += '\nNo story of hers is on file for this request, and she skipped the story question: write from her product facts only. No personal story and no first-person event.'
-          factsOnlyBlock += '\nLENGTH: about 70 to 90 spoken words in total. Write at least 6 beats. Reach it with the lead story told in full, her answers, the supporting story if one is named, and her product and general facts as supporting lines (each with its source ref). Never add an event, number, feeling, result or claim that is not in her material.'
-          console.log(JSON.stringify({ event: 'final_writer_plan', lead: !!fwSel.lead, support: !!fwSel.support, link: fwSel.link, others: fwSel.others.length, flow: fwFlow, from: fwFrom }))
+          console.log(JSON.stringify({ event: 'final_writer_plan', lead: !!fwSel.lead, support: !!fwSel.support, link: fwSel.link, others: fwSel.others.length, flow: fwFlow, from: fwFrom, beats: fwPlan.beats.length, plan_words: fwPlan.words, budget: fwPlan.budget.words }))
         } else {
           // proof fixes 1 and 6: name the one story and her answers for it.
           const cp = foItems.find((it) => it.id === foChosenStoryId)
@@ -18436,89 +18442,132 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
     // never reworded. Counts and reasons in logs; examples on the blueprint.
     if (factsOnlyNow() && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
       const bpo = blueprint as Record<string, unknown>
-      let foPolish: unknown = null
-      try {
-        // Rule C: her product and brand names (a sentence naming them needs a source).
-        const foNames = [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim())
-        // Panel 14 fixes 2 and 4: another product's facts and words stay out; the hook traces like any line.
-        const foProducts = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id)
-        const foTarget = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
-        // compare-1 follow-up: her last scripts (stock lines rest, openings differ)
-        // and her saved profile notes (never spoken).
-        let priorScripts: Array<Array<{ line?: unknown }>> = []
-        try {
-          const { data: priorGens } = await admin.from('generations').select('script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20)
-          priorScripts = ((priorGens ?? []) as Array<{ script?: unknown }>).map((g) => (Array.isArray(g.script) ? g.script as Array<{ line?: unknown }> : [])).filter((x) => x.length)
-        } catch { /* a failed read rests nothing */ }
-        const foPriorLines = priorScripts.slice(0, 3).flatMap((sc) => sc.map((b) => (typeof b?.line === 'string' ? b.line : '')).filter(Boolean))
-        const vpf = (vp ?? {}) as { niche?: unknown; sub_niche?: unknown; audience?: unknown; summary?: unknown }
-        const foProfileTexts = [vpf.niche, vpf.sub_niche, vpf.audience, vpf.summary, (brief as Record<string, unknown>).audience].filter((t): t is string => typeof t === 'string' && !!t.trim())
-        const foTraceOpts = { style: foStyle, background: foBackground, names: foNames, hasProduct: !!ownedEntity, targetProductId: foTarget, products: foProducts, profileTexts: foProfileTexts, priorLines: foPriorLines }
-        const r = traceAndCut(bpo.script as Array<Record<string, unknown>>, foItems, { ...foTraceOpts, strictHook: true })
-        const pol = polishFactsOnly(r.beats as Array<Record<string, unknown> & { line?: unknown }>)
-        bpo.script = pol.beats
-        if (Array.isArray(bpo.hook_options)) {
-          const th = traceHooks((bpo.hook_options as unknown[]).filter((h): h is string => typeof h === 'string'), foItems, foTraceOpts)
-          bpo.hook_options = th.hooks.map((h) => polishFactsOnly([{ line: h }]).beats[0]?.line).filter((h): h is string => typeof h === 'string' && !!h.trim())
-          // compare-3: at least 2 hook options. Top up from the traced script's
-          // own opening sentences (never a profile line: the trace cut those).
-          const hooks = bpo.hook_options as string[]
-          for (const b of (bpo.script as Array<{ line?: unknown }>)) {
-            if (hooks.length >= 2) break
-            const first = typeof b?.line === 'string' ? b.line.split(/(?<=[.!?])\s+/)[0]?.trim() : ''
-            if (first && first.split(/\s+/).length >= 4 && !hooks.some((h) => h.toLowerCase() === first.toLowerCase())) hooks.push(first)
-          }
-          if (th.dropped) console.log(JSON.stringify({ event: 'facts_only_hooks_dropped', dropped: th.dropped }))
-        }
-        // Fix 3: no two of her scripts open with the same line.
-        try {
-          const prior = priorScripts.map((sc) => openingOf(sc)).filter(Boolean)
-          const ro = dropRepeatedOpening(bpo.script as Array<Record<string, unknown>>, prior)
-          if (ro.cut) { bpo.script = ro.beats; console.log(JSON.stringify({ event: 'facts_only_repeated_opening_cut', cut: ro.cut })) }
-        } catch { /* a failed read cuts nothing */ }
-        // Fix 3: the spend ledger records the stories this script actually used, so rotation rests what was told.
-        const usedIds = new Set((bpo.script as Array<{ source_ids?: unknown }>).flatMap((b) => (Array.isArray(b.source_ids) ? b.source_ids.map(String) : [])))
-        suppliedKnowledgeIds = suppliedKnowledgeIds.filter((id) => usedIds.has(id))
-        foPolish = pol.record
-        if (Array.isArray(bpo.shot_list)) bpo.shot_list = syncShotListSpokenText(bpo.shot_list as Array<{ spoken_text?: unknown }>, bpo.script as Array<{ line?: unknown }>).shots
-        bpo.facts_only = { ...r.record, polish: foPolish, layers_handed: layerCounts(foItems, foStyle, foBackground), word_budget: 'off', lengthen: 'off', payoff_repair: 'dropped' }
-        const { examples: _ex, ...counts } = r.record
-        console.log(JSON.stringify({ event: 'facts_only_trace', where: 'edge', ...counts }))
-      } catch (e) {
-        // A safety pass is never skipped silently: the blueprint says it failed.
-        bpo.facts_only = { error: true }
-        console.warn(JSON.stringify({ event: 'facts_only_trace_failed', error: String((e as Error)?.name ?? 'error') }))
-      }
-      // compare-3 item 10: ONE FINAL CHECK on the finished script. Every line is
-      // traced to her material or cut; the table goes on the blueprint (trace).
       let offRequest = false
       let foCenter: string | null = null
-      try {
-        const foProductsF = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id)
-        const vpf2 = (vp ?? {}) as { niche?: unknown; sub_niche?: unknown; audience?: unknown; summary?: unknown }
-        const fc = finalCheck(bpo.script as Array<Record<string, unknown>>, foItems, { note: String(reference_note ?? ''), targetProductId: (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null, products: foProductsF, profileTexts: [vpf2.niche, vpf2.sub_niche, vpf2.audience, vpf2.summary].filter((t): t is string => typeof t === 'string'), centerpieceId: foChosenStoryId, supportId: finalNow() ? fwSel.support : null, storyOf: foStoryOf, answerIds: foAnswerIdsOf(body.readiness_answers) })
-        foCenter = fc.record.centerpiece
-        // compare-3 last attempt item 3: an ordinal or "another" line left without
-        // its first item after the cuts is renumbered (or its list word dropped).
-        bpo.script = polishFactsOnly(fc.beats as Array<Record<string, unknown> & { line?: unknown }>).beats
-        // Item 2: under 40 spoken words, the script is assembled from her own lines.
-        let assembled = false
-        if (scriptThin(bpo.script as Array<{ line?: unknown }>).words < THIN_MIN_WORDS) {
-          const asm = assembleFromMaterial(foItems, { centerpieceId: fc.record.centerpiece ?? foChosenStoryId, answerIds: foAnswerIdsOf(body.readiness_answers), note: String(reference_note ?? ''), targetProductId: (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null, storyOf: foStoryOf })
-          if (asm && scriptThin(asm).words > scriptThin(bpo.script as Array<{ line?: unknown }>).words) {
-            bpo.script = asm
-            assembled = true
-            if (Array.isArray(bpo.hook_options)) bpo.hook_options = [asm[0]!.line, ...(bpo.hook_options as unknown[]).filter((h) => typeof h === 'string' && h !== asm[0]!.line)].slice(0, 5)
-            console.log(JSON.stringify({ event: 'facts_only_assembled', words: scriptThin(asm).words, lines: asm.length }))
+      if (finalNow() && fwPlan) {
+        // FINAL_WRITER: ONE check. Every line is read against the planned beat
+        // it voices; a line that adds to its beat is replaced by her own words,
+        // a lost story or answer beat is put back, and under the word budget
+        // her unused planned beats are added. No second trace, no assembly.
+        try {
+          const fwProducts = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id)
+          const fwTarget = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
+          const vpw = (vp ?? {}) as { niche?: unknown; sub_niche?: unknown; audience?: unknown; summary?: unknown }
+          const fwOpts = { profileTexts: [vpw.niche, vpw.sub_niche, vpw.audience, vpw.summary, (brief as Record<string, unknown>).audience].filter((t): t is string => typeof t === 'string' && !!t.trim()), targetProductId: fwTarget, products: fwProducts, styleTexts: foStyle.map((x) => x.text) }
+          const ck = checkAgainstPlan(bpo.script as Array<Record<string, unknown>>, fwPlan, foItems, fwOpts)
+          bpo.script = polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats
+          if (Array.isArray(bpo.hook_options)) {
+            // A hook option is read by the same check; one that voices no planned beat is dropped.
+            const hooks: string[] = []
+            for (const h of (bpo.hook_options as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim())) {
+              const hk = checkAgainstPlan([{ section: 'Hook', line: h }], fwPlan, foItems, { ...fwOpts, complete: false })
+              const line = hk.record.lines.every((l) => l.kept && (l.why === 'voiced' || l.why === 'her_words' || l.why === 'viewer_question')) ? String(hk.beats[0]?.line ?? '').trim() : ''
+              if (line && !hooks.some((x) => x.toLowerCase() === line.toLowerCase())) hooks.push(line)
+            }
+            for (const b of (bpo.script as Array<{ line?: unknown }>)) {
+              if (hooks.length >= 2) break
+              const first = typeof b?.line === 'string' ? b.line.split(/(?<=[.!?])\s+/)[0]?.trim() : ''
+              if (first && first.split(/\s+/).length >= 4 && !hooks.some((h) => h.toLowerCase() === first.toLowerCase())) hooks.push(first)
+            }
+            bpo.hook_options = hooks
           }
+          // The spend ledger records the stories this script actually told, so rotation rests what was said.
+          const usedIds = new Set((bpo.script as Array<{ source_ids?: unknown }>).flatMap((b) => (Array.isArray(b.source_ids) ? b.source_ids.map(String) : [])))
+          suppliedKnowledgeIds = suppliedKnowledgeIds.filter((id) => usedIds.has(id))
+          if (Array.isArray(bpo.shot_list)) bpo.shot_list = syncShotListSpokenText(bpo.shot_list as Array<{ spoken_text?: unknown }>, bpo.script as Array<{ line?: unknown }>).shots
+          bpo.facts_only = { final_writer: true, layers_handed: layerCounts(foItems, foStyle, foBackground), plan: { beats: fwPlan.beats.length, words: fwPlan.words, budget: fwPlan.budget, lead: fwPlan.lead, support: fwPlan.support, flow: fwFlow, from: fwFrom }, final_check: ck.record }
+          offRequest = ck.record.off_request
+          foCenter = ck.record.centerpiece
+          console.log(JSON.stringify({ event: 'final_writer_check', cut: ck.record.cut, replaced: ck.record.replaced, restored: ck.record.restored, lengthened: ck.record.lengthened, words: ck.record.words, lines: ck.record.spoken_lines }))
+        } catch (e) {
+          // A safety pass is never skipped silently: the blueprint says it failed, and an unchecked script does not ship.
+          bpo.facts_only = { final_writer: true, error: true }
+          offRequest = true
+          console.warn(JSON.stringify({ event: 'final_writer_check_failed', error: String((e as Error)?.name ?? 'error') }))
         }
-        if (Array.isArray(bpo.shot_list)) bpo.shot_list = syncShotListSpokenText(bpo.shot_list as Array<{ spoken_text?: unknown }>, bpo.script as Array<{ line?: unknown }>).shots
-        bpo.facts_only = { ...((bpo.facts_only ?? {}) as Record<string, unknown>), final_check: fc.record, ...(assembled ? { assembled: true } : {}) }
-        offRequest = fc.record.off_request
-        console.log(JSON.stringify({ event: 'facts_only_final_check', cut: fc.record.cut, moved: fc.record.moved, off_request: fc.record.off_request, words: fc.record.words }))
-      } catch (e) {
-        bpo.facts_only = { ...((bpo.facts_only ?? {}) as Record<string, unknown>), final_check: { error: true } }
-        console.warn(JSON.stringify({ event: 'facts_only_final_check_failed', error: String((e as Error)?.name ?? 'error') }))
+      } else {
+        let foPolish: unknown = null
+        try {
+          // Rule C: her product and brand names (a sentence naming them needs a source).
+          const foNames = [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim())
+          // Panel 14 fixes 2 and 4: another product's facts and words stay out; the hook traces like any line.
+          const foProducts = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id)
+          const foTarget = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
+          // compare-1 follow-up: her last scripts (stock lines rest, openings differ)
+          // and her saved profile notes (never spoken).
+          let priorScripts: Array<Array<{ line?: unknown }>> = []
+          try {
+            const { data: priorGens } = await admin.from('generations').select('script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20)
+            priorScripts = ((priorGens ?? []) as Array<{ script?: unknown }>).map((g) => (Array.isArray(g.script) ? g.script as Array<{ line?: unknown }> : [])).filter((x) => x.length)
+          } catch { /* a failed read rests nothing */ }
+          const foPriorLines = priorScripts.slice(0, 3).flatMap((sc) => sc.map((b) => (typeof b?.line === 'string' ? b.line : '')).filter(Boolean))
+          const vpf = (vp ?? {}) as { niche?: unknown; sub_niche?: unknown; audience?: unknown; summary?: unknown }
+          const foProfileTexts = [vpf.niche, vpf.sub_niche, vpf.audience, vpf.summary, (brief as Record<string, unknown>).audience].filter((t): t is string => typeof t === 'string' && !!t.trim())
+          const foTraceOpts = { style: foStyle, background: foBackground, names: foNames, hasProduct: !!ownedEntity, targetProductId: foTarget, products: foProducts, profileTexts: foProfileTexts, priorLines: foPriorLines }
+          const r = traceAndCut(bpo.script as Array<Record<string, unknown>>, foItems, { ...foTraceOpts, strictHook: true })
+          const pol = polishFactsOnly(r.beats as Array<Record<string, unknown> & { line?: unknown }>)
+          bpo.script = pol.beats
+          if (Array.isArray(bpo.hook_options)) {
+            const th = traceHooks((bpo.hook_options as unknown[]).filter((h): h is string => typeof h === 'string'), foItems, foTraceOpts)
+            bpo.hook_options = th.hooks.map((h) => polishFactsOnly([{ line: h }]).beats[0]?.line).filter((h): h is string => typeof h === 'string' && !!h.trim())
+            // compare-3: at least 2 hook options. Top up from the traced script's
+            // own opening sentences (never a profile line: the trace cut those).
+            const hooks = bpo.hook_options as string[]
+            for (const b of (bpo.script as Array<{ line?: unknown }>)) {
+              if (hooks.length >= 2) break
+              const first = typeof b?.line === 'string' ? b.line.split(/(?<=[.!?])\s+/)[0]?.trim() : ''
+              if (first && first.split(/\s+/).length >= 4 && !hooks.some((h) => h.toLowerCase() === first.toLowerCase())) hooks.push(first)
+            }
+            if (th.dropped) console.log(JSON.stringify({ event: 'facts_only_hooks_dropped', dropped: th.dropped }))
+          }
+          // Fix 3: no two of her scripts open with the same line.
+          try {
+            const prior = priorScripts.map((sc) => openingOf(sc)).filter(Boolean)
+            const ro = dropRepeatedOpening(bpo.script as Array<Record<string, unknown>>, prior)
+            if (ro.cut) { bpo.script = ro.beats; console.log(JSON.stringify({ event: 'facts_only_repeated_opening_cut', cut: ro.cut })) }
+          } catch { /* a failed read cuts nothing */ }
+          // Fix 3: the spend ledger records the stories this script actually used, so rotation rests what was told.
+          const usedIds = new Set((bpo.script as Array<{ source_ids?: unknown }>).flatMap((b) => (Array.isArray(b.source_ids) ? b.source_ids.map(String) : [])))
+          suppliedKnowledgeIds = suppliedKnowledgeIds.filter((id) => usedIds.has(id))
+          foPolish = pol.record
+          if (Array.isArray(bpo.shot_list)) bpo.shot_list = syncShotListSpokenText(bpo.shot_list as Array<{ spoken_text?: unknown }>, bpo.script as Array<{ line?: unknown }>).shots
+          bpo.facts_only = { ...r.record, polish: foPolish, layers_handed: layerCounts(foItems, foStyle, foBackground), word_budget: 'off', lengthen: 'off', payoff_repair: 'dropped' }
+          const { examples: _ex, ...counts } = r.record
+          console.log(JSON.stringify({ event: 'facts_only_trace', where: 'edge', ...counts }))
+        } catch (e) {
+          // A safety pass is never skipped silently: the blueprint says it failed.
+          bpo.facts_only = { error: true }
+          console.warn(JSON.stringify({ event: 'facts_only_trace_failed', error: String((e as Error)?.name ?? 'error') }))
+        }
+        // compare-3 item 10: ONE FINAL CHECK on the finished script. Every line is
+        // traced to her material or cut; the table goes on the blueprint (trace).
+        try {
+          const foProductsF = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id)
+          const vpf2 = (vp ?? {}) as { niche?: unknown; sub_niche?: unknown; audience?: unknown; summary?: unknown }
+          const fc = finalCheck(bpo.script as Array<Record<string, unknown>>, foItems, { note: String(reference_note ?? ''), targetProductId: (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null, products: foProductsF, profileTexts: [vpf2.niche, vpf2.sub_niche, vpf2.audience, vpf2.summary].filter((t): t is string => typeof t === 'string'), centerpieceId: foChosenStoryId, supportId: finalNow() ? fwSel.support : null, storyOf: foStoryOf, answerIds: foAnswerIdsOf(body.readiness_answers) })
+          foCenter = fc.record.centerpiece
+          // compare-3 last attempt item 3: an ordinal or "another" line left without
+          // its first item after the cuts is renumbered (or its list word dropped).
+          bpo.script = polishFactsOnly(fc.beats as Array<Record<string, unknown> & { line?: unknown }>).beats
+          // Item 2: under 40 spoken words, the script is assembled from her own lines.
+          let assembled = false
+          if (scriptThin(bpo.script as Array<{ line?: unknown }>).words < THIN_MIN_WORDS) {
+            const asm = assembleFromMaterial(foItems, { centerpieceId: fc.record.centerpiece ?? foChosenStoryId, answerIds: foAnswerIdsOf(body.readiness_answers), note: String(reference_note ?? ''), targetProductId: (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null, storyOf: foStoryOf })
+            if (asm && scriptThin(asm).words > scriptThin(bpo.script as Array<{ line?: unknown }>).words) {
+              bpo.script = asm
+              assembled = true
+              if (Array.isArray(bpo.hook_options)) bpo.hook_options = [asm[0]!.line, ...(bpo.hook_options as unknown[]).filter((h) => typeof h === 'string' && h !== asm[0]!.line)].slice(0, 5)
+              console.log(JSON.stringify({ event: 'facts_only_assembled', words: scriptThin(asm).words, lines: asm.length }))
+            }
+          }
+          if (Array.isArray(bpo.shot_list)) bpo.shot_list = syncShotListSpokenText(bpo.shot_list as Array<{ spoken_text?: unknown }>, bpo.script as Array<{ line?: unknown }>).shots
+          bpo.facts_only = { ...((bpo.facts_only ?? {}) as Record<string, unknown>), final_check: fc.record, ...(assembled ? { assembled: true } : {}) }
+          offRequest = fc.record.off_request
+          console.log(JSON.stringify({ event: 'facts_only_final_check', cut: fc.record.cut, moved: fc.record.moved, off_request: fc.record.off_request, words: fc.record.words }))
+        } catch (e) {
+          bpo.facts_only = { ...((bpo.facts_only ?? {}) as Record<string, unknown>), final_check: { error: true } }
+          console.warn(JSON.stringify({ event: 'facts_only_final_check_failed', error: String((e as Error)?.name ?? 'error') }))
+        }
       }
       const thin0 = scriptShipThin(bpo.script as Array<{ line?: unknown }>)
       // A script that does not answer the request is not shipped (item 10b).
