@@ -211,3 +211,50 @@ describe('request state and rotation wording', () => {
     expect(saidWithoutChosen(said, [])).toEqual(said)
   })
 })
+
+// final-proof-1: five story-fit requests (5, 6, 10, 18 and the repeat of 6)
+// got NO question on the edge while the tests above expected one. Cause: on
+// these accounts her stories are stored like saved answers (source 'asked'),
+// the edge passed every such row as a "saved answer", and the piece question
+// (which quotes the story's opening words) was rejected as already answered
+// by the story itself. `finalGapStep` is the function the edge calls; these
+// tests give it rows shaped as the database returns them.
+import { finalGapStep } from '../finalWriter'
+describe('the edge question path (finalGapStep), with rows as the database stores them', () => {
+  function edge(n: number, o: { skip?: boolean; history?: Array<{ slot_id: string; outcome: string; wording: string }>; savedExtra?: Array<{ id: string; text: string; source_ref: string }>; recent?: Map<string, number> } = {}) {
+    const s = setup(n)
+    const knowledgeRows = s.rows.map((r) => ({ ...r, basis: 'stated', source: 'asked' }))
+    // Exactly what the edge reads: EVERY row with source 'asked', her stories included (source_ref null).
+    const savedRows = [...knowledgeRows.map((r) => ({ id: r.id, text: r.text, source_ref: null })), ...(o.savedExtra ?? [])]
+    return finalGapStep({ req: s.fo, knowledgeRows, savedRows, history: o.history ?? [], closedKeys: (o.savedExtra ?? []).map((x) => x.source_ref.slice('asked:'.length)), items: s.items, ledger: s.ledger, storyKinds: STORY_KINDS, recent: o.recent, skip: o.skip })
+  }
+  it('requests 5, 6, 8, 10, 16, 18: each story-fit request gets exactly one question deepening its lead story', () => {
+    for (const n of [5, 6, 8, 10, 16, 18]) {
+      const g = edge(n)
+      expect(g.sel.lead, `request ${n}`).not.toBeNull()
+      expect(g.plan, `request ${n}`).toMatchObject({ action: 'ask', tier: 'deepen' })
+      if (g.plan.action === 'ask') { expect(g.plan.questions).toHaveLength(1); expect(g.plan.questions[0]!.key).toContain(`mn:fo:piece:${g.sel.lead}:`) }
+    }
+  })
+  it('the repeat of request 6: the other throw-out story leads and gets its own question', () => {
+    const first = edge(6)
+    const again = edge(6, { recent: new Map([[first.sel.lead!, 1]]), history: first.plan.action === 'ask' ? first.plan.questions.map((q) => ({ slot_id: q.key, outcome: 'answered', wording: q.question })) : [] })
+    expect(again.sel.lead).not.toBe(first.sel.lead)
+    expect(again.plan).toMatchObject({ action: 'ask', tier: 'deepen' })
+  })
+  it('a piece she answered before is not asked again; skip asks nothing', () => {
+    const first = edge(6)
+    if (first.plan.action !== 'ask') throw new Error('expected a question')
+    const q = first.plan.questions[0]!
+    const next = edge(6, { savedExtra: [{ id: 'saved-1', text: 'Honestly, I was crushed every time a jar split.', source_ref: `asked:${q.key}` }], history: [{ slot_id: q.key, outcome: 'answered', wording: q.question }] })
+    if (next.plan.action === 'ask') expect(next.plan.questions[0]!.key).not.toBe(q.key)
+    expect(next.storyOf.get('saved-1')).toBe(first.sel.lead)
+    expect(edge(6, { skip: true }).plan.action).toBe('write')
+    expect(edge(6, { skip: true }).flow).toBe('skipped')
+  })
+  it('Quiet Loom (no story on file): one first-story question; flow is reported', () => {
+    const g = edge(28)
+    expect(g.plan).toMatchObject({ action: 'ask', tier: 'first_story' })
+    expect(g.flow).toBe('first_build')
+  })
+})

@@ -114,7 +114,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, saidWithoutChosen, planFinal, buildBeatPlan, renderBeatPlan, checkAgainstPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, saidWithoutChosen, finalGapStep, buildBeatPlan, renderBeatPlan, checkAgainstPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -9482,15 +9482,13 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     if (finalNow()) {
       const angleRaw = (body as { angle?: unknown }).angle
       const angleGist = angleRaw && typeof angleRaw === 'object' ? String((angleRaw as { gist?: unknown }).gist ?? '').trim() : ''
-      const rowsF = storyRowsOf((knowledgeRows as Array<{ id?: unknown; kind?: unknown; text?: unknown; basis?: unknown; product_entity_id?: unknown }>).filter((k) => k.basis !== 'inferred' && k.kind !== 'covered' && factsOnlyKeepsRow(k as never, new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)))), STORY_KINDS)
-        .map((k) => ({ id: k.id, kind: k.kind, text: k.text, product_id: k.product_entity_id }))
-      fwSel = selectStories(rowsF, String(reference_note ?? ''), { recent: recentStorySupply, product: foReq.product, restAfter: STORY_REST_AFTER })
+      // The whole step is one shared function (finalGapStep), so its test is the test of this path.
+      const gs = finalGapStep({ req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, closedKeys, items: foItemsGap, ledger: gapLedger, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate })
+      fwSel = gs.sel
       foChosenStoryId = fwSel.lead
-      // A story filed as a general fact is a story of its own for the one-story rule.
-      for (const r of rowsF) if (!STORY_KINDS.has(String(r.kind ?? ''))) foStoryOf.set(String(r.id), String(r.id))
-      const leadRow = rowsF.find((r) => String(r.id) === fwSel.lead)
-      const pf = planFinal({ ...foReq, angle: angleGist || null }, foItemsGap, { ledger: gapLedger, closedKeys, savedAnswers: savedRows.map((r) => String(r.text ?? '')), askedKeys, askedTexts, skip, answeredHere, lead: leadRow ? { id: String(leadRow.id), text: String(leadRow.text ?? '') } : null, storyTexts: rowsF.map((r) => String(r.text ?? '')), savedForLead: fwSel.lead ? savedByStory.get(fwSel.lead) ?? [] : [] })
-      fwFlow = skip ? 'skipped' : answeredHere ? 'answered' : fwRegenerate ? 'regenerate' : 'first_build'
+      for (const [k, v] of gs.storyOf) foStoryOf.set(k, v)
+      fwFlow = gs.flow
+      const pf = gs.plan
       if (pf.action === 'write') fwFrom = pf.from
       dFinal = pf
     }
@@ -13314,7 +13312,7 @@ This is the video's position. Every field below must serve it. If the reference'
           // The beat plan: the content, from her own words, to the word budget of
           // the requested length (the old writer's profile budget; no "write N and STOP").
           const band = checkWordBand([], profileForSeconds(body.target_seconds, softwareTargetSec != null))
-          fwPlan = buildBeatPlan(foItems, { sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, budget: { words: band.budget, min: band.min, max: band.max }, productNames: new Map(((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => [String(p.id ?? ''), String(p.name ?? '')])), productFactsOnly: fwFrom === 'product_facts' })
+          fwPlan = buildBeatPlan(foItems, { sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, budget: { words: band.budget, min: band.min, max: band.max }, productFactsOnly: fwFrom === 'product_facts' })
           const plan = renderBeatPlan(fwPlan)
           factsOnlyBlock = factsOnlyBlock.replace(/\nLENGTH: at least 6 script beats[^\n]*/, '')
           factsOnlyBlock += `\n\n${state}${plan ? `\n\n${plan}` : ''}`
