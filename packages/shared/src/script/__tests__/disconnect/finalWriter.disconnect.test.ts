@@ -57,6 +57,16 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       }
     }
   })
+  it('the edge question step is the shared finalGapStep, given every saved row and the question history as read', () => {
+    expect(EDGE).toContain('const gs = finalGapStep({ req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, closedKeys,')
+    // The edge no longer assembles the step itself.
+    expect(EDGE).not.toContain('planFinal(')
+  })
+  it('the worker never restores the server script unchecked on the final path', () => {
+    const block = WORKER.slice(WORKER.indexOf('const plan = extra.final_writer === true'), WORKER.indexOf("const r = traceAndCut(bp.script"))
+    expect(block).toContain('const ckS = checkAgainstPlan(approved.script as Array<Record<string, unknown>>, plan, items, ckOpts)')
+    expect(block).not.toContain('JSON.parse(JSON.stringify(approved')
+  })
   it('the worker only reads the support story from the job; absent, the check is unchanged', () => {
     // The final writer's check and its 'checked' status run only when the job says final_writer.
     expect(WORKER).toContain("const plan = extra.final_writer === true ? rec(extra.final_plan) as unknown as BeatPlan : null")

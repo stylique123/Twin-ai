@@ -97,10 +97,15 @@ describe('the beat plan', () => {
 describe('the single check', () => {
   const w = world('glow-lab', null, 'the batch I had to throw out')
   const leadText = w.plan.beats.filter((b) => b.role === 'lead').map((b) => b.text).join(' ')
-  it('a faithful paraphrase is kept as written (the old check cut these)', () => {
-    const line = /forty jars/.test(leadText) ? 'So I ended up throwing out forty jars before the emulsion finally came right.' : 'That batch I threw out taught me more than any good batch ever did.'
-    const r = w.check([{ section: 'Hook', line }])
-    expect(r.record.lines[0]).toMatchObject({ kept: true, why: 'voiced' })
+  it('a retelling in her own words is kept as written; one that brings new words is replaced by her sentence', () => {
+    // Her whole sentence, reordered and reconnected with her own words only.
+    const hers = /forty jars/.test(leadText) ? 'I threw out forty jars before I got the emulsion right, because my first batch separated in the jar overnight.' : 'The batch I threw out taught me more than any good one, so now I write the temperature of every step in a notebook beside the stove.'
+    expect(w.check([{ section: 'Hook', line: hers }]).record.lines[0]).toMatchObject({ kept: true })
+    expect(['voiced', 'her_words']).toContain(w.check([{ section: 'Hook', line: hers }]).record.lines[0]!.why)
+    const loose = /forty jars/.test(leadText) ? 'So I ended up binning forty jars before the emulsion finally behaved.' : 'That ruined batch taught me more than any perfect batch ever did.'
+    const r = w.check([{ section: 'Hook', line: loose }])
+    expect(r.record.lines[0]!.kept).toBe(false)
+    expect(r.beats.map((b) => String(b.line)).join(' ')).not.toMatch(/binning|behaved|ruined|perfect/)
   })
   it('advice derived from a story is replaced by her own words (Glow Lab 4, proof-4 hook)', () => {
     const w4 = world('glow-lab', null, 'why fragrance-free matters for sensitive skin')

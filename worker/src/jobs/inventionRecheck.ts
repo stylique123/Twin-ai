@@ -115,18 +115,28 @@ export function applyFactsOnly(bp: Record<string, unknown>, extra: Record<string
     // it is read again here. Never fewer lines than the server approved.
     const plan = extra.final_writer === true ? rec(extra.final_plan) as unknown as BeatPlan : null
     if (plan && Array.isArray(plan.beats)) {
-      const ck = checkAgainstPlan(bp.script as Array<Record<string, unknown>>, plan, items, { targetProductId: target, products, styleTexts: style.map((x) => x.text), profileTexts: items.filter((it) => it.profile).map((it) => it.text) })
-      bp.script = polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats
-      resyncShotListToScript(bp)
-      const thinW = scriptThin(bp.script as Array<{ line?: unknown; section?: unknown }>)
+      const ckOpts = { targetProductId: target, products, styleTexts: style.map((x) => x.text), profileTexts: items.filter((it) => it.profile).map((it) => it.text) }
+      let ck = checkAgainstPlan(bp.script as Array<Record<string, unknown>>, plan, items, ckOpts)
+      let checked = polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats
+      const thinW = scriptThin(checked as Array<{ line?: unknown; section?: unknown }>)
       const approvedW = approved ? scriptThin(approved.script as Array<{ line?: unknown }>) : null
-      const restoreW = !!approved && !!approvedW && (thinW.thin || thinW.lines < approvedW.lines)
-      if (restoreW) {
-        bp.script = JSON.parse(JSON.stringify(approved!.script))
-        if (approved!.shot_list != null) bp.shot_list = JSON.parse(JSON.stringify(approved!.shot_list))
+      // Never fewer lines than the server approved, and never an unchecked line:
+      // when the worker's result is thin or shorter, the SERVER's lines are put
+      // through the same check and that result is used if it is longer. The
+      // server's script is never restored as it stood.
+      let rechecked: { worker_words: number; worker_lines: number; server_lines: number; used: 'server_rechecked' | 'worker' } | null = null
+      if (approved && approvedW && (thinW.thin || thinW.lines < approvedW.lines)) {
+        const ckS = checkAgainstPlan(approved.script as Array<Record<string, unknown>>, plan, items, ckOpts)
+        const serverChecked = polishFactsOnly(ckS.beats as Array<Record<string, unknown> & { line?: unknown }>).beats
+        const thinS = scriptThin(serverChecked as Array<{ line?: unknown; section?: unknown }>)
+        const useServer = thinS.lines > thinW.lines || (thinS.lines === thinW.lines && thinS.words > thinW.words)
+        if (useServer) { ck = ckS; checked = serverChecked }
+        rechecked = { worker_words: thinW.words, worker_lines: thinW.lines, server_lines: approvedW.lines, used: useServer ? 'server_rechecked' : 'worker' }
       }
-      bp.facts_only = { ...rec(bp.facts_only), worker: { final_writer: true, final_check: ck.record, ...(restoreW ? { restored_server_script: { worker_words: thinW.words, worker_lines: thinW.lines, server_lines: approvedW!.lines } } : {}) } }
-      console.log(JSON.stringify({ event: 'final_writer_check', where: 'worker', generation_id: generationId, cut: ck.record.cut, replaced: ck.record.replaced, restored: ck.record.restored, lengthened: ck.record.lengthened, words: ck.record.words, restored_server_script: restoreW }))
+      bp.script = checked
+      resyncShotListToScript(bp)
+      bp.facts_only = { ...rec(bp.facts_only), worker: { final_writer: true, final_check: ck.record, ...(rechecked ? { rechecked_server_script: rechecked } : {}) } }
+      console.log(JSON.stringify({ event: 'final_writer_check', where: 'worker', generation_id: generationId, cut: ck.record.cut, replaced: ck.record.replaced, restored: ck.record.restored, lengthened: ck.record.lengthened, words: ck.record.words, rechecked_server_script: rechecked?.used ?? null }))
       return
     }
     const r = traceAndCut(bp.script as Array<Record<string, unknown>>, items, { ...opts, strictHook: true })

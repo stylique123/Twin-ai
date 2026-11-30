@@ -13,7 +13,7 @@ import { overlap } from './meaningOverlap.js'
 import {
   chooseStory, eventFit, pieceQuestion, questionRulesOk, relevantItems, needsFor, foSlug,
   FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO, ORPHAN_OPENER,
-  addedBeyond, feelingsOf, productScope, otherProductWords, ctaCheck, numbersOf, statesAFact, resolveSourceIds, scriptThin, ignoreWordsOf,
+  feelingsOf, productScope, otherProductWords, ctaCheck, numbersOf, statesAFact, resolveSourceIds, scriptThin,
   type FoQuestion, type FoRequest, type WriterItem,
 } from './factsOnly.js'
 import type { LedgerItem } from './inventionGate.js'
@@ -230,7 +230,14 @@ export function planFinal(req: FoRequest, items: readonly WriterItem[], opts: Fi
 /** A question may be shown: the hard rules, not generic, and never a story question for a story already on file. */
 function allowed(q: FoQuestion, req: FoRequest, ctx: Parameters<typeof questionRulesOk>[2], storyTexts: readonly string[]): boolean {
   if (GENERIC_QUESTION.test(q.question)) return false
-  if (!questionRulesOk(q, req, ctx)) return false
+  // A question that deepens a story quotes that story's opening words, so it
+  // always "shares meaning" with the story itself. On real accounts her
+  // stories can be stored like saved answers (source 'asked'); the meaning
+  // check against saved answers would then reject every such question. What
+  // is already known about a story is decided by `pieceQuestion` (its text
+  // and the answers saved for it); here only keys and wordings are checked.
+  const piece = /^mn:fo:piece:/.test(q.key)
+  if (!questionRulesOk(q, req, piece ? { ...ctx, savedAnswers: [] } : ctx)) return false
   if (q.kind === 'story' && !/^mn:fo:piece:/.test(q.key)) {
     const ask = `${req.note ?? ''} ${req.angle ?? ''}`
     if (storyTexts.some((t) => eventFit(t, ask) > 0 || overlap(t, ask) >= 0.34)) return false
@@ -246,6 +253,62 @@ function coveredBy(q: FoQuestion, rel: readonly WriterItem[], opinions: readonly
     case 'steps': return rel.some((it) => /\b(?:first|then|step|next|after)\b/i.test(it.text))
     case 'opinion': return opinions.length > 0 || rel.some((it) => /\bi (?:think|believe)\b/i.test(it.text))
   }
+}
+export interface GapRow { id?: unknown; kind?: unknown; text?: unknown; basis?: unknown; product_entity_id?: unknown; sensitive?: unknown; creator_excluded_at?: unknown }
+export interface GapStepInput {
+  req: FoRequest
+  /** Her knowledge rows as the edge reads them (stories, facts, opinions, saved answers). */
+  knowledgeRows: readonly GapRow[]
+  /** Her rows saved with source 'asked' (id, text, source_ref): saved answers, and on some accounts her stories too. */
+  savedRows: ReadonlyArray<{ id?: unknown; text?: unknown; source_ref?: unknown }>
+  /** question_asks rows for her. */
+  history: ReadonlyArray<{ slot_id?: unknown; outcome?: unknown; wording?: unknown }>
+  closedKeys: readonly string[]
+  items: readonly WriterItem[]
+  ledger?: readonly LedgerItem[]
+  storyKinds: ReadonlySet<string>
+  recent?: ReadonlyMap<string, number>
+  restAfter?: number
+  excludedIds?: ReadonlySet<string>
+  skip?: boolean
+  answeredHere?: boolean
+  regenerate?: boolean
+}
+export interface GapStepResult { sel: StorySelection; plan: FinalPlan; flow: FlowState; /** Saved answer or story-like fact → the story it belongs to. */ storyOf: Map<string, string> }
+/**
+ * The whole question step of the final writer, from the rows the edge reads.
+ * The edge calls only this, so the test of this function is the test of the
+ * edge path (compare-final-proof-1: five story-fit requests got no question
+ * because of how the edge passed her saved rows; the shared tests never saw it).
+ */
+export function finalGapStep(i: GapStepInput): GapStepResult {
+  const excluded = i.excludedIds ?? new Set<string>()
+  const rows = storyRowsOf(i.knowledgeRows.filter((k) => k.basis !== 'inferred' && k.kind !== 'covered' && k.sensitive !== true && !k.creator_excluded_at && !excluded.has(String(k.id ?? ''))), i.storyKinds)
+    .map((k) => ({ id: k.id, kind: k.kind, text: k.text, product_id: k.product_entity_id }))
+  const sel = selectStories(rows, i.req.note, { recent: i.recent, product: i.req.product, restAfter: i.restAfter })
+  const storyOf = new Map<string, string>()
+  const savedByStory = new Map<string, string[]>()
+  for (const r of i.savedRows) {
+    const m = /^asked:mn:fo:piece:([^:]+):/.exec(String(r.source_ref ?? ''))
+    if (!m) continue
+    savedByStory.set(m[1]!, [...(savedByStory.get(m[1]!) ?? []), String(r.text ?? '')])
+    if (r.id) storyOf.set(String(r.id), m[1]!)
+  }
+  // A story filed as a general fact is a story of its own.
+  for (const r of rows) if (!i.storyKinds.has(String(r.kind ?? ''))) storyOf.set(String(r.id), String(r.id))
+  const leadRow = rows.find((r) => String(r.id) === sel.lead)
+  // Saved ANSWERS only: a row saved under a question key. Her stories are not answers to anything.
+  const savedAnswers = i.savedRows.filter((r) => String(r.source_ref ?? '').startsWith('asked:')).map((r) => String(r.text ?? ''))
+  const plan = planFinal(i.req, i.items, {
+    ledger: i.ledger, closedKeys: i.closedKeys, savedAnswers,
+    askedKeys: i.history.map((r) => String(r.slot_id ?? '')).filter(Boolean),
+    askedTexts: i.history.map((r) => String(r.wording ?? '')).filter((t) => t.length > 3),
+    skip: i.skip, answeredHere: i.answeredHere,
+    lead: leadRow ? { id: String(leadRow.id), text: String(leadRow.text ?? '') } : null,
+    storyTexts: rows.map((r) => String(r.text ?? '')), savedForLead: sel.lead ? savedByStory.get(sel.lead) ?? [] : [],
+  })
+  const flow: FlowState = i.skip ? 'skipped' : i.answeredHere ? 'answered' : i.regenerate ? 'regenerate' : 'first_build'
+  return { sel, plan, flow, storyOf }
 }
 /** The thin stop of the final writer never asks: the question step already ran. Kept as a function so the edge and the tests share the rule. */
 export function finalThinStopAsks(): false { return false }
@@ -280,6 +343,7 @@ export function cleanHerText(text: string): string {
     .replace(/\b(in|just|was|is|were|at|about)\s+like\s+(?=(?:the|a|an|\d|[a-z]+ing)\b)/gi, '$1 ')
     .replace(/\bjust,\s*(?=[a-z]+ing\b)/gi, 'just ')
     .replace(/\bso yeah\b[,.]?\s*/gi, '')
+    .replace(/,?\s*\blike\s*([.!?])?$/i, '$1')
     .replace(/^(?:look|listen|okay|ok|so|right|well|anyway)[.,!]\s+(?=\S)/i, '')
     .replace(/\s{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1').replace(/,\s*,/g, ',').replace(/,([.!?])/g, '$1').replace(/^[\s,]+/, '').trim()
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''
@@ -293,7 +357,8 @@ export function sayableProductFact(value: string, productName: string, field?: s
   const end = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`)
   if (!name) return end(v.charAt(0).toUpperCase() + v.slice(1))
   if (v.toLowerCase().includes(name.toLowerCase())) return end(v)
-  const low = /^[A-Z][a-z]/.test(v) && !/^[A-Z][a-z]+ [A-Z]/.test(v) ? v.charAt(0).toLowerCase() + v.slice(1) : v
+  // Lower-case a sentence-case opening ("A shared inbox…", "Hand-woven…"); a proper noun or an acronym keeps its capital.
+  const low = /^(?:[A-Z][a-z]+|A|An|The)(?=[\s-])/.test(v) && !/^[A-Z][a-z]* [A-Z]/.test(v) ? v.charAt(0).toLowerCase() + v.slice(1) : v
   const f = String(field ?? '').toLowerCase()
   if (/^[$€£]\s?\d/.test(v)) return end(`${name} is ${v}`)
   if (/^(?:launch |intro(?:ductory)? |special |sale )?price\b/i.test(v)) return end(`${name} has a ${low}`)
@@ -326,8 +391,6 @@ export interface BeatPlanOpts {
   note?: string
   product?: { id: string; name: string } | null
   budget: { words: number; min: number; max: number }
-  /** Her products by id (for a product fact said in a script with no product picked). */
-  productNames?: ReadonlyMap<string, string>
   /** Written from product facts only (no story on file, question skipped). */
   productFactsOnly?: boolean
 }
@@ -360,7 +423,8 @@ export function buildBeatPlan(items: readonly WriterItem[], opts: BeatPlanOpts):
   const storyAnswer = items.find((it) => usable(it) && it.origin === 'her_answer' && /mn:fo:story:/.test(it.id) && (answersHere.has(it.id) || !opts.sel.lead)) ?? (!opts.sel.lead ? items.find((it) => usable(it) && it.origin === 'her_answer' && /(?:^|:)story(?:$|:)/i.test(it.id)) : undefined)
   const lead = opts.productFactsOnly ? null : items.find((it) => usable(it) && it.id === opts.sel.lead) ?? storyAnswer ?? null
   const sup = opts.productFactsOnly ? null : items.find((it) => usable(it) && it.id === opts.sel.support) ?? null
-  const answersFor = (storyId: string) => items.filter((it) => usable(it) && it.origin === 'her_answer' && it.id !== lead?.id && (storyOf(it.id) === storyId || (answersHere.has(it.id) && !storyOf(it.id) && storyId === lead?.id)))
+  // An answer belongs to the story it was asked about, whatever kind its saved row has.
+  const answersFor = (storyId: string) => items.filter((it) => usable(it) && it.id !== storyId && it.id !== lead?.id && (storyOf(it.id) === storyId || (it.origin === 'her_answer' && answersHere.has(it.id) && !storyOf(it.id) && storyId === lead?.id)))
   if (lead) {
     for (const s of sentencesOf(lead.text)) add('lead', lead, s, true, lead.id)
     for (const a of answersFor(lead.id)) add('answer', a, cleanHerText(a.text), true, lead.id)
@@ -372,7 +436,8 @@ export function buildBeatPlan(items: readonly WriterItem[], opts: BeatPlanOpts):
     for (const a of answersFor(sup.id)) add('answer', a, cleanHerText(a.text), false, sup.id)
   }
   const chosen = new Set([lead?.id, sup?.id].filter(Boolean) as string[])
-  const isStory = (it: WriterItem) => it.origin === 'her_story' || opts.storyOf?.get(it.id) === it.id || (it.origin === 'her_answer' && /mn:fo:(?:story|piece):|(?:^|:)story(?:$|:)/i.test(it.id))
+  // A story, or anything bound to a story (an answer saved for one): never a free-standing fact in another story's script.
+  const isStory = (it: WriterItem) => it.origin === 'her_story' || !!storyOf(it.id) || (it.origin === 'her_answer' && /mn:fo:(?:story|piece):|(?:^|:)story(?:$|:)/i.test(it.id))
   const fitText = `${note} ${lead?.text ?? ''}`
   const targetId = opts.product?.id ?? null
   if (!opts.productFactsOnly) {
@@ -406,19 +471,6 @@ export function buildBeatPlan(items: readonly WriterItem[], opts: BeatPlanOpts):
       if (total() >= opts.budget.min) break
       if (overlap(f.text, soFar()) <= 0 || total() + wc(f.text) > opts.budget.max) continue
       add(f.opinion ? 'opinion' : 'fact', f, cleanHerText(f.text), false)
-    }
-  }
-  // No product picked, and still short: her own product's facts that fit what
-  // the request is about (the same making, the same thing), said with its name.
-  if (!targetId && !opts.productFactsOnly && total() < opts.budget.min) {
-    const pf = items.filter((it) => usable(it) && it.origin === 'product_fact' && !!it.productId && String(it.field ?? '') !== 'price' && (eventFit(it.text, fitText) > 0 || overlap(it.text, fitText) > 0))
-      .sort((a, b) => eventFit(b.text, note) + overlap(b.text, note) - eventFit(a.text, note) - overlap(a.text, note)).slice(0, 3)
-    for (const f of pf) {
-      const name = opts.productNames?.get(f.productId!) ?? ''
-      if (!name) continue
-      const line = sayableProductFact(f.text, name, f.field)
-      if (total() >= opts.budget.min || total() + wc(line) > opts.budget.max) break
-      add('product', f, line, false)
     }
   }
   const offer = items.find((it) => usable(it) && it.origin === 'offer' && (!targetId || !it.productId || it.productId === targetId))
@@ -467,36 +519,77 @@ const ANNOUNCE = /^(?:here(?:'s| is| are)|this is|that is|that's|let me|now for|
 const SECOND_PERSON = /\b(?:you|your|yours|you'll|you're|you've)\b/i
 const ADVICE = /^(?:stop|don'?t|do not|never|always|start|try|make sure|remember to|you (?:should|need to|have to|must))\b/i
 const normT = (t: string) => t.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+// Words that carry a time, an amount or a degree. A voiced line may not use
+// one her planned beat does not use ("a whole winter" is not "months", "forty
+// minutes" is not "the first hour", "fragrance free" is not "completely
+// fragrance free").
+const QUANTITY = /\b(seconds?|minutes?|hours?|days?|nights?|evenings?|mornings?|afternoons?|weeks?|weekends?|months?|years?|decades?|winters?|summers?|springs?|autumns?|seasons?|once|twice|thrice|half|quarter|double|triple|dozens?|hundreds?|thousands?|millions?|several|few|many|most|all|every|each|always|never|often|usually|sometimes|rarely|whole|entire|entirely|completely|totally|fully|only|exactly|nearly|almost|about|around|over|under|more|less|fewer|first|second|third|last|single|daily|weekly|monthly|yearly|instantly|overnight|forever)\b/gi
+/** Three-letter words that carry no content. Every other word of three letters or more must come from the planned beat. */
+const COMMON = new Set('the and but for nor yet not you her his our its has had are was all any can did get got how now one out too who why yes let may say see way own off per via she him his they them then than that this with from have were been will would could should what when where which while just into onto over upon here there your yours mine ours their theirs also very much such some more most only even still ever each both does doing done being about after before because though until since again once it\'s i\'m i\'ve don\'t didn\'t isn\'t wasn\'t that\'s there\'s what\'s'.split(' '))
+const tok = (t: string) => String(t ?? '').toLowerCase().replace(/[’]/g, "'").match(/[a-z][a-z']{2,}/g) ?? []
+const stemW = (w: string) => { const x = w.replace(/'s$/, '').replace(/'/g, ''); return x.length > 4 ? x.replace(/(?:ing|ed|es|ly|s)$/, '') : x.length > 3 ? x.replace(/s$/, '') : x }
+/** Connecting and framing words a spoken retelling may add (no content of their own). */
+const CONNECT = new Set('and but so then when while because since though although after before until once now still also even just really honestly actually basically simply here there thing things part point truth way ways what which that this these those said says tell told know think thought mean means meant look looks see seen let lets remember notice well okay yeah right today back away down again ever became become turned turns went came made make makes kept keep got get gets had have has was were been being does did done will would could should can may might must like into onto over upon with from for the a an of to in on at by it its is are am be as or if not no nor than too very much more most such some any each both own same other another'.split(' ').map(stemW))
+/**
+ * What a model-voiced sentence adds beyond the planned beat it voices.
+ * `words`: content words (three letters or more, stemmed) found neither in
+ * the beat nor in the connecting words. `quantities`: time, amount and degree
+ * words not in the beat. `numbers`: numbers not in the beat (words and digits
+ * compared as numbers).
+ */
+export function addedToBeat(sentence: string, sources: readonly string[]): { words: string[]; quantities: string[]; numbers: string[] } {
+  const src = sources.join(' ')
+  const have = new Set(tok(src).map(stemW))
+  const words = [...new Set(tok(sentence).filter((w) => !COMMON.has(w)).map(stemW).filter((w) => w.length >= 3 && !have.has(w) && !CONNECT.has(w)))]
+  const q = (t: string) => [...new Set((t.match(QUANTITY) ?? []).map((w) => stemW(w.toLowerCase())))]
+  const haveQ = new Set(q(src))
+  const quantities = q(sentence).filter((w) => !haveQ.has(w))
+  const srcNums = new Set(numbersOf(src))
+  return { words, quantities, numbers: numbersOf(sentence).filter((n) => !srcNums.has(n)) }
+}
+/** The share of a planned beat's content words that a text says. */
+export function saysBeat(text: string, beatText: string): number {
+  const want = [...new Set(tok(beatText).filter((w) => !COMMON.has(w)).map(stemW).filter((w) => !CONNECT.has(w)))]
+  if (!want.length) return 1
+  const got = new Set(tok(text).map(stemW))
+  return want.filter((w) => got.has(w)).length / want.length
+}
+/** A voiced line covers a planned beat only if it really says it: at least this share of the beat's content words. */
+export const COVERS_BEAT = 0.6
+
 /**
  * THE check of the final writer, on the edge and in the worker. Every spoken
  * sentence is read against the planned beat it voices (the one its beat
- * cites first, else the closest planned beat), not against the best word
- * overlap across everything she has:
- *  - it voices its planned beat (no new number, no feeling from elsewhere,
- *    no advice or detail the beat does not hold) → kept as written;
- *  - it adds to its planned beat → replaced by her own words for that beat;
- *  - a call to action stays only when it is on file; a question to the
- *    viewer and a plain connecting line stay (at most two of each);
+ * cites first, else the closest planned beat):
+ *  - it passes as "voiced" only when every content word comes from that
+ *    planned beat (her item's own words; connecting words aside) and every
+ *    number, time, amount and degree word is hers, exactly. There is no
+ *    allowance for "a few new words"; a short sentence is held to the beat's
+ *    own sentence, not the whole item;
+ *  - otherwise it is replaced by her own words for that beat;
+ *  - a call to action stays only when it is on file; one question to the
+ *    viewer and a plain connecting line may stay;
  *  - a profile line, another product's words, or a line that voices no
  *    planned beat is cut.
- * Then the plan is completed: a lead-story or answer beat the script lost is
- * put back in its place, and under the word budget her unused planned beats
- * are added in plan order (the lengthening: only her own unused items).
- * Every line is logged with its source and its planned beat.
+ * Then the plan is completed: a lead-story or answer beat that no kept line
+ * really says (COVERS_BEAT) gets her real sentence back, in place of the
+ * lines that only gestured at it; under the word budget her unused planned
+ * beats are added in plan order. Every line is logged with its source.
  */
 export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; source_ids?: unknown }>(beats: readonly B[], plan: BeatPlan, items: readonly WriterItem[], opts: PlanCheckOpts = {}): { beats: B[]; record: PlanCheckRecord } {
   const scope = productScope(opts.targetProductId, opts.products ?? [], items)
   const profileTexts = [...items.filter((it) => it.profile).map((it) => it.text), ...(opts.profileTexts ?? [])].filter((t) => t.trim().split(/\s+/).length >= 3)
   const allText = items.map((it) => it.text).join(' ')
-  const ignore = ignoreWordsOf(opts.styleTexts ?? [])
-  const itemText = new Map(items.map((it) => [it.id, it.text]))
+  const itemText = new Map(items.map((it) => [it.id, cleanHerText(it.text)]))
   const targetName = (opts.products ?? []).find((p) => p.id === opts.targetProductId)?.name ?? ''
+  // Her item, cleaned (a retracted "first hour" is not hers), plus the beat's own line.
   const srcTexts = (pb: PlanBeat) => [pb.text, itemText.get(pb.source) ?? '', targetName]
   const groupFeel = (pb: PlanBeat) => new Set(plan.beats.filter((x) => (pb.story ? x.story === pb.story : x.n === pb.n)).flatMap((x) => [...feelingsOf(x.text), ...feelingsOf(itemText.get(x.source) ?? '')]))
   const lines: PlanLine[] = []
-  const used = new Map<number, string>()
-  type Out = { b: B; parts: string[]; srcs: string[]; maxPlan: number }
+  type Part = { text: string; plan: number | null; log: number }
+  type Out = { b: B; parts: Part[]; srcs: string[]; maxPlan: number }
   const out: Out[] = []
+  const emitted = new Set<number>()
   let questions = 0, connecting = 0, replaced = 0
   beats.forEach((b, i) => {
     const raw = typeof b?.line === 'string' ? b.line.trim() : ''
@@ -504,10 +597,11 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
     const citedIds = new Set(resolveSourceIds(b.source_ids, items))
     const o: Out = { b, parts: [], srcs: [], maxPlan: 0 }
     const keep = (sentence: string, why: PlanWhy, pb: PlanBeat | null) => {
-      o.parts.push(sentence); if (pb) { o.srcs.push(pb.source); o.maxPlan = Math.max(o.maxPlan, pb.n) }
+      o.parts.push({ text: sentence, plan: pb?.n ?? null, log: lines.length }); if (pb) { o.srcs.push(pb.source); o.maxPlan = Math.max(o.maxPlan, pb.n) }
       lines.push({ beat: i, line: sentence, source: pb?.source ?? null, origin: pb?.origin ?? null, plan: pb?.n ?? null, kept: true, why })
     }
     const cut = (sentence: string, why: PlanWhy, pb: PlanBeat | null = null) => lines.push({ beat: i, line: sentence, source: pb?.source ?? null, origin: pb?.origin ?? null, plan: pb?.n ?? null, kept: false, why })
+    const herWords = (pb: PlanBeat) => { if (!emitted.has(pb.n)) { emitted.add(pb.n); keep(pb.text, 'her_words', pb) } }
     for (const sentence of raw.split(SENT).map((x) => x.trim()).filter(Boolean)) {
       if (SELF_INTRO.test(sentence) || profileTexts.some((t) => (wc(sentence) >= 4 && overlap(sentence, t) >= 0.5) || normT(t).includes(normT(sentence)))) { cut(sentence, 'cut_profile'); continue }
       if (otherProductWords(sentence, scope).length) { cut(sentence, 'cut_other_product'); continue }
@@ -515,64 +609,76 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
       const ctaBeat = plan.beats.find((x) => x.role === 'cta') ?? null
       if (cta === 'not_on_file') { cut(sentence, 'cut_cta_not_on_file'); continue }
       if (cta === 'on_file') {
-        const isPlanned = !!ctaBeat && overlap(sentence, ctaBeat.text) >= 0.5
-        if (isPlanned) { if (used.has(ctaBeat!.n)) { cut(sentence, 'cut_repeat', ctaBeat) } else { used.set(ctaBeat!.n, sentence); keep(ctaBeat!.text, 'cta_on_file', ctaBeat) } continue }
-        // A viewer ask that states nothing ("Tell me in the comments.") stays; anything naming a fact is read as a line below.
-        if (!statesAFact(sentence) && !numbersOf(sentence).length) { keep(sentence, 'cta_on_file', null); continue }
+        if (ctaBeat && overlap(sentence, ctaBeat.text) >= 0.5) { if (emitted.has(ctaBeat.n)) cut(sentence, 'cut_repeat', ctaBeat); else { emitted.add(ctaBeat.n); keep(ctaBeat.text, 'cta_on_file', ctaBeat) } continue }
+        // A viewer ask that states nothing ("Tell me in the comments.") stays, once.
+        if (!statesAFact(sentence) && !numbersOf(sentence).length && wc(sentence) <= 8 && connecting < 1) { connecting++; keep(sentence, 'cta_on_file', null); continue }
+        if (!statesAFact(sentence) && !numbersOf(sentence).length) { cut(sentence, 'cut_no_plan'); continue }
       }
       if (/\?\s*$/.test(sentence) && !numbersOf(sentence).length && !FIRST_PERSON_HISTORY.test(sentence)) {
-        if (questions < 2) { questions++; keep(sentence, 'viewer_question', null) } else cut(sentence, 'cut_no_plan')
+        if (questions < 1) { questions++; keep(sentence, 'viewer_question', null) } else cut(sentence, 'cut_no_plan')
         continue
       }
-      // The planned beat this sentence voices.
-      let best: { pb: PlanBeat; added: ReturnType<typeof addedBeyond>; meaning: number; rank: number } | null = null
+      // The planned beat this sentence voices: the one it adds least to, then the one it says most of.
+      let best: { pb: PlanBeat; add: ReturnType<typeof addedToBeat>; own: number; rank: number } | null = null
       for (const pb of plan.beats) {
         const own = overlap(sentence, pb.text)
         const meaning = Math.max(own, overlap(sentence, itemText.get(pb.source) ?? ''))
         if (meaning <= 0) continue
-        const added = addedBeyond(sentence, srcTexts(pb), ignore)
-        // Closest to the beat's own sentence first; the item it came from breaks ties.
-        const rank = added.numbers.length * 100 + added.words.length - (citedIds.has(pb.source) ? 1.5 : 0) - own * 3 - meaning
-        if (!best || rank < best.rank) best = { pb, added, meaning, rank }
+        const add = addedToBeat(sentence, srcTexts(pb))
+        const rank = (add.numbers.length + add.quantities.length) * 100 + add.words.length * 10 - (citedIds.has(pb.source) ? 1.5 : 0) - own * 3 - meaning
+        if (!best || rank < best.rank) best = { pb, add, own, rank }
       }
-      if (!best || best.meaning < 0.2) {
+      if (!best) {
         // A line that leans on what came before ("It was just…", "So remember…") with no planned beat is an orphan.
-        const plain = !ORPHAN_OPENER.test(sentence) && !statesAFact(sentence) && !FIRST_PERSON_PRONOUN.test(sentence) && !ADVICE.test(sentence) && !ANNOUNCE.test(sentence) && addedBeyond(sentence, [allText], ignore).words.length === 0
-        if (plain && connecting < 2) { connecting++; keep(sentence, 'connecting', null) } else cut(sentence, 'cut_no_plan')
+        const plain = !ORPHAN_OPENER.test(sentence) && !statesAFact(sentence) && !FIRST_PERSON_PRONOUN.test(sentence) && !ADVICE.test(sentence) && !SECOND_PERSON.test(sentence) && !ANNOUNCE.test(sentence) && addedToBeat(sentence, [allText]).words.length === 0
+        if (plain && connecting < 1) { connecting++; keep(sentence, 'connecting', null) } else cut(sentence, 'cut_no_plan')
         continue
       }
-      const { pb, added } = best
+      const { pb, add } = best
+      // A short sentence is held to the beat's own sentence, not the whole item it came from.
+      const strict = wc(sentence) < 7 ? addedToBeat(sentence, [pb.text, targetName]) : add
       const feel = groupFeel(pb)
-      const why: PlanWhy | null = added.numbers.length ? 'replaced_added_number'
+      const why: PlanWhy | null = add.numbers.length || add.quantities.length || strict.quantities.length ? 'replaced_added_number'
         : feelingsOf(sentence).some((f) => !feel.has(f)) ? 'replaced_moved_feeling'
-          : (added.words.length > 3 && added.share >= 0.5) || (ADVICE.test(sentence) && !ADVICE.test(pb.text)) || (SECOND_PERSON.test(sentence) && !SECOND_PERSON.test(srcTexts(pb).join(' ')) && (pb.role === 'lead' || pb.role === 'support' || pb.role === 'answer')) || (FIRST_PERSON_HISTORY.test(sentence) && (pb.origin === 'product_fact' || pb.origin === 'offer') && !FIRST_PERSON_HISTORY.test(pb.text)) ? 'replaced_added_detail'
+          : add.words.length || strict.words.length
+            || (ADVICE.test(sentence) && !ADVICE.test(pb.text))
+            || (SECOND_PERSON.test(sentence) && !SECOND_PERSON.test(srcTexts(pb).join(' ')))
+            || (FIRST_PERSON_PRONOUN.test(sentence) && !FIRST_PERSON_PRONOUN.test(srcTexts(pb).slice(0, 2).join(' '))) ? 'replaced_added_detail'
             : null
       if (!why) {
-        const prior = used.get(pb.n)
+        const prior = o.parts.concat(out.flatMap((x) => x.parts)).filter((x) => x.plan === pb.n).map((x) => x.text).join(' ')
         if (prior && overlap(sentence, prior) >= 0.7) { cut(sentence, 'cut_repeat', pb); continue }
-        used.set(pb.n, prior ? `${prior} ${sentence}` : sentence)
+        if (normT(pb.text) === normT(sentence)) emitted.add(pb.n)
         keep(sentence, normT(pb.text) === normT(sentence) ? 'her_words' : 'voiced', pb)
         continue
       }
       // It added to its beat: her own words for that beat take its place (once).
       cut(sentence, why, pb)
       replaced++
-      if (!used.has(pb.n)) { used.set(pb.n, pb.text); keep(pb.text, 'her_words', pb) }
+      herWords(pb)
     }
     if (o.parts.length) out.push(o)
   })
   let restored = 0, lengthened = 0
-  const wordsNow = () => out.reduce((n, o) => n + wc(o.parts.join(' ')), 0)
-  const covered = (pb: PlanBeat) => used.has(pb.n) || out.some((o) => o.parts.some((p) => overlap(p, pb.text) >= 0.6))
+  const wordsNow = () => out.reduce((n, o) => n + wc(o.parts.map((p) => p.text).join(' ')), 0)
+  const saidFor = (pb: PlanBeat) => out.flatMap((o) => o.parts).filter((p) => p.plan === pb.n).map((p) => p.text).join(' ')
+  /** A beat is in the script when her own line is, or the kept lines voicing it really say it. */
+  const covered = (pb: PlanBeat) => emitted.has(pb.n) || saysBeat(saidFor(pb), pb.text) >= COVERS_BEAT || out.some((o) => o.parts.some((p) => saysBeat(p.text, pb.text) >= 0.9))
   const insert = (pb: PlanBeat, why: 'restored' | 'lengthened') => {
+    // The lines that only gestured at this beat give way to her real sentence.
+    for (const o of out) {
+      for (const p of o.parts.filter((x) => x.plan === pb.n)) { lines[p.log]!.kept = false; lines[p.log]!.why = 'cut_repeat' }
+      o.parts = o.parts.filter((x) => x.plan !== pb.n)
+    }
+    for (let k = out.length - 1; k >= 0; k--) if (!out[k]!.parts.length && typeof out[k]!.b?.line === 'string' && String(out[k]!.b.line).trim()) out.splice(k, 1)
     const nb = { section: pb.role === 'cta' ? 'CTA' : pb.role === 'lead' || pb.role === 'answer' || pb.role === 'support' ? 'Story' : 'Payoff', line: pb.text, source_ids: [pb.source], layer_tag: pb.role === 'opinion' ? 'opinion' : 'fact' } as unknown as B
     let at = out.findIndex((o) => o.parts.length > 0 && o.maxPlan > pb.n)
     if (at < 0) at = out.length
-    // Never after the call to action.
-    const ctaAt = out.findIndex((o) => o.parts.some((p) => ctaCheck(p, allText) === 'on_file'))
-    if (pb.role !== 'cta' && ctaAt >= 0 && at > ctaAt) at = ctaAt
-    out.splice(at, 0, { b: nb, parts: [pb.text], srcs: [pb.source], maxPlan: pb.n })
-    used.set(pb.n, pb.text)
+    // Never after the call to action or the closing question.
+    const closeAt = out.findIndex((o) => o.parts.some((p) => p.plan === null && (ctaCheck(p.text, allText) === 'on_file' || /\?\s*$/.test(p.text))) || o.parts.some((p) => plan.beats.find((x) => x.n === p.plan)?.role === 'cta'))
+    if (pb.role !== 'cta' && closeAt >= 0 && at > closeAt) at = closeAt
+    out.splice(at, 0, { b: nb, parts: [{ text: pb.text, plan: pb.n, log: lines.length }], srcs: [pb.source], maxPlan: pb.n })
+    emitted.add(pb.n)
     lines.push({ beat: at, line: pb.text, source: pb.source, origin: pb.origin, plan: pb.n, kept: true, why })
   }
   if (opts.complete !== false) {
@@ -586,7 +692,7 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
     const ctaBeat = plan.beats.find((x) => x.role === 'cta')
     if (ctaBeat && !covered(ctaBeat)) { insert(ctaBeat, 'restored'); restored++ }
   }
-  const clean = out.map((o) => (o.parts.length ? { ...o.b, line: o.parts.join(' '), source_ids: [...new Set(o.srcs)] } : o.b) as B)
+  const clean = out.map((o) => (o.parts.length ? { ...o.b, line: o.parts.map((p) => p.text).join(' '), source_ids: [...new Set(o.parts.map((p) => plan.beats.find((x) => x.n === p.plan)?.source).filter((x): x is string => !!x))] } : o.b) as B)
   const thin = scriptThin(clean as Array<{ line?: unknown }>)
   return { beats: clean, record: { lines, cut: lines.filter((x) => !x.kept).length, replaced, restored, lengthened, words: thin.words, spoken_lines: thin.lines, centerpiece: plan.lead, support: plan.support, off_request: plan.beats.length === 0, moved: 0 } }
 }
