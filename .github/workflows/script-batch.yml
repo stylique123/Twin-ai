@@ -47,6 +47,11 @@ on:
         type: choice
         options: [skip, fixture]
         default: skip
+      panel_writer:
+        description: 'Fictional panel: which writer this batch asks for. default = whatever the flags give; old = the old writer on every request (test accounts only)'
+        type: choice
+        options: [default, old]
+        default: default
       drafts:
         description: 'Drafts per script, best one kept (1-3; test account only)'
         required: false
@@ -107,6 +112,7 @@ jobs:
           PANEL_BUDGET_USD: ${{ inputs.panel_budget_usd }}
           PANEL_SEED: ${{ inputs.panel_seed }}
           PANEL_ANSWER_MODE: ${{ inputs.panel_answer_mode }}
+          PANEL_WRITER: ${{ inputs.panel_writer }}
           BATCH_DRAFTS: ${{ inputs.drafts }}
           BATCH_PANEL: ${{ inputs.cost_mode == 'checkpoint' && 'on' || 'off' }}
           BATCH_LENGTHEN: ${{ inputs.cost_mode == 'checkpoint' && 'on' || 'off' }}
