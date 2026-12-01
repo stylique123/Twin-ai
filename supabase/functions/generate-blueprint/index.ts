@@ -114,7 +114,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, saidWithoutChosen, finalGapStep, finalNextSteps, finalModelCall, buildBeatPlan, renderBeatPlan, checkAgainstPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, saidWithoutChosen, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -7318,7 +7318,7 @@ async function handle(req: Request): Promise<Response> {
     : {})
   // FINAL_WRITER: the line-rewrite and script-read model calls are not made (the
   // single check handles an unsupported line), and any other optional model
-  // call is made only with 30 seconds or more left before the 150-second limit.
+  // call is made only with 60 seconds or more left before the 150-second limit.
   // Every skip is recorded on the blueprint.
   const fwCallSkipped = (step: string): boolean => {
     if (!finalNow()) return false
@@ -16706,7 +16706,8 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
     // ⚖️ OFF BY DEFAULT, SAME SWITCH SHAPE AS `SCRIPT_ADVISORY_ENABLED`. A new
     // recurring per-generation model call gets an explicit flag, never a
     // silent default-on.
-    if ((Deno.env.get('SEMANTIC_REPETITION_JUDGE_ENABLED') ?? '') === 'true') {
+    // FINAL_WRITER: this read is not made (final-proof-5: it ran 10 to 54 seconds after the writing call and caused the timeouts).
+    if ((Deno.env.get('SEMANTIC_REPETITION_JUDGE_ENABLED') ?? '') === 'true' && !fwCallSkipped('repetition_read')) {
       try {
         // ── THE COST GATE. 50/day, DURABLE, READ BEFORE THE MODEL IS CALLED ──
         //
@@ -18603,7 +18604,9 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
           console.warn(JSON.stringify({ event: 'facts_only_final_check_failed', error: String((e as Error)?.name ?? 'error') }))
         }
       }
-      const thin0 = scriptShipThin(bpo.script as Array<{ line?: unknown }>)
+      // FINAL_WRITER: 40 spoken words and 3 spoken sentences ship (sentences, not lines).
+      const thinOld = scriptShipThin(bpo.script as Array<{ line?: unknown }>)
+      const thin0 = finalNow() ? finalScriptThin(bpo.script as Array<{ line?: unknown }>) : thinOld
       // A script that does not answer the request is not shipped (item 10b).
       const thin = offRequest ? { ...thin0, thin: true } : thin0
       const foReqT = { note: String(reference_note ?? ''), goal: body.goal ?? null, product: foGapCtx?.product ?? null }

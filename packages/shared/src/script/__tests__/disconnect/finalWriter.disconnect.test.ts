@@ -45,6 +45,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'const optional = finalNow() ? null : foGapCtx?.optional',
       'const q = !finalNow() && thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null',
       'supportId: finalNow() ? fwSel.support : null',
+      'const thin0 = finalNow() ? finalScriptThin(bpo.script as Array<{ line?: unknown }>) : thinOld',
     ]
     for (const u of uses) expect(EDGE, u).toContain(u)
     // No use outside the list (the definition line is not a call).

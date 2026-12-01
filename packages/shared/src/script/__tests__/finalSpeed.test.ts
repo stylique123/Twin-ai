@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs'
 import { writerItems, pieceQuestion, scriptThin } from '../factsOnly'
 import { buildLedger } from '../inventionGate'
 import { STORY_KINDS } from '../storyRotation'
-import { buildBeatPlan, checkAgainstPlan, selectStories, storyRowsOf, finalGapStep, finalModelCall, FINAL_SKIPPED_CALLS, REQUEST_LIMIT_MS, BUDGET_RESERVE_MS } from '../finalWriter'
+import { buildBeatPlan, checkAgainstPlan, selectStories, storyRowsOf, finalGapStep, finalModelCall, finalScriptThin, FINAL_SKIPPED_CALLS, REQUEST_LIMIT_MS, BUDGET_RESERVE_MS } from '../finalWriter'
+const EDGE = readFileSync(new URL('../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
 
 const FIX = JSON.parse(readFileSync(new URL('../../../../../scripts/ops/fixtures/fictional-panel.json', import.meta.url), 'utf8')) as { creators: Array<{ key: string; stories: Array<{ kind: string; text: string }>; products: Array<{ key: string; name: string; offer?: string; facts: Array<{ field: string; value: string }> }> }>; requests: Array<{ creator: string; note: string; product?: string; goal: string }> }
 function world(n: number, budget = { words: 140, min: 119, max: 154 }) {
@@ -34,12 +35,62 @@ describe('which model calls the final path makes', () => {
       expect(finalModelCall(step, 149_000)).toEqual({ allowed: false, reason: 'final_path' })
     }
   })
-  it('any other optional call only with 30 seconds or more left before the 150-second limit', () => {
-    expect(REQUEST_LIMIT_MS - BUDGET_RESERVE_MS).toBe(120_000)
+  it('any other optional call only with 60 seconds or more left before the 150-second limit', () => {
+    expect(REQUEST_LIMIT_MS - BUDGET_RESERVE_MS).toBe(90_000)
     expect(finalModelCall('plan_b_polish', 60_000)).toEqual({ allowed: true })
-    expect(finalModelCall('plan_b_polish', 120_000)).toEqual({ allowed: true })
-    expect(finalModelCall('plan_b_polish', 120_001)).toEqual({ allowed: false, reason: 'time_budget' })
-    expect(finalModelCall('anything_new', 140_000)).toEqual({ allowed: false, reason: 'time_budget' })
+    expect(finalModelCall('plan_b_polish', 90_000)).toEqual({ allowed: true })
+    expect(finalModelCall('plan_b_polish', 90_001)).toEqual({ allowed: false, reason: 'time_budget' })
+    // final-proof-5, request 40: a read began 94 seconds in and ran 54 seconds.
+    expect(finalModelCall('anything_new', 93_871)).toEqual({ allowed: false, reason: 'time_budget' })
+  })
+  it('the two reads of the finished script cannot run on the final path: each model call on the edge sits behind its skip', () => {
+    // final-proof-5: the repeated-substance read was listed as skipped but its call site was not wired; it ran on every request.
+    const reads: Array<[string, string]> = [
+      ["'You are reading one short-form video script for a creator who wrote it. '", "optionalPassTime('advisory_read')"],
+      ["'You are reading one short-form video script for repeated substance. Report every '", "!fwCallSkipped('repetition_read')"],
+    ]
+    for (const [prompt, guard] of reads) {
+      expect(EDGE.split(prompt)).toHaveLength(2)
+      const at = EDGE.indexOf(prompt)
+      const g = EDGE.lastIndexOf(guard, at)
+      expect(g, guard).toBeGreaterThan(-1)
+      // The guard opens the block the call is in: nothing closes that block between them.
+      const between = EDGE.slice(g, at)
+      const depth = [...between].reduce((d, ch) => (ch === '{' ? d + 1 : ch === '}' ? d - 1 : d), 0)
+      expect(depth, guard).toBeGreaterThan(0)
+      expect(at - g).toBeLessThan(9000)
+    }
+    // No third read of the finished script exists without a skip.
+    expect(EDGE.match(/'You are reading one short-form video script for /g)).toHaveLength(2)
+    // optionalPassTime asks the final-path skip first, before anything else.
+    expect(EDGE).toContain("const optionalPassTime = (step: string): boolean => {\n    if (fwCallSkipped(step)) return false")
+    for (const step of ['advisory_read', 'repetition_read']) expect(finalModelCall(step, 0).allowed).toBe(false)
+  })
+})
+
+describe('the thin bar of the final path: spoken sentences, not lines', () => {
+  const two = [
+    { section: 'Hook', line: 'My first batch separated in the jar overnight, and I threw all of it out. I had skipped the stability test because I was in a hurry to launch.' },
+    { section: 'Body', line: 'Now every batch sits for two weeks before I sell a single jar. A customer told me her skin stopped stinging after a week. That is why I only make small batches.' },
+  ]
+  it('request 4 of final-proof-5: 63 words in 2 lines ships', () => {
+    const t = finalScriptThin(two)
+    expect(t.lines).toBe(2)
+    expect(t.words).toBeGreaterThanOrEqual(40)
+    expect(t.sentences).toBeGreaterThanOrEqual(3)
+    expect(t.thin).toBe(false)
+    // The old path still counts lines: unchanged.
+    expect(scriptThin(two).thin).toBe(true)
+  })
+  it('under 40 words, or under 3 sentences, is thin', () => {
+    expect(finalScriptThin([{ line: 'It separated overnight.' }, { line: 'I threw it out.' }, { line: 'Now every batch waits two weeks.' }]).thin).toBe(true) // 3 sentences, 13 words
+    const long2 = [{ line: 'My first batch separated in the jar overnight because I had skipped the stability test in a hurry to launch before the spring market and nobody had warned me about it at all.' }, { line: 'Now every single batch sits on the shelf for two full weeks before I let anyone buy even one jar of it.' }]
+    const t = finalScriptThin(long2)
+    expect(t.words).toBeGreaterThanOrEqual(40)
+    expect(t.sentences).toBe(2)
+    expect(t.thin).toBe(true)
+    // A link or a bare viewer ask is still not content.
+    expect(finalScriptThin([{ line: 'Follow for more.' }, { line: 'Link in bio.' }, { line: 'https://example.com' }]).thin).toBe(true)
   })
 })
 

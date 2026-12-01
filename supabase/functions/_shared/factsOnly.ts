@@ -647,13 +647,16 @@ export const THIN_MIN_LINES = 3
 // compare-1 (advisor): a link line or a call to action is not content. A
 // script carried by its CTA and a URL ("Harbor Fog Scarf at https://…") is thin.
 const NOT_CONTENT = (l: string) => /https?:\/\/|\b(?:[a-z0-9-]+\.)+(?:com|shop|co|net|org|store)\b/i.test(l) || isViewerAsk(l)
-export function scriptThin(beats: ReadonlyArray<{ line?: unknown; section?: unknown }>): { words: number; lines: number; thin: boolean } {
+export function scriptThin(beats: ReadonlyArray<{ line?: unknown; section?: unknown }>, opts: { /** Final writer: the 3-unit bar counts spoken sentences, not lines. */ sentences?: boolean } = {}): { words: number; lines: number; sentences?: number; thin: boolean } {
   // compare-3 (owner): every spoken line counts, the call to action included
   // (S-2F02FB shipped at 38 words); a URL is not a word, and a line that is
   // only a link or a viewer ask is not a content line.
   const spoken = beats.map((b) => (typeof b?.line === 'string' ? b.line.replace(/\bhttps?:\/\/\S+/g, ' ').trim() : '')).filter((l) => l && !(NOT_CONTENT(l) && l.split(/\s+/).length < 6))
   const words = spoken.reduce((n, l) => n + l.split(/\s+/).filter(Boolean).length, 0)
   const lines = spoken.filter((l) => l.split(/\s+/).filter(Boolean).length >= 3).length
+  // A spoken sentence: 3 or more words up to a full stop, question mark or exclamation mark.
+  const sentences = spoken.flatMap((l) => l.split(/(?<=[.!?])["')\]]*\s+/)).filter((x) => x.split(/\s+/).filter(Boolean).length >= 3).length
+  if (opts.sentences) return { words, lines, sentences, thin: words < THIN_MIN_WORDS || sentences < THIN_MIN_LINES }
   return { words, lines, thin: words < THIN_MIN_WORDS || lines < THIN_MIN_LINES }
 }
 

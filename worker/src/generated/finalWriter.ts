@@ -370,14 +370,20 @@ export function finalNextSteps(req: FoRequest, lead: { text: string } | null, it
 // single lines, reads of the finished script) each cost 20 to 60 more, and on
 // the final path the single check replaces what they wrote with her own
 // sentences anyway. So on the final path those calls are not made, and any
-// other optional model call is made only while at least 30 seconds are left.
+// other optional model call is made only while at least 60 seconds are left.
 export const REQUEST_LIMIT_MS = 150_000
-export const BUDGET_RESERVE_MS = 30_000
+export const BUDGET_RESERVE_MS = 60_000
 /** Model calls the final path never makes: rewrites of single lines and reads of the finished script. */
 export const FINAL_SKIPPED_CALLS: ReadonlySet<string> = new Set([
   'entitlement_repair', 'number_leak', 'reference_overlap', 'product_too_early', 'personal_use', 'voice', 'voice_card', 'voice_rhythm', 'role_claim',
   'advisory_read', 'repetition_read', 'self_review',
 ])
+/**
+ * The thin bar of the final writer (owner, 1 Dec): 40 or more spoken words and at
+ * least 3 spoken SENTENCES ship. Her own sentences are often joined into one
+ * line, so lines are not counted (final-proof-5, request 4: 63 words in 2 lines).
+ */
+export const finalScriptThin = (beats: ReadonlyArray<{ line?: unknown; section?: unknown }>) => scriptThin(beats, { sentences: true })
 export type ModelCallVerdict = { allowed: true } | { allowed: false; reason: 'final_path' | 'time_budget' }
 /** Whether an optional model call may run on the final path, `elapsedMs` into the request. */
 export function finalModelCall(step: string, elapsedMs: number): ModelCallVerdict {
