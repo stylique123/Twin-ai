@@ -467,6 +467,23 @@ export function writerVariants(env = process.env) {
 /** A gateway timeout or a dropped connection is not a writer failure: reported apart, with its time. */
 export const isTimeoutStatus = (status) => status === 504 || status === 502 || status === 408 || status === 0 || status === 546
 
+/**
+ * After a gateway timeout the edge function usually still finishes and saves the script. This waits
+ * for the generation saved for this creator since the request was sent (newest first), so a slow day
+ * still yields a script to compare. Null when none appears in time. The timeout is reported either way.
+ */
+export async function collectSavedScript(admin, ownerId, sinceMs, { waitMs = 150_000, everyMs = 10_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const since = new Date(sinceMs).toISOString()
+  for (let waited = 0; waited <= waitMs; waited += everyMs) {
+    const { data } = await admin.from('generations').select('id, blueprint, created_at').eq('user_id', ownerId).gte('created_at', since).order('created_at', { ascending: false }).limit(1)
+    const g = (data ?? [])[0]
+    if (g?.id && Array.isArray(g.blueprint?.script) && g.blueprint.script.length) return g
+    if (waited + everyMs > waitMs) break
+    await sleep(everyMs)
+  }
+  return null
+}
+
 export async function runPanel({ url, anon, service, batch: batch0, limit = Infinity, paceMs = 15000, filter = panelFilterFromEnv() }) {
   const variants = writerVariants()
   let batch = `${batch0}${variants[0].suffix}`
@@ -539,8 +556,10 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
     // compare-3: the skip path ("Skip and write now") on every 5th request.
     const skipPath = (sc.request_n ?? sc.n) % 5 === 4
     let body = { ...sc.body, ...(variant.writer === 'old' ? { writer: 'old' } : {}), ...(skipPath ? { skip_questions: true } : {}), ...refBody, ...(process.env.BATCH_LENGTHEN === 'on' ? {} : { lengthen: false }), ...armBody(accounts, sc.request_n ?? sc.n), ...realisticBody(real, sc), ...(sc.quality_profile ? { quality_profile: sc.quality_profile } : {}), idempotency_key: `${batch}-${sc.n}` }
+    let lastPostAt = Date.now()
     const post = async () => {
       const t0 = Date.now()
+      lastPostAt = t0
       const res = await fetch(`${url}/functions/v1/generate-blueprint`, {
         method: 'POST', headers: { authorization: `Bearer ${await token()}`, apikey: anon, 'content-type': 'application/json' },
         body: JSON.stringify(body), signal: AbortSignal.timeout(240_000),
@@ -597,6 +616,17 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
       await new Promise((res) => setTimeout(res, 6000))
       try { r = await post() } catch (e) { r = { status: 0, ok: false, json: null, text: `network: ${String(e?.message ?? e).slice(0, 120)}`, ms: 0 } }
     }
+    // A timeout is recorded with its time, apart from writer failures. The script the function saved
+    // after the gateway gave up is collected, so the blind pack can still compare it.
+    const timedOut = isTimeoutStatus(r.status) ? r.status : null
+    let collected = false
+    if (timedOut !== null) {
+      const g = await collectSavedScript(admin, sc.owner_id, lastPostAt - 2000, { waitMs: 1000 * Number(process.env.PANEL_COLLECT_WAIT_S ?? 150) })
+      collected = !!g
+      timeouts.push({ batch, n: sc.n, creator: sc.creator, status: timedOut, at: new Date(lastPostAt).toISOString(), script_collected: collected })
+      console.log(JSON.stringify({ event: 'panel_timeout', batch, n: sc.n, status: timedOut, script_collected: collected }))
+      if (g) r = { status: 200, ok: true, json: { id: g.id, blueprint: g.blueprint }, text: '', ms: r.ms }
+    }
     // Async polish (trial): read the script only after the worker has polished and checked it.
     let bp = r.json?.blueprint ?? null
     // Panel 13 (advisor): with the viewer arms on, the OFF arm is captured only
@@ -626,7 +656,7 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
     if (r.json?.id && !viewerArms) await admin.from('audience_tests').upsert({ generation_id: r.json.id, owner_id: sc.owner_id, status: 'failed', failure: 'skipped: fictional panel measure run', created_at: new Date().toISOString() }, { onConflict: 'generation_id', ignoreDuplicates: true })
     const row = (arm, armBp, armLines, extra = {}) => ({
       batch, n: sc.n,
-      scenario: { group: 'panel', ...(arm ? { viewer_arm: arm, ...extra } : {}), mode: sc.mode, label: sc.label, creator: sc.creator, kind: sc.kind, product: sc.product, fictional: true, answers_simulated: asked.length > 0, answer_style: asked.length ? mode : null, questions: qrec, ...(asked.length ? { asked_questions: asked.slice(0, 9) } : {}), template: templateOf(bp), ...(body.skip_questions ? { skipped_questions: true } : {}), ...(bp?.facts_only_question ? { optional_question: String(bp.facts_only_question.question ?? '') } : {}), ...(r.json?.next_steps ? { next_steps: r.json.next_steps.length } : {}), panel_arm: bp?.panel_arm ?? (armBody(accounts, sc.request_n ?? sc.n).panel_arm ?? null), refill_arm: bp?.refill_arm ?? (armBody(accounts, sc.request_n ?? sc.n).refill_arm ?? null), quality_profile: sc.quality_profile ?? bp?.quality_profile?.profile ?? null, request_n: sc.request_n ?? sc.n, word_budget: bp?.word_budget ?? null, body },
+      scenario: { group: 'panel', ...(arm ? { viewer_arm: arm, ...extra } : {}), mode: sc.mode, label: sc.label, creator: sc.creator, kind: sc.kind, product: sc.product, fictional: true, ...(timedOut !== null ? { timed_out: timedOut, collected_after_timeout: collected } : {}), answers_simulated: asked.length > 0, answer_style: asked.length ? mode : null, questions: qrec, ...(asked.length ? { asked_questions: asked.slice(0, 9) } : {}), template: templateOf(bp), ...(body.skip_questions ? { skipped_questions: true } : {}), ...(bp?.facts_only_question ? { optional_question: String(bp.facts_only_question.question ?? '') } : {}), ...(r.json?.next_steps ? { next_steps: r.json.next_steps.length } : {}), panel_arm: bp?.panel_arm ?? (armBody(accounts, sc.request_n ?? sc.n).panel_arm ?? null), refill_arm: bp?.refill_arm ?? (armBody(accounts, sc.request_n ?? sc.n).refill_arm ?? null), quality_profile: sc.quality_profile ?? bp?.quality_profile?.profile ?? null, request_n: sc.request_n ?? sc.n, word_budget: bp?.word_budget ?? null, body },
       status: r.status, code: r.json?.code ?? null, reason: r.ok ? null : String(r.json?.error ?? r.text).slice(0, 400),
       generation_id: r.json?.id ?? null, duration_ms: r.ms,
       findings: [
@@ -661,7 +691,6 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
       await admin.from('script_batch_results').insert(row('on', onBp, onLines, { viewers: v.status, viewers_changed: onLines.join('\n') !== lines.join('\n') }))
       console.log(JSON.stringify({ event: 'panel_viewer_arms', n: sc.n, viewers: v.status, waited_ms: v.waited_ms, changed: onLines.join('\n') !== lines.join('\n') }))
     }
-    if (isTimeoutStatus(r.status)) timeouts.push({ batch, n: sc.n, creator: sc.creator, status: r.status, at: new Date().toISOString() })
     console.log(`${variants.length > 1 ? `[${batch}] ` : ''}#${sc.n} panel/${sc.mode}/${sc.label}/${sc.body.goal} → ${r.status} gate=${bp?.invention_gate?.outcome ?? '-'} I=${bp?.invention_gate?.before?.I ?? '-'} asked=${qrec.questions_asked} used=${qrec.question_use.used}/${qrec.question_use.answered}`)
    }
   }
@@ -672,7 +701,7 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
     console.log(`::notice title=panel-cost${v.suffix}::est $${end.usd.toFixed(3)} for ${end.scripts} scripts, $${(end.usd / Math.max(1, end.scripts)).toFixed(4)}/script (UNCONFIRMED prices)`)
   }
   // Timeouts and gateway errors, apart from writer failures, each with its time.
-  console.log(`::notice title=panel-timeouts::${JSON.stringify({ count: timeouts.length, by_batch: Object.fromEntries(variants.map((v) => [`${batch0}${v.suffix}`, timeouts.filter((t) => t.batch === `${batch0}${v.suffix}`).length])), items: timeouts })}`)
+  console.log(`::notice title=panel-timeouts::${JSON.stringify({ count: timeouts.length, scripts_collected: timeouts.filter((t) => t.script_collected).length, by_batch: Object.fromEntries(variants.map((v) => [`${batch0}${v.suffix}`, timeouts.filter((t) => t.batch === `${batch0}${v.suffix}`).length])), items: timeouts })}`)
   if (real.decision.mode === 'full') {
     const { data: rs } = await admin.from('script_batch_results').select('generation_id').eq('batch', batch).gte('n', 0).not('generation_id', 'is', null)
     console.log(`::notice title=panel-realistic-cost::${JSON.stringify({ by_caller_model: await realisticCostReport(admin, (rs ?? []).map((r) => r.generation_id), startedAt), extras_use: real.ledger.report() })}`)
