@@ -63,7 +63,7 @@ describe('FACTS_ONLY_WRITER wiring', () => {
     const block = EDGE.slice(EDGE.indexOf("if (factsOnlyNow() && blueprint && typeof blueprint === 'object'"), EDGE.indexOf("traceBeats('shipped',"))
     expect(block).toContain('dropRepeatedOpening(')
     expect(block).toContain('suppliedKnowledgeIds = suppliedKnowledgeIds.filter((id) => usedIds.has(id))')
-    expect(block).toContain("const thin0 = scriptShipThin(bpo.script as Array<{ line?: unknown }>)")
+    expect(block).toContain("const thinOld = scriptShipThin(bpo.script as Array<{ line?: unknown }>)")
     expect(block).toContain("const fc = finalCheck(")
     expect(block).toContain("await refundOnce('facts_only_thin')")
     expect(block).toMatch(/code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, thin: true/)

@@ -38,7 +38,7 @@ import { panelFinalPass } from '../generated/panelFinalPass.js'
 import { setUrlSafeSplitting } from '../generated/urlSafe.js'
 import { scriptCleanupV1, finalPassCuts } from '../generated/scriptCleanupV1.js'
 import { writerItems, styleItems, backgroundItems, traceAndCut, traceHooks, polishFactsOnly, scriptThin, finalCheck } from '../generated/factsOnly.js'
-import { checkAgainstPlan, type BeatPlan } from '../generated/finalWriter.js'
+import { checkAgainstPlan, finalScriptThin, type BeatPlan } from '../generated/finalWriter.js'
 
 const PANEL_STORY_ORIGINS = new Set(['her_story', 'her_answer'])
 /** ⚖️ PANEL FINAL PASS (panel 13b, 9 Nov). Runs right after the QC, only when
@@ -125,7 +125,8 @@ export function applyFactsOnly(bp: Record<string, unknown>, extra: Record<string
       // through the same check and that result is used if it is longer. The
       // server's script is never restored as it stood.
       let rechecked: { worker_words: number; worker_lines: number; server_lines: number; used: 'server_rechecked' | 'worker' } | null = null
-      if (approved && approvedW && (thinW.thin || thinW.lines < approvedW.lines)) {
+      // Thin on the final path: under 40 spoken words or under 3 spoken sentences.
+      if (approved && approvedW && (finalScriptThin(checked as Array<{ line?: unknown; section?: unknown }>).thin || thinW.lines < approvedW.lines)) {
         const ckS = checkAgainstPlan(approved.script as Array<Record<string, unknown>>, plan, items, ckOpts)
         const serverChecked = polishFactsOnly(ckS.beats as Array<Record<string, unknown> & { line?: unknown }>).beats
         const thinS = scriptThin(serverChecked as Array<{ line?: unknown; section?: unknown }>)
