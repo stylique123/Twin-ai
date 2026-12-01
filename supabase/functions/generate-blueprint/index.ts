@@ -114,7 +114,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, saidWithoutChosen, finalGapStep, buildBeatPlan, renderBeatPlan, checkAgainstPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, saidWithoutChosen, finalGapStep, finalNextSteps, buildBeatPlan, renderBeatPlan, checkAgainstPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -7215,8 +7215,18 @@ async function handle(req: Request): Promise<Response> {
   // final writer. It runs on the facts-only wiring (so `factsOnlyNow()` is true
   // under it) and every difference from that path is behind that switch.
   // Off = nothing below changes for anyone.
-  const finalNow = (): boolean => finalWriterOn(Deno.env.get('FINAL_WRITER'), trialOn)
-  const factsOnlyNow = (): boolean => finalNow() || factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn)
+  // `writer: 'old'` (panel compare runs): a TEST account may ask for the old
+  // writer on one request, so both sides of a blind pack run without the owner
+  // flipping the flag. It can only turn the new writers OFF, never on, and is
+  // read only where the flags already apply (trialOn), so it does nothing for
+  // a real creator.
+  const writerOld = (): boolean => trialOn && (body as { writer?: unknown }).writer === 'old'
+  const finalNow = (): boolean => finalWriterOn(Deno.env.get('FINAL_WRITER'), trialOn) && !writerOld()
+  const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn) && !writerOld())
+  // Final writer: the stories that led her recent scripts (rotation at the story choice).
+  let fwRecentLeads = new Map<string, number>()
+  let fwGapWords = 0
+  let fwLead: { id: string; text: string } | null = null
   // Final writer: the stories of this script, where the request is in the flow, and what it is written from.
   let fwSel: StorySelection = { lead: null, support: null, link: null, others: [] }
   let fwFlow: FlowState = 'first_build'
@@ -9483,11 +9493,18 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       const angleRaw = (body as { angle?: unknown }).angle
       const angleGist = angleRaw && typeof angleRaw === 'object' ? String((angleRaw as { gist?: unknown }).gist ?? '').trim() : ''
       // The whole step is one shared function (finalGapStep), so its test is the test of this path.
-      const gs = finalGapStep({ req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, closedKeys, items: foItemsGap, ledger: gapLedger, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate })
+      try {
+        const { data: led } = await admin.from('generations').select('lead:blueprint->facts_only->plan->>lead').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
+        for (const r of (led ?? []) as Array<{ lead?: unknown }>) if (typeof r.lead === 'string' && r.lead) fwRecentLeads.set(r.lead, (fwRecentLeads.get(r.lead) ?? 0) + 1)
+      } catch { /* a failed read rotates on recent use only */ }
+      const bandG = checkWordBand([], profileForSeconds(body.target_seconds, false))
+      const gs = finalGapStep({ recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, closedKeys, items: foItemsGap, ledger: gapLedger, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate })
       fwSel = gs.sel
       foChosenStoryId = fwSel.lead
       for (const [k, v] of gs.storyOf) foStoryOf.set(k, v)
       fwFlow = gs.flow
+      fwGapWords = gs.planWords
+      fwLead = gs.lead
       const pf = gs.plan
       if (pf.action === 'write') fwFrom = pf.from
       dFinal = pf
@@ -9497,7 +9514,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     console.log(JSON.stringify({ event: 'facts_only_gap', action: d.action, tier: d.action === 'ask' ? d.tier : null, questions: d.action === 'ask' ? d.questions.length : 0, skip, answered_here: answeredHere }))
     if (d.action === 'stop') {
       // Almost nothing real fits. Stop with a clear next step (#1374).
-      const steps = thinNextSteps(foReq, missingNeedKinds(foReq, foItemsGap, { ledger: gapLedger }))
+      const steps = finalNow() ? finalNextSteps(foReq, fwLead, foItemsGap, fwGapWords) : thinNextSteps(foReq, missingNeedKinds(foReq, foItemsGap, { ledger: gapLedger }))
       console.log(JSON.stringify({ event: 'facts_only_next_steps', where: 'gap', kinds: steps.map((x) => x.kind) }))
       return json(thinStopBody(steps, false), 409)
     }
@@ -10884,7 +10901,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // decided here, at the choice); no story is held back from her material.
     if (finalNow() && !chosenRows) {
       const rowsF = storyRowsOf((kRows as Array<{ id?: unknown; kind?: unknown; text?: unknown; basis?: unknown; product_entity_id?: unknown }>).filter((k) => k.basis !== 'inferred' && k.kind !== 'covered'), STORY_KINDS).map((k) => ({ id: k.id, kind: k.kind, text: k.text, product_id: k.product_entity_id }))
-      fwSel = selectStories(rowsF, String(reference_note ?? ''), { recent: recentStorySupply, product: ownedEntity ? { id: String((ownedEntity as { id?: unknown }).id ?? ''), name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, restAfter: STORY_REST_AFTER })
+      fwSel = selectStories(rowsF, String(reference_note ?? ''), { recent: recentStorySupply, recentLeads: fwRecentLeads, product: ownedEntity ? { id: String((ownedEntity as { id?: unknown }).id ?? ''), name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, restAfter: STORY_REST_AFTER })
       for (const r of rowsF) if (!STORY_KINDS.has(String(r.kind ?? ''))) foStoryOf.set(String(r.id), String(r.id))
     }
     const foNamed = factsOnlyNow() && !chosenRows
@@ -18588,7 +18605,7 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
         if (q) await admin.from('question_asks').insert({ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }).then(() => {}, () => {})
         return json(q
           ? { code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, thin: true, error: 'One specific question first: what you have told Twin is not enough for this script yet.', questions: [{ field: q.key, kind: q.kind, question: q.question }] }
-          : thinStopBody(thinNextSteps(foReqT), true), 409)
+          : thinStopBody(finalNow() ? finalNextSteps(foReqT, fwLead ?? (foItems.find((it) => it.id === fwPlan?.lead) ?? null), foItems, fwPlan?.words ?? 0) : thinNextSteps(foReqT), true), 409)
       }
       if (optional) {
         bpo.facts_only_question = { field: optional.key, kind: optional.kind, question: optional.question, optional: true }

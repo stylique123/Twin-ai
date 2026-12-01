@@ -7,7 +7,7 @@ const WORKER = readFileSync(new URL('../../../../../../worker/src/jobs/invention
 
 describe('FACTS_ONLY_WRITER wiring', () => {
   it('the switch reads only the env value, through factsOnlyWriterOn, for trial accounts', () => {
-    expect(EDGE).toContain("const factsOnlyNow = (): boolean => finalNow() || factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn)")
+    expect(EDGE).toContain("const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn) && !writerOld())")
   })
   it('every facts-only step on the edge sits behind factsOnlyNow()', () => {
     for (const needle of [

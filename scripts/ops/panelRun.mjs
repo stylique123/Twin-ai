@@ -507,7 +507,8 @@ export async function runPanel({ url, anon, service, batch, limit = Infinity, pa
     const refBody = sc.reference ? { transcript_id: await storeFictionalReference(admin, sc.owner_id, sc.reference) } : {}
     // compare-3: the skip path ("Skip and write now") on every 5th request.
     const skipPath = (sc.request_n ?? sc.n) % 5 === 4
-    let body = { ...sc.body, ...(skipPath ? { skip_questions: true } : {}), ...refBody, ...(process.env.BATCH_LENGTHEN === 'on' ? {} : { lengthen: false }), ...armBody(accounts, sc.request_n ?? sc.n), ...realisticBody(real, sc), ...(sc.quality_profile ? { quality_profile: sc.quality_profile } : {}), idempotency_key: `${batch}-${sc.n}` }
+    // PANEL_WRITER=old: this batch asks for the old writer on every request (test accounts only; the edge ignores it for anyone else).
+    let body = { ...sc.body, ...(process.env.PANEL_WRITER === 'old' ? { writer: 'old' } : {}), ...(skipPath ? { skip_questions: true } : {}), ...refBody, ...(process.env.BATCH_LENGTHEN === 'on' ? {} : { lengthen: false }), ...armBody(accounts, sc.request_n ?? sc.n), ...realisticBody(real, sc), ...(sc.quality_profile ? { quality_profile: sc.quality_profile } : {}), idempotency_key: `${batch}-${sc.n}` }
     const post = async () => {
       const t0 = Date.now()
       const res = await fetch(`${url}/functions/v1/generate-blueprint`, {

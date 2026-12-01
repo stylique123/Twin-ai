@@ -14,7 +14,7 @@
 // meaning check is `overlap`.
 import { overlap } from './meaningOverlap.js'
 import {
-  chooseStory, eventFit, pieceQuestion, questionRulesOk, relevantItems, needsFor, foSlug,
+  chooseStory, eventFit, pieceQuestion, questionRulesOk, relevantItems, needsFor, foSlug, knownPieces, storyAnchor, NEXT_STEP_PLACES,
   FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO, ORPHAN_OPENER,
   feelingsOf, productScope, otherProductWords, ctaCheck, numbersOf, statesAFact, resolveSourceIds, scriptThin,
   type FoQuestion, type FoRequest, type WriterItem,
@@ -103,14 +103,24 @@ export interface StorySelection { lead: string | null; support: string | null; l
  * lead and fits the request); a story used in `restAfter` of her recent
  * scripts never supports. Every other story is listed in `others`.
  */
-export function selectStories(rows: readonly StoryRow[], note: string, opts: { recent?: ReadonlyMap<string, number>; product?: { id: string; name: string } | null; restAfter?: number } = {}): StorySelection {
+export function selectStories(rows: readonly StoryRow[], note: string, opts: { recent?: ReadonlyMap<string, number>; /** Stories that LED one of her recent scripts (story id → times). */ recentLeads?: ReadonlyMap<string, number>; product?: { id: string; name: string } | null; restAfter?: number } = {}): StorySelection {
   const recent = opts.recent ?? new Map<string, number>()
   const restAfter = opts.restAfter ?? 2
   const ids = rows.map((r) => String(r?.id ?? '')).filter(Boolean)
-  let lead = chooseStory(rows, note, recent)?.id ?? null
+  // Rotation is about what a script was BUILT ON. A story told as the
+  // supporting story last time has not led yet, so "used recently" alone
+  // cannot separate two stories that were told together (final-proof-2: the
+  // repeat of request 6 shipped the same script). A story that led recently
+  // gives way to one that fits about as well and has not; with no record of
+  // leads, recent use decides as before.
+  const leads = opts.recentLeads
+  const ledBefore = leads && [...leads.values()].some((n) => n > 0)
+  const ledMap = new Map(rows.map((r) => String(r?.id ?? '')).filter((id) => id && (leads?.get(id) ?? 0) > 0).map((id) => [id, (leads!.get(id) ?? 0) * 100 + (recent.get(id) ?? 0)] as [string, number]))
+  let lead = chooseStory(rows, note, ledBefore ? ledMap : recent)?.id ?? null
   if (!lead && opts.product) {
+    const led = (id: unknown) => leads?.get(String(id)) ?? 0
     const linked = rows.filter((r) => String(r?.id ?? '') && productLinked(r, opts.product))
-      .sort((a, b) => (recent.get(String(a.id)) ?? 0) - (recent.get(String(b.id)) ?? 0) || String(a.id).localeCompare(String(b.id)))
+      .sort((a, b) => led(a.id) - led(b.id) || (recent.get(String(a.id)) ?? 0) - (recent.get(String(b.id)) ?? 0) || String(a.id).localeCompare(String(b.id)))
     lead = linked[0] ? String(linked[0].id) : null
   }
   if (!lead) return { lead: null, support: null, link: null, others: ids }
@@ -166,7 +176,7 @@ export function saidWithoutChosen(said: readonly string[], chosenTexts: readonly
 export type FinalPlan =
   | { action: 'ask'; tier: 'deepen' | 'gaps' | 'first_story'; story: string | null; questions: FoQuestion[] }
   | { action: 'write'; story: string | null; from: 'material' | 'product_facts' }
-  | { action: 'stop' }
+  | { action: 'stop'; /** Stopped before asking: even a good answer would leave too little. */ reason?: 'too_thin_to_ask' }
 /** The generic wording the final writer never asks. */
 export const GENERIC_QUESTION = /^what is the moment behind\b/i
 const quote = (t: string) => `"${t.replace(/\s+/g, ' ').trim().slice(0, 80)}"`
@@ -271,13 +281,16 @@ export interface GapStepInput {
   ledger?: readonly LedgerItem[]
   storyKinds: ReadonlySet<string>
   recent?: ReadonlyMap<string, number>
+  recentLeads?: ReadonlyMap<string, number>
+  /** The word budget of the requested length (for the estimate of what her material holds). */
+  budget?: { words: number; min: number; max: number }
   restAfter?: number
   excludedIds?: ReadonlySet<string>
   skip?: boolean
   answeredHere?: boolean
   regenerate?: boolean
 }
-export interface GapStepResult { sel: StorySelection; plan: FinalPlan; flow: FlowState; /** Saved answer or story-like fact → the story it belongs to. */ storyOf: Map<string, string> }
+export interface GapStepResult { sel: StorySelection; plan: FinalPlan; flow: FlowState; /** Saved answer or story-like fact → the story it belongs to. */ storyOf: Map<string, string>; /** Words her material holds for this request, before any answer. */ planWords: number; lead: { id: string; text: string } | null }
 /**
  * The whole question step of the final writer, from the rows the edge reads.
  * The edge calls only this, so the test of this function is the test of the
@@ -288,7 +301,7 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   const excluded = i.excludedIds ?? new Set<string>()
   const rows = storyRowsOf(i.knowledgeRows.filter((k) => k.basis !== 'inferred' && k.kind !== 'covered' && k.sensitive !== true && !k.creator_excluded_at && !excluded.has(String(k.id ?? ''))), i.storyKinds)
     .map((k) => ({ id: k.id, kind: k.kind, text: k.text, product_id: k.product_entity_id }))
-  const sel = selectStories(rows, i.req.note, { recent: i.recent, product: i.req.product, restAfter: i.restAfter })
+  const sel = selectStories(rows, i.req.note, { recent: i.recent, recentLeads: i.recentLeads, product: i.req.product, restAfter: i.restAfter })
   const storyOf = new Map<string, string>()
   const savedByStory = new Map<string, string[]>()
   for (const r of i.savedRows) {
@@ -311,7 +324,41 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
     storyTexts: rows.map((r) => String(r.text ?? '')), savedForLead: sel.lead ? savedByStory.get(sel.lead) ?? [] : [],
   })
   const flow: FlowState = i.skip ? 'skipped' : i.answeredHere ? 'answered' : i.regenerate ? 'regenerate' : 'first_build'
-  return { sel, plan, flow, storyOf }
+  const lead = leadRow ? { id: String(leadRow.id), text: String(leadRow.text ?? '') } : null
+  // What her material holds for this request today. A question that deepens a
+  // story adds a sentence; when everything that fits is still far under the
+  // bar, no answer to it can produce a script, so she is not asked: the stop
+  // names what to add instead (final-proof-2, Quiet Loom repeat).
+  const planWords = buildBeatPlan(i.items, { sel, storyOf, note: i.req.note, product: i.req.product ?? null, budget: i.budget ?? { words: 140, min: 119, max: 154 } }).words
+  if (plan.action === 'ask' && plan.tier === 'deepen' && planWords < ASK_NEEDS_WORDS) return { sel, plan: { action: 'stop', reason: 'too_thin_to_ask' }, flow, storyOf, planWords, lead }
+  return { sel, plan, flow, storyOf, planWords, lead }
+}
+/** Fewer planned words than this plus a typical answer cannot reach the 40-word bar: asking would only cost her an answer. */
+export const ASK_NEEDS_WORDS = 26
+/**
+ * What to add, exactly, when there is too little to write: the pieces her
+ * story does not hold yet (named for that story), then the kinds of material
+ * the request has none of. Never a generic "add more".
+ */
+export function finalNextSteps(req: FoRequest, lead: { text: string } | null, items: readonly WriterItem[], planWords = 0): Array<{ kind: 'story' | 'product_fact' | 'opinion' | 'steps'; suggestion: string; where: { path: string; label: string } }> {
+  const create = { ...NEXT_STEP_PLACES.create }
+  const out: Array<{ kind: 'story' | 'product_fact' | 'opinion' | 'steps'; suggestion: string; where: { path: string; label: string } }> = []
+  const topic = `"${String(req.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || req.product?.name || 'this video'}"`
+  if (lead) {
+    const known = knownPieces(lead.text)
+    const ask: Record<string, string> = { result: 'what changed because of it', lesson: 'what you learned from it', who: 'who else was part of it', number: 'one exact number in it (how many, how long or how much)', feeling: 'how you felt in that moment', when: 'when it happened' }
+    const missing = (['result', 'lesson', 'who', 'number', 'feeling', 'when'] as const).filter((p) => !known.has(p)).slice(0, 3)
+    const anchor = storyAnchor(lead.text)
+    const short = lead.text.trim().split(/\s+/).length
+    out.push({ kind: 'story', suggestion: `Your story "${anchor}…" is ${short} words${planWords ? `, and everything that fits ${topic} comes to about ${planWords}` : ''}. Tell more of it${missing.length ? `: ${missing.map((p) => ask[p]).join(', ')}` : ': what happened before and after'}.`, where: create })
+  } else {
+    out.push({ kind: 'story', suggestion: `Tell Twin one real story for ${topic} in a few sentences: what happened, in what order, and how it ended.`, where: create })
+  }
+  const fits = (it: WriterItem) => overlap(it.text, String(req.note ?? '')) > 0
+  if (!items.some((it) => it.opinion && fits(it))) out.push({ kind: 'opinion', suggestion: `Say what you think about ${topic} and why, in your own words.`, where: create })
+  if (!items.some((it) => it.layer === 'fact' && it.origin === 'her_fact' && !it.profile && fits(it))) out.push({ kind: 'steps', suggestion: `Add how you actually do it for ${topic}: your steps, your routine or your rule.`, where: create })
+  if (req.product?.id && !items.some((it) => it.origin === 'product_fact' && it.productId === req.product!.id)) out.push({ kind: 'product_fact', suggestion: `Add one fact about ${req.product.name} to its page: what it is, what it does, or what it costs.`, where: { ...NEXT_STEP_PLACES.products } })
+  return out.slice(0, 4)
 }
 /** The thin stop of the final writer never asks: the question step already ran. Kept as a function so the edge and the tests share the rule. */
 export function finalThinStopAsks(): false { return false }
@@ -341,7 +388,9 @@ export function cleanHerText(text: string): string {
     })
   }
   t = t
-    .replace(/,\s*(?:um+|uh+|erm+|like|you know|sort of|kind of)\s*,/gi, ',')
+    // ", like," inside a clause ("kept, like, answering", "was, like, a typo") joins it; between phrases it leaves one comma.
+    .replace(/\b(kept|keep|keeps|was|were|is|are|been|just|really|and|so|of|to|a|the|it's|its|had|have|got)\s*,\s*like\s*,\s*/gi, '$1 ')
+    .replace(/,\s*(?:um+|uh+|erm+|like|you know|sort of)\s*,/gi, ',')
     .replace(/\b(?:um+|uh+|erm+)\b[,.]?\s*/gi, '')
     .replace(/\b(in|just|was|is|were|at|about)\s+like\s+(?=(?:the|a|an|\d|[a-z]+ing)\b)/gi, '$1 ')
     .replace(/\bjust,\s*(?=[a-z]+ing\b)/gi, 'just ')
@@ -478,6 +527,16 @@ export function buildBeatPlan(items: readonly WriterItem[], opts: BeatPlanOpts):
   }
   const offer = items.find((it) => usable(it) && it.origin === 'offer' && (!targetId || !it.productId || it.productId === targetId))
   if (offer && (targetId || opts.productFactsOnly)) add('cta', offer, offer.text.replace(/\s+/g, ' ').trim(), false)
+  // A spoken aside ("mind you") is said once per script; a later one goes, and its commas close up properly.
+  const ASIDE = /,\s*(mind you|you know|to be fair|as it does|as ever)\s*(,|(?=[.!?]$))/gi
+  const asides = new Set<string>()
+  for (const b of beats) {
+    b.text = b.text.replace(ASIDE, (m, a: string, tail: string) => {
+      const k = a.toLowerCase()
+      if (!asides.has(k)) { asides.add(k); return m }
+      return tail === ',' ? ',' : ''
+    }).replace(/\s{2,}/g, ' ')
+  }
   // Her spoken tic ("In my experience,") opens at most one beat.
   let tic = false
   for (const b of beats) if (TIC.test(b.text)) { if (tic) { const rest = b.text.replace(TIC, ''); b.text = rest.charAt(0).toUpperCase() + rest.slice(1) } tic = true }
@@ -634,7 +693,8 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
       if (!best) {
         // A line that leans on what came before ("It was just…", "So remember…") with no planned beat is an orphan.
         const plain = !ORPHAN_OPENER.test(sentence) && !statesAFact(sentence) && !FIRST_PERSON_PRONOUN.test(sentence) && !ADVICE.test(sentence) && !SECOND_PERSON.test(sentence) && !ANNOUNCE.test(sentence) && addedToBeat(sentence, [allText]).words.length === 0
-        if (plain && connecting < 1) { connecting++; keep(sentence, 'connecting', null) } else cut(sentence, 'cut_no_plan')
+        // A fragment with no planned beat ("Replies drafted.", "Soft grey.") is not a line.
+        if (plain && wc(sentence) >= 4 && connecting < 1) { connecting++; keep(sentence, 'connecting', null) } else cut(sentence, 'cut_no_plan')
         continue
       }
       const { pb, add } = best
