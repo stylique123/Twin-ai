@@ -38,6 +38,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'renderFactsOnlyBlock(finalNow() ? emphasise(foItems, fwSel, { targetProductId: pid }) : foItems, foStyle, foBackground)',
       '        if (finalNow()) {\n          const ansF',
       'const chosenTexts = finalNow() ? (knowledgeRows',
+      '    if (!finalNow()) return false\n    const v = finalModelCall(step, Date.now() - reqStartedAt)',
       'const steps = finalNow() ? finalNextSteps(foReq, fwLead, foItemsGap, fwGapWords) : thinNextSteps(',
       ': thinStopBody(finalNow() ? finalNextSteps(foReqT,',
       'renderRecentlySaid(finalNow() ? saidWithoutChosen(said, chosenTexts) : said, hooksBefore, { strict: trialOn })',
@@ -79,6 +80,27 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     // No value turns a writer ON: the switches still need their env flag and trialOn.
     expect(finalWriterOn(undefined, true)).toBe(false)
     expect(finalWriterOn('on', false)).toBe(false)
+  })
+  it('final path: the line-rewrite and script-read model calls are not made, and every skip is recorded', () => {
+    // One switch decides; off the final path it never skips anything.
+    expect(EDGE).toMatch(/const fwCallSkipped = \(step: string\): boolean => \{\n    if \(!finalNow\(\)\) return false/)
+    for (const site of [
+      "entFails = fwKeep('entitlement_repair', entFails)",
+      "if (fwKeep('number_leak', leaks).length) {",
+      "if (fwKeep('reference_overlap', overlaps).length > 0) {",
+      "&& !fwCallSkipped('product_too_early')) {",
+      "const flagged = fwKeep('personal_use', personalUseViolations(gateBeats))",
+      "const flagged = fwKeep('voice', voiceViolations(vBeats, rules, vProfile.vocabulary))",
+      "const misses = fwKeep('voice_card', voiceCardMisses(voiceCard, lines))",
+      "if (fwKeep('voice_rhythm', idx).length) {",
+      "const flagged = fwKeep('role_claim', beats.map(",
+      '  const optionalPassTime = (step: string): boolean => {\n    if (fwCallSkipped(step)) return false',
+    ]) expect(EDGE, site).toContain(site)
+    expect(EDGE).toContain('calls_skipped: fwSkippedCalls, elapsed_ms: Date.now() - reqStartedAt')
+    // The single check itself is never behind the budget or an optional pass.
+    const block = EDGE.slice(EDGE.indexOf('if (finalNow() && fwPlan) {'), EDGE.indexOf('      } else {\n        let foPolish: unknown = null'))
+    expect(block).toContain('checkAgainstPlan(')
+    expect(block).not.toMatch(/optionalPassTime|fwCallSkipped/)
   })
   it('the worker only reads the support story from the job; absent, the check is unchanged', () => {
     // The final writer's check and its 'checked' status run only when the job says final_writer.

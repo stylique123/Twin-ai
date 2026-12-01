@@ -114,7 +114,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, saidWithoutChosen, finalGapStep, finalNextSteps, buildBeatPlan, renderBeatPlan, checkAgainstPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, saidWithoutChosen, finalGapStep, finalNextSteps, finalModelCall, buildBeatPlan, renderBeatPlan, checkAgainstPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -7226,6 +7226,8 @@ async function handle(req: Request): Promise<Response> {
   // Final writer: the stories that led her recent scripts (rotation at the story choice).
   let fwRecentLeads = new Map<string, number>()
   let fwGapWords = 0
+  // Final writer: the model calls this request did not make (line rewrites, reads, and anything the time budget cut).
+  const fwSkippedCalls: Array<{ step: string; reason: string; at_ms: number }> = []
   let fwLead: { id: string; text: string } | null = null
   // Final writer: the stories of this script, where the request is in the flow, and what it is written from.
   let fwSel: StorySelection = { lead: null, support: null, link: null, others: [] }
@@ -7314,7 +7316,22 @@ async function handle(req: Request): Promise<Response> {
   const factsOnlyGateExtras = (): Record<string, unknown> => (factsOnlyNow()
     ? { word_budget: undefined, facts_only: true, facts_only_centerpiece: foChosenStoryId, ...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, measure_only: true } : {}), facts_only_answer_ids: foAnswerIdsOf(body.readiness_answers), facts_only_story_of: Object.fromEntries(foStoryOf), facts_only_layers: { style: foStyle.map((x) => x.text), background: foBackground.map((x) => x.text), names: [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim()) } }
     : {})
+  // FINAL_WRITER: the line-rewrite and script-read model calls are not made (the
+  // single check handles an unsupported line), and any other optional model
+  // call is made only with 30 seconds or more left before the 150-second limit.
+  // Every skip is recorded on the blueprint.
+  const fwCallSkipped = (step: string): boolean => {
+    if (!finalNow()) return false
+    const v = finalModelCall(step, Date.now() - reqStartedAt)
+    if (v.allowed) return false
+    fwSkippedCalls.push({ step, reason: v.reason, at_ms: Date.now() - reqStartedAt })
+    console.log(JSON.stringify({ event: 'final_writer_call_skipped', step, reason: v.reason, elapsed_ms: Date.now() - reqStartedAt }))
+    return true
+  }
+  /** The flagged lines a repair call would rewrite: none on the final path (the call is not made). */
+  const fwKeep = <A extends readonly unknown[]>(step: string, xs: A): A => (xs.length && fwCallSkipped(step) ? ([] as unknown as A) : xs)
   const optionalPassTime = (step: string): boolean => {
+    if (fwCallSkipped(step)) return false
     // FACTS_ONLY_WRITER: no lengthen passes (length follows her material) and no
     // payoff repair (a model rewrite that can add what she never said). Dropped,
     // not deferred: the worker never runs them, and the blueprint says so.
@@ -14659,6 +14676,8 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
       ...platformCtaFailuresInline(declared, voice?.platform),
       ...particularFailuresInline(declared, suppliedForCheck),
     ]
+    // FINAL_WRITER: no entitlement rewrite and no beat asks; the single check replaces an unsupported line with her own words.
+    entFails = fwKeep('entitlement_repair', entFails)
     const creatorQuestions: string[] = []
     if (entFails.length) {
       console.warn(JSON.stringify({
@@ -15185,7 +15204,7 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
         readMechanism((ref?.structure as Record<string, unknown> | null)?.mechanism)
           ?.enumeration?.count ?? null,
       )
-      if (leaks.length) {
+      if (fwKeep('number_leak', leaks).length) {
         console.warn(JSON.stringify({
           event: 'reference_claim_leak',
           leaks: leaks.length,
@@ -15257,7 +15276,7 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
           declared as Array<{ line?: unknown }>, refText,
         )
         referencePhraseOverlap = { found: overlaps.length, repaired: 0 }
-        if (overlaps.length > 0) {
+        if (fwKeep('reference_overlap', overlaps).length > 0) {
           console.warn(JSON.stringify({
             event: 'reference_phrase_overlap',
             found: overlaps.length,
@@ -15838,7 +15857,7 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
           const pWords = pName.replace(/\(.*?\)/g, ' ').split(/[^A-Za-z]+/).filter((w) => w.length >= 4 && !/^(the|and|with|from|your|this)$/i.test(w))
           const linesNow = beatsNow.map((b) => (typeof b?.line === 'string' ? b.line : ''))
           const before = ownedEntity && pWords.length ? arcCheck(linesNow, pWords, videoArc) : null
-          if (before && before.reason === 'product_too_early' && linesNow.length >= 3) {
+          if (before && before.reason === 'product_too_early' && linesNow.length >= 3 && !fwCallSkipped('product_too_early')) {
             const spokenIdx = linesNow.map((l, i) => (l.trim() ? i : -1)).filter((i) => i >= 0)
             const allowedAt = Math.ceil(videoArc.productFirstAtLeast * (spokenIdx.length - 1))
             const early = spokenIdx.slice(0, allowedAt)
@@ -16025,7 +16044,7 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
       const gateBeats = Array.isArray(declared) ? declared as Array<{ line?: unknown }> : []
       const gateEntity = ownedEntity as { name?: unknown; personal_use?: unknown } | null
       if (!chosenBrand && personalUseGateApplies(gateEntity?.personal_use as string | null, !!gateEntity)) {
-        const flagged = personalUseViolations(gateBeats)
+        const flagged = fwKeep('personal_use', personalUseViolations(gateBeats))
         if (flagged.length > 0) {
           let repaired = 0, dropped = 0
           try {
@@ -16085,7 +16104,7 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
       const vBeats = Array.isArray(declared) ? declared as Array<{ line?: unknown }> : []
       const vProfile = (vp ?? {}) as { donts?: unknown; vocabulary?: unknown; tone?: unknown }
       const rules = voiceRules(vProfile.donts)
-      const flagged = voiceViolations(vBeats, rules, vProfile.vocabulary)
+      const flagged = fwKeep('voice', voiceViolations(vBeats, rules, vProfile.vocabulary))
       let repaired = 0
       if (flagged.length > 0) {
         try {
@@ -16111,7 +16130,7 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
       // The voice card's cleanup: lines carrying a phrase she never uses are
       // rewritten toward her card; a rewrite that still misses is not kept.
       if (voiceCard) {
-        const misses = voiceCardMisses(voiceCard, lines)
+        const misses = fwKeep('voice_card', voiceCardMisses(voiceCard, lines))
         let cardRepaired = 0
         if (misses.length > 0) {
           try {
@@ -16142,7 +16161,7 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
             const before = voiceCheck(voiceCard, now)
             const idx = before.pass ? [] : rhythmMisses(voiceCard, now).slice(0, 4)
             let rhythmKept = 0
-            if (idx.length) {
+            if (fwKeep('voice_rhythm', idx).length) {
               const fixed = await callModel(apiKey, VOICE_REPAIR_SYSTEM, voiceRhythmRepairPrompt(voiceCard, vBeats, idx), REPAIR_SCHEMA)
               const want = new Set(idx)
               for (const r of parseRepairRewrites(fixed)) {
@@ -17579,7 +17598,7 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
       // material never names is dropped; the script is shorter, not wrong.
       if (Array.isArray(bp.script)) {
         const beats = bp.script as Array<Record<string, unknown>>
-        const flagged = beats.map((b, i) => ({ i, claims: typeof b?.line === 'string' ? unconfirmedRoleClaims(b.line, lateIdentityText) : [] })).filter((x) => x.claims.length)
+        const flagged = fwKeep('role_claim', beats.map((b, i) => ({ i, claims: typeof b?.line === 'string' ? unconfirmedRoleClaims(b.line, lateIdentityText) : [] })).filter((x) => x.claims.length))
         // ⚠️ OWNER: a dropped line can leave a gap. Each flagged line is first
         // rewritten without the claim (same point, same place in the story);
         // the rewrite must pass the same check and bring no new number, or
@@ -18490,7 +18509,7 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
           const usedIds = new Set((bpo.script as Array<{ source_ids?: unknown }>).flatMap((b) => (Array.isArray(b.source_ids) ? b.source_ids.map(String) : [])))
           suppliedKnowledgeIds = suppliedKnowledgeIds.filter((id) => usedIds.has(id))
           if (Array.isArray(bpo.shot_list)) bpo.shot_list = syncShotListSpokenText(bpo.shot_list as Array<{ spoken_text?: unknown }>, bpo.script as Array<{ line?: unknown }>).shots
-          bpo.facts_only = { final_writer: true, layers_handed: layerCounts(foItems, foStyle, foBackground), plan: { beats: fwPlan.beats.length, words: fwPlan.words, budget: fwPlan.budget, lead: fwPlan.lead, support: fwPlan.support, flow: fwFlow, from: fwFrom }, final_check: ck.record }
+          bpo.facts_only = { final_writer: true, calls_skipped: fwSkippedCalls, elapsed_ms: Date.now() - reqStartedAt, layers_handed: layerCounts(foItems, foStyle, foBackground), plan: { beats: fwPlan.beats.length, words: fwPlan.words, budget: fwPlan.budget, lead: fwPlan.lead, support: fwPlan.support, flow: fwFlow, from: fwFrom }, final_check: ck.record }
           offRequest = ck.record.off_request
           foCenter = ck.record.centerpiece
           console.log(JSON.stringify({ event: 'final_writer_check', cut: ck.record.cut, replaced: ck.record.replaced, restored: ck.record.restored, lengthened: ck.record.lengthened, words: ck.record.words, lines: ck.record.spoken_lines }))

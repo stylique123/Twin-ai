@@ -1207,7 +1207,9 @@ export function knownPieces(storyText: string, savedForStory: readonly string[] 
 }
 export const pieceKey = (storyId: string, piece: StoryPiece) => `mn:fo:piece:${storyId}:${piece}`
 /** The one question that deepens a story: the first missing piece not already asked (by key or by meaning). */
-export function pieceQuestion(story: { id: string; text: string }, ctx: { closedKeys?: readonly string[]; askedKeys?: readonly string[]; askedTexts?: readonly string[]; savedAnswers?: readonly string[]; savedForStory?: readonly string[] } = {}): FoQuestion | null {
+/** The asking part of a story question: what is asked, without the quoted story ("In your story \"…\", "). */
+export const askPart = (q: string): string => String(q ?? '').replace(/^In your story "[^"]*"[,…\s]*/, '').trim()
+export function pieceQuestion(story: { id: string; text: string }, ctx: { closedKeys?: readonly string[]; askedKeys?: readonly string[]; askedTexts?: readonly string[]; savedAnswers?: readonly string[]; savedForStory?: readonly string[]; /** Final writer: compare only what is asked, not the quoted story, for the never-repeat check. */ askPartOnly?: boolean } = {}): FoQuestion | null {
   const known = knownPieces(story.text, ctx.savedForStory ?? [])
   const anchor = storyAnchor(story.text)
   for (const p of STORY_PIECES) {
@@ -1215,7 +1217,9 @@ export function pieceQuestion(story: { id: string; text: string }, ctx: { closed
     const key = pieceKey(story.id, p)
     const q: FoQuestion = { key, kind: 'story', question: `In your story "${anchor}…", ${PIECE_ASK[p]}` }
     if ((ctx.closedKeys ?? []).includes(key) || (ctx.askedKeys ?? []).includes(key)) continue
-    if ((ctx.askedTexts ?? []).some((t) => overlap(t, q.question) >= 0.8)) continue
+    // Every question about one story quotes the same opening words; with `askPartOnly` only a
+    // question that asks the same thing ABOUT THE SAME STORY counts as a repeat.
+    if (ctx.askPartOnly ? (ctx.askedTexts ?? []).some((t) => t.includes(`"${anchor}`) && overlap(askPart(t), askPart(q.question)) >= 0.8) : (ctx.askedTexts ?? []).some((t) => overlap(t, q.question) >= 0.8)) continue
     if (QUESTION_BANNED.test(q.question)) continue
     return q
   }

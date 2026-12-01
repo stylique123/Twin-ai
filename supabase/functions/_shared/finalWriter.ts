@@ -229,7 +229,7 @@ export function planFinal(req: FoRequest, items: readonly WriterItem[], opts: Fi
   }
   // A story fits: one question that deepens it, or none.
   if (lead) {
-    const q = pieceQuestion(lead, { ...ctx, savedForStory: opts.savedForLead ?? [] })
+    const q = pieceQuestion(lead, { ...ctx, savedForStory: opts.savedForLead ?? [], askPartOnly: true })
     return q && allowed(q, req, ctx, []) ? { action: 'ask', tier: 'deepen', story: lead.id, questions: [q] } : { action: 'write', story: lead.id, from: 'material' }
   }
   // Stories on file, none fits this request.
@@ -250,8 +250,12 @@ function allowed(q: FoQuestion, req: FoRequest, ctx: Parameters<typeof questionR
   // check against saved answers would then reject every such question. What
   // is already known about a story is decided by `pieceQuestion` (its text
   // and the answers saved for it); here only keys and wordings are checked.
+  // The same holds for the never-repeat check on wordings: two questions about one
+  // story share its quoted opening, so the wording check would block every second
+  // question about a story (final-proof-3, request 18). `pieceQuestion` already
+  // compared the asking part for this story; the key check stays.
   const piece = /^mn:fo:piece:/.test(q.key)
-  if (!questionRulesOk(q, req, piece ? { ...ctx, savedAnswers: [] } : ctx)) return false
+  if (!questionRulesOk(q, req, piece ? { ...ctx, savedAnswers: [], askedTexts: [] } : ctx)) return false
   if (q.kind === 'story' && !/^mn:fo:piece:/.test(q.key)) {
     const ask = `${req.note ?? ''} ${req.angle ?? ''}`
     if (storyTexts.some((t) => eventFit(t, ask) > 0 || overlap(t, ask) >= 0.34)) return false
@@ -360,6 +364,27 @@ export function finalNextSteps(req: FoRequest, lead: { text: string } | null, it
   if (!items.some((it) => it.layer === 'fact' && it.origin === 'her_fact' && !it.profile && fits(it))) out.push({ kind: 'steps', suggestion: `Add how you actually do it for ${topic}: your steps, your routine or your rule.`, where: create })
   if (req.product?.id && !items.some((it) => it.origin === 'product_fact' && it.productId === req.product!.id)) out.push({ kind: 'product_fact', suggestion: `Add one fact about ${req.product.name} to its page: what it is, what it does, or what it costs.`, where: { ...NEXT_STEP_PLACES.products } })
   return out.slice(0, 4)
+}
+// ── THE TIME BUDGET OF ONE REQUEST ─────────────────────────────────────────
+// The gateway cuts a request off at about 150 seconds. The writing call takes
+// 60 to 100 of them. The model calls that used to follow it (rewrites of
+// single lines, reads of the finished script) each cost 20 to 60 more, and on
+// the final path the single check replaces what they wrote with her own
+// sentences anyway. So on the final path those calls are not made, and any
+// other optional model call is made only while at least 30 seconds are left.
+export const REQUEST_LIMIT_MS = 150_000
+export const BUDGET_RESERVE_MS = 30_000
+/** Model calls the final path never makes: rewrites of single lines and reads of the finished script. */
+export const FINAL_SKIPPED_CALLS: ReadonlySet<string> = new Set([
+  'entitlement_repair', 'number_leak', 'reference_overlap', 'product_too_early', 'personal_use', 'voice', 'voice_card', 'voice_rhythm', 'role_claim',
+  'advisory_read', 'repetition_read', 'self_review',
+])
+export type ModelCallVerdict = { allowed: true } | { allowed: false; reason: 'final_path' | 'time_budget' }
+/** Whether an optional model call may run on the final path, `elapsedMs` into the request. */
+export function finalModelCall(step: string, elapsedMs: number): ModelCallVerdict {
+  if (FINAL_SKIPPED_CALLS.has(step)) return { allowed: false, reason: 'final_path' }
+  if (REQUEST_LIMIT_MS - elapsedMs < BUDGET_RESERVE_MS) return { allowed: false, reason: 'time_budget' }
+  return { allowed: true }
 }
 /** The thin stop of the final writer never asks: the question step already ran. Kept as a function so the edge and the tests share the rule. */
 export function finalThinStopAsks(): false { return false }
