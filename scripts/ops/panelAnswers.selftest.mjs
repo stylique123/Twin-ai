@@ -129,3 +129,18 @@ console.log('panel14 answers selftest: ok')
   for (const st of [200, 409, 500, 422]) if (isTimeoutStatus(st)) throw new Error(`status ${st} is not a timeout`)
   console.log('panel answers selftest (writer variants, timeouts): ok')
 }
+{
+  // After a timeout the runner collects the script the function saved; the timeout still counts.
+  const { collectSavedScript } = await import('./panelRun.mjs')
+  const fake = (rowsByCall) => { let call = 0; const q = { select: () => q, eq: () => q, gte: () => q, order: () => q, limit: async () => ({ data: rowsByCall[Math.min(call++, rowsByCall.length - 1)] }) }; return { from: () => q, calls: () => call } }
+  const noSleep = async () => {}
+  const saved = { id: 'g1', blueprint: { script: [{ line: 'My first kiln load came out with every mug glued to the shelf.' }] } }
+  const a = fake([[], [], [saved]])
+  const got = await collectSavedScript(a, 'owner', Date.now(), { waitMs: 50_000, everyMs: 10_000, sleep: noSleep })
+  if (got?.id !== 'g1' || a.calls() !== 3) throw new Error('the saved script is collected once it appears')
+  const b = fake([[]])
+  if (await collectSavedScript(b, 'owner', Date.now(), { waitMs: 30_000, everyMs: 10_000, sleep: noSleep }) !== null) throw new Error('nothing saved in time: null, the request stays a timeout')
+  const c = fake([[{ id: 'g2', blueprint: { script: [] } }]])
+  if (await collectSavedScript(c, 'owner', Date.now(), { waitMs: 10_000, everyMs: 10_000, sleep: noSleep }) !== null) throw new Error('a generation with no script is not a collected script')
+  console.log('panel answers selftest (collect after timeout): ok')
+}
