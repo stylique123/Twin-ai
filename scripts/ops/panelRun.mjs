@@ -453,7 +453,23 @@ async function signInAs(url, anon, admin, email) {
   return client
 }
 
-export async function runPanel({ url, anon, service, batch, limit = Infinity, paceMs = 15000, filter = panelFilterFromEnv() }) {
+/**
+ * PANEL_WRITER: which writer a batch asks for (test accounts only; the edge ignores it for anyone else).
+ *  - default: whatever the flags give;  - old: the old writer on every request;
+ *  - alternate: EVERY request is run twice, back to back, old writer then the flags' writer, stored as
+ *    two batches `<label>-a` (old) and `<label>-b`. A slow model spell then hits both writers equally.
+ */
+export function writerVariants(env = process.env) {
+  const w = String(env.PANEL_WRITER ?? 'default')
+  if (w === 'alternate') return [{ suffix: '-a', writer: 'old' }, { suffix: '-b', writer: 'default' }]
+  return [{ suffix: '', writer: w === 'old' ? 'old' : 'default' }]
+}
+/** A gateway timeout or a dropped connection is not a writer failure: reported apart, with its time. */
+export const isTimeoutStatus = (status) => status === 504 || status === 502 || status === 408 || status === 0 || status === 546
+
+export async function runPanel({ url, anon, service, batch: batch0, limit = Infinity, paceMs = 15000, filter = panelFilterFromEnv() }) {
+  const variants = writerVariants()
+  let batch = `${batch0}${variants[0].suffix}`
   const viewerArmsOn = panelViewerArmsOn() || filter.viewerArms === true
   const admin = createClient(url, service, { auth: { persistSession: false } })
   const fileId = Number(process.env.PANEL_FILE_ID || 0)
@@ -470,9 +486,19 @@ export async function runPanel({ url, anon, service, batch, limit = Infinity, pa
   if (filter.modes.length || filter.range) console.log(`panel ${batch}: subset modes=${filter.modes.join(',') || 'all'} range=${filter.range || 'all'} -> ${list.length} requests, est $${panelEstimate(list.length).toFixed(2)} at $${PANEL_EST_USD_PER_REQUEST}/request`)
   const mode = panelAnswerMode()
   const answersBy = new Map(fixture.creators.map((c) => [c.key, c.answers ?? {}]))
-  const records = []
-  const { data: doneRows } = await admin.from('script_batch_results').select('n').eq('batch', batch).eq('status', 200)
-  const done = new Set((doneRows ?? []).map((x) => x.n))
+  const recordsBy = new Map()
+  const doneBy = new Map()
+  for (const v of variants) {
+    const b = `${batch0}${v.suffix}`
+    const { data: doneRows } = await admin.from('script_batch_results').select('n').eq('batch', b).eq('status', 200)
+    doneBy.set(b, new Set((doneRows ?? []).map((x) => x.n)))
+    recordsBy.set(b, [])
+  }
+  let records = recordsBy.get(batch)
+  let done = doneBy.get(batch)
+  const timeouts = []
+  let stop = false
+  if (variants.length > 1) console.log(`panel ${batch0}: writers alternate per request (${variants.map((v) => `${batch0}${v.suffix}=${v.writer}`).join(', ')}), one request at a time`)
   if (refillArm(accounts)) console.log(`panel ${batch}: refill arm ${refillArm(accounts)}${refillArm(accounts) === 'alternate' ? ' (odd n baseline_p10, even n refill_v2)' : ' on every request'}`)
   if (panelArmsOn(accounts)) console.log(`panel ${batch}: arms plan_b=${list.filter((x) => panelArm(accounts, x.n) === 'plan_b').length} writer=${list.filter((x) => panelArm(accounts, x.n) === 'writer').length}`)
   console.log(`panel ${batch}: ${list.length} scenarios, ${done.size} already done, budget $${budget}`)
@@ -493,9 +519,14 @@ export async function runPanel({ url, anon, service, batch, limit = Infinity, pa
     return { usd: (cost ?? []).reduce((a, r) => a + Number(r.est_usd ?? 0), 0), scripts: ids.length }
   }
   for (const sc of list) {
+   if (stop) break
+   for (const variant of variants) {
+    batch = `${batch0}${variant.suffix}`
+    records = recordsBy.get(batch)
+    done = doneBy.get(batch)
     if (done.has(sc.n)) continue
     const before = await spent()
-    if (before.usd >= budget) { console.log(`::warning title=panel-budget::stopped at $${before.usd.toFixed(3)} after ${before.scripts} scripts (budget $${budget})`); break }
+    if (before.usd >= budget) { console.log(`::warning title=panel-budget::${batch} stopped at $${before.usd.toFixed(3)} after ${before.scripts} scripts (budget $${budget})`); stop = true; break }
     if (!clients.has(sc.creator)) clients.set(sc.creator, await signInAs(url, anon, admin, sc.email))
     const client = clients.get(sc.creator)
     const token = async () => (await client.auth.getSession()).data?.session?.access_token
@@ -507,8 +538,7 @@ export async function runPanel({ url, anon, service, batch, limit = Infinity, pa
     const refBody = sc.reference ? { transcript_id: await storeFictionalReference(admin, sc.owner_id, sc.reference) } : {}
     // compare-3: the skip path ("Skip and write now") on every 5th request.
     const skipPath = (sc.request_n ?? sc.n) % 5 === 4
-    // PANEL_WRITER=old: this batch asks for the old writer on every request (test accounts only; the edge ignores it for anyone else).
-    let body = { ...sc.body, ...(process.env.PANEL_WRITER === 'old' ? { writer: 'old' } : {}), ...(skipPath ? { skip_questions: true } : {}), ...refBody, ...(process.env.BATCH_LENGTHEN === 'on' ? {} : { lengthen: false }), ...armBody(accounts, sc.request_n ?? sc.n), ...realisticBody(real, sc), ...(sc.quality_profile ? { quality_profile: sc.quality_profile } : {}), idempotency_key: `${batch}-${sc.n}` }
+    let body = { ...sc.body, ...(variant.writer === 'old' ? { writer: 'old' } : {}), ...(skipPath ? { skip_questions: true } : {}), ...refBody, ...(process.env.BATCH_LENGTHEN === 'on' ? {} : { lengthen: false }), ...armBody(accounts, sc.request_n ?? sc.n), ...realisticBody(real, sc), ...(sc.quality_profile ? { quality_profile: sc.quality_profile } : {}), idempotency_key: `${batch}-${sc.n}` }
     const post = async () => {
       const t0 = Date.now()
       const res = await fetch(`${url}/functions/v1/generate-blueprint`, {
@@ -631,11 +661,18 @@ export async function runPanel({ url, anon, service, batch, limit = Infinity, pa
       await admin.from('script_batch_results').insert(row('on', onBp, onLines, { viewers: v.status, viewers_changed: onLines.join('\n') !== lines.join('\n') }))
       console.log(JSON.stringify({ event: 'panel_viewer_arms', n: sc.n, viewers: v.status, waited_ms: v.waited_ms, changed: onLines.join('\n') !== lines.join('\n') }))
     }
-    console.log(`#${sc.n} panel/${sc.mode}/${sc.label}/${sc.body.goal} → ${r.status} gate=${bp?.invention_gate?.outcome ?? '-'} I=${bp?.invention_gate?.before?.I ?? '-'} asked=${qrec.questions_asked} used=${qrec.question_use.used}/${qrec.question_use.answered}`)
+    if (isTimeoutStatus(r.status)) timeouts.push({ batch, n: sc.n, creator: sc.creator, status: r.status, at: new Date().toISOString() })
+    console.log(`${variants.length > 1 ? `[${batch}] ` : ''}#${sc.n} panel/${sc.mode}/${sc.label}/${sc.body.goal} → ${r.status} gate=${bp?.invention_gate?.outcome ?? '-'} I=${bp?.invention_gate?.before?.I ?? '-'} asked=${qrec.questions_asked} used=${qrec.question_use.used}/${qrec.question_use.answered}`)
+   }
   }
-  console.log(`::notice title=panel-questions::${JSON.stringify(questionSummary(records))}`)
-  const end = await spent()
-  console.log(`::notice title=panel-cost::est $${end.usd.toFixed(3)} for ${end.scripts} scripts, $${(end.usd / Math.max(1, end.scripts)).toFixed(4)}/script (UNCONFIRMED prices)`)
+  for (const v of variants) {
+    batch = `${batch0}${v.suffix}`
+    console.log(`::notice title=panel-questions${v.suffix}::${JSON.stringify(questionSummary(recordsBy.get(batch)))}`)
+    const end = await spent()
+    console.log(`::notice title=panel-cost${v.suffix}::est $${end.usd.toFixed(3)} for ${end.scripts} scripts, $${(end.usd / Math.max(1, end.scripts)).toFixed(4)}/script (UNCONFIRMED prices)`)
+  }
+  // Timeouts and gateway errors, apart from writer failures, each with its time.
+  console.log(`::notice title=panel-timeouts::${JSON.stringify({ count: timeouts.length, by_batch: Object.fromEntries(variants.map((v) => [`${batch0}${v.suffix}`, timeouts.filter((t) => t.batch === `${batch0}${v.suffix}`).length])), items: timeouts })}`)
   if (real.decision.mode === 'full') {
     const { data: rs } = await admin.from('script_batch_results').select('generation_id').eq('batch', batch).gte('n', 0).not('generation_id', 'is', null)
     console.log(`::notice title=panel-realistic-cost::${JSON.stringify({ by_caller_model: await realisticCostReport(admin, (rs ?? []).map((r) => r.generation_id), startedAt), extras_use: real.ledger.report() })}`)
