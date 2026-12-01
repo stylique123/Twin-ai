@@ -118,3 +118,14 @@ console.log('panel14 answers selftest: ok')
   if (abk(qClay, clay, null) !== a2) throw new Error('answerByKind routes piece questions to the fixture')
   console.log('panel answers selftest (piece answers per creator): ok')
 }
+{
+  // Phase 2 run: the two writers alternate request by request; timeouts are counted apart from failures.
+  const { writerVariants, isTimeoutStatus } = await import('./panelRun.mjs')
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  if (!same(writerVariants({}), [{ suffix: '', writer: 'default' }])) throw new Error('no setting: one batch, the flags decide')
+  if (!same(writerVariants({ PANEL_WRITER: 'old' }), [{ suffix: '', writer: 'old' }])) throw new Error('old: one batch, old writer')
+  if (!same(writerVariants({ PANEL_WRITER: 'alternate' }), [{ suffix: '-a', writer: 'old' }, { suffix: '-b', writer: 'default' }])) throw new Error('alternate: old first as -a, then the flags as -b')
+  for (const st of [504, 502, 408, 0, 546]) if (!isTimeoutStatus(st)) throw new Error(`status ${st} is a timeout, not a writer failure`)
+  for (const st of [200, 409, 500, 422]) if (isTimeoutStatus(st)) throw new Error(`status ${st} is not a timeout`)
+  console.log('panel answers selftest (writer variants, timeouts): ok')
+}
