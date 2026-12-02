@@ -28,3 +28,22 @@ describe('OUTSIDE_MIN_RELEVANCE disconnect', () => {
     expect(edgeAfter('const sel = pickOutsideForWriter(', 300)).toContain('outsideFloorOn ? { requestTexts: outsideRequest } : {}')
   })
 })
+
+describe('the angle reaches the outside-material picker as words, never "[object Object]"', () => {
+  it('an angle object gives its kind and gist', async () => {
+    const { angleRequestText } = await import('../../outsideSelect')
+    expect(angleRequestText({ kind: 'contrarian_claim', gist: 'the belief that skincare has to tingle to work', offered: [] })).toBe('contrarian claim the belief that skincare has to tingle to work')
+    expect(angleRequestText({ kind: 'contrarian_claim' })).toBe('contrarian claim')
+    expect(angleRequestText('my own angle')).toBe('my own angle')
+    expect(angleRequestText(null)).toBe('')
+    expect(angleRequestText(undefined)).toBe('')
+    expect(angleRequestText({ kind: 3, gist: {} })).toBe('')
+    expect(String({ kind: 'x' })).toBe('[object Object]')
+    expect(angleRequestText({ kind: 'x' })).not.toContain('[object')
+  })
+  it('the edge passes the angle through it, and never the raw object', () => {
+    const line = EDGE.split('\n').find((l) => l.includes('const outsideRequest = ['))!
+    expect(line).toContain('angleRequestText(body.angle)')
+    expect(line).not.toMatch(/,\s*body\.angle\s*,/)
+  })
+})
