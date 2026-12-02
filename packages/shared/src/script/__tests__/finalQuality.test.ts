@@ -10,7 +10,7 @@ import {
 import { itemsFor } from './finalCheckCompare2.test'
 
 type Creator = Parameters<typeof itemsFor>[0]
-const panel = JSON.parse(readFileSync(new URL('../../../../../scripts/ops/fixtures/fictional-panel.json', import.meta.url), 'utf8')) as { creators: Creator[] }
+const panel = JSON.parse(readFileSync(new URL('../../../../../scripts/ops/fixtures/fictional-panel.json', import.meta.url), 'utf8')) as { creators: Creator[]; requests: Array<{ creator: string; product?: string; note: string }> }
 const BUDGET = { words: 140, min: 119, max: 154 }
 const SPRINT = { words: 70, min: 60, max: 77 }
 const wc = (t: string) => t.split(/\s+/).filter(Boolean).length
@@ -332,7 +332,7 @@ describe('the finished script follows the plan order: story first, her closing l
 
 describe('hooks are whole thoughts, never a cut-off list or a trailing action', () => {
   it('no hook from any fixture request ends mid-list or mid-action', () => {
-    for (const r of panel.requests as Array<{ creator: string; product?: string; note: string }>) {
+    for (const r of panel.requests) {
       const w = world(r.creator, r.product ?? null, r.note)
       for (const h of buildHooks(w.plan, w.items, [], w.ckOpts)) {
         expect(hookOk(h), h).toBe(true)
