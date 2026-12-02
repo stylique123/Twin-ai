@@ -38,7 +38,7 @@ import { panelFinalPass } from '../generated/panelFinalPass.js'
 import { setUrlSafeSplitting } from '../generated/urlSafe.js'
 import { scriptCleanupV1, finalPassCuts } from '../generated/scriptCleanupV1.js'
 import { writerItems, styleItems, backgroundItems, traceAndCut, traceHooks, polishFactsOnly, scriptThin, finalCheck } from '../generated/factsOnly.js'
-import { checkAgainstPlan, finalScriptThin, type BeatPlan } from '../generated/finalWriter.js'
+import { checkAgainstPlan, finalScriptThin, finishScript, type BeatPlan } from '../generated/finalWriter.js'
 
 const PANEL_STORY_ORIGINS = new Set(['her_story', 'her_answer'])
 /** ⚖️ PANEL FINAL PASS (panel 13b, 9 Nov). Runs right after the QC, only when
@@ -115,9 +115,11 @@ export function applyFactsOnly(bp: Record<string, unknown>, extra: Record<string
     // it is read again here. Never fewer lines than the server approved.
     const plan = extra.final_writer === true ? rec(extra.final_plan) as unknown as BeatPlan : null
     if (plan && Array.isArray(plan.beats)) {
-      const ckOpts = { targetProductId: target, products, styleTexts: style.map((x) => x.text), profileTexts: items.filter((it) => it.profile).map((it) => it.text) }
+      const fwTarget = typeof plan.product === 'string' && plan.product ? plan.product : target
+      const finOpts = { rested: Array.isArray(extra.final_rested) ? extra.final_rested.map(String) : [], productName: products.find((p) => p.id === fwTarget)?.name ?? null }
+      const ckOpts = { targetProductId: fwTarget, products, styleTexts: style.map((x) => x.text), profileTexts: items.filter((it) => it.profile).map((it) => it.text) }
       let ck = checkAgainstPlan(bp.script as Array<Record<string, unknown>>, plan, items, ckOpts)
-      let checked = polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats
+      let checked = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats, plan, finOpts).beats
       const thinW = scriptThin(checked as Array<{ line?: unknown; section?: unknown }>)
       const approvedW = approved ? scriptThin(approved.script as Array<{ line?: unknown }>) : null
       // Never fewer lines than the server approved, and never an unchecked line:
@@ -128,7 +130,7 @@ export function applyFactsOnly(bp: Record<string, unknown>, extra: Record<string
       // Thin on the final path: under 40 spoken words or under 3 spoken sentences.
       if (approved && approvedW && (finalScriptThin(checked as Array<{ line?: unknown; section?: unknown }>).thin || thinW.lines < approvedW.lines)) {
         const ckS = checkAgainstPlan(approved.script as Array<Record<string, unknown>>, plan, items, ckOpts)
-        const serverChecked = polishFactsOnly(ckS.beats as Array<Record<string, unknown> & { line?: unknown }>).beats
+        const serverChecked = finishScript(polishFactsOnly(ckS.beats as Array<Record<string, unknown> & { line?: unknown }>).beats, plan, finOpts).beats
         const thinS = scriptThin(serverChecked as Array<{ line?: unknown; section?: unknown }>)
         const useServer = thinS.lines > thinW.lines || (thinS.lines === thinW.lines && thinS.words > thinW.words)
         if (useServer) { ck = ckS; checked = serverChecked }

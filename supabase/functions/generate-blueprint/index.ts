@@ -114,7 +114,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, saidWithoutChosen, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, saidWithoutChosen, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -7236,6 +7236,8 @@ async function handle(req: Request): Promise<Response> {
   let fwFrom: 'material' | 'product_facts' = 'material'
   // The content of the script, decided in code from her own words before the model writes.
   let fwPlan: BeatPlan | null = null
+  // Filler phrases her last script used: none of them in this one (quality round, fix 2).
+  let fwRested: string[] = []
   // The layers the writer was handed (set at the brief; read by the final pass and the trace).
   let foItems: WriterItem[] = []
   // compare-3 proof fixes: the story this request is built on, which story each saved answer belongs to, and the answers given in this request.
@@ -7314,7 +7316,7 @@ async function handle(req: Request): Promise<Response> {
   // FACTS_ONLY_WRITER (spread after panel7GateExtras): no word budget for the
   // worker's refill, and the worker re-runs the trace pass after polish/QC/gate.
   const factsOnlyGateExtras = (): Record<string, unknown> => (factsOnlyNow()
-    ? { word_budget: undefined, facts_only: true, facts_only_centerpiece: foChosenStoryId, ...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, measure_only: true } : {}), facts_only_answer_ids: foAnswerIdsOf(body.readiness_answers), facts_only_story_of: Object.fromEntries(foStoryOf), facts_only_layers: { style: foStyle.map((x) => x.text), background: foBackground.map((x) => x.text), names: [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim()) } }
+    ? { word_budget: undefined, facts_only: true, facts_only_centerpiece: foChosenStoryId, ...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, measure_only: true } : {}), facts_only_answer_ids: foAnswerIdsOf(body.readiness_answers), facts_only_story_of: Object.fromEntries(foStoryOf), facts_only_layers: { style: foStyle.map((x) => x.text), background: foBackground.map((x) => x.text), names: [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim()) } }
     : {})
   // FINAL_WRITER: the line-rewrite and script-read model calls are not made (the
   // single check handles an unsupported line), and any other optional model
@@ -13339,19 +13341,29 @@ This is the video's position. Every field below must serve it. If the reference'
         // FINAL_WRITER: emphasis, not exclusion. Her other stories are shown as
         // context; another product's facts stay out of a one-product script.
         // (The checks below still read the full `foItems`.)
-        factsOnlyBlock = renderFactsOnlyBlock(finalNow() ? emphasise(foItems, fwSel, { targetProductId: pid }) : foItems, foStyle, foBackground)
         if (finalNow()) {
-          const ansF = foItems.filter((it) => foAnswerIdsOf(body.readiness_answers).includes(it.id) && it.layer === 'fact')
-          const state = renderRequestState({ goal: typeof body.goal === 'string' ? body.goal : null, product: ownedEntity ? String((ownedEntity as { name?: unknown }).name ?? '') : null, angle: pickedAngle ? { kind: String(pickedAngle.kind ?? ''), gist: String(pickedAngle.gist ?? '') } : null, selectedCount: Array.isArray(body.use_knowledge_ids) ? body.use_knowledge_ids.length : 0, targetSeconds: typeof body.target_seconds === 'number' ? body.target_seconds : null, flow: fwFlow, answered: ansF.length })
           // The beat plan: the content, from her own words, to the word budget of
           // the requested length (the old writer's profile budget; no "write N and STOP").
           const band = checkWordBand([], profileForSeconds(body.target_seconds, softwareTargetSec != null))
-          fwPlan = buildBeatPlan(foItems, { sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, budget: { words: band.budget, min: band.min, max: band.max }, productFactsOnly: fwFrom === 'product_facts' })
+          const fwProductsP = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim())
+          fwPlan = buildBeatPlan(foItems, { sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, products: fwProductsP, budget: { words: band.budget, min: band.min, max: band.max }, productFactsOnly: fwFrom === 'product_facts' })
+          try {
+            const { data: lastGen } = await admin.from('generations').select('script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1)
+            const lastScript = ((lastGen ?? []) as Array<{ script?: unknown }>)[0]?.script
+            fwRested = Array.isArray(lastScript) ? fillersIn((lastScript as Array<{ line?: unknown }>).map((b) => (typeof b?.line === 'string' ? b.line : '')).join(' ')) : []
+          } catch { /* a failed read rests nothing */ }
+        }
+        // The stories and the product the plan settled on are what the writer is shown.
+        const fwSelShown = finalNow() && fwPlan ? { ...fwSel, support: fwPlan.support, others: fwSel.others.filter((id) => id !== fwPlan!.support) } : fwSel
+        factsOnlyBlock = renderFactsOnlyBlock(finalNow() ? emphasise(foItems, fwSelShown, { targetProductId: fwPlan?.product ?? pid }) : foItems, foStyle, foBackground)
+        if (finalNow() && !!fwPlan) {
+          const ansF = foItems.filter((it) => foAnswerIdsOf(body.readiness_answers).includes(it.id) && it.layer === 'fact')
+          const state = renderRequestState({ goal: typeof body.goal === 'string' ? body.goal : null, product: ownedEntity ? String((ownedEntity as { name?: unknown }).name ?? '') : null, angle: pickedAngle ? { kind: String(pickedAngle.kind ?? ''), gist: String(pickedAngle.gist ?? '') } : null, selectedCount: Array.isArray(body.use_knowledge_ids) ? body.use_knowledge_ids.length : 0, targetSeconds: typeof body.target_seconds === 'number' ? body.target_seconds : null, flow: fwFlow, answered: ansF.length })
           const plan = renderBeatPlan(fwPlan)
           factsOnlyBlock = factsOnlyBlock.replace(/\nLENGTH: at least 6 script beats[^\n]*/, '')
           factsOnlyBlock += `\n\n${state}${plan ? `\n\n${plan}` : ''}`
           if (fwFrom === 'product_facts') factsOnlyBlock += '\nNo story of hers is on file for this request, and she skipped the story question: write from her product facts only. No personal story and no first-person event.'
-          console.log(JSON.stringify({ event: 'final_writer_plan', lead: !!fwSel.lead, support: !!fwSel.support, link: fwSel.link, others: fwSel.others.length, flow: fwFlow, from: fwFrom, beats: fwPlan.beats.length, plan_words: fwPlan.words, budget: fwPlan.budget.words }))
+          console.log(JSON.stringify({ event: 'final_writer_plan', lead: !!fwSel.lead, support: !!fwPlan.support, link: fwSel.link, others: fwSel.others.length, flow: fwFlow, from: fwFrom, beats: fwPlan.beats.length, plan_words: fwPlan.words, budget: fwPlan.budget.words, product_switched: (fwPlan.product ?? null) !== (pid ?? null), request_unanswered: !!fwPlan.unanswered, rested_fillers: fwRested.length }))
         } else {
           // proof fixes 1 and 6: name the one story and her answers for it.
           const cp = foItems.find((it) => it.id === foChosenStoryId)
@@ -18488,29 +18500,19 @@ ${goalRulesLine}${durationBriefLine}- beat_plan: BEFORE writing any words, decid
           const fwProducts = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id)
           const fwTarget = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
           const vpw = (vp ?? {}) as { niche?: unknown; sub_niche?: unknown; audience?: unknown; summary?: unknown }
-          const fwOpts = { profileTexts: [vpw.niche, vpw.sub_niche, vpw.audience, vpw.summary, (brief as Record<string, unknown>).audience].filter((t): t is string => typeof t === 'string' && !!t.trim()), targetProductId: fwTarget, products: fwProducts, styleTexts: foStyle.map((x) => x.text) }
+          const fwOpts = { profileTexts: [vpw.niche, vpw.sub_niche, vpw.audience, vpw.summary, (brief as Record<string, unknown>).audience].filter((t): t is string => typeof t === 'string' && !!t.trim()), targetProductId: fwPlan.product ?? fwTarget, products: fwProducts, styleTexts: foStyle.map((x) => x.text) }
           const ck = checkAgainstPlan(bpo.script as Array<Record<string, unknown>>, fwPlan, foItems, fwOpts)
-          bpo.script = polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats
-          if (Array.isArray(bpo.hook_options)) {
-            // A hook option is read by the same check; one that voices no planned beat is dropped.
-            const hooks: string[] = []
-            for (const h of (bpo.hook_options as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim())) {
-              const hk = checkAgainstPlan([{ section: 'Hook', line: h }], fwPlan, foItems, { ...fwOpts, complete: false })
-              const line = hk.record.lines.every((l) => l.kept && (l.why === 'voiced' || l.why === 'her_words' || l.why === 'viewer_question')) ? String(hk.beats[0]?.line ?? '').trim() : ''
-              if (line && !hooks.some((x) => x.toLowerCase() === line.toLowerCase())) hooks.push(line)
-            }
-            for (const b of (bpo.script as Array<{ line?: unknown }>)) {
-              if (hooks.length >= 2) break
-              const first = typeof b?.line === 'string' ? b.line.split(/(?<=[.!?])\s+/)[0]?.trim() : ''
-              if (first && first.split(/\s+/).length >= 4 && !hooks.some((h) => h.toLowerCase() === first.toLowerCase())) hooks.push(first)
-            }
-            bpo.hook_options = hooks
-          }
+          // The quality pass (code only, adds no fact): filler, repeats, broken and clipped lines, the order of the ending.
+          const fin = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats, fwPlan, { rested: fwRested, productName: fwProducts.find((p) => p.id === (fwPlan!.product ?? fwTarget))?.name ?? null })
+          bpo.script = fin.beats
+          // Hook options: built in code from her planned beats (plus the writing call's own, under the same rules), each through the same check. No model call.
+          const fwModelHooks = Array.isArray(bpo.hook_options) ? (bpo.hook_options as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim()) : []
+          bpo.hook_options = buildHooks(fwPlan, foItems, fwModelHooks, fwOpts)
           // The spend ledger records the stories this script actually told, so rotation rests what was said.
           const usedIds = new Set((bpo.script as Array<{ source_ids?: unknown }>).flatMap((b) => (Array.isArray(b.source_ids) ? b.source_ids.map(String) : [])))
           suppliedKnowledgeIds = suppliedKnowledgeIds.filter((id) => usedIds.has(id))
           if (Array.isArray(bpo.shot_list)) bpo.shot_list = syncShotListSpokenText(bpo.shot_list as Array<{ spoken_text?: unknown }>, bpo.script as Array<{ line?: unknown }>).shots
-          bpo.facts_only = { final_writer: true, calls_skipped: fwSkippedCalls, elapsed_ms: Date.now() - reqStartedAt, layers_handed: layerCounts(foItems, foStyle, foBackground), plan: { beats: fwPlan.beats.length, words: fwPlan.words, budget: fwPlan.budget, lead: fwPlan.lead, support: fwPlan.support, flow: fwFlow, from: fwFrom }, final_check: ck.record }
+          bpo.facts_only = { final_writer: true, calls_skipped: fwSkippedCalls, elapsed_ms: Date.now() - reqStartedAt, layers_handed: layerCounts(foItems, foStyle, foBackground), plan: { beats: fwPlan.beats.length, words: fwPlan.words, budget: fwPlan.budget, lead: fwPlan.lead, support: fwPlan.support, flow: fwFlow, from: fwFrom }, final_check: ck.record, finish: fin.record, hooks: { options: (bpo.hook_options as string[]).length, from_model: fwModelHooks.length }, request_unanswered: !!fwPlan.unanswered, product: fwPlan.product ?? null }
           offRequest = ck.record.off_request
           foCenter = ck.record.centerpiece
           console.log(JSON.stringify({ event: 'final_writer_check', cut: ck.record.cut, replaced: ck.record.replaced, restored: ck.record.restored, lengthened: ck.record.lengthened, words: ck.record.words, lines: ck.record.spoken_lines }))
