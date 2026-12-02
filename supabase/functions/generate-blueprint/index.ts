@@ -85,7 +85,7 @@ import { robotPass } from '../_shared/robotPhrases.ts'
 import { creatorTypeHookBlock, pickNichePack, nichePackBlock, nichePackReport } from '../_shared/writerGuidance.ts'
 import CREATOR_TYPE_RULES_DATA from '../_shared/creatorTypeRulesData.ts'
 import { NICHE_PACK_REGISTRY } from '../_shared/nichePackRegistry.ts'
-import { pickOutsideForWriter } from '../_shared/outsideSelect.ts'
+import { pickOutsideForWriter, angleRequestText } from '../_shared/outsideSelect.ts'
 import { sanitizeNeverUse, neverUseEntryOf, addNeverUse, filterLedgerByNeverUse, knowledgeBlocked, outsideAllowed, removeUsingItem, type NeverUseEntry, type TracedRow, type UsingItemRef } from '../_shared/usingBlock.ts'
 import { dropInventedEvents } from '../_shared/noStoryEvents.ts'
 import { deadlineTimeout, optionalPassAllowed, failureReason } from '../_shared/writerDeadline.ts'
@@ -10370,7 +10370,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         if (newOn('outside_select')) {
           // Owner (panel-current-5, trial; kill switch OUTSIDE_MIN_RELEVANCE='false'):
           // a real floor of request words, niche words not counted, zero allowed.
-          const outsideRequest = [reference_note, intent.focus, intent.outcome, body.angle, offer !== 'unspecified' ? offer : ''].map((v) => String(v ?? ''))
+          const outsideRequest = [reference_note, intent.focus, intent.outcome, angleRequestText(body.angle), offer !== 'unspecified' ? offer : ''].map((v) => String(v ?? ''))
           const sel = pickOutsideForWriter({ notes, trends, moments, research, reddit },
             [...outsideRequest, subNiche, niche].map((v) => String(v ?? '')),
             outsideFloorOn ? { requestTexts: outsideRequest } : {})
