@@ -300,3 +300,49 @@ describe('the edge and the worker run the quality pass on the final path only', 
     expect(WORKER).toContain('extra.final_rested')
   })
 })
+
+describe('a short product fact is not a repeat of a longer one', () => {
+  it('Quiet Loom scarf: every product fact of the scarf is planned, the price too', () => {
+    const w = world('quiet-loom', 'scarf', 'how a Harbor Fog Scarf gets made')
+    const product = w.plan.beats.filter((b) => b.role === 'product').map((b) => b.text)
+    expect(product.length).toBeGreaterThanOrEqual(3)
+    expect(w.plan.words).toBeGreaterThanOrEqual(50)
+    expect(nearDuplicate('Harbor Fog Scarf is $85 per scarf.', 'Harbor Fog Scarf is about 180 cm long and 30 cm wide.')).toBe(false)
+    expect(nearDuplicate('Harbor Fog Scarf is hand-woven from undyed wool.', 'Harbor Fog Scarf is $85 per scarf.')).toBe(false)
+  })
+})
+
+describe('the finished script follows the plan order: story first, her closing line last', () => {
+  it('a fact line the writer put first moves behind the story; section names stay in place', () => {
+    const w = world('glow-lab', 'calm-cream', 'Calm Cream launch')
+    const by = (role: string) => w.plan.beats.filter((b) => b.role === role)
+    const lead = by('lead')[0]!, product = by('product')[0]!, cta = by('cta')[0]
+    const beats = [
+      { section: 'Hook', line: product.text, source_ids: [product.source] },
+      { section: 'Body', line: lead.text, source_ids: [lead.source] },
+      ...(cta ? [{ section: 'CTA', line: cta.text, source_ids: [cta.source] }] : []),
+    ]
+    const out = finishScript(beats, w.plan, { productName: w.name ?? undefined }).beats
+    expect(String(out[0]!.line)).toBe(lead.text)
+    expect(out[0]!.section).toBe('Hook')
+    expect(String(out[1]!.line)).toBe(product.text)
+    if (cta) expect(String(out[out.length - 1]!.line)).toBe(cta.text)
+  })
+})
+
+describe('hooks are whole thoughts, never a cut-off list or a trailing action', () => {
+  it('no hook from any fixture request ends mid-list or mid-action', () => {
+    for (const r of panel.requests as Array<{ creator: string; product?: string; note: string }>) {
+      const w = world(r.creator, r.product ?? null, r.note)
+      for (const h of buildHooks(w.plan, w.items, [], w.ckOpts)) {
+        expect(hookOk(h), h).toBe(true)
+        expect((h.match(/,/g) ?? []).length, h).toBeLessThan(2)
+        expect(h, h).not.toMatch(/\b(?:picked up a mug, turned it over|spent a whole evening|I wax the foot|that promised|asking it)\.$/)
+      }
+    }
+  })
+  it('Maya: her market stall, the stale bag and her opinion all give a hook', () => {
+    const w = world('mayas-coffee', null, 'how to tell if your coffee beans are stale')
+    expect(buildHooks(w.plan, w.items, [], w.ckOpts).length).toBeGreaterThanOrEqual(5)
+  })
+})

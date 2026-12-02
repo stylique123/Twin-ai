@@ -888,7 +888,7 @@ export function stripFillers(text: string, opts: { used?: Set<string>; rested?: 
 
 // ── 8. BROKEN, CLIPPED AND REPEATED LINES ──────────────────────────────────
 /** A finite verb, roughly. Used only to spot a fragment; a wrong "yes" changes nothing. */
-const VERBISH = /\b(?:am|is|are|was|were|be|been|have|has|had|do|does|did|can|could|will|would|should|may|might|must|[a-z]{2,}ed|[a-z]+n't|went|got|made|took|came|saw|said|told|found|gave|kept|left|felt|built|sold|bought|wrote|ran|cut|put|lost|spent|sent|met|knew|thought|began|broke|grew|held|paid|read|stood|won|threw|think|look|need|wax|fix|write|explain|leave|comes|holds|takes|makes|costs|ships|sorts|rinses|turns|shows|gets|keeps|fits|lasts|works|starts|drops)\b|['’](?:s|re|ve|d|ll|m)\b/i
+const VERBISH = /\b(?:am|is|are|was|were|be|been|have|has|had|do|does|did|can|could|will|would|should|may|might|must|[a-z]{2,}ed|[a-z]+n't|went|got|made|took|came|saw|said|told|found|gave|kept|left|felt|built|sold|bought|wrote|ran|cut|put|lost|spent|sent|met|knew|thought|began|broke|grew|held|paid|read|stood|won|threw|think|look|need|wax|fix|write|explain|leave|comes|holds|takes|makes|costs|ships|sorts|rinses|turns|shows|gets|keeps|fits|lasts|works|starts|drops|matters?|swells?|sits?|goes|go|means|tastes|smells|feels|sells?|uses?|tests?|wait|learn|taught|helps?|stops?|know|want|love|hate|start|tell|ask|give|take|make|keep|find|see|say|buy|pay|try)\b|['’](?:s|re|ve|d|ll|m)\b/i
 /** Why a sentence is not a sentence, or null. Finds "comes in a holds", a line that stops on "is a", a doubled article or verb. */
 export function brokenSentence(sentence: string): string | null {
   const s = String(sentence ?? '').trim()
@@ -916,7 +916,14 @@ export function nearDuplicate(a: string, b: string): boolean {
   if (na === nb) return true
   const [short, long] = wc(a) <= wc(b) ? [a, b] : [b, a]
   if (contentOf(short).length < 3) return false
+  // A number or a fact word only one of them carries: two different lines
+  // (two product facts share the product's name and nothing else).
+  const nums = (t: string): string[] => t.match(/\d[\d.,]*/g) ?? []
+  const na2 = nums(a), nb2 = nums(b)
+  if (na2.some((n) => !nb2.includes(n)) || nb2.some((n) => !na2.includes(n))) return false
   if (overlap(a, b) >= 0.8 && Math.abs(wc(a) - wc(b)) <= 4) return true
+  const longWords = new Set(contentOf(long))
+  if (contentOf(short).length <= 6 && contentOf(short).some((w) => !longWords.has(w))) return false
   return saysBeat(long, short) >= 0.85
 }
 
@@ -1028,6 +1035,26 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
     const mine = live.map((x, i) => ({ x, i })).filter(({ x }) => x !== r && x.story === r.story && (x.role === 'lead' || x.role === 'support'))
     if (mine.length && mine.every(({ i }) => i > at)) { live.splice(at, 1); live.splice(live.indexOf(mine[mine.length - 1]!.x) + 1, 0, r); rec.moved++ }
   }
+  // The plan's order: story, support, proof, product, her closing line. A line of
+  // no planned beat stays with the line before it.
+  {
+    const rank: Record<string, number> = { lead: 0, answer: 0, support: 1, fact: 2, product: 3, opinion: 4 }
+    const leadStory = plan.lead
+    let prev = 0
+    const ranked = live.filter((r) => r.role !== 'cta').map((r, i) => {
+      const k = r.role == null ? prev : r.role === 'answer' && r.story && r.story !== leadStory ? 1 : rank[r.role] ?? prev
+      prev = k
+      return { r, i, k }
+    })
+    const sorted = [...ranked].sort((x, y) => x.k - y.k || x.i - y.i)
+    if (sorted.some((x, i) => x.r !== ranked[i]!.r)) {
+      rec.moved++
+      // The section names stay where they were: the first line is still the opening.
+      const sections = ranked.map((x) => x.r.b.section)
+      sorted.forEach((x, i) => { x.r.b = { ...x.r.b, section: sections[i] } })
+      live = [...sorted.map((x) => x.r), ...live.filter((r) => r.role === 'cta')]
+    }
+  }
   const ctas = live.filter((r) => r.role === 'cta')
   if (ctas.length && live.slice(-ctas.length).some((r) => r.role !== 'cta')) rec.moved++
   live = [...live.filter((r) => r.role !== 'cta'), ...ctas]
@@ -1093,7 +1120,9 @@ function standsAlone(piece: string): boolean {
   // A clause opened by "because", "which", "when"… must be finished inside the piece.
   let last = -1
   for (const m of p.matchAll(/\b(?:because|before|after|when|until|while|which|who|that)\b/gi)) if ((m.index ?? 0) > 0) last = (m.index ?? 0) + m[0].length
-  if (last > 0 && !VERBISH.test(p.slice(last))) return false
+  if (last > 0 && !VERBISH.test(p.slice(last)) && !/^\s*\w+ing\b/i.test(p.slice(last))) return false
+  // A list of three things is a script line, not a hook.
+  if ((p.match(/,/g) ?? []).length >= 2) return false
   // "The first time I tested it on my cheek" and "When I read a label" only set a scene: they need their main clause.
   const main = /,\s+(?:i|we|she|he|they|it|my|our|the|every|there)\b[^,]*$/i.test(p) || /,\s+(?:i|we|she|he|they|it|my|our)\b/i.test(p)
   if (/^(?:the first time|every time|the day|the moment|the night|the week|the year)\b/i.test(p) && !main) return false
@@ -1101,26 +1130,39 @@ function standsAlone(piece: string): boolean {
   return true
 }
 /** Her sentence as short lines that stand alone: the whole sentence, its longest opening that stands, and a later main clause of hers ("…, and I fixed it on a call"). */
+const HOOK_OPENER = /^(?:here'?s the thing|the thing is|you know|i mean|truth is|fun fact|real talk)\b[,:]?\s+/i
+// After a cut at a comma, what follows must open a new clause; else the cut
+// left a list or a trailing action behind ("…picked up a mug, turned it over").
+const CLAUSE_OPEN = /^(?:and|but|so|because|which|when|while|until|then|i|we|she|he|they|it|my|our|the|a|an)\b/i
 function hookPieces(sentence: string): string[] {
   const out: string[] = []
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+  const push = (p0: string) => { const p = cap(p0.replace(/[,;:\s]+$/, '').replace(/[.!?]+$/, '')); if (standsAlone(p) && !out.includes(`${p}.`)) out.push(`${p}.`) }
   const trim = (c0: string) => {
-    const c = hookLine(c0)
-    if (wc(c) <= HOOK_MAX_WORDS) { if (standsAlone(c)) out.push(c); return }
-    const cuts: number[] = []
-    const re = /,\s+|;\s+|\s+(?=(?:because|before|after|and|but|so|which|when|until|while)\b)/g
-    for (let m = re.exec(c); m; m = re.exec(c)) cuts.push(m.index)
-    for (const at of cuts.reverse()) {
-      const p = c.slice(0, at).replace(/[,;:\s]+$/, '')
-      if (wc(p) >= 5 && standsAlone(p)) { out.push(`${p}.`); return }
+    let c = hookLine(c0)
+    for (let g = 0; g < 2 && HOOK_OPENER.test(c); g++) c = hookLine(c.replace(HOOK_OPENER, ''))
+    if (!c) return
+    if (wc(c) <= HOOK_MAX_WORDS) { push(c); return }
+    const cuts: Array<{ at: number; comma: boolean }> = []
+    const re = /[,;]\s+|\s+(?=(?:because|before|after|and|but|so|which|when|until|while|with|for|from|in|on|by|at)\b)/g
+    for (let m = re.exec(c); m; m = re.exec(c)) cuts.push({ at: m.index, comma: /^[,;]/.test(m[0]) })
+    for (const cut of cuts.reverse()) {
+      const p = c.slice(0, cut.at).replace(/[,;:\s]+$/, '')
+      if (wc(p) < (cut.comma ? 5 : 8) || wc(p) > HOOK_MAX_WORDS) continue
+      const rest = c.slice(cut.at).replace(/^[,;\s]+/, '')
+      if (cut.comma && !CLAUSE_OPEN.test(rest)) continue
+      if (/^\w+ing\b/i.test(rest)) continue
+      // A list the cut broke off inside the piece itself.
+      if (/,\s+(?!and\b|but\b|so\b|i\b|we\b|she\b|he\b|they\b|it\b|my\b|our\b|the\b|a\b|an\b)[a-z']+\b[^,]*$/i.test(p)) continue
+      if (standsAlone(p)) { push(p); return }
     }
   }
   const whole = hookLine(sentence)
   trim(whole)
-  const parts = whole.split(/(?:[,;]?\s+(?:and|but|so|then)\s+|,\s+)(?=(?:i|we|she|he|they|my|our)\b)/i)
+  const parts = whole.split(/;\s+|,?\s+which is (?:how|why)\s+(?=(?:i|we)\b)|(?:[,;]?\s+(?:and|but|so|then|because)\s+|,\s+)(?=(?:i|we|she|he|they|my|our)\b)/i)
   for (const part of parts.slice(1)) trim(part)
   return out
 }
-/** A hook option obeys the rules: one short line, no filler, stands alone. */
 export function hookOk(h: string): boolean {
   const t = String(h ?? '').trim()
   if (!t || wc(t) < 4 || wc(t) > HOOK_MAX_WORDS) return false
