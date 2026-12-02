@@ -27,7 +27,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
   it('every final-writer branch on the edge is behind finalNow(): the full list', () => {
     const uses = [
       "const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(",
-      "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, measure_only: true } : {})",
+      "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, measure_only: true } : {})",
       'if (finalNow() && fwPlan) {\n        // FINAL_WRITER: ONE check.',
       '    if (finalNow()) {\n      const angleRaw',
       '    if (finalNow() && !chosenRows) {\n      const rowsF',
@@ -35,8 +35,11 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'if (finalNow() && !chosenRows) foChosenStoryId = fwSel.lead',
       'const foRestingAll = factsOnlyNow() && !finalNow() && !chosenRows ? restingStoryIds(',
       'if (foNamed?.id && !finalNow()) {',
-      'renderFactsOnlyBlock(finalNow() ? emphasise(foItems, fwSel, { targetProductId: pid }) : foItems, foStyle, foBackground)',
-      '        if (finalNow()) {\n          const ansF',
+      // Quality round: the plan is built before the writer's block; both branches hang off this one read of the switch.
+      '        if (finalNow()) {\n          // The beat plan',
+      'const fwSelShown = finalNow() && fwPlan ?',
+      'factsOnlyBlock = renderFactsOnlyBlock(finalNow() ? emphasise(foItems, fwSelShown, { targetProductId: fwPlan?.product ?? pid }) : foItems, foStyle, foBackground)',
+      '        if (finalNow() && !!fwPlan) {\n          const ansF',
       'const chosenTexts = finalNow() ? (knowledgeRows',
       '    if (!finalNow()) return false\n    const v = finalModelCall(step, Date.now() - reqStartedAt)',
       'const steps = finalNow() ? finalNextSteps(foReq, fwLead, foItemsGap, fwGapWords) : thinNextSteps(',
@@ -52,7 +55,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(EDGE.match(/finalNow\(\)/g)).toHaveLength(uses.length)
     // The only state the final writer sets outside those branches is inert when off.
     expect(EDGE).toContain('        fwRegenerate = true\n')
-    for (const name of ['fwSel', 'fwFlow', 'fwFrom', 'fwRegenerate', 'fwPlan', 'fwRecentLeads', 'fwGapWords', 'fwLead']) {
+    for (const name of ['fwSel', 'fwFlow', 'fwFrom', 'fwRegenerate', 'fwPlan', 'fwRested', 'fwRecentLeads', 'fwGapWords', 'fwLead']) {
       for (const m of EDGE.matchAll(new RegExp(`^.*\\b${name}\\b.*$`, 'gm'))) {
         const line = m[0]
         const declared = /^\s*let fw/.test(line) || line.includes('fwRegenerate = true')
@@ -111,7 +114,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(WORKER).toContain("supportId: typeof extra.facts_only_support === 'string' ? extra.facts_only_support : null")
   })
   it('on the final path the model gate only measures (a log): it never rewrites', () => {
-    expect(EDGE).toContain('final_plan: fwPlan, measure_only: true }')
+    expect(EDGE).toContain('final_plan: fwPlan, final_rested: fwRested, measure_only: true }')
     // Spread after the gate's own extras on both enqueues, so it wins.
     expect(EDGE.match(/Object\.assign\((?:inventionRecheck|rescueRecheck)\.ledger, factsOnlyGateExtras\(\)\)/g)).toHaveLength(2)
   })
