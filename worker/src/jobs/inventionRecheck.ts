@@ -116,8 +116,8 @@ export function applyFactsOnly(bp: Record<string, unknown>, extra: Record<string
     const plan = extra.final_writer === true ? rec(extra.final_plan) as unknown as BeatPlan : null
     if (plan && Array.isArray(plan.beats)) {
       const fwTarget = typeof plan.product === 'string' && plan.product ? plan.product : target
-      const finOpts = { rested: Array.isArray(extra.final_rested) ? extra.final_rested.map(String) : [], productName: products.find((p) => p.id === fwTarget)?.name ?? null }
-      const ckOpts = { targetProductId: fwTarget, products, styleTexts: style.map((x) => x.text), profileTexts: items.filter((it) => it.profile).map((it) => it.text) }
+      const finOpts = { rested: Array.isArray(extra.final_rested) ? extra.final_rested.map(String) : [], recentOpenings: Array.isArray(extra.final_openings) ? extra.final_openings.map(String) : [], productName: products.find((p) => p.id === fwTarget)?.name ?? null }
+      const ckOpts = { targetProductId: fwTarget, products, styleTexts: style.map((x) => x.text), profileTexts: items.filter((it) => it.profile).map((it) => it.text), note: typeof extra.final_note === 'string' ? extra.final_note : '' }
       let ck = checkAgainstPlan(bp.script as Array<Record<string, unknown>>, plan, items, ckOpts)
       let checked = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats, plan, finOpts).beats
       const thinW = scriptThin(checked as Array<{ line?: unknown; section?: unknown }>)
