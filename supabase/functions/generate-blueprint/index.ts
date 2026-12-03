@@ -7281,6 +7281,7 @@ async function handle(req: Request): Promise<Response> {
   // Filler phrases her last script used: none of them in this one (quality round, fix 2).
   let fwRested: string[] = []
   let fwOpenings: string[] = []
+  let fwRequired: string[] = []
   // The layers the writer was handed (set at the brief; read by the final pass and the trace).
   let foItems: WriterItem[] = []
   // compare-3 proof fixes: the story this request is built on, which story each saved answer belongs to, and the answers given in this request.
@@ -7359,7 +7360,7 @@ async function handle(req: Request): Promise<Response> {
   // FACTS_ONLY_WRITER (spread after panel7GateExtras): no word budget for the
   // worker's refill, and the worker re-runs the trace pass after polish/QC/gate.
   const factsOnlyGateExtras = (): Record<string, unknown> => (factsOnlyNow()
-    ? { word_budget: undefined, facts_only: true, facts_only_centerpiece: foChosenStoryId, ...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_note: String(reference_note ?? ''), measure_only: true } : {}), facts_only_answer_ids: foAnswerIdsOf(body.readiness_answers), facts_only_story_of: Object.fromEntries(foStoryOf), facts_only_layers: { style: foStyle.map((x) => x.text), background: foBackground.map((x) => x.text), names: [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim()) } }
+    ? { word_budget: undefined, facts_only: true, facts_only_centerpiece: foChosenStoryId, ...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, final_note: String(reference_note ?? ''), measure_only: true } : {}), facts_only_answer_ids: foAnswerIdsOf(body.readiness_answers), facts_only_story_of: Object.fromEntries(foStoryOf), facts_only_layers: { style: foStyle.map((x) => x.text), background: foBackground.map((x) => x.text), names: [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim()) } }
     : {})
   // FINAL_WRITER: the line-rewrite and script-read model calls are not made (the
   // single check handles an unsupported line), and any other optional model
@@ -13402,7 +13403,7 @@ This is the video's position. Every field below must serve it. If the reference'
           // the requested length (the old writer's profile budget; no "write N and STOP").
           const band = checkWordBand([], profileForSeconds(body.target_seconds, softwareTargetSec != null))
           const fwProductsP = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim())
-          fwPlan = buildBeatPlan(foItems, { sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, products: fwProductsP, budget: { words: band.budget, min: band.min, max: band.max }, productFactsOnly: fwFrom === 'product_facts' })
+          fwPlan = buildBeatPlan(foItems, { sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, products: fwProductsP, budget: { words: band.budget, min: band.min, max: band.max }, productFactsOnly: fwFrom === 'product_facts', noOffer: productSoldOut || brief.promotes === 'review_only' })
           try {
             const { data: lastGen } = await admin.from('generations').select('script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
             const lastScript = ((lastGen ?? []) as Array<{ script?: unknown }>)[0]?.script
@@ -15141,10 +15142,11 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         ].join('\n')
         const promo = removeUnbackedPromotions(reb.beats, confirmedPromoText)
         const last = promo.beats.length - 1
-        const afterPromo = promo.beats.map((b, i) => (promo.emptied.includes(i) && i === last
+        const afterPromo = promo.beats.map((b, i) => (!fwClean && promo.emptied.includes(i) && i === last
           ? { ...b, line: fallbackCta(intent.goal, ctaOfferName || null) }
           : b))
-        const cta = repairCtaForGoal(afterPromo, intent.goal, ctaOfferName, ctaConfirmedPrice)
+        // FINAL_WRITER: the call to action is the planned one, word for word, or none (sold out, review only). No repair writes one.
+        const cta = fwClean ? { beats: afterPromo, index: -1, before: 'ok' as ReturnType<typeof repairCtaForGoal>['before'], replaced: false, line: null } : repairCtaForGoal(afterPromo, intent.goal, ctaOfferName, ctaConfirmedPrice)
         cta.beats.forEach((b, i) => {
           if (beatsNow[i] && beatsNow[i]!.line !== b.line) beatsNow[i]!.line = b.line
         })
@@ -18014,7 +18016,8 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // The record holds counts, shape ids, scores and reasons; the log holds no text.
     if (blueprint && typeof blueprint === 'object') {
       const bph = blueprint as Record<string, unknown>
-      if (newOn('hook_engine')) {
+      // FINAL_WRITER: the hook options are built in code from the plan (buildHooks); the engine does not run.
+      if (newOn('hook_engine') && !fwClean) {
         try {
           const raw = Array.isArray(bph.hook_candidates) ? (bph.hook_candidates as HookCandidateInput[]) : []
           // #1272: the trial scorer and the story-open / fact-open candidates.
@@ -18563,14 +18566,21 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           const fwProducts = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id)
           const fwTarget = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
           const vpw = (vp ?? {}) as { niche?: unknown; sub_niche?: unknown; audience?: unknown; summary?: unknown }
-          const fwOpts = { profileTexts: [vpw.niche, vpw.sub_niche, vpw.audience, vpw.summary, (brief as Record<string, unknown>).audience].filter((t): t is string => typeof t === 'string' && !!t.trim()), targetProductId: fwPlan.product ?? fwTarget, products: fwProducts, styleTexts: foStyle.map((x) => x.text), note: String(reference_note ?? '') }
+          // Lines the law or the shop requires stay as written: her paid-relationship
+          // disclosure (affiliate, sponsor) and a sold-out notice. The plan does not hold them.
+          const fwRel = String((ownedEntity as { relationship?: unknown } | null)?.relationship ?? '')
+          fwRequired = (bpo.script as Array<{ line?: unknown }>).flatMap((b) => (typeof b?.line === 'string' ? b.line.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean) : []))
+            .filter((x) => ((fwRel === 'AFFILIATE' || fwRel === 'SPONSOR') && textDisclosesInline(x)) || (productSoldOut && /\bsold out\b/i.test(x) && !/\b(buy|shop|order|grab|purchase|link in|add to cart|get yours)\b/i.test(x)))
+          const fwOpts = { profileTexts: [vpw.niche, vpw.sub_niche, vpw.audience, vpw.summary, (brief as Record<string, unknown>).audience].filter((t): t is string => typeof t === 'string' && !!t.trim()), targetProductId: fwPlan.product ?? fwTarget, products: fwProducts, styleTexts: foStyle.map((x) => x.text), note: String(reference_note ?? ''), requiredLines: fwRequired }
           const ck = checkAgainstPlan(bpo.script as Array<Record<string, unknown>>, fwPlan, foItems, fwOpts)
           // The quality pass (code only, adds no fact): filler, repeats, broken and clipped lines, the order of the ending.
-          const fin = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats, fwPlan, { rested: fwRested, recentOpenings: fwOpenings, productName: fwProducts.find((p) => p.id === (fwPlan!.product ?? fwTarget))?.name ?? null })
+          const fin = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats, fwPlan, { rested: fwRested, recentOpenings: fwOpenings, requiredLines: fwRequired, productName: fwProducts.find((p) => p.id === (fwPlan!.product ?? fwTarget))?.name ?? null })
           bpo.script = fin.beats
           // Hook options: built in code from her planned beats (plus the writing call's own, under the same rules), each through the same check. No model call.
           const fwModelHooks = Array.isArray(bpo.hook_options) ? (bpo.hook_options as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim()) : []
           bpo.hook_options = buildHooks(fwPlan, foItems, fwModelHooks, fwOpts)
+          // The hook list is new: the per-hook move labels are re-made to its length (no stale label on a different hook).
+          bpo.hook_moves = (bpo.hook_options as string[]).map(() => 'other')
           // The spend ledger records the stories this script actually told, so rotation rests what was said.
           const usedIds = new Set((bpo.script as Array<{ source_ids?: unknown }>).flatMap((b) => (Array.isArray(b.source_ids) ? b.source_ids.map(String) : [])))
           suppliedKnowledgeIds = suppliedKnowledgeIds.filter((id) => usedIds.has(id))

@@ -610,6 +610,8 @@ function sentencesOf(text: string): string[] {
   return out
 }
 export interface BeatPlanOpts {
+  /** Sold out today, or a review with no commercial tie: the plan carries no call to action. */
+  noOffer?: boolean
   sel: StorySelection
   /** Answers given in this request (ledger ids). */
   answerIds?: readonly string[]
@@ -733,7 +735,9 @@ export function buildBeatPlan(items: readonly WriterItem[], opts: BeatPlanOpts):
     if (extra) { sup = extra; addSupport(extra) }
   }
   // The offer of the product this script is about, and of no other.
-  const offers = items.filter((it) => usable(it) && it.origin === 'offer')
+  // No offer beat when the product cannot be bought today (sold out) or she has
+  // no commercial tie to it (review only): the script never ends on a buy ask.
+  const offers = opts.noOffer ? [] : items.filter((it) => usable(it) && it.origin === 'offer')
   const offer = targetId ? offers.find((it) => it.productId === targetId) ?? (prods.length <= 1 ? offers.find((it) => !it.productId) : undefined) : offers.find((it) => !opts.product || !it.productId || it.productId === opts.product.id)
   if (offer && (targetId || opts.productFactsOnly)) add('cta', offer, offer.text.replace(/\s+/g, ' ').trim(), false, null, 5)
   // THE ORDER: her story, the supporting story, her facts (proof), the product,
@@ -821,7 +825,7 @@ export function factFree(sentence: string, topic: readonly string[] = [], produc
 }
 
 // ── 6. THE SINGLE CHECK ────────────────────────────────────────────────────
-export type PlanWhy = 'voiced' | 'her_words' | 'cta_on_file' | 'viewer_question' | 'connecting' | 'replaced_added_number' | 'replaced_added_detail' | 'replaced_moved_feeling' | 'cut_no_plan' | 'cut_profile' | 'cut_other_product' | 'cut_cta_not_on_file' | 'cut_repeat' | 'restored' | 'lengthened'
+export type PlanWhy = 'required_line' | 'voiced' | 'her_words' | 'cta_on_file' | 'viewer_question' | 'connecting' | 'replaced_added_number' | 'replaced_added_detail' | 'replaced_moved_feeling' | 'cut_no_plan' | 'cut_profile' | 'cut_other_product' | 'cut_cta_not_on_file' | 'cut_repeat' | 'restored' | 'lengthened'
 export interface PlanLine { beat: number; line: string; source: string | null; origin: string | null; plan: number | null; kept: boolean; why: PlanWhy }
 export interface PlanCheckRecord { lines: PlanLine[]; cut: number; replaced: number; restored: number; lengthened: number; words: number; spoken_lines: number; centerpiece: string | null; support: string | null; off_request: boolean; moved: number }
 export interface PlanCheckOpts {
@@ -834,6 +838,8 @@ export interface PlanCheckOpts {
   complete?: boolean
   /** The request, in her words (a fact-free craft line may use its words). */
   note?: string
+  /** Lines the law or the shop requires (a paid-relationship disclosure, a sold-out notice): kept as written, never cut. */
+  requiredLines?: readonly string[]
 }
 /** A line that only announces what comes next says nothing. */
 const ANNOUNCE = /^(?:here(?:'s| is| are)|this is|that is|that's|let me|now for|so remember)\b/i
@@ -903,6 +909,7 @@ export const COVERS_BEAT = 0.6
 export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; source_ids?: unknown }>(beats: readonly B[], plan: BeatPlan, items: readonly WriterItem[], opts: PlanCheckOpts = {}): { beats: B[]; record: PlanCheckRecord } {
   const scope = productScope(opts.targetProductId, opts.products ?? [], items)
   const profileTexts = [...items.filter((it) => it.profile).map((it) => it.text), ...(opts.profileTexts ?? [])].filter((t) => t.trim().split(/\s+/).length >= 3)
+  const required = new Set((opts.requiredLines ?? []).map((x) => normT(x)).filter(Boolean))
   const allText = items.map((it) => it.text).join(' ')
   const itemText = new Map(items.map((it) => [it.id, cleanHerText(it.text)]))
   const targetName = (opts.products ?? []).find((p) => p.id === opts.targetProductId)?.name ?? ''
@@ -931,6 +938,7 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
       const sentence = /\bmind you\b|\bwhole point\b/i.test(sentence0) ? cleanHerText(sentence0) : sentence0
       if (!sentence) continue
       if (instructionLeak(sentence)) { cut(sentence, 'cut_no_plan'); continue }
+      if (required.has(normT(sentence))) { keep(sentence, 'required_line', null); continue }
       if (SELF_INTRO.test(sentence) || profileTexts.some((t) => (wc(sentence) >= 4 && overlap(sentence, t) >= 0.5) || normT(t).includes(normT(sentence)))) { cut(sentence, 'cut_profile'); continue }
       if (otherProductWords(sentence, scope).length) { cut(sentence, 'cut_other_product'); continue }
       const cta = ctaCheck(sentence, allText)
@@ -1188,7 +1196,7 @@ export function productMomentQuestion(req: FoRequest): FoQuestion | null {
 }
 
 // ── 10. THE FINISH ─────────────────────────────────────────────────────────
-export interface FinishOpts { /** Filler phrases her last script used: none of them in this one. */ rested?: readonly string[]; productName?: string | null; /** The opening lines of her last scripts (up to 5): this one opens differently. */ recentOpenings?: readonly string[] }
+export interface FinishOpts { /** Filler phrases her last script used: none of them in this one. */ rested?: readonly string[]; productName?: string | null; /** The opening lines of her last scripts (up to 5): this one opens differently. */ recentOpenings?: readonly string[]; /** Required lines (disclosure, sold-out notice): never dropped, never moved off the opening half. */ requiredLines?: readonly string[] }
 export interface FinishRecord { filler_removed: number; fillers_kept: string[]; duplicates: number; broken: number; clipped_joined: number; moved: number; unanswered_dropped: number; leaks?: number; fragments?: number; opening?: 'fresh' | 'changed' | 'repeat'; /** The opening is a fact-free question to the viewer (every opening beat of hers had opened a recent script). */ craft_opening?: boolean }
 /** A spoken line has a subject and a verb. */
 const SUBJECT = /\b(?:i|we|you|she|he|they|it|this|that|these|those|there|here|my|our|your|her|his|their|the|a|an|what|who|why|how|every|each|some|most|one|no|nobody|people|let|stay|listen|hear|watch|want|tell|look|try|stop|start|keep|take|make|ask|read|check|save|follow|tap|get|go|come|do|don't)\b/i
@@ -1219,6 +1227,7 @@ const PROMISED = /\ba few (things|ways|reasons|mistakes|steps|tips|checks|rules|
 export function finishScript<B extends { section?: unknown; line?: unknown; source_ids?: unknown }>(beats: readonly B[], plan: BeatPlan, opts: FinishOpts = {}): { beats: B[]; record: FinishRecord } {
   const rec: FinishRecord = { filler_removed: 0, fillers_kept: [], duplicates: 0, broken: 0, clipped_joined: 0, moved: 0, unanswered_dropped: 0, leaks: 0, fragments: 0, opening: 'fresh' }
   // Her own short lines ("Same message, two cards.") may stand without a verb; nothing else may.
+  const requiredF = new Set((opts.requiredLines ?? []).map((x) => normT(x)).filter(Boolean))
   const herSentences = new Set(plan.beats.flatMap((pb) => pb.text.split(SENT).map((x) => normT(x)).filter(Boolean)))
   const bySource = new Map<string, PlanBeat>()
   for (const pb of plan.beats) if (!bySource.has(pb.source)) bySource.set(pb.source, pb)
@@ -1257,7 +1266,7 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
     // not one of her own short lines needs a subject and a verb (a question aside).
     r.sents = r.sents.filter((s) => {
       if (instructionLeak(s)) { rec.leaks = (rec.leaks ?? 0) + 1; return false }
-      if (!/\?\s*$/.test(s) && !subjectAndVerb(s) && !herSentences.has(normT(s))) { rec.fragments = (rec.fragments ?? 0) + 1; return false }
+      if (!/\?\s*$/.test(s) && !subjectAndVerb(s) && !herSentences.has(normT(s)) && !requiredF.has(normT(s))) { rec.fragments = (rec.fragments ?? 0) + 1; return false }
       return true
     })
     r.sents = r.sents.flatMap((s) => {

@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { type WriterItem, foSlug } from '../factsOnly'
 import {
-  buildHooks, checkAgainstPlan, finishScript, planFinal, finalPieceQuestion, pieceOfQuestion, lastPieceAsked, FINAL_PIECE_ORDER,
+  buildHooks, checkAgainstPlan, finishScript, planFinal, buildBeatPlan, selectStories, finalPieceQuestion, pieceOfQuestion, lastPieceAsked, FINAL_PIECE_ORDER,
   factFree, instructionLeak, subjectAndVerb, brokenSentence, sameOpening, cleanHerText, otherProductsLine, requestFormatGap, answersRequest,
   finalGapStep, hookOk, CRAFT_HOOKS, HOOK_MAX_WORDS, HOOK_MAX_OPTIONS, HOOK_MIN_OPTIONS, HOOK_MIN_BEATS, CRAFT_LINES_MAX,
 } from '../finalWriter'
@@ -320,5 +320,57 @@ describe('8. the question step', () => {
   })
   it('the last piece asked is read from the newest row of her history', () => {
     expect(lastPieceAsked([{ slot_id: 'mn:fo:piece:a:when', created_at: '2026-01-01T00:00:00Z' }, { slot_id: 'mn:fo:piece:b:feeling', created_at: '2026-02-01T00:00:00Z' }])).toBe('feeling')
+  })
+})
+
+describe('the rules kept on purpose live in the plan and the check', () => {
+  const EDGE = readFileSync(new URL('../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
+  it('sold out, or a review with no commercial tie: the plan has no call to action, and a buy ask is cut', () => {
+    const c = creator('clay-kiln')
+    const items = itemsFor(c as never, 'mug', 'Tide Mug')
+    const products = c.products.map((p) => ({ id: p.key, name: p.name }))
+    const product = { id: 'mug', name: 'Tide Mug' }
+    const stories = items.filter((it) => it.origin === 'her_story').map((s) => ({ id: s.id, text: s.text }))
+    const sel = selectStories(stories, 'Tide Mug', { product, products })
+    const budget = { words: 140, min: 119, max: 154 }
+    const withOffer = buildBeatPlan(items, { sel, note: 'Tide Mug', product, products, budget })
+    const noOffer = buildBeatPlan(items, { sel, note: 'Tide Mug', product, products, budget, noOffer: true })
+    expect(withOffer.beats.some((b) => b.role === 'cta')).toBe(true)
+    expect(noOffer.beats.some((b) => b.role === 'cta')).toBe(false)
+    const r = checkAgainstPlan([...noOffer.beats.map((b) => beat(b.text, b.source)), beat('Grab yours from the link in bio.')], noOffer, items, { targetProductId: 'mug', products })
+    expect(r.beats.map((b) => String(b.line)).join(' ')).not.toMatch(/link in bio|grab yours|next batch drops/i)
+    expect(EDGE).toContain("noOffer: productSoldOut || brief.promotes === 'review_only'")
+  })
+  it('a required disclosure is kept as written by the check and the finish pass, and is in no plan', () => {
+    const w = world('clay-kiln', 'mug', 'Tide Mug')
+    const line = 'I earn a commission if you buy through my link.'
+    const base = w.plan.beats.map((b) => beat(b.text, b.source))
+    const without = checkAgainstPlan([base[0]!, beat(line), ...base.slice(1)], w.plan, w.items, w.ckOpts)
+    expect(without.beats.map((b) => String(b.line)).join(' ')).not.toContain(line)
+    const ck = checkAgainstPlan([base[0]!, beat(line), ...base.slice(1)], w.plan, w.items, { ...w.ckOpts, requiredLines: [line] })
+    expect(ck.record.lines.some((l) => l.kept && l.why === 'required_line')).toBe(true)
+    const fin = finishScript(ck.beats, w.plan, { productName: w.name, requiredLines: [line] })
+    const lines = fin.beats.map((b) => String(b.line))
+    const at = lines.findIndex((l) => l.includes(line))
+    expect(at).toBeGreaterThanOrEqual(0)
+    expect(at).toBeLessThan(lines.length - 1)
+    // The edge names the required lines from the written script, before the check, and hands them to both passes and the worker.
+    expect(EDGE).toContain("(fwRel === 'AFFILIATE' || fwRel === 'SPONSOR') && textDisclosesInline(x)")
+    expect(EDGE).toContain('requiredLines: fwRequired')
+    expect(EDGE).toContain('final_required: fwRequired')
+  })
+  it('a question video: her answer is a planned beat that is always said, or the request stops', () => {
+    const note = 'can a Moss Bowl go in the microwave'
+    const ans: WriterItem = { ref: 'F91', id: `asked:mn:fo:request:${foSlug(note)}`, origin: 'her_answer', text: 'Yes, a Moss Bowl can go in the microwave, I reheat soup in mine every week.', layer: 'fact' }
+    const w = world('clay-kiln', 'bowl', note, [ans])
+    const b = w.plan.beats.find((x) => x.role === 'answer')
+    expect(b?.must).toBe(true)
+    expect(b?.text).toMatch(/microwave/)
+    expect(planFinal({ note, goal: 'sell', product: { id: 'bowl', name: 'Moss Bowl' } }, itemsFor(creator('clay-kiln') as never, 'bowl', note), { skip: true }).action).toBe('stop')
+  })
+  it('on the final path no code after the writing call writes a call to action or replaces the hooks', () => {
+    expect(EDGE).toContain('const cta = fwClean ? { beats: afterPromo, index: -1')
+    expect(EDGE).toContain("if (newOn('hook_engine') && !fwClean) {")
+    expect(EDGE).toContain("bpo.hook_moves = (bpo.hook_options as string[]).map(() => 'other')")
   })
 })
