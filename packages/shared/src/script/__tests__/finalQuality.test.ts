@@ -2,7 +2,7 @@
 // each replays a line that SHIPPED in compare-3 and fails if it comes back.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { type WriterItem } from '../factsOnly'
+import { type WriterItem, foSlug } from '../factsOnly'
 import {
   buildBeatPlan, checkAgainstPlan, selectStories, storyLikeText, sayableProductFact, planFinal,
   finishScript, buildHooks, hookOk, stripFillers, fillersIn, brokenSentence, clippedLine, nearDuplicate, requestUnanswered, HOOK_MAX_WORDS,
@@ -21,11 +21,11 @@ export function world(creator: string, target: string | null, note: string, extr
   const stories = items.filter((it) => it.layer === 'fact' && !it.profile && it.id !== 'note' && (it.origin === 'her_story' || (it.origin === 'her_fact' && storyLikeText(it.text))))
   const products = (c.products ?? []).map((p) => ({ id: p.key, name: p.name }))
   const product = target ? products.find((p) => p.id === target)! : null
-  const sel = selectStories(stories.map((s) => ({ id: s.id, text: s.text })), note, { product })
+  const sel = selectStories(stories.map((s) => ({ id: s.id, text: s.text })), note, { product, products })
   const storyOf = new Map(stories.filter((s) => s.origin !== 'her_story').map((s) => [s.id, s.id]))
   const plan = buildBeatPlan(items, { sel, note, product, products, budget, storyOf, answerIds: extra.map((e) => e.id) })
   const name = products.find((p) => p.id === plan.product)?.name ?? null
-  const ckOpts = { targetProductId: plan.product ?? target, products }
+  const ckOpts = { targetProductId: plan.product ?? target, products, note }
   /** The script when the writing call fails: her planned beats, checked and finished. */
   const fromPlan = () => {
     const ck = checkAgainstPlan(plan.beats.map((b) => ({ section: 'Body', line: b.text, source_ids: [b.source] })), plan, items, ckOpts)
@@ -259,12 +259,14 @@ describe('9. a request that asks a question', () => {
     expect(requestUnanswered('why the bottom of a handmade mug is not glazed', items, [])).toBeNull()
     expect(requestUnanswered('Tide Mug', items, ['Tide Mug'])).toBeNull()
   })
-  it('she is asked that one question; skipped, the script says nothing about it', () => {
+  it('she is asked that one question; skipped, it stops honestly and nothing is written around it', () => {
     const req = { note, goal: 'sell', product: { id: 'bowl', name: 'Moss Bowl' } }
     const p = planFinal(req, items, {})
     expect(p.action).toBe('ask')
     if (p.action === 'ask') { expect(p.questions.length).toBe(1); expect(p.questions[0]!.question).toMatch(/microwave/) }
-    expect(planFinal(req, items, { skip: true }).action).toBe('write')
+    const skipped = planFinal(req, items, { skip: true })
+    expect(skipped.action).toBe('stop')
+    if (skipped.action === 'stop') expect(skipped.reason).toBe('request_unanswered')
     const w = world('clay-kiln', 'bowl', note)
     expect(w.plan.unanswered).toBe('microwave')
     expect(w.plan.beats.map((b) => b.text).join(' ')).not.toMatch(/microwave/i)
@@ -273,7 +275,7 @@ describe('9. a request that asks a question', () => {
     expect(buildHooks(w.plan, w.items, ['Can a Moss Bowl go in the microwave?'], w.ckOpts).join(' ')).not.toMatch(/microwave/i)
   })
   it('once she answers, her answer is in the plan', () => {
-    const ans: WriterItem = { ref: 'F91', id: 'asked:mn:fo:request:x', origin: 'her_answer', text: 'Yes, a Moss Bowl can go in the microwave, I reheat soup in mine every week.', layer: 'fact' }
+    const ans: WriterItem = { ref: 'F91', id: `asked:mn:fo:request:${foSlug(note)}`, origin: 'her_answer', text: 'Yes, a Moss Bowl can go in the microwave, I reheat soup in mine every week.', layer: 'fact' }
     const w = world('clay-kiln', 'bowl', note, [ans])
     expect(w.plan.unanswered).toBeNull()
     expect(w.plan.beats.map((b) => b.text).join(' ')).toMatch(/microwave/)

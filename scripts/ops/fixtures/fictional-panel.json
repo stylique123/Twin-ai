@@ -362,6 +362,240 @@
             { "field": "price", "value": "$85 per scarf", "fictional": true }
           ] }
       ]
+    },
+    {
+      "key": "wren-cycles",
+      "piece_answers": [
+        {
+          "story": "I started fixing bikes on my porch with one borrowed stand, and that first summer I repaired sixty bikes for neighbours.",
+          "fictional": true,
+          "feeling": "I was proud, and a bit tired of the smell of degreaser.",
+          "number": "Sixty bikes, from June to September.",
+          "when": "The summer after I left my office job.",
+          "who": "My neighbour lent me the stand and sent half the street over.",
+          "result": "I rented a small shed that October.",
+          "lesson": "People bring you work when they can see you doing it."
+        },
+        {
+          "story": "A customer rode forty miles on a chain so dry it squeaked the whole way, and she thought the noise was her knees.",
+          "fictional": true,
+          "feeling": "I felt bad for laughing, then glad it was an easy fix.",
+          "number": "Forty miles, and ten minutes to fix.",
+          "when": "Last April, on a Saturday.",
+          "who": "A woman training for her first long ride.",
+          "result": "She rode home in silence and sent me a photo of the chain.",
+          "lesson": "Listen to the bike before you blame your body."
+        },
+        {
+          "story": "Before Quiet Chain Wax I tested nine wax recipes on my own commuter bike, and the seventh one lasted three hundred miles in the rain.",
+          "fictional": true,
+          "feeling": "I was stubborn about it, and relieved when one finally held.",
+          "number": "Nine recipes over four months.",
+          "when": "The winter before last.",
+          "who": "Just me, and my commuter bike.",
+          "result": "Recipe seven became the tin I sell.",
+          "lesson": "Test in the rain, not in the shed."
+        },
+        {
+          "story": "I sewed the first Porch Saddle Bag from an old tent after my spare tube fell out of my pocket on a hill.",
+          "fictional": true,
+          "feeling": "I was annoyed at the hill and at my pockets.",
+          "number": "One old tent made four bags.",
+          "when": "Two autumns ago.",
+          "who": "My sister helped me with the sewing machine.",
+          "result": "I have not lost a tube since.",
+          "lesson": "Make the thing you needed that day."
+        },
+        {
+          "story": "At my first Sunday Tune-Up Class only two people came, and one of them was my mum.",
+          "fictional": true,
+          "feeling": "I was embarrassed, and then I taught the best class I could.",
+          "number": "Two people, one of them my mum.",
+          "when": "A Sunday in February.",
+          "who": "My mum and a student from down the road.",
+          "result": "The student brought three friends the next month.",
+          "lesson": "Teach the room you have."
+        },
+        {
+          "story": "A woman in the Sunday Tune-Up Class fixed her own flat in six minutes and cried a little, and so did I.",
+          "fictional": true,
+          "feeling": "I was moved, more than I expected.",
+          "number": "Six minutes, start to finish.",
+          "when": "This spring.",
+          "who": "A woman who had walked her bike home twice that month.",
+          "result": "She leads the tyre part of the class now.",
+          "lesson": "Fixing your own flat changes how far you will ride."
+        }
+      ],
+      "display_name": "Wren (fictional)",
+      "handle": "wren_cycles_fictional",
+      "brand": {
+        "name": "Wren Cycles",
+        "description": "A one-person bike repair shed that sells a chain wax, a saddle bag and a Sunday repair class (fictional)."
+      },
+      "voice": {
+        "niche": "cycling",
+        "sub_niche": "everyday bike repair",
+        "tone": "dry, practical, kind to beginners",
+        "audience": "people who ride to work and are a little afraid of their own bike",
+        "summary": "A porch mechanic who shows riders the small fixes that keep a bike quiet.",
+        "style_note": "Short plain sentences, dry humour, says 'right' and 'fair enough', talks to one rider, never shouts.",
+        "samples": [
+          "Right, your bike is talking to you. A squeak is a dry chain nine times out of ten.",
+          "Fair enough, nobody taught you this. Flip the bike, spin the wheel, and listen.",
+          "You do not need a workshop. You need a rag, a pump and ten quiet minutes.",
+          "Right, tyres first. Soft tyres make every ride feel like a hill.",
+          "If it clicks once a turn, it is the chain. Fair enough if you blamed the pedals, everyone does."
+        ]
+      },
+      "stories": [
+        {
+          "kind": "experience",
+          "text": "The first bike I fixed was my brother's, and I put the chain on backwards so it clicked the whole way to school.",
+          "fictional": true
+        },
+        {
+          "kind": "experience",
+          "text": "I started fixing bikes on my porch with one borrowed stand, and that first summer I repaired sixty bikes for neighbours.",
+          "fictional": true
+        },
+        {
+          "kind": "experience",
+          "text": "A customer rode forty miles on a chain so dry it squeaked the whole way, and she thought the noise was her knees.",
+          "fictional": true
+        },
+        {
+          "kind": "experience",
+          "text": "Before Quiet Chain Wax I tested nine wax recipes on my own commuter bike, and the seventh one lasted three hundred miles in the rain.",
+          "fictional": true
+        },
+        {
+          "kind": "experience",
+          "text": "I once waxed a chain without cleaning it first, and the Quiet Chain Wax flaked off in a week, so now cleaning is step one on the tin.",
+          "fictional": true
+        },
+        {
+          "kind": "experience",
+          "text": "A courier came back after two months on Quiet Chain Wax and showed me a chain that still looked silver.",
+          "fictional": true
+        },
+        {
+          "kind": "experience",
+          "text": "I sewed the first Porch Saddle Bag from an old tent after my spare tube fell out of my pocket on a hill.",
+          "fictional": true
+        },
+        {
+          "kind": "experience",
+          "text": "On a rainy ride my phone stayed dry in the Porch Saddle Bag while my jacket pockets filled with water.",
+          "fictional": true
+        },
+        {
+          "kind": "experience",
+          "text": "At my first Sunday Tune-Up Class only two people came, and one of them was my mum.",
+          "fictional": true
+        },
+        {
+          "kind": "experience",
+          "text": "A woman in the Sunday Tune-Up Class fixed her own flat in six minutes and cried a little, and so did I.",
+          "fictional": true
+        },
+        {
+          "kind": "framework",
+          "text": "When a bike comes in I check the tyres, then the brakes, then the chain, and only then do I ask what the rider thinks is wrong.",
+          "fictional": true
+        },
+        {
+          "kind": "opinion",
+          "text": "I think most bikes are not broken, they are just dry and a little loose.",
+          "fictional": true
+        }
+      ],
+      "products": [
+        {
+          "key": "wax",
+          "name": "Quiet Chain Wax",
+          "type": "PHYSICAL_PRODUCT",
+          "relationship": "OWN_PRODUCT",
+          "offer": "Quiet Chain Wax, link in bio",
+          "facts": [
+            {
+              "field": "price",
+              "value": "$24 per tin",
+              "fictional": true
+            },
+            {
+              "field": "size",
+              "value": "One tin covers about ten chains",
+              "fictional": true
+            },
+            {
+              "field": "process_step",
+              "value": "Rub on a clean chain and leave it overnight",
+              "fictional": true
+            },
+            {
+              "field": "includes",
+              "value": "Comes with a small brush",
+              "fictional": true
+            }
+          ]
+        },
+        {
+          "key": "bag",
+          "name": "Porch Saddle Bag",
+          "type": "PHYSICAL_PRODUCT",
+          "relationship": "OWN_PRODUCT",
+          "offer": "Porch Saddle Bag, link in bio",
+          "facts": [
+            {
+              "field": "price",
+              "value": "$48 per bag",
+              "fictional": true
+            },
+            {
+              "field": "size",
+              "value": "Fits a tube, two levers and a phone",
+              "fictional": true
+            },
+            {
+              "field": "process_step",
+              "value": "Sewn from waxed canvas with a roll top",
+              "fictional": true
+            }
+          ]
+        },
+        {
+          "key": "class",
+          "name": "Sunday Tune-Up Class",
+          "type": "SERVICE",
+          "relationship": "OWN_PRODUCT",
+          "offer": "Sunday Tune-Up Class, book a seat from the link in bio",
+          "facts": [
+            {
+              "field": "price",
+              "value": "$65 per seat",
+              "fictional": true
+            },
+            {
+              "field": "size",
+              "value": "Six riders per class",
+              "fictional": true
+            },
+            {
+              "field": "includes",
+              "value": "Two hours, and you leave with your own bike tuned",
+              "fictional": true
+            }
+          ]
+        }
+      ],
+      "creator_type": "maker",
+      "answers": {
+        "story": "A customer rode forty miles on a chain so dry it squeaked the whole way, and she thought the noise was her knees.",
+        "product_slot": "Quiet Chain Wax is a rub-on wax for a clean chain that keeps it quiet in the rain.",
+        "niche": "I fix everyday bikes and teach riders the small repairs.",
+        "profile": "I'm a bike mechanic working from a small shed, for people who ride to work."
+      }
     }
   ],
   "requests": [
@@ -975,6 +1209,75 @@
     { "creator": "pip-sprocket", "kind": "educate", "goal": "followers", "mode": "reference", "door": "reference", "note": "copy the pacing of this kids react compilation for what makes children laugh", "reference_use": "pacing", "template": "T1", "profile": "standard", "lacks": [], "reference": { "fictional": true, "url": "https://example.com/fictional-reference/kids-react", "platform": "youtube", "duration_sec": 29, "text": "What makes a toddler laugh, according to toddlers. A sock on a hand. Pretending to sneeze and then not. A grown up falling over very slowly. Not jokes, not words. Surprise and timing. Follow for more from the smallest critics.", "structure": { "hook": "What makes a toddler laugh, according to toddlers.", "hook_window_sec": 3, "beats": [{ "beat": "Hook: promise of a list from the audience", "goal": "stop the scroll", "at_sec": 0 }, { "beat": "Example one, quick", "goal": "delight", "at_sec": 3 }, { "beat": "Example two, quicker", "goal": "delight", "at_sec": 7 }, { "beat": "Example three, slowest", "goal": "payoff", "at_sec": 11 }, { "beat": "Point: what they share", "goal": "insight", "at_sec": 17 }, { "beat": "Close: follow", "goal": "followers", "at_sec": 24 }], "cta": "Follow for more from the smallest critics.", "pacing": "fast cuts that slow down on the last example", "why_it_works": "The rhythm itself is the joke: quick, quick, slow." } }, "id": "panel-84" },
     { "creator": "quiet-loom", "kind": "story", "goal": "personal_brand", "door": "idea", "note": "why I weave in silence", "template": "T3", "profile": "standard", "lacks": ["creator_truth"], "id": "panel-85" },
     { "creator": "quiet-loom", "kind": "sell", "goal": "sell", "door": "product", "product": "scarf", "note": "Harbor Fog Scarf", "template": "T3", "profile": "standard", "lacks": ["creator_truth"], "id": "panel-86" },
-    { "creator": "quiet-loom", "kind": "educate", "goal": "educate", "mode": "reference", "door": "reference", "note": "stay close to this slow care routine video for washing wool", "reference_use": "stay_close", "template": "T1", "profile": "standard", "lacks": ["creator_truth"], "reference": { "fictional": true, "url": "https://example.com/fictional-reference/slow-care", "platform": "instagram", "duration_sec": 47, "text": "How I clean a wooden cutting board, slowly. Warm water, never soaking. A little soap and a soft brush along the grain. Rinse, then stand it up to dry on its edge. Once it is dry, a thin coat of oil, and leave it overnight. Take your time with the things you want to keep. Save this for your next board.", "structure": { "hook": "How I clean a wooden cutting board, slowly.", "hook_window_sec": 3, "beats": [{ "beat": "Hook: names the task and the pace", "goal": "calm attention", "at_sec": 0 }, { "beat": "Step one: water, no soaking", "goal": "teach", "at_sec": 5 }, { "beat": "Step two: soap and brush", "goal": "teach", "at_sec": 12 }, { "beat": "Step three: dry on its edge", "goal": "teach", "at_sec": 21 }, { "beat": "Step four: oil and rest", "goal": "teach", "at_sec": 29 }, { "beat": "Value line", "goal": "meaning", "at_sec": 38 }, { "beat": "Close: save", "goal": "saves", "at_sec": 43 }], "cta": "Save this for your next board.", "pacing": "slow, ambient sound, one step per shot", "why_it_works": "The calm pace makes care feel like the point, not a chore." } }, "id": "panel-87" }
+    { "creator": "quiet-loom", "kind": "educate", "goal": "educate", "mode": "reference", "door": "reference", "note": "stay close to this slow care routine video for washing wool", "reference_use": "stay_close", "template": "T1", "profile": "standard", "lacks": ["creator_truth"], "reference": { "fictional": true, "url": "https://example.com/fictional-reference/slow-care", "platform": "instagram", "duration_sec": 47, "text": "How I clean a wooden cutting board, slowly. Warm water, never soaking. A little soap and a soft brush along the grain. Rinse, then stand it up to dry on its edge. Once it is dry, a thin coat of oil, and leave it overnight. Take your time with the things you want to keep. Save this for your next board.", "structure": { "hook": "How I clean a wooden cutting board, slowly.", "hook_window_sec": 3, "beats": [{ "beat": "Hook: names the task and the pace", "goal": "calm attention", "at_sec": 0 }, { "beat": "Step one: water, no soaking", "goal": "teach", "at_sec": 5 }, { "beat": "Step two: soap and brush", "goal": "teach", "at_sec": 12 }, { "beat": "Step three: dry on its edge", "goal": "teach", "at_sec": 21 }, { "beat": "Step four: oil and rest", "goal": "teach", "at_sec": 29 }, { "beat": "Value line", "goal": "meaning", "at_sec": 38 }, { "beat": "Close: save", "goal": "saves", "at_sec": 43 }], "cta": "Save this for your next board.", "pacing": "slow, ambient sound, one step per shot", "why_it_works": "The calm pace makes care feel like the point, not a chore." } }, "id": "panel-87" },
+    {
+      "creator": "wren-cycles",
+      "kind": "educate",
+      "goal": "educate",
+      "door": "idea",
+      "note": "why your bike chain squeaks",
+      "template": "T1",
+      "profile": "standard",
+      "lacks": [],
+      "id": "panel-88"
+    },
+    {
+      "creator": "wren-cycles",
+      "kind": "sell",
+      "goal": "sell",
+      "door": "product",
+      "product": "wax",
+      "note": "Quiet Chain Wax",
+      "template": "T3",
+      "profile": "standard",
+      "lacks": [],
+      "id": "panel-89"
+    },
+    {
+      "creator": "wren-cycles",
+      "kind": "sell",
+      "goal": "sell",
+      "door": "product",
+      "product": "bag",
+      "note": "Porch Saddle Bag",
+      "template": "T3",
+      "profile": "standard",
+      "lacks": [],
+      "id": "panel-90"
+    },
+    {
+      "creator": "wren-cycles",
+      "kind": "sell",
+      "goal": "sell",
+      "door": "product",
+      "product": "class",
+      "note": "Sunday Tune-Up Class",
+      "template": "T3",
+      "profile": "standard",
+      "lacks": [],
+      "id": "panel-91"
+    },
+    {
+      "creator": "wren-cycles",
+      "kind": "story",
+      "goal": "entertain",
+      "door": "idea",
+      "note": "my first summer fixing bikes",
+      "template": "T12",
+      "profile": "standard",
+      "lacks": [],
+      "id": "panel-92"
+    },
+    {
+      "creator": "wren-cycles",
+      "kind": "educate",
+      "goal": "educate",
+      "door": "idea",
+      "note": "mistakes list for new bike commuters",
+      "template": "T1",
+      "profile": "standard",
+      "lacks": [],
+      "id": "panel-93"
+    }
   ]
 }

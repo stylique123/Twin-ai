@@ -8,7 +8,8 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { finalWriterOn } from '../../finalWriter'
-import { factsOnlyWriterOn, finalCheck, relevantItems, planAskFirst, type WriterItem } from '../../factsOnly'
+import { factsOnlyWriterOn, finalCheck, relevantItems, planAskFirst, renderFactsOnlyBlock, type WriterItem } from '../../factsOnly'
+import { renderWriterLoop } from '../../planner/writerLoop'
 const EDGE = readFileSync(new URL('../../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
 const WORKER = readFileSync(new URL('../../../../../../worker/src/jobs/inventionRecheck.ts', import.meta.url), 'utf8')
 
@@ -27,7 +28,11 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
   it('every final-writer branch on the edge is behind finalNow(): the full list', () => {
     const uses = [
       "const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(",
-      "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, measure_only: true } : {})",
+      "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, final_note: String(reference_note ?? ''), measure_only: true } : {})",
+      // Prompt cleanup: ONE read of the switch for every old-brief rule left out of the writing call
+      // (system prompt, creator DNA, hook rule, writer loop, facts-only block, reference block).
+      // Everything else reads `fwClean` / `oldBrief(...)`, never the switch again.
+      'const fwClean = finalNow()\n',
       'if (finalNow() && fwPlan) {\n        // FINAL_WRITER: ONE check.',
       '    if (finalNow()) {\n      const angleRaw',
       '    if (finalNow() && !chosenRows) {\n      const rowsF',
@@ -38,13 +43,14 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       // Quality round: the plan is built before the writer's block; both branches hang off this one read of the switch.
       '        if (finalNow()) {\n          // The beat plan',
       'const fwSelShown = finalNow() && fwPlan ?',
-      'factsOnlyBlock = renderFactsOnlyBlock(finalNow() ? emphasise(foItems, fwSelShown, { targetProductId: fwPlan?.product ?? pid }) : foItems, foStyle, foBackground)',
+      // Prompt cleanup: `planned` drops the block's own length, "link", copy-limit and hook-count lines.
+      'factsOnlyBlock = renderFactsOnlyBlock(finalNow() ? emphasise(foItems, fwSelShown, { targetProductId: fwPlan?.product ?? pid }) : foItems, foStyle, foBackground, fwClean ? { planned: true } : {})',
       '        if (finalNow() && !!fwPlan) {\n          const ansF',
-      'const chosenTexts = finalNow() ? (knowledgeRows',
+      // Prompt cleanup: the "Produce the full shootable blueprint" list and the reply format, only with a beat plan in the brief.
+      'const fwOn = finalNow() && !!fwPlan\n    finalSchemaOn = fwOn && factsOnlySchemaOn',
       '    if (!finalNow()) return false\n    const v = finalModelCall(step, Date.now() - reqStartedAt)',
       'const steps = finalNow() ? finalNextSteps(foReq, fwLead, foItemsGap, fwGapWords) : thinNextSteps(',
       ': thinStopBody(finalNow() ? finalNextSteps(foReqT,',
-      'renderRecentlySaid(finalNow() ? saidWithoutChosen(said, chosenTexts) : said, hooksBefore, { strict: trialOn })',
       'const optional = finalNow() ? null : foGapCtx?.optional',
       'const q = !finalNow() && thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null',
       'supportId: finalNow() ? fwSel.support : null',
@@ -65,7 +71,8 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     }
   })
   it('the edge question step is the shared finalGapStep, given every saved row and the question history as read', () => {
-    expect(EDGE).toContain('const gs = finalGapStep({ recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, closedKeys,')
+    expect(EDGE).toContain('const gs = finalGapStep({ recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ')
+    expect(EDGE).toContain('.filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger,')
     // The edge no longer assembles the step itself.
     expect(EDGE).not.toContain('planFinal(')
   })
@@ -114,7 +121,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(WORKER).toContain("supportId: typeof extra.facts_only_support === 'string' ? extra.facts_only_support : null")
   })
   it('on the final path the model gate only measures (a log): it never rewrites', () => {
-    expect(EDGE).toContain('final_plan: fwPlan, final_rested: fwRested, measure_only: true }')
+    expect(EDGE).toContain("final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, final_note: String(reference_note ?? ''), measure_only: true }")
     // Spread after the gate's own extras on both enqueues, so it wins.
     expect(EDGE.match(/Object\.assign\((?:inventionRecheck|rescueRecheck)\.ledger, factsOnlyGateExtras\(\)\)/g)).toHaveLength(2)
   })
@@ -123,6 +130,34 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(block.length).toBeGreaterThan(500)
     expect(block).toContain('checkAgainstPlan(')
     for (const gone of ['traceAndCut(', 'finalCheck(', 'assembleFromMaterial(', 'traceHooks(']) expect(block).not.toContain(gone)
+  })
+  it('prompt cleanup: the old-brief rules leave the writing call only on the final path', () => {
+    // One read of the switch, after the body is parsed; `oldBrief(x)` is x when it is off.
+    expect(EDGE).toContain("  const fwClean = finalNow()\n  const oldBrief = (s: string): string => (fwClean ? '' : s)\n")
+    expect(EDGE.match(/\bconst fwClean\b/g)).toHaveLength(1)
+    expect(EDGE.match(/\bconst fwOn\b/g)).toHaveLength(1)
+    // The system prompt: SYSTEM is never edited; the cuts are applied to the writer's copy, final path only.
+    expect(EDGE).toContain('const writerSystem = fwClean ? finalWriterSystem(writerSystemOld) : writerSystemOld')
+    expect(EDGE.match(/finalWriterSystem\(/g)).toHaveLength(2) // the definition and that one call
+    expect(EDGE.match(/FINAL_SYSTEM_CUTS/g)).toHaveLength(2) // the list and the helper's loop
+    // The reply format: the final schema is chosen only when the module value is set, and it is set only from fwOn (reset per request).
+    expect(EDGE).toContain('const schemaSent = schema === blueprintSchemaFactsOnly && finalSchemaOn ? blueprintSchemaFinal : schema\n')
+    expect(EDGE.match(/blueprintSchemaFinal\b/g)).toHaveLength(3) // built, recognised as a blueprint schema, chosen on that one line
+    expect(EDGE.match(/finalSchemaOn = /g)).toHaveLength(3) // declared false, reset false, set from fwOn
+    expect(EDGE).toContain('  factsOnlySchemaOn = false\n  finalSchemaOn = false\n')
+    // The shared renderers are unchanged without the final-only options.
+    const its: WriterItem[] = [{ ref: 'F1', id: 'a', origin: 'her_story', layer: 'fact', text: 'My first batch separated in the jar overnight.' }]
+    const base = renderFactsOnlyBlock(its)
+    expect(renderFactsOnlyBlock(its, [], [], {})).toBe(base)
+    for (const kept of ['LENGTH: at least 6 script beats', '- "link": ties to another', 'Do not copy more than about 8 words', 'Give at least 2 hook options']) expect(base).toContain(kept)
+    const planned = renderFactsOnlyBlock(its, [], [], { planned: true })
+    for (const gone of ['LENGTH:', '"link"', 'about 8 words', 'at least 2 hook options']) expect(planned).not.toContain(gone)
+    expect(planned).toContain('A hook is never a line about who she is or who she talks to.')
+    expect(planned).toContain('Keep her numbers and names exact.')
+    const loop = { answers: [{ key: 'q1', text: 'I sold forty jars at the first market.' }], pillars: ['skin care'], profile: 'standard' as const }
+    expect(renderWriterLoop({ ...loop, noStructure: false })).toBe(renderWriterLoop(loop))
+    expect(renderWriterLoop(loop)).toContain('THE HOUSE STRUCTURE')
+    expect(renderWriterLoop({ ...loop, answers: [], noStructure: true })).not.toMatch(/THE HOUSE STRUCTURE|Use every answer above/)
   })
   it('the shared functions are unchanged when the final-writer inputs are absent', () => {
     const items: WriterItem[] = [
