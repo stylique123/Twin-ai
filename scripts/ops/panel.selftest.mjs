@@ -8,10 +8,10 @@ import { ledgerWithText, assertOutsideRepo, csvCell, gatePending } from './expor
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/fictional-panel.json', import.meta.url), 'utf8'))
 
-// The design: 8 creators, 40 requests plus coverage additions appended at the END (plan v5.1 item I;
+// The design: 9 creators (the ninth, wren-cycles, is the richer one: 12 stories, 3 products), 40 requests plus coverage additions appended at the END (plan v5.1 item I;
 // coverage is checked in panelFixtures.selftest.mjs and templateCoverage.test.ts).
 // The first six creators keep their original four requests (educate, sell/leads, story, thin).
-assert.equal(fixture.creators.length, 8)
+assert.equal(fixture.creators.length, 9)
 assert.ok(fixture.requests.length >= 40)
 // Wrong-product check stays meaningful: Harbor Blend and Night Owl share size and label facts,
 // but each keeps facts the other must not carry.
