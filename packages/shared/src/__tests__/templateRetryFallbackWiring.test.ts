@@ -13,7 +13,7 @@ const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/inde
 
 describe('the writer retry drops the template block', () => {
   it('builds the retry brief from the plain hook rule, not the one carrying the template block', () => {
-    expect(EDGE).toMatch(/const familyHookRulePlain = renderFamilyHookRule\(family, trialOn \? \{ examples: false \} : \{\}\)\n/)
+    expect(EDGE).toMatch(/const familyHookRulePlain = oldBrief\(renderFamilyHookRule\(family, trialOn \? \{ examples: false \} : \{\}\)\)\n/)
     // The retry keeps the hook-candidate block (panel-current-5) but never the template block.
     // Plan v7.1 S4: the retry now keeps the short spine block too; it still
     // carries no template skeleton (asserted below on the brief itself).

@@ -97,8 +97,15 @@ export function backgroundItems(texts: readonly string[], startAt = 1): WriterIt
 export const LINE_TAGS = ['fact', 'style', 'opinion', 'link'] as const
 export type LineTag = typeof LINE_TAGS[number]
 
-/** The four labelled blocks placed in the writer brief. */
-export function renderFactsOnlyBlock(items: readonly WriterItem[], style: readonly WriterItem[] = [], background: readonly WriterItem[] = []): string {
+/**
+ * The four labelled blocks placed in the writer brief.
+ * `planned` (FINAL_WRITER only; default off = the block is unchanged): a beat
+ * plan follows this block and decides content, length and the hook options, so
+ * the four lines that say otherwise are left out (the "link" tag, the LENGTH
+ * line, "do not copy more than about 8 words", "at least 2 hook options").
+ */
+export function renderFactsOnlyBlock(items: readonly WriterItem[], style: readonly WriterItem[] = [], background: readonly WriterItem[] = [], opts: { planned?: boolean } = {}): string {
+  const planned = opts.planned === true
   const facts = items.filter((it) => it.layer === 'fact')
   const bg = [...items.filter((it) => it.layer === 'background'), ...background]
   const list = (xs: readonly WriterItem[]) => xs.map((it) => `[${it.ref}]${it.opinion ? ' (her stated opinion)' : ''} ${it.text}`).join('\n') || '(none)'
@@ -110,12 +117,16 @@ export function renderFactsOnlyBlock(items: readonly WriterItem[], style: readon
     'For EVERY script beat return `layer_tag` and `source_ids`:',
     '- "fact": states something from layer 1; source_ids = the F refs it uses.',
     '- "opinion": her stated opinion; source_ids = its B ref.',
-    '- "link": ties to another of her real stored stories that genuinely fits; source_ids = that story\'s F ref.',
+    ...(planned ? [] : ['- "link": ties to another of her real stored stories that genuinely fits; source_ids = that story\'s F ref.']),
     '- "style": wording only (hook, transition, call to action) with no new claim; source_ids = [].',
     'Quote her facts faithfully. Never add an effect, a scene, a number, a consequence or a detail that is not in the F item you cite.',
-    'LENGTH: at least 6 script beats and about 70 to 90 spoken words. Reach it with layer 1: her story told in full, her answers, and her product and general facts as supporting lines. Every beat states something from layer 1 (or is her opinion, a hook or a call to action); never add anything that is not in layer 1.',
-    'Retell her facts in her spoken voice. Do not copy more than about 8 words in a row from any item; keep her numbers and names exact.',
-    'Give at least 2 hook options, each from layer 1. A hook is never a line about who she is or who she talks to.',
+    ...(planned ? [] : ['LENGTH: at least 6 script beats and about 70 to 90 spoken words. Reach it with layer 1: her story told in full, her answers, and her product and general facts as supporting lines. Every beat states something from layer 1 (or is her opinion, a hook or a call to action); never add anything that is not in layer 1.']),
+    planned
+      ? 'Retell her facts in her spoken voice. Keep her numbers and names exact.'
+      : 'Retell her facts in her spoken voice. Do not copy more than about 8 words in a row from any item; keep her numbers and names exact.',
+    planned
+      ? 'A hook is never a line about who she is or who she talks to.'
+      : 'Give at least 2 hook options, each from layer 1. A hook is never a line about who she is or who she talks to.',
     'If you promise a number of items ("three things"), give exactly that many, in order. Never start a list with "another" or "the second".',
   ].join('\n')
 }
