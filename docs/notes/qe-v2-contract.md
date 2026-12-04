@@ -1,0 +1,90 @@
+# QE v2 contract: generate-blueprint ⇄ web app
+
+The single connection point between the backend (main session: `generate-blueprint`,
+`finalWriter.ts`, `factsOnly.ts`) and the web app (`V2Building.tsx`, `Result.tsx`,
+`packages/shared/src/api.ts`). Field names were read from main at **9aa1a852**.
+
+**Rule:** any change to a field name or shape is made here first, and in
+`scripts/ops/fixtures/qe-response-shapes.json`, and the owner is told. Neither
+side changes a field silently.
+
+Both sides test against the same JSON:
+- web: `apps/web/src/lib/qeV2.contract.test.ts` renders every example.
+- backend (main session to add): a test that its responses match every example.
+
+## 1. Question round (409 `NEEDS_STORY`, questions non-empty)
+
+| Field | Type | Where set (9aa1a852) | App use |
+|---|---|---|---|
+| `code` | `'NEEDS_STORY'` | IDX:9646, IDX:18815 | route to question screen |
+| `questions[]` | `{field, kind, question, quick?}` | IDX:9646 | 1–3 questions; `quick` = quick-answer chips |
+| `can_skip` | `true` | IDX:9646, IDX:18815 | shows the skip button |
+| `skip_label` | string | IDX:9646, IDX:18815 | skip button text (fallback "Skip and write now") |
+| `asked_so_far` | number | IDX:9646, IDX:18815 (final path only) | stored, sent back as `fo_asked` |
+| `max_questions` | `3` | same | hides the question screen once reached |
+| `tier` | `'deepen'\|'gaps'\|'first_story'` | IDX:9646 | not shown |
+| `error` | string | IDX:9646 | the question screen's lead sentence |
+
+**The echo (important):** the server **reads** the count as `body.fo_asked`
+(IDX:9607), not `asked_so_far`. The app sends `fo_asked = <last asked_so_far>` on every
+later call for the same build. Answers go in `readiness_answers[field]`.
+
+**Quick answers:** the server sends `quick: ['Yes','No']` on some questions. The app
+shows `quick` chips when present. It never infers yes/no from the wording.
+
+## 2. Skip
+
+Request: `skip_questions: true` (plus `fo_asked`). The server writes from what is
+known (IDX:9567): a 200 script, possibly with `final_note`, or `message_only`.
+
+## 3. Script with a note (200)
+
+`blueprint.final_note = { short: true, under_bar: boolean, missing: string[], off_topic?: true }`
+(IDX:18823). The app shows **"What was missing"** above the script with each `missing`
+line and a "Add it and run again" link (`/brain`, plus Create).
+
+Note: `final_note` is also a name in the worker payload (`factsOnlyGateExtras`,
+IDX:7386, where it is the request note). The app reads only `blueprint.final_note` as
+an object. A string there is ignored.
+
+## 4. Message only (409 `NEEDS_STORY`, `questions: []`)
+
+`thinStopBody` (factsOnly.ts:750): `error`, `next_steps[] {kind, suggestion, where{path,label}}`,
+`remedies[]`, and on the final path `stop_reason` and `missing[]`. The app always shows
+what is missing and a way to answer: each next step with its link, plus a
+"Tell Twin now" box that writes her answer into the request and runs again. It is never
+a sentence with no way forward, even when `next_steps` is empty.
+
+## 5. Angle choice
+
+Angles come from `mode: 'idea_questions'` → `angles[] {kind, label, gist}`. The pick
+rides the build request as `angle: {kind, gist, offered: string[]}` (IDX:17322
+stores it as `blueprint.angle_choice`; IDX:9582 reads `angle.gist` into the gap step).
+This already works the same in product, reference and idea modes.
+
+## 6. Objective card (Option B / 3.E-1) and `final_writer`
+
+- On 200, `blueprint.facts_only.final_writer === true` on the final path (IDX:18681).
+- On 409, **top-level `final_writer: true`**. **Pending, the backend must add this**:
+  9aa1a852 does not send it on 409s.
+- The app stores the last value per account (localStorage `twin.finalWriter.<userId>`).
+  It hides the objective card on the next product build only when the stored value is
+  `true`. A response without the field clears it. With no stored value, the card shows
+  exactly as today.
+- `retry_asks: true` (card stop, design 3.L): **pending backend**. The app shows a
+  "Try again" button on the stop screen when it is present.
+
+## 7. Loading
+
+- The progress bar runs on a clock up to the server's 110 s guard
+  (`FINAL_DELIVER_BY_MS = 110_000`, IDX:6478) and then holds at 95% until the script
+  arrives. The existing 90 s "slow" note and the 300 s give-up stay.
+- 10 s render fallback (design §11): if a question round cannot be rendered within
+  10 s, the app sends `skip_questions: true`, so she is never stuck.
+
+## What the backend must add (open items)
+
+1. `final_writer: true` on every final-path 409 body (3.E-1).
+2. `retry_asks: true` on the card-stop body (3.L), with the would-be questions in `next_steps` (`kind: 'question'`).
+3. A backend test that matches its responses to `qe-response-shapes.json`.
+4. Keep reading `fo_asked`. If it is renamed to `asked_so_far` on the request side, change this note first.
