@@ -272,7 +272,7 @@ export function saidWithoutChosen(said: readonly string[], chosenTexts: readonly
 // written from her product facts.
 export type FinalPlan =
   | { action: 'ask'; tier: 'deepen' | 'gaps' | 'first_story'; story: string | null; questions: FoQuestion[] }
-  | { action: 'write'; story: string | null; from: 'material' | 'product_facts'; /** Written from what is known: under the bar, or the request's own gap is still open. */ short?: boolean; /** What was missing, in plain words (the note that goes with a short script). */ missing?: string[] }
+  | { action: 'write'; story: string | null; from: 'material' | 'product_facts'; /** Written from what is known: under the bar, or the request's own gap is still open. */ short?: boolean; /** What was missing, in plain words (the note that goes with a short script). */ missing?: string[]; /** Nothing of hers touches this request: these are her closest true lines. */ off_topic?: boolean }
   | { action: 'stop'; /** Why nothing is written (logged with every stop). */ reason?: StopReason; missing?: string[] }
 /** Every reason the final writer ends without a script. Only `no_material` (not one true line on file, and no question left) is still returned. */
 export type StopReason = 'too_thin_to_ask' | 'request_unanswered' | 'no_material' | 'too_thin' | 'thin_after_check' | 'check_failed'

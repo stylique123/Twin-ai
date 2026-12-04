@@ -281,3 +281,38 @@ describe('"a gentle. Short ingredient list": a sentence cut in two never ships',
     expect(answerSentence('It was my partner and me.', 'who')).toBe('It was my partner and me.')
   })
 })
+
+// ── The live function is wired to the same rules (source-pinned, like the lane A tests).
+describe('Phase 2 on the edge: plan once, ask up to 3, never a dead end', () => {
+  const EDGE = readFileSync(new URL('../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
+  it('the plan counted at the question step is the plan that is written', () => {
+    expect(EDGE).toContain('fwGapPlan = gs.beatPlan')
+    expect(EDGE).toContain('fwPlan = fwGapPlanOk ? fwGapPlan : buildBeatPlan(foItems, { allowRepeats: fwAllowRepeats, anyTopic: fwOffTopic, sel: fwSel,')
+    expect(EDGE).toContain("askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only' })")
+  })
+  it('a request is asked up to 3 questions over its rounds, and the count travels with the question', () => {
+    expect(EDGE).toContain("fwAskedHere = Math.min(9, Math.max(foAnsHere.length, Number((body as { fo_asked?: unknown }).fo_asked) || 0))")
+    expect(EDGE).toContain('asked_so_far: fwAskedHere + d.questions.length, max_questions: 3')
+    expect(EDGE).not.toContain('finalThinStopAsks')
+  })
+  it('a script under the bar with no question left is delivered with a note, never stopped', () => {
+    expect(EDGE).toContain('if (thin.thin && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {')
+    expect(EDGE).toContain('bpo.final_note = { short: true, under_bar: thin.thin, missing: fwMissing,')
+    expect(EDGE).toContain("event: 'final_short', where: 'after_check'")
+  })
+  it('checks never leave a script shorter than its plan, and never empty', () => {
+    expect(EDGE).toContain('const rf = refillFromPlan(fin.beats as Array<Record<string, unknown>>, fwPlan)')
+    expect(EDGE).toContain("fwFallback('empty_after_check'")
+    expect(EDGE).toContain("fwFallback('check_failed'")
+  })
+  it('the writing call is not waited for past 110 s, and a failed call falls back to the plan-built script', () => {
+    expect(EDGE).toContain('const FINAL_DELIVER_BY_MS = 110_000')
+    expect(EDGE).toContain('raw = await withDeadline(Math.max(1_000, FINAL_DELIVER_BY_MS - (Date.now() - reqStartedAt)), writerCall)')
+    expect(EDGE).toContain("const fwPlanLines = fwOn && fwPlan ? scriptFromPlan(fwPlan) : null")
+    expect(EDGE).toContain("'time_guard' : 'writer_failed'")
+  })
+  it('every fallback is logged with its reason and carried on the blueprint', () => {
+    expect(EDGE).toContain("console.log(JSON.stringify({ event: 'final_fallback', reason, elapsed_ms: Date.now() - reqStartedAt, ...extra }))")
+    expect(EDGE).toContain('fallbacks: fwFallbacks, asked_here: fwAskedHere')
+  })
+})

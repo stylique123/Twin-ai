@@ -227,7 +227,6 @@ describe('request state and rotation wording', () => {
 // (which quotes the story's opening words) was rejected as already answered
 // by the story itself. `finalGapStep` is the function the edge calls; these
 // tests give it rows shaped as the database returns them.
-import { finalGapStep } from '../finalWriter'
 describe('the edge question path (finalGapStep), with rows as the database stores them', () => {
   function edge(n: number, o: { skip?: boolean; history?: Array<{ slot_id: string; outcome: string; wording: string }>; savedExtra?: Array<{ id: string; text: string; source_ref: string }>; recent?: Map<string, number> } = {}) {
     const s = setup(n)

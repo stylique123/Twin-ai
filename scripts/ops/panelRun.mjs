@@ -29,13 +29,13 @@
 import { readFileSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
 import { templateOf } from './templateOf.mjs'
+import { loadPanelFixture } from './panelFixture.mjs'
 import { awaitChecked, backgroundPending, blueprintLoader, checkUnsettled } from './awaitChecked.mjs'
 import { realisticPlan, planSummary, realisticBody, realisticCostReport } from './realisticPanelPlan.mjs'
 
 export const PANEL_SKIP_ANSWER = 'Nothing specific, keep it general.'
 // A request's duration profile (templateData.ts DURATION_PROFILES) sets its target length.
 export const PROFILE_SECONDS = { sprint: 30, standard: 60, deep: 90 }
-const FIXTURE = new URL('./fixtures/fictional-panel.json', import.meta.url)
 
 // ⚖️ MODES (modes harness). A request's mode is its explicit `mode` field:
 // 'reference' (remix a MADE-UP reference stored in the fixture) or 'idea' (the
@@ -391,6 +391,59 @@ export function pieceAnswer(q, creator) {
   const v = row?.[piece]
   return typeof v === 'string' && v.trim() ? v : null
 }
+/**
+ * Final writer sets (owner, 4 Dec): the creator's own answer to a final-writer
+ * question, by the question's key, for this request's note (`sim_answers`),
+ * and her story pieces from `piece_answers`. The same table the offline
+ * simulator answers from (finalSim.ts fixtureAnswerer). Null means she skips.
+ */
+export function simAnswer(q, creator, request) {
+  const key = String(q?.field ?? q?.key ?? '')
+  const mine = creator?.sim_answers?.[String(request?.note ?? '')] ?? {}
+  const s = (v) => (typeof v === 'string' && v.trim() ? v : null)
+  if (/^mn:fo:request:.*:again$/.test(key)) return s(mine.request_again) ?? s(mine.request)
+  if (/^mn:fo:request:/.test(key)) return s(mine.request)
+  if (/^mn:fo:piece:[^:]+:more$/.test(key)) return s(mine.more) ?? pieceAnswer(q, creator)
+  if (/^mn:fo:piece:/.test(key)) return pieceAnswer(q, creator)
+  if (/^mn:fo:product:/.test(key)) return s(mine.moment)
+  if (/^mn:fo:story:/.test(key)) return s(mine.story)
+  if (/^mn:fo:opinion:/.test(key)) return s(mine.opinion)
+  if (/^mn:fo:steps:/.test(key)) return s(mine.steps)
+  if (/^mn:fo:product_fact:/.test(key)) return s(mine.product_fact)
+  return s(mine[String(q?.kind ?? '')])
+}
+/**
+ * Never a dead end (owner, 4 Dec): how one request ended. `script` (a spoken
+ * script came back), `question` (a question is waiting for her) or `none`.
+ * With the note of a short script, the fallbacks used and the hook counts.
+ */
+export function finalOutcome(r, bp, lines) {
+  const fo = bp?.facts_only ?? {}
+  const result = lines.length > 0 ? 'script' : r?.status === 409 && r?.json?.code === 'NEEDS_STORY' && (r.json.questions ?? []).length > 0 ? 'question' : 'none'
+  return {
+    result,
+    short: bp?.final_note?.short === true,
+    under_bar: bp?.final_note?.under_bar === true,
+    missing: Array.isArray(bp?.final_note?.missing) ? bp.final_note.missing.length : 0,
+    fallbacks: Array.isArray(fo.fallbacks) ? fo.fallbacks.map((f) => String(f?.reason ?? '')) : [],
+    from_plan: fo.from_plan === true,
+    hooks: fo.hooks ? { options: fo.hooks.options ?? 0, strong: fo.hooks.strong ?? 0 } : null,
+    stop_reason: result === 'none' ? String(r?.json?.stop_reason ?? r?.json?.code ?? r?.status ?? '') : null,
+  }
+}
+/** Batch totals of finalOutcome (counts only). */
+export function finalOutcomeSummary(outs) {
+  const os = outs.filter(Boolean)
+  const count = (f) => os.filter(f).length
+  const by = {}
+  for (const o of os) for (const f of o.fallbacks) by[f] = (by[f] ?? 0) + 1
+  return {
+    requests: os.length, scripts: count((o) => o.result === 'script'), questions_waiting: count((o) => o.result === 'question'), no_result: count((o) => o.result === 'none'),
+    short_with_note: count((o) => o.short), under_bar: count((o) => o.under_bar), from_plan: count((o) => o.from_plan), fallbacks: by,
+    hook_options: os.reduce((a, o) => a + (o.hooks?.options ?? 0), 0), strong_hooks: os.reduce((a, o) => a + (o.hooks?.strong ?? 0), 0),
+    questions_asked: os.reduce((a, o) => a + (o.questions_asked ?? 0), 0), question_rounds: os.reduce((a, o) => a + (o.rounds ?? 0), 0),
+  }
+}
 /** A creator's profile or niche text (never an answer to a material question). */
 export function isProfileText(text, creator) {
   const t = String(text ?? '').trim().toLowerCase()
@@ -405,6 +458,8 @@ export function isProfileText(text, creator) {
  */
 export function answerByKind(q, creator, request) {
   if (!creator) return null
+  // Final writer sets: the answer she would give to THIS question on THIS request, or a skip. Never a guess by kind.
+  if (creator.sim_answers) return simAnswer(q, creator, request)
   const parts = String(q?.field ?? '').split(':')
   // compare-3: a question deepening one piece of a story (mn:fo:piece:<story>:<piece>).
   if (parts[2] === 'piece') return pieceAnswer(q, creator)
@@ -494,7 +549,7 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
   const { data: row, error } = await admin.from('test_run_files').select('kind, content').eq('id', fileId).single()
   if (error || !row || row.kind !== 'other') throw new Error(`panel: test_run_files row ${fileId} not found or not kind=other`)
   const accounts = JSON.parse(row.content)
-  const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8'))
+  const fixture = loadPanelFixture()
   const budget = Number(process.env.PANEL_BUDGET_USD || 2.5)
   const qArms = qualityArms(accounts)
   const list = withRepeats(expandQualityArms(panelScenarios(fixture, accounts, limit, filter), qArms), fixture, accounts, filter.repeat ?? [])
@@ -504,6 +559,7 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
   const mode = panelAnswerMode()
   const answersBy = new Map(fixture.creators.map((c) => [c.key, c.answers ?? {}]))
   const recordsBy = new Map()
+  const outcomesBy = new Map()
   const doneBy = new Map()
   for (const v of variants) {
     const b = `${batch0}${v.suffix}`
@@ -598,6 +654,7 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
     try { r = await post() } catch (e) { r = { status: 0, ok: false, json: null, text: `network: ${String(e?.message ?? e).slice(0, 120)}`, ms: 0 } }
     const asked = []
     const fields = []
+    let rounds = 0
     // One loop for both stops, in whatever order the edge returns them (Panel 14:
     // a facts-only answer can be followed by a readiness question, and the reverse).
     // Readiness: answered as before (fixture or skip) and sent again. Facts-only
@@ -611,6 +668,9 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
       asked.push(...r.json.questions.map((q) => q.question))
       fields.push(...r.json.questions.map((q) => q?.field).filter((f) => f && f !== 'selected_product'))
       if (factsOnly && mode !== 'fixture') break
+      // Up to 3 questions per request over all rounds: the count the edge returned is sent back with the answers.
+      if (factsOnly && Number.isFinite(Number(r.json.asked_so_far))) body = { ...body, fo_asked: Number(r.json.asked_so_far) }
+      rounds++
       body = { ...body, ...(factsOnly ? panel14Answers(r.json.questions, body, fixture.requests[sc.request_n ?? sc.n]?.id, null, fixture.creators.find((c) => c.key === sc.creator) ?? null, fixture.requests[sc.request_n ?? sc.n] ?? null)
         : mode === 'fixture' ? fixtureAnswers(r.json.questions, body, answersBy.get(sc.creator)) : skipAnswers(r.json.questions, body)) }
       await new Promise((res) => setTimeout(res, 6000))
@@ -650,13 +710,16 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
     // Plan v7.1 WP12: the angle loop's counts, and whether her answers reached the script.
     if (panelAngleLoopOn()) Object.assign(qrec, { angle_asked: angleAsked, angle_answered: angleAnswered, angle_use: panelQuestionUse(body.mn_answers ?? {}, lines) })
     records.push(qrec)
+    const fout = { ...finalOutcome(r, bp, lines), questions_asked: fields.length, rounds }
+    ;(outcomesBy.get(batch) ?? outcomesBy.set(batch, []).get(batch)).push(fout)
+    console.log(JSON.stringify({ event: 'panel_final_outcome', batch, n: sc.n, ...fout }))
     // No viewer panel on a measure run: claim the script before the worker's poll can.
     // With the viewer arms on, the viewers must run, so nothing is claimed.
     const viewerArms = viewerArmsOn
     if (r.json?.id && !viewerArms) await admin.from('audience_tests').upsert({ generation_id: r.json.id, owner_id: sc.owner_id, status: 'failed', failure: 'skipped: fictional panel measure run', created_at: new Date().toISOString() }, { onConflict: 'generation_id', ignoreDuplicates: true })
     const row = (arm, armBp, armLines, extra = {}) => ({
       batch, n: sc.n,
-      scenario: { group: 'panel', ...(arm ? { viewer_arm: arm, ...extra } : {}), mode: sc.mode, label: sc.label, creator: sc.creator, kind: sc.kind, product: sc.product, fictional: true, ...(timedOut !== null ? { timed_out: timedOut, collected_after_timeout: collected } : {}), answers_simulated: asked.length > 0, answer_style: asked.length ? mode : null, questions: qrec, ...(asked.length ? { asked_questions: asked.slice(0, 9) } : {}), template: templateOf(bp), ...(body.skip_questions ? { skipped_questions: true } : {}), ...(bp?.facts_only_question ? { optional_question: String(bp.facts_only_question.question ?? '') } : {}), ...(r.json?.next_steps ? { next_steps: r.json.next_steps.length } : {}), panel_arm: bp?.panel_arm ?? (armBody(accounts, sc.request_n ?? sc.n).panel_arm ?? null), refill_arm: bp?.refill_arm ?? (armBody(accounts, sc.request_n ?? sc.n).refill_arm ?? null), quality_profile: sc.quality_profile ?? bp?.quality_profile?.profile ?? null, request_n: sc.request_n ?? sc.n, word_budget: bp?.word_budget ?? null, body },
+      scenario: { group: 'panel', ...(arm ? { viewer_arm: arm, ...extra } : {}), mode: sc.mode, label: sc.label, creator: sc.creator, kind: sc.kind, product: sc.product, fictional: true, ...(timedOut !== null ? { timed_out: timedOut, collected_after_timeout: collected } : {}), final: fout, answers_simulated: asked.length > 0, answer_style: asked.length ? mode : null, questions: qrec, ...(asked.length ? { asked_questions: asked.slice(0, 9) } : {}), template: templateOf(bp), ...(body.skip_questions ? { skipped_questions: true } : {}), ...(bp?.facts_only_question ? { optional_question: String(bp.facts_only_question.question ?? '') } : {}), ...(r.json?.next_steps ? { next_steps: r.json.next_steps.length } : {}), panel_arm: bp?.panel_arm ?? (armBody(accounts, sc.request_n ?? sc.n).panel_arm ?? null), refill_arm: bp?.refill_arm ?? (armBody(accounts, sc.request_n ?? sc.n).refill_arm ?? null), quality_profile: sc.quality_profile ?? bp?.quality_profile?.profile ?? null, request_n: sc.request_n ?? sc.n, word_budget: bp?.word_budget ?? null, body },
       status: r.status, code: r.json?.code ?? null, reason: r.ok ? null : String(r.json?.error ?? r.text).slice(0, 400),
       generation_id: r.json?.id ?? null, duration_ms: r.ms,
       findings: [
@@ -697,6 +760,8 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
   for (const v of variants) {
     batch = `${batch0}${v.suffix}`
     console.log(`::notice title=panel-questions${v.suffix}::${JSON.stringify(questionSummary(recordsBy.get(batch)))}`)
+    // Never a dead end: scripts, questions waiting and requests with no result (the gate is 0), short scripts, fallbacks, strong hooks.
+    console.log(`::notice title=panel-final-outcomes${v.suffix}::${JSON.stringify(finalOutcomeSummary(outcomesBy.get(batch) ?? []))}`)
     const end = await spent()
     console.log(`::notice title=panel-cost${v.suffix}::est $${end.usd.toFixed(3)} for ${end.scripts} scripts, $${(end.usd / Math.max(1, end.scripts)).toFixed(4)}/script (UNCONFIRMED prices)`)
   }
