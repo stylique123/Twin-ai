@@ -4,11 +4,12 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { type WriterItem, foSlug } from '../factsOnly'
 import {
-  buildHooks, checkAgainstPlan, finishScript, planFinal, buildBeatPlan, selectStories, finalPieceQuestion, pieceOfQuestion, lastPieceAsked, FINAL_PIECE_ORDER,
+  buildHooks, checkAgainstPlan, finishScript, buildBeatPlan, selectStories, finalPieceQuestion, pieceOfQuestion, lastPieceAsked, FINAL_PIECE_ORDER,
   factFree, instructionLeak, subjectAndVerb, brokenSentence, sameOpening, cleanHerText, otherProductsLine, requestFormatGap, answersRequest,
-  finalGapStep, hookOk, GENERIC_HOOK, topicQuestions, HOOK_MAX_WORDS, HOOK_MAX_OPTIONS, HOOK_MIN_BEATS, CRAFT_LINES_MAX,
+  finalGapStep, hookOk, GENERIC_HOOK, HOOK_WHOLE_MAX_WORDS, HOOK_MAX_OPTIONS, HOOK_MIN_BEATS, CRAFT_LINES_MAX,
 } from '../finalWriter'
 import { world } from './finalQuality.test'
+import { gapOf } from './finalSim'
 import { itemsFor } from './finalCheckCompare2.test'
 
 interface Req { id: string; creator: string; product?: string; note: string; goal: string }
@@ -42,39 +43,27 @@ describe('1. the fact-free craft layer', () => {
     expect(factFree('This works every time.')).toBe(false)
     expect(factFree('Sales doubled after that.')).toBe(false)
   })
-  it('the check keeps a free transition and a closing question, and blocks a new fact in one', () => {
+  // Owner, 4 Dec (fix 10): the "2 free craft lines" allowance is gone. A line with no planned beat behind it is dropped.
+  it('the check drops every line that has no planned beat: a transition, a viewer question, a new fact', () => {
     const w = world('clay-kiln', null, 'my first kiln load')
     const base = w.plan.beats.map((b) => beat(b.text, b.source))
-    const r = checkAgainstPlan([...base.slice(0, 1), beat('Stay with me, this one is short.'), ...base.slice(1), beat('What would you do here?')], w.plan, w.items, w.ckOpts)
+    const r = checkAgainstPlan([...base.slice(0, 1), beat('Stay with me, this one is short.'), ...base.slice(1), beat('What would you do here?'), beat('It cost me 400 dollars that night.'), beat('My friend Dana laughed for a week.')], w.plan, w.items, w.ckOpts)
     const text = r.beats.map((b) => String(b.line)).join(' ')
-    expect(text).toMatch(/Stay with me, this one is short\./)
-    expect(text).toMatch(/What would you do here\?/)
-    const bad = checkAgainstPlan([...base, beat('It cost me 400 dollars that night.'), beat('My friend Dana laughed for a week.')], w.plan, w.items, w.ckOpts)
-    const badText = bad.beats.map((b) => String(b.line)).join(' ')
-    expect(badText).not.toMatch(/400|Dana/)
+    expect(text).not.toMatch(/Stay with me|What would you do here|400|Dana/)
+    expect(CRAFT_LINES_MAX).toBe(0)
+    expect(r.record.lines.filter((l) => l.kept && (l.why === 'connecting' || l.why === 'viewer_question'))).toEqual([])
   })
-  it(`at most ${CRAFT_LINES_MAX} free craft lines stay in a script`, () => {
-    const w = world('clay-kiln', null, 'my first kiln load')
-    const base = w.plan.beats.map((b) => beat(b.text, b.source))
-    const r = checkAgainstPlan([...base, beat('Stay with me, this one is short.'), beat('Let me tell you how this went.'), beat('Let me show you what I mean.'), beat('I want to tell you about this.')], w.plan, w.items, w.ckOpts)
-    const kept = r.record.lines.filter((l) => l.kept && l.why === 'connecting').length
-    expect(kept).toBeLessThanOrEqual(CRAFT_LINES_MAX)
-  })
-  it('every code hook is a viewer question built from the request, a legal hook, never generic (owner, 4 Dec)', () => {
-    for (const r of panel.requests) for (const h of topicQuestions(r.note)) { expect(hookOk(h), h).toBe(true); expect(wordsOf(h), h).toBeLessThanOrEqual(HOOK_MAX_WORDS); expect(GENERIC_HOOK.test(h), h).toBe(false) }
-  })
-  it('a free model hook is accepted; one with a new number, name or claim is not', () => {
+  it('hooks are her own lines only: no viewer question, no free hook, no new number, name or claim', () => {
     const w = world('clay-kiln', null, 'why the bottom of a handmade mug is not glazed')
     const hooks = buildHooks(w.plan, w.items, ['Does this sound familiar to you?', 'Is the bottom of your handmade mug glazed?', 'I lost 900 dollars in one night.', 'This is the best mug you will ever own.', 'My friend Dana warned me about this.'], w.ckOpts)
-    expect(hooks).toContain('Is the bottom of your handmade mug glazed?')
-    expect(hooks).not.toContain('Does this sound familiar to you?')
-    expect(hooks.join(' ')).not.toMatch(/900|best mug|Dana/)
+    expect(hooks.length).toBeGreaterThanOrEqual(1)
+    expect(hooks.join(' ')).not.toMatch(/\?|sound familiar|900|best mug|Dana/)
   })
 })
 
 describe('whole-script checks, every fixture request', () => {
   const runs = panel.requests.map((r) => ({ r, w: world(r.creator, r.product ?? null, r.note) }))
-  it(`hooks: 1 to ${HOOK_MAX_OPTIONS}, none generic, where the plan has ${HOOK_MIN_BEATS} or more beats; each ${HOOK_MAX_WORDS} words or fewer, no filler start, no spec line`, () => {
+  it(`hooks: 1 to ${HOOK_MAX_OPTIONS}, none generic, where the plan has ${HOOK_MIN_BEATS} or more beats; each ${HOOK_WHOLE_MAX_WORDS} words or fewer, no filler start, no spec line`, () => {
     for (const { r, w } of runs) {
       const hooks = buildHooks(w.plan, w.items, [], w.ckOpts)
       // A request her material cannot answer is asked about first; nothing is written, so it has no hooks.
@@ -84,9 +73,10 @@ describe('whole-script checks, every fixture request', () => {
       expect(new Set(hooks.map((h) => h.toLowerCase())).size, r.id).toBe(hooks.length)
       const specs = creator(r.creator).products.flatMap((p) => (p.facts ?? []).map((f) => f.value.toLowerCase()))
       for (const h of hooks) {
-        expect(wordsOf(h), `${r.id}: ${h}`).toBeLessThanOrEqual(HOOK_MAX_WORDS)
+        expect(wordsOf(h), `${r.id}: ${h}`).toBeLessThanOrEqual(HOOK_WHOLE_MAX_WORDS)
         expect(h, `${r.id}: ${h}`).not.toMatch(FILLER_START)
-        expect(specs.some((s) => h.toLowerCase().includes(s)), `${r.id}: ${h}`).toBe(false)
+        // A script that is only her product's facts opens on one of them; any other script never does.
+        if (w.plan.beats.some((b) => b.role !== 'product' && b.role !== 'cta')) expect(specs.some((s) => h.toLowerCase().includes(s)), `${r.id}: ${h}`).toBe(false)
         expect(instructionLeak(h), `${r.id}: ${h}`).toBe(false)
       }
     }
@@ -125,21 +115,14 @@ describe('whole-script checks, every fixture request', () => {
       }
     }
   })
-  it('same-creator openings never repeat inside her last 5 scripts', () => {
-    for (const c of panel.creators) {
-      const recent: string[] = []
-      for (const r of panel.requests.filter((x) => x.creator === c.key)) {
-        const w = world(r.creator, r.product ?? null, r.note)
-        if (!w.plan.beats.length) continue
-        const ck = checkAgainstPlan(w.plan.beats.map((b) => ({ section: 'Body', line: b.text, source_ids: [b.source] })), w.plan, w.items, w.ckOpts)
-        const fin = finishScript(ck.beats, w.plan, { productName: w.name, recentOpenings: recent.slice(-5), note: r.note })
-        const first = fin.beats.map((b) => String(b.line ?? '').trim()).find((l) => l) ?? ''
-        if (!first) continue
-        expect(fin.record.opening, r.id).not.toBe('repeat')
-        for (const o of recent.slice(-5)) expect(sameOpening(first, o), `${r.id}: ${first}`).toBe(false)
-        expect(first, r.id).not.toMatch(/^(?:so|and|but)\b/i)
-        recent.push(first)
-      }
+  // "Same-creator openings never repeat" moved to the offline simulator (finalSimulator.test.ts), which keeps the
+  // rotation state a real run has. Here: an opening is never a line that leans back, whatever the rotation.
+  it('no script opens on "so", "and" or "but"', () => {
+    for (const r of panel.requests) {
+      const w = world(r.creator, r.product ?? null, r.note)
+      if (!w.plan.beats.length) continue
+      const first = w.fromPlan().find((l) => l.trim()) ?? ''
+      expect(first, r.id).not.toMatch(/^(?:so|and|but)\b/i)
     }
   })
 })
@@ -165,7 +148,7 @@ describe('2. no borrowed story', () => {
       expect(w.plan.lead, key).not.toBeNull()
     }
   })
-  it('a product with no story of its own, and too little to say, gets one question about that product', () => {
+  it('a product with no story of its own, and too little to say, is asked about that product', () => {
     // The creator as she was before her Melt Balm stories were added (lane A fixtures).
     const c0 = creator('glow-lab')
     const c = { ...c0, stories: c0.stories.filter((s) => !/Melt Balm/.test(s.text)) }
@@ -175,11 +158,12 @@ describe('2. no borrowed story', () => {
     const products = c.products.map((p) => ({ id: p.key, name: p.name }))
     const gs = finalGapStep({ req: { note, goal: 'sell', product: { id: 'melt-balm', name: 'Melt Balm' } }, knowledgeRows: rows, savedRows: [], history: [], products, closedKeys: [], items, storyKinds: new Set(['experience', 'story', 'example']) })
     expect(gs.sel.lead).toBeNull()
-    if (gs.plan.action === 'ask') { expect(gs.plan.questions.length).toBe(1); expect(gs.plan.questions[0]!.question).toMatch(/Melt Balm/) }
+    // Thin material: up to 2 questions (the tiers, owner 4 Dec), each about that product.
+    if (gs.plan.action === 'ask') { expect(gs.plan.questions.length).toBeLessThanOrEqual(2); for (const q of gs.plan.questions) expect(q.question).toMatch(/Melt Balm/) }
     else expect(gs.plan.action).not.toBe('ask')
-    // Asked once: never again.
+    // Asked once: that question is never asked again (another one may be, up to 3 in the request).
     const again = finalGapStep({ req: { note, goal: 'sell', product: { id: 'melt-balm', name: 'Melt Balm' } }, knowledgeRows: rows, savedRows: [], history: gs.plan.action === 'ask' ? [{ slot_id: gs.plan.questions[0]!.key, outcome: 'shown', wording: gs.plan.questions[0]!.question }] : [], products, closedKeys: [], items, storyKinds: new Set(['experience', 'story', 'example']) })
-    if (gs.plan.action === 'ask') expect(again.plan.action).not.toBe('ask')
+    if (gs.plan.action === 'ask' && again.plan.action === 'ask') expect(again.plan.questions.map((q) => q.key)).not.toContain(gs.plan.questions[0]!.key)
   })
   it('a link ask with no product and no offer on file is cut (request 68)', () => {
     const w = world('clay-kiln', null, 'my first kiln load')
@@ -244,18 +228,26 @@ describe('4. no leaks and no fragments', () => {
 
 describe('5. answer or honestly skip', () => {
   const cases: Array<[string, string | null, string]> = [['coach-ana', 'starter', 'the kinds of home gym setups beginners pick'], ['wren-cycles', null, 'mistakes list for new bike commuters'], ['clay-kiln', 'bowl', 'can a Moss Bowl go in the microwave']]
-  it('a question or a list her material cannot answer: one specific question, then a stop; never written around', () => {
+  it('a question or a list her material cannot answer: the request question first; skipped, never written around', () => {
     for (const [ck, pk, note] of cases) {
       const c = creator(ck)
       const items = itemsFor(c as never, pk, note)
       const product = pk ? { id: pk, name: c.products.find((p) => p.key === pk)!.name } : null
       const req = { note, goal: 'educate', product }
-      const p = planFinal(req, items, {})
+      const products = c.products.map((x) => ({ id: x.key, name: x.name }))
+      const p = gapOf(req, items, { products }).plan
       expect(p.action, note).toBe('ask')
-      if (p.action === 'ask') expect(p.questions.length, note).toBe(1)
-      expect(planFinal(req, items, { skip: true }).action, note).toBe('stop')
-      // Asked before and still unanswered: stop, the same question is not asked twice.
-      if (p.action === 'ask') expect(planFinal(req, items, { askedKeys: [p.questions[0]!.key], closedKeys: [p.questions[0]!.key] }).action, note).toBe('stop')
+      if (p.action !== 'ask') continue
+      expect(p.questions[0]!.key, note).toMatch(/^mn:fo:request:/)
+      expect(p.questions.length, note).toBeLessThanOrEqual(3)
+      // NEVER A DEAD END: skipped, nothing is written around the gap; what is known is written, with a note naming the gap.
+      const sk = gapOf(req, items, { products, skip: true }).plan
+      expect(sk.action, note).not.toBe('ask')
+      expect((sk as { missing?: string[] }).missing?.length, note).toBeGreaterThan(0)
+      // Asked before and still unanswered: the same question is never asked twice.
+      const hist = p.questions.map((q) => ({ slot_id: q.key, outcome: 'skipped', wording: q.question, created_at: '1' }))
+      const again = gapOf(req, items, { products, history: hist, closedKeys: hist.map((h) => h.slot_id), askedHere: hist.length }).plan
+      if (again.action === 'ask') for (const q of again.questions) expect(hist.map((h) => h.slot_id), note).not.toContain(q.key)
     }
   })
   it('a list request with her own list on file is written', () => {
@@ -269,7 +261,12 @@ describe('5. answer or honestly skip', () => {
     expect(answersRequest(note, 'It is fine in the microwave.', ['Moss Bowl'])).toBe(true)
     const c = creator('clay-kiln')
     const dump: WriterItem = { ref: 'F91', id: `asked:mn:fo:request:${foSlug(note)}`, origin: 'her_answer', text: '$46 per bowl. Glazed in a green that pools darker at the rim.', layer: 'fact' }
-    expect(planFinal({ note, goal: 'sell', product: { id: 'bowl', name: 'Moss Bowl' } }, [...itemsFor(c as never, 'bowl', note), dump], { answeredHere: true }).action).toBe('stop')
+    // A rejected answer gets one clearer re-ask (owner, 4 Dec, fix 3), and is never said in the script.
+    const g = gapOf({ note, goal: 'sell', product: { id: 'bowl', name: 'Moss Bowl' } }, [...itemsFor(c as never, 'bowl', note), dump], { askedHere: 1, answerIds: [dump.id], closedKeys: [`mn:fo:request:${foSlug(note)}`], products: c.products.map((x) => ({ id: x.key, name: x.name })) })
+    expect(g.gap).not.toBeNull()
+    expect(g.plan.action).toBe('ask')
+    if (g.plan.action === 'ask') { expect(g.plan.questions[0]!.key).toMatch(/:again$/); expect(g.plan.questions[0]!.question).toMatch(/microwave/i) }
+    expect(g.beatPlan.beats.some((b) => b.source === dump.id)).toBe(false)
   })
 })
 
@@ -364,14 +361,16 @@ describe('the rules kept on purpose live in the plan and the check', () => {
     expect(EDGE).toContain('requiredLines: fwRequired')
     expect(EDGE).toContain('final_required: fwRequired')
   })
-  it('a question video: her answer is a planned beat that is always said, or the request stops', () => {
+  it('a question video: her answer is a planned beat that is always said; unanswered, the note names the question', () => {
     const note = 'can a Moss Bowl go in the microwave'
     const ans: WriterItem = { ref: 'F91', id: `asked:mn:fo:request:${foSlug(note)}`, origin: 'her_answer', text: 'Yes, a Moss Bowl can go in the microwave, I reheat soup in mine every week.', layer: 'fact' }
     const w = world('clay-kiln', 'bowl', note, [ans])
     const b = w.plan.beats.find((x) => x.role === 'answer')
     expect(b?.must).toBe(true)
     expect(b?.text).toMatch(/microwave/)
-    expect(planFinal({ note, goal: 'sell', product: { id: 'bowl', name: 'Moss Bowl' } }, itemsFor(creator('clay-kiln') as never, 'bowl', note), { skip: true }).action).toBe('stop')
+    const sk = gapOf({ note, goal: 'sell', product: { id: 'bowl', name: 'Moss Bowl' } }, itemsFor(creator('clay-kiln') as never, 'bowl', note), { skip: true })
+    expect(sk.beatPlan.beats.map((x) => x.text).join(' ')).not.toMatch(/microwave/i)
+    expect((sk.plan as { missing?: string[] }).missing?.join(' ')).toMatch(/microwave/i)
   })
   it('on the final path no code after the writing call writes a call to action or replaces the hooks', () => {
     expect(EDGE).toContain('const cta = fwClean ? { beats: afterPromo, index: -1')

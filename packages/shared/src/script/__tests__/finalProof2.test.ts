@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { writerItems, type WriterItem } from '../factsOnly'
 import { buildLedger } from '../inventionGate'
 import { STORY_KINDS } from '../storyRotation'
-import { buildBeatPlan, checkAgainstPlan, cleanHerText, selectStories, storyRowsOf, finalGapStep, finalNextSteps, ASK_NEEDS_WORDS } from '../finalWriter'
+import { buildBeatPlan, checkAgainstPlan, cleanHerText, selectStories, storyRowsOf, finalGapStep, finalNextSteps, FINAL_ENOUGH_WORDS } from '../finalWriter'
 
 const FIX = JSON.parse(readFileSync(new URL('../../../../../scripts/ops/fixtures/fictional-panel.json', import.meta.url), 'utf8')) as { creators: Array<{ key: string; stories: Array<{ kind: string; text: string }>; products: Array<{ key: string; name: string; offer?: string; facts: Array<{ field: string; value: string }> }> }>; requests: Array<{ creator: string; note: string; product?: string; goal: string }> }
 const STANDARD = { words: 140, min: 119, max: 154 }
@@ -84,24 +84,28 @@ describe('2. rotation at the story choice', () => {
 
 describe('3. never ask a question that cannot change the outcome', () => {
   const SCARF = { id: 'saved-story', kind: 'experience', text: 'The first scarf took a whole winter. I unpicked it twice. Slowly, it came right.' }
-  it('Quiet Loom repeat: her 15-word story is on file and nothing else fits, so she is not asked; the stop names what to add', () => {
+  // Owner, 4 Dec (fix 2): under 26 planned words means ASK, not stop. After the questions are used, her true lines are written with a note.
+  it('Quiet Loom repeat: her 15-word story is on file; she is asked for more of it, and never the question she already answered', () => {
     const w = world(28, [SCARF])
-    const g = finalGapStep({ req: w.fo, knowledgeRows: w.rows.map((r) => ({ ...r, basis: 'stated' })), savedRows: [{ id: SCARF.id, text: SCARF.text, source_ref: 'asked:mn:fo:story:started-weaving' }], history: [], closedKeys: ['mn:fo:story:started-weaving'], items: w.items, ledger: w.ledger, storyKinds: STORY_KINDS })
+    const base = { req: w.fo, knowledgeRows: w.rows.map((r) => ({ ...r, basis: 'stated' })), savedRows: [{ id: SCARF.id, text: SCARF.text, source_ref: 'asked:mn:fo:story:started-weaving' }], history: [], closedKeys: ['mn:fo:story:started-weaving'], items: w.items, ledger: w.ledger, storyKinds: STORY_KINDS }
+    const g = finalGapStep(base)
     expect(g.sel.lead).toBe(SCARF.id)
-    expect(g.planWords).toBeLessThan(ASK_NEEDS_WORDS)
-    expect(g.plan).toEqual({ action: 'stop', reason: 'too_thin_to_ask' })
+    expect(g.planWords).toBeLessThan(26)
+    expect(g.plan.action).toBe('ask')
+    if (g.plan.action === 'ask') for (const q of g.plan.questions) expect(q.key).not.toBe('mn:fo:story:started-weaving')
+    const used = finalGapStep({ ...base, askedHere: 3 })
+    expect(used.plan).toMatchObject({ action: 'write', short: true })
+    if (used.plan.action === 'write') expect(used.plan.missing?.length).toBeGreaterThan(0)
     const steps = finalNextSteps(w.fo, g.lead, w.items, g.planWords)
     expect(steps[0]!.suggestion).toContain('Your story "The first scarf took a whole winter')
-    expect(steps[0]!.suggestion).toMatch(/is 15 words/)
-    expect(steps[0]!.suggestion).toMatch(/what changed because of it|what you learned from it|who else was part of it/)
     for (const s of steps) expect(s.where.path).toMatch(/^\//)
   })
-  it('a story-fit request with enough material is still asked its one question', () => {
+  it('a story-fit request with enough material is written with no question (the tiers)', () => {
     for (const n of [5, 6, 8, 10, 16, 18]) {
       const w = world(n)
       const g = finalGapStep({ req: w.fo, knowledgeRows: w.rows.map((r) => ({ ...r, basis: 'stated' })), savedRows: w.rows.map((r) => ({ id: r.id, text: r.text, source_ref: null })), history: [], closedKeys: [], items: w.items, ledger: w.ledger, storyKinds: STORY_KINDS })
-      expect(g.planWords, `request ${n}`).toBeGreaterThanOrEqual(ASK_NEEDS_WORDS)
-      expect(g.plan, `request ${n}`).toMatchObject({ action: 'ask', tier: 'deepen' })
+      if (g.planWords >= FINAL_ENOUGH_WORDS && !g.gap) expect(g.plan.action, `request ${n}`).toBe('write')
+      else expect(g.plan.action, `request ${n}`).toBe('ask')
     }
   })
   it('no story on file at all: the one first-story question is still asked (a real story can be long enough)', () => {

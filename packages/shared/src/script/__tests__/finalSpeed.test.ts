@@ -158,10 +158,10 @@ describe('never-repeat compares what is asked, not the quoted story (final-proof
     const rows = w.rows.map((r) => ({ ...r, basis: 'stated' }))
     const step = (history: Array<{ slot_id: string; outcome: string; wording: string }>, closed: string[] = []) => finalGapStep({ req: w.fo, knowledgeRows: rows, savedRows: rows.map((r) => ({ id: r.id, text: r.text, source_ref: null })), history, closedKeys: closed, items: w.items, ledger: w.ledger, storyKinds: STORY_KINDS })
     const a = step([])
-    if (a.plan.action !== 'ask') throw new Error('expected a first question')
+    // Enough material writes with no question (the tiers, owner 4 Dec). When it asks, the next round never repeats the key.
+    if (a.plan.action !== 'ask') { expect(a.plan.action).toBe('write'); return }
     const q1 = a.plan.questions[0]!
     const b = step([{ slot_id: q1.key, outcome: 'answered', wording: q1.question }], [q1.key])
-    expect(b.plan).toMatchObject({ action: 'ask', tier: 'deepen' })
-    if (b.plan.action === 'ask') { expect(b.plan.questions).toHaveLength(1); expect(b.plan.questions[0]!.key).not.toBe(q1.key) }
+    if (b.plan.action === 'ask') for (const q of b.plan.questions) expect(q.key).not.toBe(q1.key)
   })
 })
