@@ -30,7 +30,7 @@ for (const c of fixture.creators) {
   if (c.key === 'quiet-loom') assert.equal(c.stories.length, 0, 'quiet-loom has no creator truth on purpose')
   // Richer fixtures: originals (3-4), up to five appended on-topic items, plus up to four
   // "messy" spoken-style items (coach-ana, flowdesk only). Every appended item is marked fictional.
-  else assert.ok(c.stories.length >= 3 && c.stories.length <= 13, `${c.key}: 3-13 stories`)
+  else assert.ok(c.stories.length >= 3 && c.stories.length <= 18, `${c.key}: 3-18 stories`)
   for (const s of c.stories.slice(5)) assert.equal(s.fictional, true, `${c.key}: appended story marked fictional`)
   const messy = c.stories.filter((s) => s.messy)
   if (messy.length) assert.ok(['coach-ana', 'flowdesk'].includes(c.key) && messy.length <= 4, `${c.key}: messy set is small and scoped`)

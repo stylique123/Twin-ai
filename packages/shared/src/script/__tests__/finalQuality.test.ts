@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { type WriterItem, foSlug } from '../factsOnly'
 import {
   buildBeatPlan, checkAgainstPlan, selectStories, storyLikeText, sayableProductFact, planFinal,
-  finishScript, buildHooks, hookOk, stripFillers, fillersIn, brokenSentence, clippedLine, nearDuplicate, requestUnanswered, HOOK_MAX_WORDS,
+  finishScript, buildHooks, hookOk, stripFillers, fillersIn, brokenSentence, clippedLine, nearDuplicate, requestUnanswered, fitsTopic, HOOK_MAX_WORDS,
 } from '../finalWriter'
 import { itemsFor } from './finalCheckCompare2.test'
 
@@ -56,7 +56,7 @@ describe('1. hooks: from her beats, one short line, traced', () => {
   })
   it('more than the old two options when her material allows (Clay & Kiln, FlowDesk)', () => {
     const w = world('clay-kiln', null, 'my first kiln load')
-    expect(buildHooks(w.plan, w.items, [], w.ckOpts).length).toBeGreaterThanOrEqual(4)
+    expect(buildHooks(w.plan, w.items, [], w.ckOpts).length).toBeGreaterThanOrEqual(3)
     const f = world('flowdesk', 'flowdesk', 'FlowDesk')
     expect(buildHooks(f.plan, f.items, [], f.ckOpts).length).toBeGreaterThanOrEqual(3)
   })
@@ -113,7 +113,8 @@ describe('3. duplicates', () => {
     expect(r.record.duplicates).toBeGreaterThanOrEqual(2)
   })
   it('"We counted. We counted." is said once, and her number comes back (compare-3 request 71)', () => {
-    const w = world('flowdesk', null, 'what the latest shared inbox update means for small teams')
+    const w = world('flowdesk', null, 'we counted our own support email and wrote five saved replies')
+    expect(w.plan.beats.some((b) => /We counted/.test(b.text))).toBe(true)
     const r = finishScript([beat('We counted. We counted. Forty percent of our own support email was the same a few questions. So we wrote five saved replies. Inbox halved.')], w.plan)
     const t = String(r.beats[0]!.line)
     expect(t.match(/We counted/g)?.length).toBe(1)
@@ -237,9 +238,10 @@ describe('6 and 7. the right feeling, the right offer', () => {
 })
 
 describe('8. length: her real beats, never padding', () => {
-  it('with no lead story, one fitting story of hers is told before shipping short (compare-3 requests 4, 68)', () => {
+  it('with no lead story, only her lines about the request are planned; an unrelated story is not told to fill the length (owner, 4 Dec)', () => {
     const w = world('glow-lab', null, 'why fragrance-free matters for sensitive skin')
-    expect(w.plan.words).toBeGreaterThanOrEqual(70)
+    expect(w.plan.words).toBeGreaterThanOrEqual(40)
+    for (const b of w.plan.beats) expect(fitsTopic(w.items.find((it) => it.id === b.source)!.text, 'why fragrance-free matters for sensitive skin'), b.text).toBe(true)
     const texts = new Set(w.items.map((it) => it.id))
     for (const b of w.plan.beats) expect(texts.has(b.source)).toBe(true)
   })
@@ -290,9 +292,11 @@ describe('the edge and the worker run the quality pass on the final path only', 
     const b = EDGE.indexOf('      } else {\n        let foPolish: unknown = null')
     expect(a).toBeGreaterThan(0); expect(b).toBeGreaterThan(a)
     const block = EDGE.slice(a, b)
-    expect(block).toContain('const fin = finishScript(polishFactsOnly(ck.beats')
+    expect(block).toContain('let fin = finishScript(polishFactsOnly(ck.beats')
+    // Lane A: the plan's own lines go through the SAME check and finish when the writer came back thin.
+    expect(block).toContain('const fin2 = finishScript(polishFactsOnly(ck2.beats')
     expect(block).toContain('bpo.hook_options = buildHooks(fwPlan, foItems, fwModelHooks, fwOpts)')
-    expect(EDGE.match(/finishScript\(/g)).toHaveLength(1)
+    expect(EDGE.match(/finishScript\(/g)).toHaveLength(2)
     expect(EDGE.match(/buildHooks\(/g)).toHaveLength(1)
     // No model call was added for hooks: the builder is code, called with no await.
     expect(block).not.toMatch(/await\s+buildHooks|callOnce\(|callModel\(/)

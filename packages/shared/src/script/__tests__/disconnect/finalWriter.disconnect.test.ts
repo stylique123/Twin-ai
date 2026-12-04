@@ -34,7 +34,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       // Everything else reads `fwClean` / `oldBrief(...)`, never the switch again.
       'const fwClean = finalNow()\n',
       'if (finalNow() && fwPlan) {\n        // FINAL_WRITER: ONE check.',
-      '    if (finalNow()) {\n      const angleRaw',
+      '    if (finalNow()) {\n      fwSkip = skip; fwAnsweredHere = answeredHere\n      const angleRaw',
       '    if (finalNow() && !chosenRows) {\n      const rowsF',
       '? finalNow() ? (fwSel.lead ? { id: fwSel.lead, fit: 0 } : null)',
       'if (finalNow() && !chosenRows) foChosenStoryId = fwSel.lead',
@@ -50,9 +50,17 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'const fwOn = finalNow() && !!fwPlan\n    finalSchemaOn = fwOn && factsOnlySchemaOn',
       '    if (!finalNow()) return false\n    const v = finalModelCall(step, Date.now() - reqStartedAt)',
       'const steps = finalNow() ? finalNextSteps(foReq, fwLead, foItemsGap, fwGapWords) : thinNextSteps(',
-      ': thinStopBody(finalNow() ? finalNextSteps(foReqT,',
+      // Lane A (4 Dec): a non-answer is never saved; every stop carries its reason; the thin stop asks once.
+      'if (finalNow() && metaInstruction(v)) {',
+      'const foMetaHere = finalNow() && foAnsHere.some(',
+      'const answeredHere = finalNow() ? foAnsHere.some(([, v]) => !metaInstruction(v)) : foAnsHere.length > 0',
+      "const stopLog = finalNow() ? { event: 'final_stop', where: 'gap',",
+      'const fwThinQ = finalNow() && finalThinStopAsks({ skip: fwSkip, answeredHere: fwAnsweredHere }) ?',
+      'const fwThinSteps = finalNow() ? finalNextSteps(foReqT,',
+      "if (finalNow()) console.log(JSON.stringify({ event: 'final_stop', where: 'after_check',",
+      ': finalNow() ? { ...thinStopBody(fwThinSteps, true), stop_reason: fwThinReason } : thinStopBody(thinNextSteps(foReqT), true), 409)',
       'const optional = finalNow() ? null : foGapCtx?.optional',
-      'const q = !finalNow() && thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null',
+      'const q = finalNow() ? fwThinQ : thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null',
       'supportId: finalNow() ? fwSel.support : null',
       'const thin0 = finalNow() ? finalScriptThin(bpo.script as Array<{ line?: unknown }>) : thinOld',
     ]
@@ -61,7 +69,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(EDGE.match(/finalNow\(\)/g)).toHaveLength(uses.length)
     // The only state the final writer sets outside those branches is inert when off.
     expect(EDGE).toContain('        fwRegenerate = true\n')
-    for (const name of ['fwSel', 'fwFlow', 'fwFrom', 'fwRegenerate', 'fwPlan', 'fwRested', 'fwRecentLeads', 'fwGapWords', 'fwLead']) {
+    for (const name of ['fwSel', 'fwFlow', 'fwFrom', 'fwRegenerate', 'fwPlan', 'fwRested', 'fwRecentLeads', 'fwGapWords', 'fwLead', 'fwRecentLines', 'fwSkip', 'fwAnsweredHere', 'fwAskedKeys']) {
       for (const m of EDGE.matchAll(new RegExp(`^.*\\b${name}\\b.*$`, 'gm'))) {
         const line = m[0]
         const declared = /^\s*let fw/.test(line) || line.includes('fwRegenerate = true')

@@ -6,7 +6,7 @@ import { type WriterItem, foSlug } from '../factsOnly'
 import {
   buildHooks, checkAgainstPlan, finishScript, planFinal, buildBeatPlan, selectStories, finalPieceQuestion, pieceOfQuestion, lastPieceAsked, FINAL_PIECE_ORDER,
   factFree, instructionLeak, subjectAndVerb, brokenSentence, sameOpening, cleanHerText, otherProductsLine, requestFormatGap, answersRequest,
-  finalGapStep, hookOk, CRAFT_HOOKS, HOOK_MAX_WORDS, HOOK_MAX_OPTIONS, HOOK_MIN_OPTIONS, HOOK_MIN_BEATS, CRAFT_LINES_MAX,
+  finalGapStep, hookOk, GENERIC_HOOK, topicQuestions, HOOK_MAX_WORDS, HOOK_MAX_OPTIONS, HOOK_MIN_BEATS, CRAFT_LINES_MAX,
 } from '../finalWriter'
 import { world } from './finalQuality.test'
 import { itemsFor } from './finalCheckCompare2.test'
@@ -60,23 +60,26 @@ describe('1. the fact-free craft layer', () => {
     const kept = r.record.lines.filter((l) => l.kept && l.why === 'connecting').length
     expect(kept).toBeLessThanOrEqual(CRAFT_LINES_MAX)
   })
-  it('every code hook is fact-free and a legal hook', () => {
-    for (const h of CRAFT_HOOKS) { expect(factFree(h), h).toBe(true); expect(hookOk(h), h).toBe(true); expect(wordsOf(h), h).toBeLessThanOrEqual(HOOK_MAX_WORDS) }
+  it('every code hook is a viewer question built from the request, a legal hook, never generic (owner, 4 Dec)', () => {
+    for (const r of panel.requests) for (const h of topicQuestions(r.note)) { expect(hookOk(h), h).toBe(true); expect(wordsOf(h), h).toBeLessThanOrEqual(HOOK_MAX_WORDS); expect(GENERIC_HOOK.test(h), h).toBe(false) }
   })
   it('a free model hook is accepted; one with a new number, name or claim is not', () => {
-    const w = world('clay-kiln', null, 'my first kiln load')
-    const hooks = buildHooks(w.plan, w.items, ['Does this sound familiar to you?', 'I lost 900 dollars in one night.', 'This is the best mug you will ever own.', 'My friend Dana warned me about this.'], w.ckOpts)
-    expect(hooks).toContain('Does this sound familiar to you?')
+    const w = world('clay-kiln', null, 'why the bottom of a handmade mug is not glazed')
+    const hooks = buildHooks(w.plan, w.items, ['Does this sound familiar to you?', 'Is the bottom of your handmade mug glazed?', 'I lost 900 dollars in one night.', 'This is the best mug you will ever own.', 'My friend Dana warned me about this.'], w.ckOpts)
+    expect(hooks).toContain('Is the bottom of your handmade mug glazed?')
+    expect(hooks).not.toContain('Does this sound familiar to you?')
     expect(hooks.join(' ')).not.toMatch(/900|best mug|Dana/)
   })
 })
 
 describe('whole-script checks, every fixture request', () => {
   const runs = panel.requests.map((r) => ({ r, w: world(r.creator, r.product ?? null, r.note) }))
-  it(`hooks: ${HOOK_MIN_OPTIONS} to ${HOOK_MAX_OPTIONS} where the plan has ${HOOK_MIN_BEATS} or more beats; each ${HOOK_MAX_WORDS} words or fewer, no filler start, no spec line`, () => {
+  it(`hooks: 1 to ${HOOK_MAX_OPTIONS}, none generic, where the plan has ${HOOK_MIN_BEATS} or more beats; each ${HOOK_MAX_WORDS} words or fewer, no filler start, no spec line`, () => {
     for (const { r, w } of runs) {
       const hooks = buildHooks(w.plan, w.items, [], w.ckOpts)
-      if (w.plan.beats.length >= HOOK_MIN_BEATS) expect(hooks.length, r.id).toBeGreaterThanOrEqual(HOOK_MIN_OPTIONS)
+      // A request her material cannot answer is asked about first; nothing is written, so it has no hooks.
+      if (w.plan.beats.length >= HOOK_MIN_BEATS && !w.plan.unanswered) expect(hooks.length, r.id).toBeGreaterThanOrEqual(1)
+      for (const h of hooks) expect(GENERIC_HOOK.test(h), `${r.id}: ${h}`).toBe(false)
       expect(hooks.length, r.id).toBeLessThanOrEqual(HOOK_MAX_OPTIONS)
       expect(new Set(hooks.map((h) => h.toLowerCase())).size, r.id).toBe(hooks.length)
       const specs = creator(r.creator).products.flatMap((p) => (p.facts ?? []).map((f) => f.value.toLowerCase()))
@@ -129,7 +132,7 @@ describe('whole-script checks, every fixture request', () => {
         const w = world(r.creator, r.product ?? null, r.note)
         if (!w.plan.beats.length) continue
         const ck = checkAgainstPlan(w.plan.beats.map((b) => ({ section: 'Body', line: b.text, source_ids: [b.source] })), w.plan, w.items, w.ckOpts)
-        const fin = finishScript(ck.beats, w.plan, { productName: w.name, recentOpenings: recent.slice(-5) })
+        const fin = finishScript(ck.beats, w.plan, { productName: w.name, recentOpenings: recent.slice(-5), note: r.note })
         const first = fin.beats.map((b) => String(b.line ?? '').trim()).find((l) => l) ?? ''
         if (!first) continue
         expect(fin.record.opening, r.id).not.toBe('repeat')
@@ -163,7 +166,9 @@ describe('2. no borrowed story', () => {
     }
   })
   it('a product with no story of its own, and too little to say, gets one question about that product', () => {
-    const c = creator('glow-lab')
+    // The creator as she was before her Melt Balm stories were added (lane A fixtures).
+    const c0 = creator('glow-lab')
+    const c = { ...c0, stories: c0.stories.filter((s) => !/Melt Balm/.test(s.text)) }
     const note = 'Melt Balm'
     const items = itemsFor(c as never, 'melt-balm', note).filter((it) => it.origin !== 'product_fact' || it.productId !== 'melt-balm' || it.field === 'price')
     const rows = c.stories.map((s, n) => ({ id: `s${n + 1}`, kind: s.kind, text: s.text }))
@@ -238,7 +243,7 @@ describe('4. no leaks and no fragments', () => {
 })
 
 describe('5. answer or honestly skip', () => {
-  const cases: Array<[string, string | null, string]> = [['flowdesk', 'flowdesk', 'the kinds of shared inbox setups small teams pick'], ['flowdesk', null, 'follow this mistakes list format for small shop support inboxes'], ['clay-kiln', 'bowl', 'can a Moss Bowl go in the microwave']]
+  const cases: Array<[string, string | null, string]> = [['coach-ana', 'starter', 'the kinds of home gym setups beginners pick'], ['wren-cycles', null, 'mistakes list for new bike commuters'], ['clay-kiln', 'bowl', 'can a Moss Bowl go in the microwave']]
   it('a question or a list her material cannot answer: one specific question, then a stop; never written around', () => {
     for (const [ck, pk, note] of cases) {
       const c = creator(ck)
