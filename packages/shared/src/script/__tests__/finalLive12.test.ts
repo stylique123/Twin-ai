@@ -10,7 +10,8 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { simRequest, newState, skipAnswerer, type SimCreator, type SimRequest, type SimResult } from './finalSim'
-import { finishScript, askOf, howToLine, numbersNotInSource, classifyRequest, saysBeat, FINAL_MAX_QUESTIONS, type BeatPlan, type PlanBeat } from '../finalWriter'
+import { finishScript, askOf, howToLine, numbersNotInSource, classifyRequest, saysBeat, requestNeed, requestAnswerer, brokenSentence, clippedLine, sceneOnly, subjectAndVerb, FINAL_MAX_QUESTIONS, type BeatPlan, type PlanBeat } from '../finalWriter'
+import type { WriterItem } from '../factsOnly'
 import { polishFactsOnly } from '../factsOnly'
 
 type Fx = { creators: SimCreator[]; requests: SimRequest[]; sets?: Record<string, string[]> }
@@ -219,16 +220,67 @@ describe('7. a creator with one story does not open two scripts the same way', (
     // Counted for the report (9 of 14 before this fix).
     expect(same).toBeLessThanOrEqual(5)
   })
-  it('a story she tells when asked leads that script, and can lead a later one (request 132, then 134)', () => {
-    const a = byN(132).res
-    expect(a.asked.some((q) => /^mn:fo:story:/.test(q.key) && q.answered)).toBe(true)
-    expect(a.lines[0]).toMatch(/^A student bought a grand piano/)
-    expect(a.lines.some((l) => l.includes('I taught my first adult student'))).toBe(true)
+  it('a story she tells when asked for one leads that script', () => {
+    let seen = 0
+    for (const { n, c, res } of RUNS) {
+      if (!thin.has(c.key) || res.result !== 'script') continue
+      if (!res.asked.some((q) => /^mn:fo:story:/.test(q.key) && q.answered)) continue
+      seen++
+      const lead = res.items.find((it) => it.id === res.plan!.lead)
+      expect(lead?.origin, `request ${n}`).toBe('her_answer')
+      expect(norm(res.lines[0]!)).toContain(norm(String(lead!.text).split(SENT)[0]!).slice(0, 30))
+    }
+    expect(seen).toBeGreaterThan(1)
   })
-  it('the story is told in its own order when her view opens instead (request 131)', () => {
-    const { res } = byN(131)
-    const story = res.lines.findIndex((l) => l.includes('I taught my first adult student'))
-    expect(story).toBeGreaterThan(0)
-    expect(res.lines[0]).toMatch(/^I think/)
+})
+
+describe('the 12b: a how-to needs her steps, a told story has led, tighter fit, hooks held like lines', () => {
+  const fact = (id: string, text: string, origin = 'her_fact', extra: Record<string, unknown> = {}) => ({ id, ref: id, layer: 'fact', origin, text, ...extra }) as unknown as WriterItem
+  it('a story that shares words with a how-to request does not answer it; her steps do', () => {
+    const note = 'how to choose yarn for a first winter scarf'
+    const story = fact('s1', 'The first scarf took a whole winter. I unpicked it twice. Slowly, it came right.', 'her_story')
+    const told = fact('a1', 'The first scarf took a whole winter. I unpicked it twice. Slowly, it came right.', 'her_answer')
+    const steps = fact('f1', 'To choose yarn for a scarf: feel it on your neck first, then check it is washable, and finally buy one extra ball.')
+    expect(requestNeed(note, [story, told])).toMatchObject({ kind: 'how_to' })
+    expect(requestNeed(note, [story, steps])).toBeNull()
+    expect(requestAnswerer(note)(story)).toBe(false)
+    expect(requestAnswerer(note)(steps)).toBe(true)
+  })
+  it('request 63 asks the how-to question first', () => {
+    const { res } = byN(63)
+    expect(res.asked[0]!.key).toMatch(/^mn:fo:request:/)
+  })
+  it('a story told for one request does not open the next script of that creator unless she was asked for another', () => {
+    const last = new Map<string, string>()
+    for (const { n, c, res } of RUNS) {
+      if (res.result !== 'script' || !res.lines.length) continue
+      const prev = last.get(c.key)
+      last.set(c.key, res.lines[0]!)
+      if (!prev || prev !== res.lines[0]) continue
+      const told = res.items.some((it) => it.origin === 'her_answer' && norm(res.lines[0]!).includes(norm(String(it.text).split(SENT)[0]!)))
+      if (told) expect(res.asked.some((q) => /^mn:fo:(?:story|product):/.test(q.key)), `request ${n}: a told story opens twice and no other story was asked for`).toBe(true)
+    }
+  })
+  it('requests 96 and 115: the three loose lines are out, her answer is in', () => {
+    const cmp = byN(96).res.lines.join(' '), belief = byN(115).res.lines.join(' ')
+    expect(cmp).not.toMatch(/My rule for fertilizer/)
+    expect(cmp).not.toMatch(/tray of succulents/)
+    expect(cmp).toMatch(/Root Mix drains faster than regular potting soil/)
+    expect(belief).not.toMatch(/Friday is the best day/)
+    expect(belief).toMatch(/the belief that freelancers need an accountant from day one is wrong/)
+  })
+  it('across every fixture request: every hook passes the number, ordinal and cut checks of a script line', () => {
+    let hooks = 0
+    for (const { n, res } of [...RUNS, ...SKIPPED]) for (const h of res.hooks) {
+      hooks++
+      // A hook is a piece of ONE sentence of hers: a planned line, or the item behind it.
+      const pool = [...(res.plan?.beats ?? []).map((b) => b.text), ...res.items.map((it) => String(it.text))]
+      const src = pool.map((t) => ({ t, o: saysBeat(t, h) })).sort((x, y) => y.o - x.o)[0]
+      expect(src?.o ?? 0, `request ${n}: hook "${h}" is not one line of hers`).toBeGreaterThanOrEqual(0.99)
+      expect(numbersNotInSource(h, [src!.t]), `request ${n}: hook "${h}"`).toEqual([])
+      expect(brokenSentence(h), `request ${n}: hook "${h}"`).toBeFalsy()
+      expect(clippedLine(h) || sceneOnly(h) || !subjectAndVerb(h) || /^and\b/i.test(h), `request ${n}: hook "${h}"`).toBe(false)
+    }
+    expect(hooks).toBeGreaterThan(300)
   })
 })
