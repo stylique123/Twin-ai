@@ -119,7 +119,8 @@ describe('with no repair call: the single check alone, on raw writer output', ()
       expect(scriptThin(r.beats).thin, `request ${n}`).toBe(false)
       // Length comes back from her planned beats (a beat that would overshoot the budget is left out).
       expect(r.record.words, `request ${n}`).toBeGreaterThanOrEqual(Math.round(Math.min(w.plan.words, w.plan.budget.min) * 0.75))
-      expect(r.record.words, `request ${n}`).toBeGreaterThanOrEqual(60)
+      // Never padded: the floor is what her planned beats hold.
+      expect(r.record.words, `request ${n}`).toBeGreaterThanOrEqual(Math.min(60, Math.round(w.plan.words * 0.9)))
       const planTexts = new Set(w.plan.beats.map((b) => b.text))
       for (const l of r.record.lines.filter((x) => x.kept)) expect(planTexts.has(l.line), l.line).toBe(true)
     }

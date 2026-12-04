@@ -37,12 +37,14 @@ describe('the switch', () => {
 })
 
 describe('question rules on the proof set', () => {
-  it('skip is honoured on every request: no question, and the thin stop never asks', () => {
+  it('skip is honoured on every request: no question; the thin stop asks once, and never after a skip or an answer', () => {
     for (const n of PROOF) {
       const p = setup(n).plan({ skip: true })
       expect(p.action, `request ${n}`).not.toBe('ask')
     }
-    expect(finalThinStopAsks()).toBe(false)
+    expect(finalThinStopAsks({ skip: true })).toBe(false)
+    expect(finalThinStopAsks({ answeredHere: true })).toBe(false)
+    expect(finalThinStopAsks()).toBe(true)
   })
   it('an answer given in this request is never followed by another question', () => {
     for (const n of PROOF) expect(setup(n).plan({ answeredHere: true }).action, `request ${n}`).not.toBe('ask')
@@ -83,7 +85,8 @@ describe('question rules on the proof set', () => {
     ]
     const p = planFinal({ note: 'how to prove my pricing works: the numbers' }, items, { storyTexts: [items[0]!.text] })
     expect(p.action).toBe('ask')
-    if (p.action === 'ask') { expect(p.tier).toBe('gaps'); expect(p.questions.length).toBeGreaterThan(1); expect(p.questions.length).toBeLessThanOrEqual(3) }
+    // A how-to her material cannot answer: ONE question, about the request itself (owner, 4 Dec).
+    if (p.action === 'ask') { expect(p.tier).toBe('gaps'); expect(p.questions).toHaveLength(1); expect(p.questions[0]!.key).toMatch(/^mn:fo:request:/) }
   })
   it('no generic fallback, and never about profile, niche or audience', () => {
     for (const n of PROOF) for (const o of [{}, { closedKeys: [] as string[] }]) {

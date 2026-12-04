@@ -114,7 +114,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { finalWriterOn, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, hookReport, finalThinQuestion, finalThinStopAsks, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -7280,6 +7280,11 @@ async function handle(req: Request): Promise<Response> {
   let fwPlan: BeatPlan | null = null
   // Filler phrases her last script used: none of them in this one (quality round, fix 2).
   let fwRested: string[] = []
+  // Lane A (4 Dec): spoken lines of her last 5 scripts, and this request's question state, for the final path only.
+  let fwRecentLines: string[] = []
+  let fwSkip = false
+  let fwAnsweredHere = false
+  let fwAskedKeys: string[] = []
   let fwOpenings: string[] = []
   let fwRequired: string[] = []
   // The layers the writer was handed (set at the brief; read by the final pass and the trace).
@@ -9508,6 +9513,8 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     {
       for (const [key, v] of Object.entries((body.readiness_answers ?? {}) as Record<string, unknown>)) {
         if (!/^mn:fo:[a-z_]+:/i.test(key) || typeof v !== 'string') continue
+        // FINAL_WRITER: an instruction to the writer ("Nothing specific, keep it general.") is not an answer of hers: never saved, never spoken.
+        if (finalNow() && metaInstruction(v)) { console.log(JSON.stringify({ event: 'final_answer_not_saved', reason: 'meta_instruction' })); continue }
         try {
           const kind = key.split(':')[2] ?? 'story'
           const pidQ = kind === 'product_fact' && (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
@@ -9553,22 +9560,29 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       const m = /^asked:mn:fo:piece:([^:]+):/.exec(String(r.source_ref ?? ''))
       if (m) { savedByStory.set(m[1]!, [...(savedByStory.get(m[1]!) ?? []), String(r.text ?? '')]); if (r.id) foStoryOf.set(String(r.id), m[1]!) }
     }
-    const answeredHere = Object.keys((body.readiness_answers ?? {}) as Record<string, unknown>).some((k) => /^mn:fo:/.test(k))
-    const skip = (body as { skip_questions?: unknown }).skip_questions === true
+    const foAnsHere = Object.entries((body.readiness_answers ?? {}) as Record<string, unknown>).filter(([k]) => /^mn:fo:/.test(k))
+    // FINAL_WRITER: a non-answer ("keep it general") counts as a skip of that question, not as an answer.
+    const foMetaHere = finalNow() && foAnsHere.some(([, v]) => metaInstruction(v))
+    const answeredHere = finalNow() ? foAnsHere.some(([, v]) => !metaInstruction(v)) : foAnsHere.length > 0
+    const skip = (body as { skip_questions?: unknown }).skip_questions === true || (foMetaHere && !answeredHere)
     // FINAL_WRITER: one question step. Lead and supporting story chosen first;
     // the angle she picked is part of the request; a skip or an answer in this
     // request always writes; no story question for a story already on file.
-    let dFinal: { action: 'ask'; tier: 'deepen' | 'gaps' | 'first_story'; story: string | null; questions: Array<{ key: string; kind: string; question: string }> } | { action: 'write'; story: string | null } | { action: 'stop' } | null = null
+    let dFinal: { action: 'ask'; tier: 'deepen' | 'gaps' | 'first_story'; story: string | null; questions: Array<{ key: string; kind: string; question: string }> } | { action: 'write'; story: string | null } | { action: 'stop'; reason?: string } | null = null
     if (finalNow()) {
+      fwSkip = skip; fwAnsweredHere = answeredHere
       const angleRaw = (body as { angle?: unknown }).angle
       const angleGist = angleRaw && typeof angleRaw === 'object' ? String((angleRaw as { gist?: unknown }).gist ?? '').trim() : ''
       // The whole step is one shared function (finalGapStep), so its test is the test of this path.
       try {
-        const { data: led } = await admin.from('generations').select('lead:blueprint->facts_only->plan->>lead').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
+        const { data: led } = await admin.from('generations').select('lead:blueprint->facts_only->plan->>lead, script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
         for (const r of (led ?? []) as Array<{ lead?: unknown }>) if (typeof r.lead === 'string' && r.lead) fwRecentLeads.set(r.lead, (fwRecentLeads.get(r.lead) ?? 0) + 1)
+        // Her last 5 scripts, line by line: a body line said there is not said again.
+        fwRecentLines = ((led ?? []) as Array<{ script?: unknown }>).flatMap((g) => (Array.isArray(g.script) ? (g.script as Array<{ line?: unknown }>).map((b) => (typeof b?.line === 'string' ? b.line.trim() : '')).filter((l) => l) : []))
       } catch { /* a failed read rotates on recent use only */ }
       const bandG = checkWordBand([], profileForSeconds(body.target_seconds, false))
-      const gs = finalGapStep({ recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate })
+      const gs = finalGapStep({ recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate, recentLines: fwRecentLines, answerIds: foAnswerIdsOf(body.readiness_answers) })
+      fwAskedKeys = [...closedKeys, ...(histRows as Array<{ slot_id?: unknown }>).map((r) => String(r.slot_id ?? '')).filter(Boolean)]
       fwSel = gs.sel
       foChosenStoryId = fwSel.lead
       for (const [k, v] of gs.storyOf) foStoryOf.set(k, v)
@@ -9586,7 +9600,10 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       // Almost nothing real fits. Stop with a clear next step (#1374).
       const steps = finalNow() ? finalNextSteps(foReq, fwLead, foItemsGap, fwGapWords) : thinNextSteps(foReq, missingNeedKinds(foReq, foItemsGap, { ledger: gapLedger }))
       console.log(JSON.stringify({ event: 'facts_only_next_steps', where: 'gap', kinds: steps.map((x) => x.kind) }))
-      return json(thinStopBody(steps, false), 409)
+      // Every stop is logged with its reason and what to add.
+      const stopLog = finalNow() ? { event: 'final_stop', where: 'gap', reason: String((d as { reason?: unknown }).reason ?? 'no_material'), plan_words: fwGapWords, what_to_add: steps.map((x) => x.kind), skip, answered_here: answeredHere } : null
+      if (stopLog) console.log(JSON.stringify(stopLog))
+      return json({ ...thinStopBody(steps, false), ...(stopLog ? { stop_reason: stopLog.reason } : {}) }, 409)
     }
     if (d.action === 'ask') {
       // Shown once: recorded so none of them is ever asked again.
@@ -13403,7 +13420,7 @@ This is the video's position. Every field below must serve it. If the reference'
           // the requested length (the old writer's profile budget; no "write N and STOP").
           const band = checkWordBand([], profileForSeconds(body.target_seconds, softwareTargetSec != null))
           const fwProductsP = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim())
-          fwPlan = buildBeatPlan(foItems, { sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, products: fwProductsP, budget: { words: band.budget, min: band.min, max: band.max }, productFactsOnly: fwFrom === 'product_facts', noOffer: productSoldOut || brief.promotes === 'review_only' })
+          fwPlan = buildBeatPlan(foItems, { sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, products: fwProductsP, budget: { words: band.budget, min: band.min, max: band.max }, productFactsOnly: fwFrom === 'product_facts', noOffer: productSoldOut || brief.promotes === 'review_only', goal: typeof body.goal === 'string' ? body.goal : null, recentLines: fwRecentLines })
           try {
             const { data: lastGen } = await admin.from('generations').select('script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
             const lastScript = ((lastGen ?? []) as Array<{ script?: unknown }>)[0]?.script
@@ -17498,7 +17515,8 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         // $65 Includes: …") was pasted in as the spoken close. Only an offer
         // written as one spoken sentence is rewritten into the close.
         const offerIsSentence = offerIsSpeakable(offerText)
-        if ((goalNow === 'sell' || goalNow === 'leads') && pName && offerIsSentence && offerText.split(/\s+/).length >= 4) {
+        // FINAL_WRITER: the offer is said exactly as it is on file (the plan's own call to action); it is never rewritten into "Name: offer".
+        if ((goalNow === 'sell' || goalNow === 'leads') && pName && offerIsSentence && offerText.split(/\s+/).length >= 4 && !fwClean) {
           const lastIdx = beats.map((b, i) => (typeof b.line === 'string' && b.line.trim() ? i : -1)).filter((i) => i >= 0).at(-1)
           if (lastIdx !== undefined && !beats.some((b) => closeDescribesOffer(b.line, pName, offerText))) {
             const her = pickHerCta(goalNow, { typed: brief.defaultCta, recurring: heardCtasWithoutCommercialTerms((vp as Record<string, unknown>)?.recurring_ctas), topic: pName })?.text ?? ''
@@ -18571,10 +18589,20 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           const fwRel = String((ownedEntity as { relationship?: unknown } | null)?.relationship ?? '')
           fwRequired = (bpo.script as Array<{ line?: unknown }>).flatMap((b) => (typeof b?.line === 'string' ? b.line.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean) : []))
             .filter((x) => ((fwRel === 'AFFILIATE' || fwRel === 'SPONSOR') && textDisclosesInline(x)) || (productSoldOut && /\bsold out\b/i.test(x) && !/\b(buy|shop|order|grab|purchase|link in|add to cart|get yours)\b/i.test(x)))
-          const fwOpts = { profileTexts: [vpw.niche, vpw.sub_niche, vpw.audience, vpw.summary, (brief as Record<string, unknown>).audience].filter((t): t is string => typeof t === 'string' && !!t.trim()), targetProductId: fwPlan.product ?? fwTarget, products: fwProducts, styleTexts: foStyle.map((x) => x.text), note: String(reference_note ?? ''), requiredLines: fwRequired }
-          const ck = checkAgainstPlan(bpo.script as Array<Record<string, unknown>>, fwPlan, foItems, fwOpts)
+          const fwOpts = { profileTexts: [vpw.niche, vpw.sub_niche, vpw.audience, vpw.summary, (brief as Record<string, unknown>).audience].filter((t): t is string => typeof t === 'string' && !!t.trim()), targetProductId: fwPlan.product ?? fwTarget, products: fwProducts, styleTexts: foStyle.map((x) => x.text), note: String(reference_note ?? ''), requiredLines: fwRequired, recentLines: fwRecentLines }
+          let ck = checkAgainstPlan(bpo.script as Array<Record<string, unknown>>, fwPlan, foItems, fwOpts)
           // The quality pass (code only, adds no fact): filler, repeats, broken and clipped lines, the order of the ending.
-          const fin = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats, fwPlan, { rested: fwRested, recentOpenings: fwOpenings, requiredLines: fwRequired, productName: fwProducts.find((p) => p.id === (fwPlan!.product ?? fwTarget))?.name ?? null })
+          const fwFinOpts = { rested: fwRested, recentOpenings: fwOpenings, requiredLines: fwRequired, productName: fwProducts.find((p) => p.id === (fwPlan!.product ?? fwTarget))?.name ?? null, note: String(reference_note ?? ''), recentLines: fwRecentLines, productNames: fwProducts.map((p) => p.name) }
+          let fin = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats, fwPlan, fwFinOpts)
+          // NO SILENT STOP: the writing call came back empty or under the thin bar, and the plan holds real lines:
+          // the script is the plan's own lines (her words), through the same check and finish.
+          let fwFromPlan = false
+          if (finalScriptThin(fin.beats as Array<{ line?: unknown }>).thin && fwPlan.beats.length) {
+            const ck2 = checkAgainstPlan(scriptFromPlan(fwPlan) as Array<Record<string, unknown>>, fwPlan, foItems, fwOpts)
+            const fin2 = finishScript(polishFactsOnly(ck2.beats as Array<Record<string, unknown> & { line?: unknown }>).beats, fwPlan, fwFinOpts)
+            if (!finalScriptThin(fin2.beats as Array<{ line?: unknown }>).thin) { ck = ck2; fin = fin2; fwFromPlan = true }
+            console.log(JSON.stringify({ event: 'final_writer_from_plan', shipped: fwFromPlan, plan_beats: fwPlan.beats.length, plan_words: fwPlan.words }))
+          }
           bpo.script = fin.beats
           // Hook options: built in code from her planned beats (plus the writing call's own, under the same rules), each through the same check. No model call.
           const fwModelHooks = Array.isArray(bpo.hook_options) ? (bpo.hook_options as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim()) : []
@@ -18585,7 +18613,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           const usedIds = new Set((bpo.script as Array<{ source_ids?: unknown }>).flatMap((b) => (Array.isArray(b.source_ids) ? b.source_ids.map(String) : [])))
           suppliedKnowledgeIds = suppliedKnowledgeIds.filter((id) => usedIds.has(id))
           if (Array.isArray(bpo.shot_list)) bpo.shot_list = syncShotListSpokenText(bpo.shot_list as Array<{ spoken_text?: unknown }>, bpo.script as Array<{ line?: unknown }>).shots
-          bpo.facts_only = { final_writer: true, calls_skipped: fwSkippedCalls, elapsed_ms: Date.now() - reqStartedAt, layers_handed: layerCounts(foItems, foStyle, foBackground), plan: { beats: fwPlan.beats.length, words: fwPlan.words, budget: fwPlan.budget, lead: fwPlan.lead, support: fwPlan.support, flow: fwFlow, from: fwFrom }, final_check: ck.record, finish: fin.record, hooks: { options: (bpo.hook_options as string[]).length, from_model: fwModelHooks.length }, request_unanswered: !!fwPlan.unanswered, product: fwPlan.product ?? null }
+          bpo.facts_only = { final_writer: true, calls_skipped: fwSkippedCalls, elapsed_ms: Date.now() - reqStartedAt, layers_handed: layerCounts(foItems, foStyle, foBackground), plan: { beats: fwPlan.beats.length, words: fwPlan.words, budget: fwPlan.budget, lead: fwPlan.lead, support: fwPlan.support, flow: fwFlow, from: fwFrom }, final_check: ck.record, finish: fin.record, hooks: { ...hookReport(bpo.hook_options as string[]), from_model: fwModelHooks.length }, from_plan: fwFromPlan, request_unanswered: !!fwPlan.unanswered, product: fwPlan.product ?? null }
           offRequest = ck.record.off_request
           foCenter = ck.record.centerpiece
           console.log(JSON.stringify({ event: 'final_writer_check', cut: ck.record.cut, replaced: ck.record.replaced, restored: ck.record.restored, lengthened: ck.record.lengthened, words: ck.record.words, lines: ck.record.spoken_lines }))
@@ -18696,13 +18724,18 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       // A script under 40 spoken words or 3 lines is never shipped (S-2F02FB):
       // a true stop, refunded, with one specific question or a clear next step.
       if (thin.thin && !isShadowRun) {
-        const q = !finalNow() && thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null
+        // FINAL_WRITER: still too thin after the plan's own lines: ONE question when this request has not asked one (never after a skip or an answer here); else a stop with its reason.
+        const fwThinQ = finalNow() && finalThinStopAsks({ skip: fwSkip, answeredHere: fwAnsweredHere }) ? finalThinQuestion(foReqT, fwLead ?? null, { askedKeys: fwAskedKeys }) : null
+        const q = finalNow() ? fwThinQ : thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null
         console.log(JSON.stringify({ event: 'facts_only_thin_stop', words: thin.words, lines: thin.lines, asked: !!q }))
+        const fwThinSteps = finalNow() ? finalNextSteps(foReqT, fwLead ?? (foItems.find((it) => it.id === fwPlan?.lead) ?? null), foItems, fwPlan?.words ?? 0) : []
+        const fwThinReason = bpo.facts_only && (bpo.facts_only as { error?: unknown }).error ? 'check_failed' : offRequest ? 'request_unanswered' : 'thin_after_check'
+        if (finalNow()) console.log(JSON.stringify({ event: 'final_stop', where: 'after_check', reason: fwThinReason, asked: !!q, words: thin.words, plan_words: fwPlan?.words ?? 0, what_to_add: fwThinSteps.map((x) => x.kind), skip: fwSkip, answered_here: fwAnsweredHere }))
         await refundOnce('facts_only_thin')
         if (q) await admin.from('question_asks').insert({ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }).then(() => {}, () => {})
         return json(q
           ? { code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, thin: true, error: 'One specific question first: what you have told Twin is not enough for this script yet.', questions: [{ field: q.key, kind: q.kind, question: q.question }] }
-          : thinStopBody(finalNow() ? finalNextSteps(foReqT, fwLead ?? (foItems.find((it) => it.id === fwPlan?.lead) ?? null), foItems, fwPlan?.words ?? 0) : thinNextSteps(foReqT), true), 409)
+          : finalNow() ? { ...thinStopBody(fwThinSteps, true), stop_reason: fwThinReason } : thinStopBody(thinNextSteps(foReqT), true), 409)
       }
       if (optional) {
         bpo.facts_only_question = { field: optional.key, kind: optional.kind, question: optional.question, optional: true }
