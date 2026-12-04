@@ -85,8 +85,16 @@ export function panelFilterFromEnv(env = process.env, group = '') {
   const repTok = tokens.find((x) => x.startsWith('panel-repeat:'))?.slice('panel-repeat:'.length) ?? ''
   const repeat = repTok.split(/[+;]/).map((x) => Number(x.trim())).filter((x) => Number.isInteger(x) && x >= 1)
   if (repeat.length) out.repeat = repeat
+  // The 12: `panel-no-skip:30+95` keeps those requests (1-based) off the skip path, so a creator with
+  // no material is asked her questions. A bare `panel-no-skip` turns the skip path off for the run.
+  if (tokens.includes('panel-no-skip')) out.noSkip = 'all'
+  const nsTok = tokens.find((x) => x.startsWith('panel-no-skip:'))?.slice('panel-no-skip:'.length) ?? ''
+  const noSkip = nsTok.split(/[+;]/).map((x) => Number(x.trim())).filter((x) => Number.isInteger(x) && x >= 1)
+  if (noSkip.length) out.noSkip = noSkip
   return out
 }
+/** Is this request (0-based fixture index) on the skip path ("Skip and write now")? Every 5th, unless the run says not. */
+export const panelSkipPath = (n, filter = {}) => n % 5 === 4 && filter.noSkip !== 'all' && !(Array.isArray(filter.noSkip) && filter.noSkip.includes(n + 1))
 
 /** Does a `--group=` value ask for the panel (`panel` or any `panel:<mode>` token)? */
 export const isPanelGroup = (group) => String(group ?? '').split(',').map((x) => x.trim()).some((x) => x === 'panel' || x.startsWith('panel:'))
@@ -610,7 +618,7 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
     // (subject 'reference'); the edge reads it by transcript_id and never fetches the url.
     const refBody = sc.reference ? { transcript_id: await storeFictionalReference(admin, sc.owner_id, sc.reference) } : {}
     // compare-3: the skip path ("Skip and write now") on every 5th request.
-    const skipPath = (sc.request_n ?? sc.n) % 5 === 4
+    const skipPath = panelSkipPath(sc.request_n ?? sc.n, filter)
     let body = { ...sc.body, ...(variant.writer === 'old' ? { writer: 'old' } : {}), ...(skipPath ? { skip_questions: true } : {}), ...refBody, ...(process.env.BATCH_LENGTHEN === 'on' ? {} : { lengthen: false }), ...armBody(accounts, sc.request_n ?? sc.n), ...realisticBody(real, sc), ...(sc.quality_profile ? { quality_profile: sc.quality_profile } : {}), idempotency_key: `${batch}-${sc.n}` }
     let lastPostAt = Date.now()
     const post = async () => {

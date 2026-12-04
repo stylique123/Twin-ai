@@ -18646,7 +18646,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           let ck = checkAgainstPlan(bpo.script as Array<Record<string, unknown>>, fwPlan, foItems, fwOpts)
           // The quality pass (code only, adds no fact): filler, repeats, broken and clipped lines, the order of the ending.
           const fwFinOpts = { rested: fwRested, recentOpenings: fwOpenings, requiredLines: fwRequired, productName: fwProducts.find((p) => p.id === (fwPlan!.product ?? fwTarget))?.name ?? null, note: String(reference_note ?? ''), recentLines: fwRecentLines, productNames: fwProducts.map((p) => p.name) }
-          let fin = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats, fwPlan, fwFinOpts)
+          let fin = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>, { keepOrdinals: true }).beats, fwPlan, fwFinOpts)
           // NO SILENT STOP: the writing call came back empty or under the thin bar, and the plan holds real lines:
           // the script is the plan's own lines (her words), through the same check and finish.
           let fwFromPlan = false
@@ -18659,7 +18659,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
             if (finalScriptThin(fin.beats as Array<{ line?: unknown }>).thin) {
               // Still under the bar: the plan's own lines, through the same check and finish; the longer true version is kept.
               const ck2 = checkAgainstPlan(scriptFromPlan(fwPlan) as Array<Record<string, unknown>>, fwPlan, foItems, fwOpts)
-              const fin2 = finishScript(polishFactsOnly(ck2.beats as Array<Record<string, unknown> & { line?: unknown }>).beats, fwPlan, fwFinOpts)
+              const fin2 = finishScript(polishFactsOnly(ck2.beats as Array<Record<string, unknown> & { line?: unknown }>, { keepOrdinals: true }).beats, fwPlan, fwFinOpts)
               const rf2 = refillFromPlan(fin2.beats as Array<Record<string, unknown>>, fwPlan)
               if (fwWords(rf2.beats) > fwWords(fin.beats)) { ck = ck2; fin = { ...fin2, beats: rf2.beats as typeof fin.beats }; fwFromPlan = true }
             }
@@ -18760,7 +18760,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           foCenter = fc.record.centerpiece
           // compare-3 last attempt item 3: an ordinal or "another" line left without
           // its first item after the cuts is renumbered (or its list word dropped).
-          bpo.script = polishFactsOnly(fc.beats as Array<Record<string, unknown> & { line?: unknown }>).beats
+          bpo.script = polishFactsOnly(fc.beats as Array<Record<string, unknown> & { line?: unknown }>, { keepOrdinals: finalNow() }).beats
           // Item 2: under 40 spoken words, the script is assembled from her own lines.
           let assembled = false
           if (scriptThin(bpo.script as Array<{ line?: unknown }>).words < THIN_MIN_WORDS) {
