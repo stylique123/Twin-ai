@@ -20,7 +20,7 @@ export interface QeNextStep { kind: string; suggestion: string; where: { path: s
 /** What a NEEDS_STORY 409 asks the app to show. */
 export type QeNeeds =
   | { view: 'questions'; questions: QeQuestion[]; skipLabel: string; canSkip: boolean; askedSoFar: number | null; maxQuestions: number; lead: string }
-  | { view: 'message'; message: string; steps: QeNextStep[]; missing: string[]; retryAsks: boolean }
+  | { view: 'message'; message: string; steps: QeNextStep[]; missing: string[]; retryAsks: boolean; retryQuestions: QeQuestion[] }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()) : [])
@@ -61,10 +61,16 @@ export function readNeedsStory(body: Record<string, unknown>): QeNeeds {
       askedSoFar: asked, maxQuestions: max, lead: str(body.error),
     }
   }
+  // Card stop (3.L): with retry_asks, the kind:'question' steps that carry a
+  // question key are asked here; every other step stays a link.
+  const retryAsks = body.retry_asks === true
+  const rawSteps = Array.isArray(body.next_steps) ? body.next_steps as Array<Record<string, unknown>> : []
+  const isAsk = (s: Record<string, unknown>) => retryAsks && s?.kind === 'question' && !!str(s.field) && !!str(s.suggestion)
+  const retryQuestions = readQuestions(rawSteps.filter(isAsk).map((s) => ({ field: s.field, question: s.suggestion, kind: 'question', quick: s.quick }))).slice(0, QE_MAX_QUESTIONS)
   return {
     view: 'message',
     message: str(body.error) || 'Not enough of your own material for this request yet.',
-    steps: readSteps(body.next_steps), missing: strs(body.missing), retryAsks: body.retry_asks === true,
+    steps: readSteps(rawSteps.filter((s) => !isAsk(s))), missing: strs(body.missing), retryAsks, retryQuestions,
   }
 }
 
