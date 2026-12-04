@@ -27,7 +27,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 
 export const PANEL_TAG = 'fictional_panel'
-const FIXTURE = new URL('./fixtures/fictional-panel.json', import.meta.url)
+import { loadPanelFixture } from './panelFixture.mjs'
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split('=').slice(1).join('=')
 
 export const PANEL_DOMAIN = 'panel.invalid'
@@ -153,7 +153,7 @@ async function main() {
   const URL_ = process.env.SUPABASE_URL, SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!URL_ || !SERVICE) throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required')
   const admin = createClient(URL_, SERVICE, { auth: { persistSession: false } })
-  const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8'))
+  const fixture = loadPanelFixture()
   if (process.argv.some((a) => a.startsWith('--credits=') && Number(a.split('=')[1]) !== 0)) throw new Error('panel accounts hold zero credits; --credits is not accepted')
   const opts = { credits: PANEL_CREDITS, domain: panelDomain(arg('domain', PANEL_DOMAIN)), now: Date.now() }
   const accounts = []

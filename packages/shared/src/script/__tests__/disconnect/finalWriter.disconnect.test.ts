@@ -35,7 +35,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'const fwClean = finalNow()\n',
       'if (finalNow() && fwPlan) {\n        // FINAL_WRITER: ONE check.',
       '    if (finalNow()) {\n      fwSkip = skip; fwAnsweredHere = answeredHere\n      const angleRaw',
-      '    if (finalNow() && !chosenRows) {\n      const rowsF',
+      '    if (finalNow() && !chosenRows && !fwGapPlan) {\n      const rowsF',
       '? finalNow() ? (fwSel.lead ? { id: fwSel.lead, fit: 0 } : null)',
       'if (finalNow() && !chosenRows) foChosenStoryId = fwSel.lead',
       'const foRestingAll = factsOnlyNow() && !finalNow() && !chosenRows ? restingStoryIds(',
@@ -55,7 +55,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'const foMetaHere = finalNow() && foAnsHere.some(',
       'const answeredHere = finalNow() ? foAnsHere.some(([, v]) => !metaInstruction(v)) : foAnsHere.length > 0',
       "const stopLog = finalNow() ? { event: 'final_stop', where: 'gap',",
-      'const fwThinQ = finalNow() && finalThinStopAsks({ skip: fwSkip, answeredHere: fwAnsweredHere }) ?',
+      'const fwThinQ = finalNow() && thin.thin && !fwShort && finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere }) ?',
       'const fwThinSteps = finalNow() ? finalNextSteps(foReqT,',
       "if (finalNow()) console.log(JSON.stringify({ event: 'final_stop', where: 'after_check',",
       ': finalNow() ? { ...thinStopBody(fwThinSteps, true), stop_reason: fwThinReason } : thinStopBody(thinNextSteps(foReqT), true), 409)',
@@ -63,17 +63,28 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'const q = finalNow() ? fwThinQ : thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null',
       'supportId: finalNow() ? fwSel.support : null',
       'const thin0 = finalNow() ? finalScriptThin(bpo.script as Array<{ line?: unknown }>) : thinOld',
+      // Phase 2 (plan once, ask up to 3, never a dead end): every real answer is hers to say; the stop says what is missing;
+      // the question carries its count; a short script is delivered with a note instead of a stop.
+      '(finalNow() ? /^mn:fo:/.test(k) && !metaInstruction(v) : /^mn:fo:(?:piece|story):/.test(k))',
+      'const stopMissing = finalNow() ? (',
+      '...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3 } : {})',
+      'const thin = offRequest && !(finalNow() && thin0.words > 0) ? { ...thin0, thin: true } : thin0',
+      'if (finalNow() && offRequest && thin0.words > 0 && !fwMissing.length) {',
+      'if (thin.thin && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {',
+      "...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3 } : {})",
+      '      if (finalNow() && !isShadowRun) {\n        if (thin.thin && !fwShort) {',
     ]
     for (const u of uses) expect(EDGE, u).toContain(u)
     // No use outside the list (the definition line is not a call).
     expect(EDGE.match(/finalNow\(\)/g)).toHaveLength(uses.length)
     // The only state the final writer sets outside those branches is inert when off.
     expect(EDGE).toContain('        fwRegenerate = true\n')
-    for (const name of ['fwSel', 'fwFlow', 'fwFrom', 'fwRegenerate', 'fwPlan', 'fwRested', 'fwRecentLeads', 'fwGapWords', 'fwLead', 'fwRecentLines', 'fwSkip', 'fwAnsweredHere', 'fwAskedKeys']) {
+    for (const name of ['fwSel', 'fwFlow', 'fwFrom', 'fwRegenerate', 'fwPlan', 'fwRested', 'fwRecentLeads', 'fwGapWords', 'fwLead', 'fwRecentLines', 'fwSkip', 'fwAnsweredHere', 'fwAskedKeys', 'fwGapPlan', 'fwAllowRepeats', 'fwAskedHere', 'fwShort', 'fwMissing', 'fwOffTopic']) {
       for (const m of EDGE.matchAll(new RegExp(`^.*\\b${name}\\b.*$`, 'gm'))) {
         const line = m[0]
         const declared = /^\s*let fw/.test(line) || line.includes('fwRegenerate = true')
-        const guarded = /finalNow\(\)/.test(line) || insideFinalBlock(m.index ?? 0)
+        // `fwOn` is finalNow() && !!fwPlan (its one definition is in the list above).
+        const guarded = /finalNow\(\)|\bfwOn\b/.test(line) || insideFinalBlock(m.index ?? 0)
         expect(declared || guarded, line.trim().slice(0, 120)).toBe(true)
       }
     }

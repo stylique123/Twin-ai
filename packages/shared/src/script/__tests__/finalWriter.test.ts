@@ -6,8 +6,9 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { writerItems, QUESTION_BANNED, type WriterItem } from '../factsOnly'
 import { buildLedger } from '../inventionGate'
-import { finalWriterOn, planFinal, selectStories, storyRowsOf, storyLikeText, emphasise, renderRequestState, saidWithoutChosen, firstStoryQuestion, GENERIC_QUESTION, finalThinStopAsks } from '../finalWriter'
+import { finalWriterOn, finalGapStep, finalMayAsk, FINAL_MAX_QUESTIONS, FINAL_ENOUGH_WORDS, selectStories, storyRowsOf, storyLikeText, emphasise, renderRequestState, saidWithoutChosen, firstStoryQuestion, GENERIC_QUESTION } from '../finalWriter'
 import { STORY_KINDS } from '../storyRotation'
+import { gapOf } from './finalSim'
 
 const FIX = JSON.parse(readFileSync(new URL('../../../../../scripts/ops/fixtures/fictional-panel.json', import.meta.url), 'utf8')) as { creators: Array<{ key: string; stories: Array<{ kind: string; text: string }>; products: Array<{ key: string; name: string; offer?: string; facts: Array<{ field: string; value: string }> }>; answers: Record<string, string> }>; requests: Array<{ creator: string; note: string; product?: string; goal: string }> }
 function setup(n: number, extraAnswers: Record<string, string> = {}) {
@@ -22,8 +23,11 @@ function setup(n: number, extraAnswers: Record<string, string> = {}) {
   const sel = selectStories(storyRows, req.note, { product })
   const lead = storyRows.find((r) => r.id === sel.lead) ?? null
   const fo = { note: req.note, goal: req.goal, product }
-  const plan = (o: Parameters<typeof planFinal>[2] = {}) => planFinal(fo, items, { ledger, lead: lead ? { id: lead.id, text: lead.text } : null, storyTexts: storyRows.map((r) => r.text), ...o })
-  return { req, rows, storyRows, items, sel, lead, fo, plan, ledger }
+  type Hist = Array<{ slot_id: string; outcome: string; wording: string; created_at: string }>
+  /** THE decision, as the edge takes it: one plan, one count after every cut, then ask or write. */
+  const step = (o: { skip?: boolean; askedHere?: number; closedKeys?: string[]; history?: Hist } = {}) => finalGapStep({ req: { ...fo, angle: null }, knowledgeRows: rows.map((r) => ({ ...r, basis: 'stated' })), savedRows: [], history: o.history ?? [], products: products.map((p) => ({ id: p.id, name: p.name })), closedKeys: o.closedKeys ?? [], items, ledger, storyKinds: STORY_KINDS, skip: o.skip, askedHere: o.askedHere ?? 0 })
+  const plan = (o: Parameters<typeof step>[0] = {}) => step(o).plan
+  return { req, rows, storyRows, items, sel, lead, fo, plan, step, ledger }
 }
 const PROOF = [4, 5, 6, 8, 10, 16, 18, 28, 29, 40]
 
@@ -36,35 +40,39 @@ describe('the switch', () => {
   })
 })
 
+// Owner, 4 Dec: the rules that forbade a second question are replaced. Up to 3
+// questions per request; the decision is taken once, from the count after every cut.
 describe('question rules on the proof set', () => {
-  it('skip is honoured on every request: no question; the thin stop asks once, and never after a skip or an answer', () => {
+  it('skip is honoured on every request: no question after a skip', () => {
+    for (const n of PROOF) expect(setup(n).plan({ skip: true }).action, `request ${n}`).not.toBe('ask')
+    expect(finalMayAsk({ skip: true })).toBe(false)
+    expect(finalMayAsk()).toBe(true)
+  })
+  it(`up to ${FINAL_MAX_QUESTIONS} questions in one request: an answer may be followed by another question, the fourth never is`, () => {
     for (const n of PROOF) {
-      const p = setup(n).plan({ skip: true })
-      expect(p.action, `request ${n}`).not.toBe('ask')
+      expect(setup(n).plan({ askedHere: FINAL_MAX_QUESTIONS }).action, `request ${n}`).not.toBe('ask')
+      const p = setup(n).plan({ askedHere: 2 })
+      if (p.action === 'ask') expect(p.questions.length, `request ${n}`).toBeLessThanOrEqual(1)
     }
-    expect(finalThinStopAsks({ skip: true })).toBe(false)
-    expect(finalThinStopAsks({ answeredHere: true })).toBe(false)
-    expect(finalThinStopAsks()).toBe(true)
+    expect(finalMayAsk({ askedHere: 1 })).toBe(true)
+    expect(finalMayAsk({ askedHere: FINAL_MAX_QUESTIONS })).toBe(false)
   })
-  it('an answer given in this request is never followed by another question', () => {
-    for (const n of PROOF) expect(setup(n).plan({ answeredHere: true }).action, `request ${n}`).not.toBe('ask')
-  })
-  it('1 question when a story fits, and it deepens that story (requests 5, 6, 8, 10, 16, 18)', () => {
+  it('tiers: enough material writes with no question; a story that fits is deepened, never asked for again (requests 5, 6, 8, 10, 16, 18)', () => {
     for (const n of [5, 6, 8, 10, 16, 18]) {
       const s = setup(n)
       expect(s.lead, `request ${n} has a lead story`).not.toBeNull()
-      const p = s.plan()
-      expect(p.action, `request ${n}`).toBe('ask')
-      if (p.action !== 'ask') continue
-      expect(p.tier).toBe('deepen')
-      expect(p.questions).toHaveLength(1)
-      expect(p.questions[0]!.key).toMatch(new RegExp(`^mn:fo:piece:${s.lead!.id}:`))
+      const g = s.step()
+      if (g.planWords >= FINAL_ENOUGH_WORDS && !g.gap) { expect(g.plan.action, `request ${n}`).toBe('write'); continue }
+      expect(g.plan.action, `request ${n}`).toBe('ask')
+      if (g.plan.action !== 'ask') continue
+      expect(g.plan.questions.length).toBeLessThanOrEqual(2)
+      for (const q of g.plan.questions) if (q.kind === 'story') expect(q.key).toMatch(/^mn:fo:piece:/)
     }
   })
   it('no story question for a story already on file (requests 6 and 18 asked "what actually happened?")', () => {
     for (const n of PROOF) {
       const s = setup(n)
-      if (!s.storyRows.length) continue
+      if (!s.lead) continue
       for (const o of [{}, { closedKeys: ['x'] }]) {
         const p = s.plan(o)
         if (p.action !== 'ask') continue
@@ -72,25 +80,23 @@ describe('question rules on the proof set', () => {
       }
     }
   })
-  it('up to 3 when there is little, never more', () => {
+  it('up to 3 when there is little, never more; a request gap is asked first', () => {
     for (const n of PROOF) {
       const p = setup(n).plan()
-      if (p.action === 'ask') expect(p.questions.length, `request ${n}`).toBeLessThanOrEqual(p.tier === 'gaps' ? 3 : 1)
+      if (p.action === 'ask') expect(p.questions.length, `request ${n}`).toBeLessThanOrEqual(3)
     }
-    // A creator with stories, none fitting, one loose fact: the gaps tier.
     const items: WriterItem[] = [
       { ref: 'F1', id: 's1', origin: 'her_story', layer: 'fact', text: 'I once drove a van across the country to deliver a single order.' },
       { ref: 'F2', id: 'f1', origin: 'her_fact', layer: 'fact', text: 'Pricing is the part most makers avoid.' },
       { ref: 'N', id: 'note', origin: 'her_answer', layer: 'fact', text: 'how to prove my pricing works: the numbers' },
     ]
-    const p = planFinal({ note: 'how to prove my pricing works: the numbers' }, items, { storyTexts: [items[0]!.text] })
+    const p = gapOf({ note: 'how to prove my pricing works: the numbers' }, items).plan
     expect(p.action).toBe('ask')
-    // A how-to her material cannot answer: ONE question, about the request itself (owner, 4 Dec).
-    if (p.action === 'ask') { expect(p.tier).toBe('gaps'); expect(p.questions).toHaveLength(1); expect(p.questions[0]!.key).toMatch(/^mn:fo:request:/) }
+    if (p.action === 'ask') { expect(p.tier).toBe('gaps'); expect(p.questions[0]!.key).toMatch(/^mn:fo:request:/); expect(p.questions.length).toBeLessThanOrEqual(3) }
   })
   it('no generic fallback, and never about profile, niche or audience', () => {
-    for (const n of PROOF) for (const o of [{}, { closedKeys: [] as string[] }]) {
-      const p = setup(n).plan(o)
+    for (const n of PROOF) {
+      const p = setup(n).plan()
       if (p.action !== 'ask') continue
       for (const q of p.questions) {
         expect(GENERIC_QUESTION.test(q.question), q.question).toBe(false)
@@ -99,25 +105,24 @@ describe('question rules on the proof set', () => {
       }
     }
   })
-  it('never a repeat: a question shown before (by key or by wording) is not shown again', () => {
+  it('never a repeat: a question shown before is not shown again, and a request never gets a fourth', () => {
     for (const n of PROOF) {
       const s = setup(n)
-      const seenKeys: string[] = []
-      const seenTexts: string[] = []
+      const history: Array<{ slot_id: string; outcome: string; wording: string; created_at: string }> = []
       for (let round = 0; round < 8; round++) {
-        const p = s.plan({ askedKeys: seenKeys, askedTexts: seenTexts })
+        const p = s.plan({ history, askedHere: history.length })
         if (p.action !== 'ask') break
         for (const q of p.questions) {
-          expect(seenKeys, `request ${n}`).not.toContain(q.key)
-          seenKeys.push(q.key); seenTexts.push(q.question)
+          expect(history.map((h) => h.slot_id), `request ${n}`).not.toContain(q.key)
+          history.push({ slot_id: q.key, outcome: 'skipped', wording: q.question, created_at: String(history.length) })
         }
       }
+      expect(history.length, `request ${n}`).toBeLessThanOrEqual(FINAL_MAX_QUESTIONS)
     }
   })
   it('a piece she already answered (its key is closed) is not asked again; the next missing piece is', () => {
     const s = setup(6)
     const first = s.plan()
-    expect(first.action).toBe('ask')
     if (first.action !== 'ask') return
     const again = s.plan({ closedKeys: [first.questions[0]!.key] })
     if (again.action === 'ask') expect(again.questions[0]!.key).not.toBe(first.questions[0]!.key)
@@ -125,30 +130,30 @@ describe('question rules on the proof set', () => {
 })
 
 describe('no-story creators (Quiet Loom, requests 28 and 29)', () => {
-  it('one specific, skippable story question that names the request', () => {
+  it('asked instead of stopped: up to 3 specific, skippable questions, the first one names the request', () => {
     for (const n of [28, 29]) {
       const s = setup(n)
       expect(s.storyRows).toHaveLength(0)
       const p = s.plan()
       expect(p.action).toBe('ask')
       if (p.action !== 'ask') continue
-      expect(p.tier).toBe('first_story')
-      expect(p.questions).toHaveLength(1)
-      expect(p.questions[0]!.question).toContain(s.req.note)
-      expect(GENERIC_QUESTION.test(p.questions[0]!.question)).toBe(false)
+      expect(p.questions.length).toBeGreaterThanOrEqual(1)
+      expect(p.questions.length).toBeLessThanOrEqual(3)
+      expect(p.questions[0]!.question).toMatch(new RegExp(s.req.note.split(' ').slice(-2).join(' '), 'i'))
+      for (const q of p.questions) expect(GENERIC_QUESTION.test(q.question)).toBe(false)
     }
   })
-  it('skipped: a product request writes from product facts only; a request with nothing stops', () => {
+  it('skipped: a product request writes from product facts only; a creator with nothing at all gets a message saying what is missing', () => {
     const sell = setup(29).plan({ skip: true })
     expect(sell).toMatchObject({ action: 'write', from: 'product_facts' })
-    const p = planFinal({ note: 'how I started weaving' }, [{ ref: 'N', id: 'note', origin: 'her_answer', layer: 'fact', text: 'how I started weaving' }], { skip: true })
+    const p = gapOf({ note: 'how I started weaving' }, [{ ref: 'N', id: 'note', origin: 'her_answer', layer: 'fact', text: 'how I started weaving' }], { skip: true }).plan
     expect(p.action).toBe('stop')
   })
   it('once the story question was shown, it is not shown again', () => {
     const s = setup(28)
     const q = firstStoryQuestion(s.fo)!
-    const p = s.plan({ askedKeys: [q.key], askedTexts: [q.question] })
-    expect(p.action).not.toBe('ask')
+    const p = s.plan({ history: [{ slot_id: q.key, outcome: 'skipped', wording: q.question, created_at: '1' }], closedKeys: [q.key], askedHere: 1 })
+    if (p.action === 'ask') expect(p.questions.map((x) => x.key)).not.toContain(q.key)
   })
   it('the angle she picked is part of the question', () => {
     expect(firstStoryQuestion({ note: 'how I started weaving', angle: 'slow work beats fast work' })!.question).toContain('slow work beats fast work')
@@ -222,7 +227,6 @@ describe('request state and rotation wording', () => {
 // (which quotes the story's opening words) was rejected as already answered
 // by the story itself. `finalGapStep` is the function the edge calls; these
 // tests give it rows shaped as the database returns them.
-import { finalGapStep } from '../finalWriter'
 describe('the edge question path (finalGapStep), with rows as the database stores them', () => {
   function edge(n: number, o: { skip?: boolean; history?: Array<{ slot_id: string; outcome: string; wording: string }>; savedExtra?: Array<{ id: string; text: string; source_ref: string }>; recent?: Map<string, number> } = {}) {
     const s = setup(n)
@@ -231,12 +235,13 @@ describe('the edge question path (finalGapStep), with rows as the database store
     const savedRows = [...knowledgeRows.map((r) => ({ id: r.id, text: r.text, source_ref: null })), ...(o.savedExtra ?? [])]
     return finalGapStep({ req: s.fo, knowledgeRows, savedRows, history: o.history ?? [], closedKeys: (o.savedExtra ?? []).map((x) => x.source_ref.slice('asked:'.length)), items: s.items, ledger: s.ledger, storyKinds: STORY_KINDS, recent: o.recent, skip: o.skip })
   }
-  it('requests 5, 6, 8, 10, 16, 18: each story-fit request gets exactly one question deepening its lead story', () => {
+  it('requests 5, 6, 8, 10, 16, 18: enough material writes with no question; otherwise the lead story is deepened', () => {
     for (const n of [5, 6, 8, 10, 16, 18]) {
       const g = edge(n)
       expect(g.sel.lead, `request ${n}`).not.toBeNull()
-      expect(g.plan, `request ${n}`).toMatchObject({ action: 'ask', tier: 'deepen' })
-      if (g.plan.action === 'ask') { expect(g.plan.questions).toHaveLength(1); expect(g.plan.questions[0]!.key).toContain(`mn:fo:piece:${g.sel.lead}:`) }
+      if (g.planWords >= FINAL_ENOUGH_WORDS && !g.gap) { expect(g.plan.action, `request ${n}`).toBe('write'); continue }
+      expect(g.plan.action, `request ${n}`).toBe('ask')
+      if (g.plan.action === 'ask') { expect(g.plan.questions.length).toBeLessThanOrEqual(2); for (const q of g.plan.questions) if (q.kind === 'story') expect(q.key).toContain(`mn:fo:piece:${g.sel.lead}:`) }
     }
   })
   it('the repeat of request 6: the other throw-out story leads and gets its own question', () => {

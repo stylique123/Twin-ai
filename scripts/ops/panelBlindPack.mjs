@@ -21,6 +21,7 @@
 //                floor refill, the final pass, the gate counts and her request.
 //                Counts and line text only; no keys.
 //   SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/ops/panelBlindPack.mjs <batch> --out=/private/dir [--trace]
+import { loadPanelFixture } from './panelFixture.mjs'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
@@ -346,7 +347,7 @@ async function main() {
       stored[owner] = c
     }
     // The fictional fixture (in the repo) for the line-level support score.
-    const fx = JSON.parse(readFileSync(join(REPO, 'scripts/ops/fixtures/fictional-panel.json'), 'utf8'))
+    const fx = loadPanelFixture()
     const fixture = Object.fromEntries((fx.creators ?? []).map((c) => [c.key, c]))
     const trace = buildTrace(data ?? [], blueprints, owners, stored, fixture, (lines) => { try { return scoreCraft(lines) } catch { return null } })
     writeFileSync(join(out, 'trace.json'), JSON.stringify(trace, null, 1))

@@ -6,11 +6,12 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { type WriterItem } from '../factsOnly'
 import {
-  metaInstruction, tagProducts, namedProducts, buildBeatPlan, checkAgainstPlan, finishScript, selectStories, planFinal, finalGapStep,
-  classifyRequest, requestNeed, answerSentence, buildHooks, hookReport, topicQuestions, GENERIC_HOOK, scriptFromPlan, finalScriptThin,
-  finalThinQuestion, finalThinStopAsks, fitsTopic, recentSaid, FINAL_MIN_WORDS,
+  metaInstruction, tagProducts, namedProducts, buildBeatPlan, checkAgainstPlan, finishScript, selectStories, finalGapStep,
+  classifyRequest, requestNeed, answerSentence, buildHooks, hookReport, GENERIC_HOOK, scriptFromPlan, finalScriptThin,
+  finalThinQuestion, finalMayAsk, fitsTopic, recentSaid, FINAL_MIN_WORDS,
 } from '../finalWriter'
 import { world } from './finalQuality.test'
+import { gapOf } from './finalSim'
 import { itemsFor } from './finalCheckCompare2.test'
 
 interface Creator { key: string; stories: Array<{ kind: string; text: string; lane_a?: boolean }>; products: Array<{ key: string; name: string; offer?: string; facts?: Array<{ field: string; value: string }> }> }
@@ -124,10 +125,13 @@ describe('4. repeats. Root causes: no memory of body lines across her scripts; a
     expect(fresh.beats.some((b) => b.text.startsWith('When I read a label'))).toBe(true)
     const again = buildBeatPlan(items, { sel, note, product: null, products: prods, budget: BUDGET, recentLines: [LABEL] })
     expect(again.beats.some((b) => b.text.startsWith('When I read a label'))).toBe(false)
-    const labelBeat = fresh.beats.find((b) => b.text.startsWith('When I read a label'))!
-    const ck = checkAgainstPlan(fresh.beats.map((b) => beat(b.text, b.source)), fresh, items, { products: prods, note, recentLines: [LABEL] })
-    expect(said(ck.beats)).not.toContain(labelBeat.text)
-    expect(ck.record.lines.find((l) => l.line === labelBeat.text)).toMatchObject({ kept: false, why: 'cut_repeat_recent' })
+    // The cut is made at the plan and counted there. Nothing cuts a repeat after the plan (owner, 4 Dec).
+    expect(again.cuts?.repeat ?? 0).toBeGreaterThanOrEqual(1)
+    // When no question is left and the plan is under the bar, the repeat check gives way.
+    const gaveWay = buildBeatPlan(items, { sel, note, product: null, products: prods, budget: BUDGET, recentLines: [LABEL], allowRepeats: true })
+    expect(gaveWay.beats.some((b) => b.text.startsWith('When I read a label'))).toBe(true)
+    const ck = checkAgainstPlan(fresh.beats.map((b) => beat(b.text, b.source)), fresh, items, { products: prods, note })
+    expect(ck.record.lines.every((l) => l.why !== ('cut_repeat_recent' as never))).toBe(true)
     expect(recentSaid([LABEL])('When I read a label, I look for fragrance, parfum and essential oils first.')).toBe(true)
   })
   it('topic fit: a line unrelated to the request is not planned (the label line in a story about a thrown-out batch)', () => {
@@ -161,22 +165,25 @@ describe('5. answer the request. Root cause: only a plain question or a list was
     const story: WriterItem = { ref: 'F1', id: 's1', origin: 'her_story', layer: 'fact', text: 'I once drove a van across the country to deliver a single order of bowls.' }
     const note = 'the belief that handmade bowls are too fragile for daily use'
     const req = { note, goal: 'educate', product: null }
-    const p = planFinal(req, [story], { storyTexts: [story.text] })
+    const p = gapOf(req, [story]).plan
     expect(p).toMatchObject({ action: 'ask', tier: 'gaps' })
-    if (p.action === 'ask') { expect(p.questions).toHaveLength(1); expect(p.questions[0]!.key).toMatch(/^mn:fo:request:/); expect(p.questions[0]!.question).toContain('handmade bowls') }
-    expect(planFinal(req, [story], { storyTexts: [story.text], skip: true })).toEqual({ action: 'stop', reason: 'request_unanswered' })
+    if (p.action === 'ask') { expect(p.questions.length).toBeLessThanOrEqual(3); expect(p.questions[0]!.key).toMatch(/^mn:fo:request:/); expect(p.questions[0]!.question).toContain('handmade bowls') }
+    // NEVER A DEAD END (owner, 4 Dec): skipped, the script is written from what is known, with a note saying what is missing.
+    const sk = gapOf(req, [story], { skip: true }).plan
+    expect(sk.action).not.toBe('ask')
+    expect((sk as { missing?: string[] }).missing?.join(' ')).toMatch(/handmade bowls/)
     const opinion: WriterItem = { ref: 'F2', id: 'o1', origin: 'her_fact', layer: 'fact', opinion: true, text: 'I think handmade bowls are tougher than people believe; mine go through daily use for years.' } as WriterItem
     expect(requestNeed(note, [story, opinion])).toBeNull()
-    expect(planFinal(req, [story, opinion], { storyTexts: [story.text], skip: true }).action).toBe('write')
+    expect(gapOf(req, [story, opinion], { skip: true }).plan.action).toBe('write')
   })
-  it('outside facts are needed and there are none (news): one question, never padding', () => {
+  it('outside facts are needed and there are none (news): the request question comes first, never padding', () => {
     const c = creator('flowdesk')
     const note = 'what the latest shared inbox update means for small teams'
     const items = itemsFor(c as never, null, note)
     expect(requestNeed(note, items)).toMatchObject({ kind: 'news' })
-    const p = planFinal({ note, goal: 'educate', product: null }, items, { storyTexts: c.stories.map((s) => s.text) })
+    const p = gapOf({ note, goal: 'educate', product: null }, items, { products: c.products.map((x) => ({ id: x.key, name: x.name })) }).plan
     expect(p).toMatchObject({ action: 'ask', tier: 'gaps' })
-    if (p.action === 'ask') expect(p.questions).toHaveLength(1)
+    if (p.action === 'ask') { expect(p.questions[0]!.key).toMatch(/^mn:fo:request:/); expect(p.questions.length).toBeLessThanOrEqual(3) }
   })
   it('the richer fixtures answer their own compare and list requests', () => {
     expect(requestNeed('balm or cream, which one fits your skin', itemsFor(creator('glow-lab') as never, 'melt-balm', 'x'), ['Melt Balm'])).toBeNull()
@@ -220,15 +227,11 @@ describe('7. hooks. Root cause: a fixed list of generic lines filled the options
       for (const h of hooks) expect(GENERIC_HOOK.test(h), `${r.id}: ${h}`).toBe(false)
     }
   })
-  it('the only fill is a viewer question built from the request\'s own words; fewer real hooks are fine', () => {
-    expect(topicQuestions('why the bottom of a handmade mug is not glazed')).toEqual(['Ever wondered why the bottom of a handmade mug is not glazed?'])
-    expect(topicQuestions('copy the pacing of this do this not that video for beginner squats')).toEqual(['Do you know about beginner squats?'])
-    expect(topicQuestions('our first paying customer found a bug')).toEqual([])
-    expect(topicQuestions('skin')).toEqual([])
-    const w = world('clay-kiln', null, 'why the bottom of a handmade mug is not glazed')
-    const hooks = buildHooks(w.plan, w.items, [], w.ckOpts)
-    const words = new Set('why the bottom of a handmade mug is not glazed'.split(' '))
-    for (const q of hooks.filter((h) => /\?$/.test(h))) expect(q.toLowerCase().replace(/[?.]/g, '').split(' ').filter((x) => words.has(x)).length, q).toBeGreaterThanOrEqual(3)
+  it('no fill at all: no viewer question, no "Do you know about …?"; fewer real hooks are fine', () => {
+    for (const r of panel.requests) {
+      const w = world(r.creator, r.product ?? null, r.note)
+      for (const h of buildHooks(w.plan, w.items, ['Do you know about beginner squats?', 'Ever wondered why the bottom of a handmade mug is not glazed?'], w.ckOpts)) expect(h, `${r.id}: ${h}`).not.toMatch(/\?\s*$|^Do you know about|^Ever wondered/)
+    }
   })
   it('the count and how many are strong are reported', () => {
     expect(hookReport(['I threw out forty jars.', 'Ever wondered why the bottom of a handmade mug is not glazed?', 'I make bowls.'])).toEqual({ options: 3, strong: 1, topic_questions: 1 })
@@ -247,7 +250,7 @@ describe('8. stops. Root causes: a plan with nothing in it was still sent to the
     const planTexts = w.plan.beats.map((b) => b.text).join(' ')
     for (const b of fin.beats) for (const s of String(b.line ?? '').split(/(?<=[.!?])\s+/)) expect(planTexts, s).toContain(s.replace(/^It /, '').slice(0, 20))
   })
-  it('too little planned: ONE question before any writing call; after a skip, a stop with its reason', () => {
+  it('too little planned: a question before any writing call; after a skip, the short true script with its note', () => {
     const c = creator('glow-lab')
     const note = 'skin'
     const items = itemsFor(c as never, null, note).filter((it) => it.id === 'note' || it.origin === 'her_story').slice(0, 2)
@@ -257,21 +260,27 @@ describe('8. stops. Root causes: a plan with nothing in it was still sent to the
     const g = finalGapStep(base)
     expect(g.planWords).toBeLessThan(FINAL_MIN_WORDS)
     expect(g.plan.action).not.toBe('write')
+    expect(g.plan.action).toBe('ask')
+    // NEVER A DEAD END: skipped, her true lines are written, short, with a note saying what was missing.
     const skipped = finalGapStep({ ...base, skip: true })
-    expect(skipped.plan.action).toBe('stop')
-    if (skipped.plan.action === 'stop') expect(['too_thin', 'too_thin_to_ask', 'no_material']).toContain(skipped.plan.reason)
+    expect(skipped.plan).toMatchObject({ action: 'write', short: true })
+    if (skipped.plan.action === 'write') expect(skipped.plan.missing?.length).toBeGreaterThan(0)
   })
   it('product facts are a script only for a product that was picked (compare-6 requests 7, 30, 51: 0 planned words)', () => {
     const c = creator('quiet-loom')
     const note = 'what I thought weaving would be like'
     const items = itemsFor(c as never, null, note)
-    const p = planFinal({ note, goal: 'personal_brand', product: null }, items, { skip: true })
-    expect(p).toEqual({ action: 'stop', reason: 'no_material' })
+    const p = gapOf({ note, goal: 'personal_brand', product: null }, items, { skip: true }).plan
+    // Nothing of hers at all and every question skipped: the one result with no script, and it says what is missing.
+    expect(p.action).not.toBe('ask')
+    if (p.action === 'stop') expect(p.reason).toBe('no_material')
+    else expect((p as { missing?: string[] }).missing?.length).toBeGreaterThan(0)
   })
-  it('the thin stop asks once, never after a skip or an answer, and never the same question twice', () => {
-    expect(finalThinStopAsks()).toBe(true)
-    expect(finalThinStopAsks({ skip: true })).toBe(false)
-    expect(finalThinStopAsks({ answeredHere: true })).toBe(false)
+  it('up to 3 questions in a request, never after a skip, and never the same question twice', () => {
+    expect(finalMayAsk()).toBe(true)
+    expect(finalMayAsk({ skip: true })).toBe(false)
+    expect(finalMayAsk({ askedHere: 2 })).toBe(true)
+    expect(finalMayAsk({ askedHere: 3 })).toBe(false)
     const req = { note: 'Harbor Fog Scarf drop', goal: 'sell', product: { id: 'scarf', name: 'Harbor Fog Scarf' } }
     const q1 = finalThinQuestion(req, null)!
     expect(q1.question).toMatch(/Harbor Fog Scarf/)
