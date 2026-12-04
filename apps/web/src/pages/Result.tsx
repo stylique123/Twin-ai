@@ -17,6 +17,7 @@ const UPLOAD_URLS: Record<string, string> = {
 }
 import { ScriptIntentAsk } from '../components/ScriptIntentAsk'
 import { FocusTeleprompter } from '../components/FocusTeleprompter'
+import { FinalNoteCard } from '../components/FinalNoteCard'
 import { NeedsAnswerCard, ScriptWithGaps, gateStatusFor, recordBlocked, hasPlaceholder } from '../components/NeedsAnswerGate'
 import { CheckThisLine } from '../components/CheckThisLine'
 import { UsingList } from '../components/UsingList'
@@ -1573,6 +1574,7 @@ export default function Result() {
 
               <UnfilledContainers generationId={gen.id} blueprint={b} hook={chosenHook} script={liveScript} />
               <CountPromise blueprint={b} />
+              <FinalNoteCard blueprint={raw} />
               {generalBanner}
               {gateCard}
               {checkLineCard}
@@ -1958,6 +1960,7 @@ export default function Result() {
                 
                 <UnfilledContainers generationId={gen.id} blueprint={b} hook={chosenHook} script={liveScript} />
               <CountPromise blueprint={b} />
+                <FinalNoteCard blueprint={raw} />
                 {generalBanner}
                 {gateCard}
                 {checkLineCard}

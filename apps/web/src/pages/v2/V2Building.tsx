@@ -62,6 +62,7 @@ import { loadKnowledgeForPlan, loadObjectiveAnswers, rememberLeftOut } from '../
 import { LogoMark } from '../../components/Logo'
 import { buildRecordingScript } from '../../lib/api'
 import { saveRecordingScript } from '../../lib/api'
+import { readNeedsStory, readFinalWriter, rememberFinalWriter, finalWriterKnown, rememberAskedSoFar, recallAskedSoFar, echoFields, progressAt, QE_DEFAULT_SKIP_LABEL, QE_RENDER_FALLBACK_MS } from '../../lib/qeV2'
 
 const STEPS = [
   { label: 'Watching your reference', icon: Eye },
@@ -677,7 +678,11 @@ export default function V2Building() {
   // The server's sentence when she has none left. Null while she has some.
   const [outOfRemixes, setOutOfRemixes] = useState<string | null>(null)
   // Facts-only thin stop with nothing left to ask: what to add, and where.
-  const [thinStop, setThinStop] = useState<{ message: string; steps: Array<{ kind: string; suggestion: string; where: { path: string; label: string } }> } | null>(null)
+  const [thinStop, setThinStop] = useState<{ message: string; steps: Array<{ kind: string; suggestion: string; where: { path: string; label: string } }>; missing?: string[]; retryAsks?: boolean } | null>(null)
+  // QE v2 (docs/notes/qe-v2-contract.md): her own words typed on the stop
+  // screen ride her note on the retry, so a message is never a dead end.
+  const [stopAnswer, setStopAnswer] = useState('')
+  const stopAnswerRef = useRef('')
   // True while the reference is being scraped/transcribed (step 0 is held the whole
   // time). Drives a slow crawl so the bar never freezes at 12% and reads as stuck.
   const [ingesting, setIngesting] = useState(false)
@@ -765,6 +770,12 @@ export default function V2Building() {
   // compare-3: facts-only question step offers "Skip and write now".
   const [canSkipAsk, setCanSkipAsk] = useState(false)
   const skipQuestionsRef = useRef(false)
+  // QE v2: the server's skip label, and the count it sent, echoed back as
+  // `fo_asked` so the cap of 3 holds and nothing is re-asked.
+  const [skipLabel, setSkipLabel] = useState(QE_DEFAULT_SKIP_LABEL)
+  const askedSoFarRef = useRef<number>(recallAskedSoFar(buildKey(durableBuildState(loc.state))))
+  // 10 s render fallback (design §11): set when the question card has rendered.
+  const qeRenderedRef = useRef(false)
   const [askQuestions, setAskQuestions] = useState<AskItem[] | null>(
     () => recallAsk(buildKey(durableBuildState(loc.state))))
   // ⚖️ WHAT KIND OF VIDEO FIRST, THEN WHICH ONE. Reported 2026-09-22: one long
@@ -889,6 +900,7 @@ export default function V2Building() {
   // Answered objective-question rows, for rotation. null = not loaded yet.
   const [objectiveAnswers, setObjectiveAnswers] = useState<Array<{ source_ref: string; last_observed_at: string | null; created_at: string | null }> | null>(null)
   const [retryNonce, setRetryNonce] = useState(0)
+  const writeStartRef = useRef<number | null>(null)
   const started = useRef(false)
   // Set ONLY by the explicit Cancel button — so leaving via the nav (Library,
   // Calendar…) keeps the build running in the background, but Cancel truly stops
@@ -925,8 +937,15 @@ export default function V2Building() {
     // known duration. Purely proportional motion is slow, always visible, and
     // never arrives — which is the honest shape of "still working".
     const floor = scraping ? 0.12 : writing ? 0 : 0.4
+    // QE v2: while writing, the bar also follows the clock toward the server's
+    // 110 s guard (progressAt), and holds below done until the script arrives.
+    if (writing && writeStartRef.current === null) writeStartRef.current = Date.now()
+    if (!writing) writeStartRef.current = null
     const id = setInterval(() => {
-      setPct((p) => (p >= target ? p : Math.min(target, p + Math.max(floor, (target - p) * factor))))
+      setPct((p) => {
+        const eased = p >= target ? p : Math.min(target, p + Math.max(floor, (target - p) * factor))
+        return writing && writeStartRef.current !== null ? Math.max(eased, Math.min(95, progressAt(Date.now() - writeStartRef.current))) : eased
+      })
     }, 90)
     return () => clearInterval(id)
   }, [active, ingesting, error, rescuing])
@@ -1458,6 +1477,10 @@ export default function V2Building() {
               && !missing.some((q) => q.field === 'claims') && !(answersRef.current.claims ?? '').trim()
               ? [{ field: 'claims', question: 'What should this video say about your business?' } as AskItem]
               : []
+            // QE v2 Option B / 3.E-1: on an account the server last said is on
+            // the final writer, the objective card is not shown; the gap step
+            // asks instead. With nothing stored, the card shows exactly as today.
+            const hideObjective = isProductSubject && finalWriterKnown(profile?.id)
             const ask: AskItem[] = [
               ...unanswered.filter((q) => !(goalIsDisplayed && q.field === 'video_goal')),
               ...businessAsk,
@@ -1466,7 +1489,7 @@ export default function V2Building() {
               ...focusQuestion,
               ...productQuestion,
               ...relevant.slice(0, MAX_TEXT_QUESTIONS),
-            ]
+            ].filter((q) => !(hideObjective && q.field === 'claims'))
             // ⚖️ ITEM 28: SHOWN, NOT ASKED. When the card is up anyway and the
             // product carries a CTA, the creator sees what will be used and can
             // edit it — prefilled, so leaving it alone is an answer.
@@ -1827,7 +1850,7 @@ export default function V2Building() {
           // answer arrives as a line ABOVE everything she wrote, and the writer
           // reads the same field it always has. No new request field, and
           // nothing persisted to a profile: this is a fact about THIS video.
-          reference_note: ideaFocusLine + ideaReadLines(answersRef.current, ideaQuestionText.current) + ideaLines(answersRef.current) + followUpLines(answersRef.current, { isProductSubject }) + (state.reference_note || ''),
+          reference_note: (stopAnswerRef.current.trim() ? `What I want to add: ${stopAnswerRef.current.trim().slice(0, 600)}\n\n` : '') + ideaFocusLine + ideaReadLines(answersRef.current, ideaQuestionText.current) + ideaLines(answersRef.current) + followUpLines(answersRef.current, { isProductSubject }) + (state.reference_note || ''),
           fidelity: state.fidelity ?? 'balanced',
           tone: state.tone,
           target_seconds: state.target_seconds,
@@ -1859,6 +1882,7 @@ export default function V2Building() {
           ...((a) => (a ? { angle: { kind: a.kind, gist: a.gist, offered: ideaAngles.map((x) => x.kind) } } : {}))(ideaAngles.find((x) => x.kind === pickedAngle)),
           ...(Object.keys(readinessAnswers).length ? { readiness_answers: readinessAnswers } : {}),
           ...(skipQuestionsRef.current ? { skip_questions: true } : {}),
+          ...echoFields(askedSoFarRef.current),
           ...(Object.keys(mnAnswersRef.current).length ? { mn_answers: { ...mnAnswersRef.current } } : {}),
           // Same intent → same key → the server returns the build it already
           // made instead of charging for it twice (0119).
@@ -1918,6 +1942,9 @@ export default function V2Building() {
           creatorCtas: ownCtas,
         })
         await saveRecordingScript(timeline)
+        // QE v2 / 3.E-1: remember the writer path for this account; the build is done, so its count is cleared.
+        rememberFinalWriter(profile?.id, readFinalWriter(gen))
+        rememberAskedSoFar(key, null)
         if (ticker) clearInterval(ticker)
         // The blueprint is saved server-side regardless of navigation, so it's
         // already in the Library. Only route the user there if they're still here.
@@ -1984,15 +2011,28 @@ export default function V2Building() {
         // Facts-only (test accounts): too little of her material and nothing
         // left to ask. Not a failure, not a charge: show the next steps.
         if ((e as { code?: string } | null)?.code === NEEDS_STORY_CODE) {
-          const steps = ((e as { nextSteps?: unknown }).nextSteps ?? []) as Array<{ kind: string; suggestion: string; where: { path: string; label: string } }>
-          const qs = (e as { questions?: ReadinessQuestion[] }).questions ?? []
-          // compare-3: the question step before the script (ask first, then write),
-          // with "Skip and write now".
-          if (qs.length && (e as { canSkip?: unknown }).canSkip === true) {
-            setCanSkipAsk(true); rememberAsk(key, qs); setAskQuestions(qs); setActive(0); return
+          // QE v2 (docs/notes/qe-v2-contract.md): one reader for every
+          // NEEDS_STORY body. A body from an older client path (no raw body)
+          // is rebuilt from the fields api.ts already copied.
+          const raw = (e as { body?: Record<string, unknown> }).body ?? {
+            error: e instanceof Error ? e.message : '', questions: (e as { questions?: unknown }).questions,
+            next_steps: (e as { nextSteps?: unknown }).nextSteps, can_skip: (e as { canSkip?: unknown }).canSkip,
           }
-          if (!qs.length && steps.length) {
-            setThinStop({ message: e instanceof Error ? e.message : 'Not enough of your own material for this request yet.', steps: steps.filter((x) => typeof x?.where?.path === 'string' && x.where.path.startsWith('/')) })
+          rememberFinalWriter(profile?.id, readFinalWriter(raw))
+          const needs = readNeedsStory(raw)
+          // compare-3 / Phase 2: the question step before the script, 1-3
+          // questions, with the server's skip button. Its count is kept and
+          // sent back so the cap of 3 holds.
+          if (needs.view === 'questions' && needs.canSkip) {
+            if (needs.askedSoFar !== null) { askedSoFarRef.current = needs.askedSoFar; rememberAskedSoFar(key, needs.askedSoFar) }
+            setSkipLabel(needs.skipLabel)
+            qeRenderedRef.current = false
+            setCanSkipAsk(true); rememberAsk(key, needs.questions); setAskQuestions(needs.questions); setActive(0); return
+          }
+          // NEVER A MESSAGE-ONLY DEAD END: what is missing, the steps sent, and
+          // a box to answer in place (rendered on the stop screen).
+          if (needs.view === 'message') {
+            setThinStop({ message: needs.message, steps: needs.steps, missing: needs.missing, retryAsks: needs.retryAsks })
             setActive(0)
             return
           }
@@ -2493,6 +2533,30 @@ export default function V2Building() {
     goal: asOneOf(VIDEO_GOALS, askAnswers.video_goal ?? answersRef.current.video_goal),
     focus: asOneOf(CONTENT_FOCUS, askAnswers.content_focus ?? answersRef.current.content_focus),
   }), { isProductSubject })
+  // "Skip and write now": the script is written from what is known.
+  const skipAndWrite = (): void => {
+    skipQuestionsRef.current = true
+    rememberAsk(buildKey(state), null)
+    markPlanShown(buildKey(state))
+    setAskQuestions(null)
+    setCanSkipAsk(false)
+    started.current = false
+    setError(null)
+    setActive(0)
+    setPct(6)
+    setRetryNonce((n) => n + 1)
+  }
+  const skipAndWriteRef = useRef(skipAndWrite)
+  skipAndWriteRef.current = skipAndWrite
+  // QE v2 10 s render fallback (design §11): a question round that has not
+  // painted within 10 s is skipped, so she is never left on a blank screen.
+  useEffect(() => {
+    if (!askQuestions || !canSkipAsk) return
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => { qeRenderedRef.current = true }) : null
+    if (raf === null) qeRenderedRef.current = true
+    const t = setTimeout(() => { if (!qeRenderedRef.current) skipAndWriteRef.current() }, QE_RENDER_FALLBACK_MS)
+    return () => { clearTimeout(t); if (raf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf) }
+  }, [askQuestions, canSkipAsk])
   const visibleAsk = (askQuestions ?? []).filter((q) => !q.whenCommercial || liveCommercial)
   // ⚖️ ITEM 25: a pick made while the video was commercial, then left behind
   // when the goal changed, is not an answer to a question no longer on the card.
@@ -2952,6 +3016,22 @@ export default function V2Building() {
                   })}
                 </div>
               ) : (
+                <>
+                {/* QE v2: quick answers the server sent (`quick`, e.g. Yes / No).
+                    A tap fills the box; she can still type a line of her own. */}
+                {Array.isArray((q as { quick?: unknown }).quick) && ((q as { quick?: string[] }).quick ?? []).length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-2" data-testid="qe-quick">
+                    {((q as { quick?: string[] }).quick ?? []).map((c) => {
+                      const on = (askAnswers[q.field] ?? '') === c
+                      return (
+                        <button key={c} type="button" aria-pressed={on} onClick={() => answer(q.field, on ? '' : c)}
+                          className={cn('rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                            on ? 'border-coral/50 bg-coral/[0.1] text-cream' : 'border-white/12 text-sand hover:border-white/25')}
+                        >{c}</button>
+                      )
+                    })}
+                  </div>
+                )}
                 <input
                   type="text"
                   autoComplete="off"
@@ -2964,6 +3044,7 @@ export default function V2Building() {
                   className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-cream outline-none placeholder:text-stone/60 focus:border-signature"
                   placeholder="Your answer"
                 />
+                </>
               )}
               {q.field === 'claims' && objectiveInline && !noDetail && answerConcreteness !== 'concrete' && (
                 <span className="mt-1.5 block text-[12px] leading-snug text-stone" data-testid="concrete-hint">
@@ -3275,18 +3356,7 @@ export default function V2Building() {
               <button type="button" onClick={() => setAskStep('choose')} className="btn-ghost mt-3 w-full">Back</button>
             )}
             {canSkipAsk && (
-              <button type="button" data-testid="skip-and-write" onClick={() => {
-                skipQuestionsRef.current = true
-                rememberAsk(buildKey(state), null)
-                markPlanShown(buildKey(state))
-                setAskQuestions(null)
-                setCanSkipAsk(false)
-                started.current = false
-                setError(null)
-                setActive(0)
-                setPct(6)
-                setRetryNonce((n) => n + 1)
-              }} className="btn-ghost mt-3 w-full">Skip and write now</button>
+              <button type="button" data-testid="skip-and-write" onClick={skipAndWrite} className="btn-ghost mt-3 w-full">{skipLabel}</button>
             )}
             <button onClick={() => nav('/v2', { replace: true })} className="btn-ghost mt-3 w-full">Start over</button>
           </div>
@@ -3295,6 +3365,14 @@ export default function V2Building() {
             <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-signature-soft"><LogoMark size={22} /></span>
             <h2 className="mt-4 font-display text-2xl">One more thing from you</h2>
             <p className="mt-2 text-sm leading-relaxed text-stone">{thinStop.message}</p>
+            {(thinStop.missing ?? []).length > 0 && (
+              <div className="mt-4 text-left" data-testid="qe-missing">
+                <p className="text-xs font-semibold uppercase tracking-wide text-stone">What was missing</p>
+                <ul className="mt-1.5 space-y-1 text-sm text-sand">
+                  {(thinStop.missing ?? []).map((m) => <li key={m}>· {m}</li>)}
+                </ul>
+              </div>
+            )}
             <ul className="mt-4 space-y-2 text-left text-sm text-sand">
               {thinStop.steps.map((x) => (
                 <li key={x.kind + x.suggestion}>
@@ -3303,6 +3381,25 @@ export default function V2Building() {
                 </li>
               ))}
             </ul>
+            {/* NEVER A MESSAGE-ONLY DEAD END: she can answer here, in her own
+                words, and run the same build again. */}
+            <label className="mt-5 block text-left">
+              <span className="text-sm text-cream">Or tell Twin now</span>
+              <textarea data-testid="qe-stop-answer" value={stopAnswer} onChange={(ev) => setStopAnswer(ev.target.value)} rows={3}
+                className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-cream outline-none placeholder:text-stone/60 focus:border-signature"
+                placeholder="A real moment of yours for this video, in a line or two" />
+            </label>
+            {(stopAnswer.trim() || thinStop.retryAsks) && (
+              <button type="button" data-testid="qe-try-again" onClick={() => {
+                stopAnswerRef.current = stopAnswer
+                setThinStop(null)
+                started.current = false
+                setError(null)
+                setActive(0)
+                setPct(6)
+                setRetryNonce((n) => n + 1)
+              }} className="btn-gradient mt-4 w-full">{stopAnswer.trim() ? 'Add it and write' : 'Try again'}</button>
+            )}
             <p className="mt-3 text-xs leading-relaxed text-stone/80">No remix was used.</p>
             <button onClick={() => nav('/v2', { replace: true })} className="btn-ghost mt-6 w-full">Start over</button>
           </div>

@@ -284,6 +284,8 @@ export interface GenerateInput {
   readiness_answers?: Record<string, string>
   /** Facts-only (test accounts): "Skip and write now" on the question step before the script. */
   skip_questions?: boolean
+  /** QE v2 (docs/notes/qe-v2-contract.md): the last `asked_so_far` echoed back, so the cap of 3 holds. */
+  fo_asked?: number
   /**
    * Which product THIS video is about, when the creator owns more than one.
    *
@@ -485,7 +487,7 @@ export async function recordTalkingHeadChoice(input: {
 }
 
 /** A field the planner could not settle, and the question that settles it. */
-export interface ReadinessQuestion { field: string; question: string }
+export interface ReadinessQuestion { field: string; question: string; kind?: string; quick?: string[] }
 /** Nothing was charged; 1-3 answers unblock the build. */
 export const READINESS_INCOMPLETE_CODE = 'READINESS_INCOMPLETE'
 /** ⚖️ NOTHING WAS CHARGED, AND NO ANSWER UNBLOCKS IT. Unlike readiness, this is
@@ -558,6 +560,8 @@ export async function generateBlueprint(input: GenerateInput): Promise<Generatio
     let remedies: string[] | undefined
     let nextSteps: Array<{ kind: string; suggestion: string; where: { path: string; label: string } }> | undefined
     let canSkip = false
+    // QE v2 contract (docs/notes/qe-v2-contract.md): the whole 409 body rides the error.
+    let raw: Record<string, unknown> | undefined
     const ctx = (error as { context?: Response }).context
     if (ctx && typeof ctx.json === 'function') {
       try {
@@ -583,6 +587,7 @@ export async function generateBlueprint(input: GenerateInput): Promise<Generatio
         // Facts-only thin stop: what to add and where (a path in this app).
         if (Array.isArray(body?.next_steps)) nextSteps = body.next_steps
         if (body?.can_skip === true) canSkip = true
+        if (body && typeof body === 'object') raw = body as Record<string, unknown>
       } catch {
         /* fall back to msg */
       }
@@ -596,12 +601,14 @@ export async function generateBlueprint(input: GenerateInput): Promise<Generatio
     }
     const err = new Error(msg) as Error & {
       code?: string; questions?: ReadinessQuestion[]; remedies?: string[]; nextSteps?: typeof nextSteps; canSkip?: boolean
+      body?: Record<string, unknown>
     }
     if (code) err.code = code
     if (questions) err.questions = questions
     if (remedies) err.remedies = remedies
     if (nextSteps) err.nextSteps = nextSteps
     if (canSkip) err.canSkip = true
+    if (raw) err.body = raw
     throw err
   }
   return data as Generation

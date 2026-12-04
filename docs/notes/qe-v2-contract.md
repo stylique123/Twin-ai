@@ -43,17 +43,17 @@ known (IDX:9567): a 200 script, possibly with `final_note`, or `message_only`.
 (IDX:18823). The app shows **"What was missing"** above the script with each `missing`
 line and a "Add it and run again" link (`/brain`, plus Create).
 
-**Rename (backend):** the worker payload's `final_note` (`factsOnlyGateExtras`,
-IDX:7386, the request note as a string) becomes **`request_note`**, so `final_note`
-means only the object above. The app keeps its guard either way: it reads
-`blueprint.final_note` only as an object and ignores a string.
+Note: `final_note` is also a name in the worker payload (`factsOnlyGateExtras`,
+IDX:7386, where it is the request note). The app reads only `blueprint.final_note` as
+an object. A string there is ignored.
 
 ## 4. Message only (409 `NEEDS_STORY`, `questions: []`)
 
 `thinStopBody` (factsOnly.ts:750): `error`, `next_steps[] {kind, suggestion, where{path,label}}`,
-`remedies[]`, and on the final path `stop_reason` and `missing[]`. The app shows the
-message, "What was missing" (`missing[]`), and each next step with its link. There is
-no free-text note box: her answers travel only under a question key (§6, card stop).
+`remedies[]`, and on the final path `stop_reason` and `missing[]`. The app always shows
+what is missing and a way to answer: each next step with its link, plus a
+"Tell Twin now" box that writes her answer into the request and runs again. It is never
+a sentence with no way forward, even when `next_steps` is empty.
 
 ## 5. Angle choice
 
@@ -65,33 +65,14 @@ This already works the same in product, reference and idea modes.
 ## 6. Objective card (Option B / 3.E-1) and `final_writer`
 
 - On 200, `blueprint.facts_only.final_writer === true` on the final path (IDX:18681).
-- On 409, **top-level `final_writer: true` on every final-path 409**: the question
-  round, the thin-script question, the message-only stop and the card stop. Every 409
-  example in the fixtures carries it. **Pending: the backend must add this**, because
-  9aa1a852 does not send it on 409s. The old path never sends it.
+- On 409, **top-level `final_writer: true`**. **Pending, the backend must add this**:
+  9aa1a852 does not send it on 409s.
 - The app stores the last value per account (localStorage `twin.finalWriter.<userId>`).
   It hides the objective card on the next product build only when the stored value is
   `true`. A response without the field clears it. With no stored value, the card shows
   exactly as today.
-- **Card stop (design 3.L), `retry_asks: true`: pending backend, which lands first.**
-  The would-be questions arrive in `next_steps` as
-  `{kind: 'question', field, suggestion, quick?, where}`: `field` is the question key,
-  `suggestion` is the question text. When `retry_asks` is true the app shows these
-  steps as questions (answer boxes, quick chips) with a "Try again" button, and sends
-  each answer as `readiness_answers[field]`. Steps of any other kind stay as links.
-  Without `retry_asks` (or with no `field`), the steps show as plain links, as today.
-
-## 6b. Update request ("what changed?")
-
-An update request (what is new with X) where Twin does not know what changed ends as a
-409 stop with next steps (fixture `update_stop`). It uses **the same shape as the card
-stop**: `retry_asks: true`, `final_writer: true`, and the question in `next_steps` as
-`{kind: 'question', field: 'mn:fo:update:what_changed', suggestion: 'What changed? …'}`,
-with `stop_reason: 'update_unknown'` and `missing: ['What changed since last time']`.
-The app shows it as a question with "Try again" and sends the answer as
-`readiness_answers['mn:fo:update:what_changed']`. It is never a dead end.
-**Pending backend:** the key `mn:fo:update:what_changed` and `stop_reason: 'update_unknown'`
-are proposed here. If the backend uses other names, it changes this file first.
+- `retry_asks: true` (card stop, design 3.L): **pending backend**. The app shows a
+  "Try again" button on the stop screen when it is present.
 
 ## 7. Loading
 
@@ -104,8 +85,6 @@ are proposed here. If the backend uses other names, it changes this file first.
 ## What the backend must add (open items)
 
 1. `final_writer: true` on every final-path 409 body (3.E-1).
-2. `retry_asks: true` on the card-stop body (3.L), with each would-be question in `next_steps` as `kind: 'question'` **plus `field` (its question key)** and optional `quick`.
+2. `retry_asks: true` on the card-stop body (3.L), with the would-be questions in `next_steps` (`kind: 'question'`).
 3. A backend test that matches its responses to `qe-response-shapes.json`.
 4. Keep reading `fo_asked`. If it is renamed to `asked_so_far` on the request side, change this note first.
-5. Rename the worker payload's `final_note` (request note string) to `request_note`.
-6. The update-request stop (§6b): `retry_asks: true` with the 'what changed' question as a `kind: 'question'` step with its `field`.
