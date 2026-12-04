@@ -43,17 +43,17 @@ known (IDX:9567): a 200 script, possibly with `final_note`, or `message_only`.
 (IDX:18823). The app shows **"What was missing"** above the script with each `missing`
 line and a "Add it and run again" link (`/brain`, plus Create).
 
-Note: `final_note` is also a name in the worker payload (`factsOnlyGateExtras`,
-IDX:7386, where it is the request note). The app reads only `blueprint.final_note` as
-an object. A string there is ignored.
+**Rename (backend):** the worker payload's `final_note` (`factsOnlyGateExtras`,
+IDX:7386, the request note as a string) becomes **`request_note`**, so `final_note`
+means only the object above. The app keeps its guard either way: it reads
+`blueprint.final_note` only as an object and ignores a string.
 
 ## 4. Message only (409 `NEEDS_STORY`, `questions: []`)
 
 `thinStopBody` (factsOnly.ts:750): `error`, `next_steps[] {kind, suggestion, where{path,label}}`,
-`remedies[]`, and on the final path `stop_reason` and `missing[]`. The app always shows
-what is missing and a way to answer: each next step with its link, plus a
-"Tell Twin now" box that writes her answer into the request and runs again. It is never
-a sentence with no way forward, even when `next_steps` is empty.
+`remedies[]`, and on the final path `stop_reason` and `missing[]`. The app shows the
+message, "What was missing" (`missing[]`), and each next step with its link. There is
+no free-text note box: her answers travel only under a question key (§6, card stop).
 
 ## 5. Angle choice
 
@@ -71,8 +71,13 @@ This already works the same in product, reference and idea modes.
   It hides the objective card on the next product build only when the stored value is
   `true`. A response without the field clears it. With no stored value, the card shows
   exactly as today.
-- `retry_asks: true` (card stop, design 3.L): **pending backend**. The app shows a
-  "Try again" button on the stop screen when it is present.
+- **Card stop (design 3.L), `retry_asks: true`: pending backend, which lands first.**
+  The would-be questions arrive in `next_steps` as
+  `{kind: 'question', field, suggestion, quick?, where}`: `field` is the question key,
+  `suggestion` is the question text. When `retry_asks` is true the app shows these
+  steps as questions (answer boxes, quick chips) with a "Try again" button, and sends
+  each answer as `readiness_answers[field]`. Steps of any other kind stay as links.
+  Without `retry_asks` (or with no `field`), the steps show as plain links, as today.
 
 ## 7. Loading
 
@@ -85,6 +90,7 @@ This already works the same in product, reference and idea modes.
 ## What the backend must add (open items)
 
 1. `final_writer: true` on every final-path 409 body (3.E-1).
-2. `retry_asks: true` on the card-stop body (3.L), with the would-be questions in `next_steps` (`kind: 'question'`).
+2. `retry_asks: true` on the card-stop body (3.L), with each would-be question in `next_steps` as `kind: 'question'` **plus `field` (its question key)** and optional `quick`.
 3. A backend test that matches its responses to `qe-response-shapes.json`.
 4. Keep reading `fo_asked`. If it is renamed to `asked_so_far` on the request side, change this note first.
+5. Rename the worker payload's `final_note` (request note string) to `request_note`.

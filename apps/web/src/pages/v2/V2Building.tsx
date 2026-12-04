@@ -678,11 +678,10 @@ export default function V2Building() {
   // The server's sentence when she has none left. Null while she has some.
   const [outOfRemixes, setOutOfRemixes] = useState<string | null>(null)
   // Facts-only thin stop with nothing left to ask: what to add, and where.
-  const [thinStop, setThinStop] = useState<{ message: string; steps: Array<{ kind: string; suggestion: string; where: { path: string; label: string } }>; missing?: string[]; retryAsks?: boolean } | null>(null)
-  // QE v2 (docs/notes/qe-v2-contract.md): her own words typed on the stop
-  // screen ride her note on the retry, so a message is never a dead end.
-  const [stopAnswer, setStopAnswer] = useState('')
-  const stopAnswerRef = useRef('')
+  const [thinStop, setThinStop] = useState<{ message: string; steps: Array<{ kind: string; suggestion: string; where: { path: string; label: string } }>; missing?: string[]; retryAsks?: boolean; retryQuestions?: Array<{ field: string; question: string; quick?: string[] }> } | null>(null)
+  // QE v2 card stop (3.L): answers to the listed questions, sent under their
+  // question keys in readiness_answers on "Try again".
+  const [stopAnswers, setStopAnswers] = useState<Record<string, string>>({})
   // True while the reference is being scraped/transcribed (step 0 is held the whole
   // time). Drives a slow crawl so the bar never freezes at 12% and reads as stuck.
   const [ingesting, setIngesting] = useState(false)
@@ -1850,7 +1849,7 @@ export default function V2Building() {
           // answer arrives as a line ABOVE everything she wrote, and the writer
           // reads the same field it always has. No new request field, and
           // nothing persisted to a profile: this is a fact about THIS video.
-          reference_note: (stopAnswerRef.current.trim() ? `What I want to add: ${stopAnswerRef.current.trim().slice(0, 600)}\n\n` : '') + ideaFocusLine + ideaReadLines(answersRef.current, ideaQuestionText.current) + ideaLines(answersRef.current) + followUpLines(answersRef.current, { isProductSubject }) + (state.reference_note || ''),
+          reference_note: ideaFocusLine + ideaReadLines(answersRef.current, ideaQuestionText.current) + ideaLines(answersRef.current) + followUpLines(answersRef.current, { isProductSubject }) + (state.reference_note || ''),
           fidelity: state.fidelity ?? 'balanced',
           tone: state.tone,
           target_seconds: state.target_seconds,
@@ -2032,7 +2031,8 @@ export default function V2Building() {
           // NEVER A MESSAGE-ONLY DEAD END: what is missing, the steps sent, and
           // a box to answer in place (rendered on the stop screen).
           if (needs.view === 'message') {
-            setThinStop({ message: needs.message, steps: needs.steps, missing: needs.missing, retryAsks: needs.retryAsks })
+            setStopAnswers({})
+            setThinStop({ message: needs.message, steps: needs.steps, missing: needs.missing, retryAsks: needs.retryAsks, retryQuestions: needs.retryQuestions })
             setActive(0)
             return
           }
@@ -3381,24 +3381,48 @@ export default function V2Building() {
                 </li>
               ))}
             </ul>
-            {/* NEVER A MESSAGE-ONLY DEAD END: she can answer here, in her own
-                words, and run the same build again. */}
-            <label className="mt-5 block text-left">
-              <span className="text-sm text-cream">Or tell Twin now</span>
-              <textarea data-testid="qe-stop-answer" value={stopAnswer} onChange={(ev) => setStopAnswer(ev.target.value)} rows={3}
-                className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-cream outline-none placeholder:text-stone/60 focus:border-signature"
-                placeholder="A real moment of yours for this video, in a line or two" />
-            </label>
-            {(stopAnswer.trim() || thinStop.retryAsks) && (
+            {/* CARD STOP (3.L): with retry_asks, the questions v2 would have asked
+                are answered here and sent under their question keys. */}
+            {thinStop.retryAsks && (thinStop.retryQuestions ?? []).length > 0 && (
+              <div className="mt-5 space-y-4 text-left" data-testid="qe-retry-questions">
+                {(thinStop.retryQuestions ?? []).map((q) => (
+                  <label key={q.field} className="block">
+                    <span className="text-sm leading-relaxed text-cream">{q.question}</span>
+                    {(q.quick ?? []).length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {(q.quick ?? []).map((c) => {
+                          const on = (stopAnswers[q.field] ?? '') === c
+                          return (
+                            <button key={c} type="button" aria-pressed={on}
+                              onClick={() => setStopAnswers((a) => ({ ...a, [q.field]: on ? '' : c }))}
+                              className={cn('rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                                on ? 'border-coral/50 bg-coral/[0.1] text-cream' : 'border-white/12 text-sand hover:border-white/25')}
+                            >{c}</button>
+                          )
+                        })}
+                      </div>
+                    )}
+                    <input type="text" autoComplete="off" value={stopAnswers[q.field] ?? ''}
+                      onChange={(ev) => setStopAnswers((a) => ({ ...a, [q.field]: ev.target.value }))}
+                      className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-cream outline-none placeholder:text-stone/60 focus:border-signature"
+                      placeholder="Your answer" />
+                  </label>
+                ))}
+              </div>
+            )}
+            {thinStop.retryAsks && (
               <button type="button" data-testid="qe-try-again" onClick={() => {
-                stopAnswerRef.current = stopAnswer
+                // Her answers ride readiness_answers under each question's key.
+                const given = Object.fromEntries(Object.entries(stopAnswers).filter(([, v]) => v.trim()))
+                answersRef.current = { ...answersRef.current, ...given }
+                rememberAnswers(buildKey(state), answersRef.current)
                 setThinStop(null)
                 started.current = false
                 setError(null)
                 setActive(0)
                 setPct(6)
                 setRetryNonce((n) => n + 1)
-              }} className="btn-gradient mt-4 w-full">{stopAnswer.trim() ? 'Add it and write' : 'Try again'}</button>
+              }} className="btn-gradient mt-4 w-full">Try again</button>
             )}
             <p className="mt-3 text-xs leading-relaxed text-stone/80">No remix was used.</p>
             <button onClick={() => nav('/v2', { replace: true })} className="btn-ghost mt-6 w-full">Start over</button>

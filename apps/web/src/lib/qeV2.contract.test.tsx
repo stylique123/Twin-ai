@@ -93,6 +93,49 @@ describe('message only', () => {
   })
 })
 
+describe('card stop (retry_asks)', () => {
+  const body = F.card_stop.body
+  it('shows the question steps as questions, keyed by field, with quick answers', () => {
+    const n = readNeedsStory(body)
+    expect(n.view).toBe('message')
+    if (n.view !== 'message') return
+    expect(n.retryAsks).toBe(true)
+    expect(n.retryQuestions.map((q) => q.field)).toEqual(Object.keys(F.card_stop.next_request_must_send.readiness_answers))
+    expect(n.retryQuestions[0]!.question).toBe(body.next_steps[0].suggestion)
+    expect(n.retryQuestions[1]!.quick).toEqual(['Yes', 'No'])
+    // The other steps stay links; the questions are not repeated as links.
+    expect(n.steps.map((s) => s.kind)).toEqual(['product_fact', 'video'])
+    expect(n.missing).toEqual(body.missing)
+  })
+  it('answers go to readiness_answers under their question keys', () => {
+    const n = readNeedsStory(body)
+    if (n.view !== 'message') throw new Error('not message')
+    const given: Record<string, string> = { [n.retryQuestions[0]!.field]: '<her answer>', [n.retryQuestions[1]!.field]: 'Yes' }
+    expect(given).toEqual(F.card_stop.next_request_must_send.readiness_answers)
+    for (const k of Object.keys(given)) expect(k.startsWith('mn:fo:')).toBe(true)
+  })
+  it('without retry_asks, question steps stay plain links and nothing is asked', () => {
+    const n = readNeedsStory({ ...body, retry_asks: undefined })
+    if (n.view !== 'message') throw new Error('not message')
+    expect(n.retryQuestions).toEqual([])
+    expect(n.steps.length).toBe(body.next_steps.length)
+  })
+  it('a question step with no field is never asked', () => {
+    const steps = body.next_steps.map((s: Record<string, unknown>) => ({ ...s, field: undefined }))
+    const n = readNeedsStory({ ...body, next_steps: steps })
+    if (n.view !== 'message') throw new Error('not message')
+    expect(n.retryQuestions).toEqual([])
+  })
+})
+
+describe('request_note rename', () => {
+  it('only an object final_note is a note, before and after the rename', () => {
+    expect(readFinalNote(F.worker_payload_rename.before)).toBeNull()
+    expect(readFinalNote(F.worker_payload_rename.after)).toBeNull()
+    expect(readFinalNote(F.script_with_note.body.blueprint)).not.toBeNull()
+  })
+})
+
 describe('angle choice', () => {
   it('the request carries kind, gist and the offered kinds, as V2Building builds it', () => {
     const angles = F.angle_choice.angles_response.body.angles as Array<{ kind: string; gist: string }>
