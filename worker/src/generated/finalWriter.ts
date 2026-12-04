@@ -469,7 +469,7 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // AN ANSWER IS NEVER A STORY OF ITS OWN (the 12, request 136: her answer to "tell more" was picked as the lead and opened the script, before the story it is about).
   const answerRowIds = new Set(i.savedRows.filter((r) => /^asked:mn:fo:(?:piece|request):/.test(String(r.source_ref ?? ''))).map((r) => String(r.id ?? '')).filter(Boolean))
   // A story she told when asked for one IS a story of hers from then on: it can lead a later script, so the same story does not lead every time.
-  const toldStoryIds = new Set(i.savedRows.filter((r) => /^asked:mn:fo:story:/.test(String(r.source_ref ?? ''))).map((r) => String(r.id ?? '')).filter(Boolean))
+  const toldStoryIds = new Set(i.savedRows.filter((r) => /^asked:mn:fo:(?:story|product):/.test(String(r.source_ref ?? ''))).map((r) => String(r.id ?? '')).filter(Boolean))
   const aStoryKind = [...i.storyKinds][0]
   const rows = storyRowsOf(i.knowledgeRows.filter((k) => k.basis !== 'inferred' && k.kind !== 'covered' && k.sensitive !== true && !k.creator_excluded_at && !excluded.has(String(k.id ?? '')) && !answerRowIds.has(String(k.id ?? ''))).map((k) => (aStoryKind && toldStoryIds.has(String(k.id ?? '')) ? { ...k, kind: aStoryKind } : k)), i.storyKinds)
     .map((k) => ({ id: k.id, kind: k.kind, text: k.text, product_id: k.product_entity_id }))
@@ -478,7 +478,9 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // A told story whose opening sentence one of her last scripts said counts as having led.
   const saidLately = recentSaid(i.recentLines ?? [])
   const recentLeads = new Map(i.recentLeads ?? [])
-  for (const r of rows) if (toldStoryIds.has(String(r.id)) && !recentLeads.has(String(r.id)) && saidLately(String(r.text ?? '').split(SENT)[0] ?? '')) recentLeads.set(String(r.id), Math.max(1, ...recentLeads.values()))
+  // (12b, requests 30 and 63: the scarf story told for one request opened the next one too.) Any saved answer that stands as a story counts.
+  const savedIds = new Set(i.savedRows.filter((r) => String(r.source_ref ?? '').startsWith('asked:')).map((r) => String(r.id ?? '')).filter(Boolean))
+  for (const r of rows) if ((toldStoryIds.has(String(r.id)) || savedIds.has(String(r.id))) && !recentLeads.has(String(r.id)) && saidLately(String(r.text ?? '').split(SENT)[0] ?? '')) recentLeads.set(String(r.id), Math.max(1, ...recentLeads.values()))
   const sel = selectStories(rows, note, { recent: i.recent, recentLeads, product: i.req.product, products: i.products, restAfter: i.restAfter, tagOf: productTagger(i.items, i.products ?? []) })
   const storyOf = new Map<string, string>()
   const savedByStory = new Map<string, string[]>()
@@ -984,6 +986,19 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
     for (const s of sentencesOf(st.text)) add('support', st, s, false, st.id, 1)
     for (const a of answersFor(st.id)) if (!isFeeling(a)) add('answer', a, answerSentence(a.text, a.id), false, st.id, 1)
   }
+  // TOPIC FIT, TIGHTER, FOR A REQUEST THAT ASKS FOR ONE THING (a comparison, a list, a belief, an update; the 12b: a fertilizer rule and a
+  // winter story in a soil comparison, a Friday-admin view in a belief about accountants). There, a second story, a fact or a view of hers
+  // is planned only when it is about the request's own words: two of them, not counting a word most of her lines use, or the request's product.
+  const strictFit = !opts.anyTopic && ['compare', 'list', 'belief', 'news'].includes(classifyRequest(note))
+  const sharpWords = (() => {
+    const nm = new Set(prods.flatMap((p) => tok(p.name).map(stemW)))
+    const lines = items.filter((it) => it.layer === 'fact' && !it.profile && it.id !== 'note' && it.origin !== 'product_fact' && it.origin !== 'offer')
+    const used = new Map<string, number>()
+    for (const it of lines) for (const w of new Set(tok(it.text).map(stemW))) used.set(w, (used.get(w) ?? 0) + 1)
+    return topicWords(note).filter((w) => !nm.has(w) && !((used.get(w) ?? 0) >= 5 && (used.get(w) ?? 0) >= lines.length * 0.25))
+  })()
+  const aboutIt = (it: WriterItem, min: number) => { const have = new Set(tok(it.text).map(stemW)); return sharpWords.filter((w) => have.has(w)).length >= min || (!!targetId && (it.productId === targetId || namedProducts(it.text, prods).includes(targetId))) }
+  if (strictFit && sup && !aboutIt(sup, 1)) { sup = null; cuts.off_topic++ }
   if (sup) addSupport(sup)
   const chosen = new Set([lead?.id, sup?.id].filter(Boolean) as string[])
   // A story, or anything bound to a story (an answer saved for one): never a free-standing fact in another story's script.
@@ -1035,14 +1050,15 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
     for (const f of facts) {
       if (total() >= opts.budget.words) break
       if (total() + wc(f.text) > opts.budget.max) continue
-      if (!opts.anyTopic && shared(f.text) < 2 && statedProduct.get(f.id) !== targetId) { if (loose >= 2) { cuts.off_topic++; continue } loose++ }
+      if (!opts.anyTopic && shared(f.text) < 2 && statedProduct.get(f.id) !== targetId) { if (strictFit || loose >= 2) { cuts.off_topic++; continue } loose++ }
       add('fact', f, cleanHerText(f.text), false, null, 2)
     }
     // Her stated opinions that fit the request: at most two. Her point comes before the product.
     const opPool = items.filter((it) => it.opinion && !protectedIds.has(it.id) && !it.profile && !borrowed(it) && !wrongProduct(it) && !metaInstruction(it.text))
     cuts.off_topic += opPool.filter((it) => !fits(it)).length
     cuts.repeat += opPool.filter((it) => fits(it) && said(it.text)).length
-    for (const op of opPool.filter((it) => fits(it) && !said(it.text)).sort((a, b) => overlap(b.text, note) - overlap(a.text, note)).slice(0, 2)) {
+    cuts.off_topic += opPool.filter((it) => fits(it) && !said(it.text) && strictFit && !aboutIt(it, 2)).length
+    for (const op of opPool.filter((it) => fits(it) && !said(it.text) && (!strictFit || aboutIt(it, 2))).sort((a, b) => overlap(b.text, note) - overlap(a.text, note)).slice(0, 2)) {
       if (total() < opts.budget.words && total() + wc(op.text) <= opts.budget.max) add('opinion', op, cleanHerText(op.text), false, null, 2)
     }
   }
@@ -1061,7 +1077,7 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
   // Still short, and one more real story of hers fits what is being said: it
   // is told as the supporting story (one, never a pile; never another product's).
   if (!opts.productFactsOnly && !sup && total() < opts.budget.min) {
-    const extra = items.filter((it) => usable(it) && it.origin === 'her_story' && opts.sel.others.includes(it.id) && it.id !== lead?.id && fits(it) && !said(it.text) && !borrowed(it) && !(lead && overlap(it.text, lead.text) >= 0.6) && total() + wc(it.text) <= opts.budget.max)
+    const extra = items.filter((it) => usable(it) && it.origin === 'her_story' && opts.sel.others.includes(it.id) && it.id !== lead?.id && fits(it) && (!strictFit || aboutIt(it, 1)) && !said(it.text) && !borrowed(it) && !(lead && overlap(it.text, lead.text) >= 0.6) && total() + wc(it.text) <= opts.budget.max)
       .sort((a, b) => overlap(b.text, note) - overlap(a.text, note) || a.id.localeCompare(b.id))[0]
     if (extra) { sup = extra; addSupport(extra) }
   }
@@ -1665,7 +1681,9 @@ export function requestAnswerer(note0: unknown, productNames: readonly string[] 
     switch (kind) {
       case 'news': return it.layer === 'fact' && !it.opinion && it.origin !== 'product_fact' && (topic.length ? shares(it, 1) : namesProduct(it)) && RECENT_NEWS.test(it.text) && STATES_NEW.test(it.text)
       case 'belief': return (!!it.opinion || SAYS_OPINION.test(it.text)) && shares(it, 2)
-      case 'how_to': return shares(it, 2) || (shares(it, 1) && (STEP_LIKE.test(it.text) || /process|step/i.test(String(it.field ?? '')) || it.text.split(SENT).filter((x) => wc(x) <= 6).length >= 3))
+      // A HOW-TO NEEDS HER OWN STEPS (the 12b, request 63: a story that shared "first", "winter" and "scarf" with the request counted as its answer).
+      // Shared words alone never answer it, and a story never does: only a line of hers that reads as steps, about this request.
+      case 'how_to': return it.origin !== 'her_story' && !PAST_EVENT.test(it.text) && shares(it, 1) && (howToLine(it.text) || /process|step|routine|framework/i.test(String(it.field ?? '')) || (it.text.match(/\b(?:first|then|next|finally|after that|step)\b/gi) ?? []).length >= 2 || it.text.split(SENT).filter((x) => wc(x) <= 6).length >= 3)
       case 'compare': {
         if (it.origin === 'product_fact') return false
         if (sides) { const have = stems(it.text); return have.has(stemW(sides[0])) && have.has(stemW(sides[1])) }
@@ -2120,6 +2138,10 @@ export function buildHooks(plan: BeatPlan, items: readonly WriterItem[], modelHo
       if (!ls.length || !ls.every((l) => l.kept && (l.why === 'voiced' || l.why === 'her_words' || l.why === 'viewer_question'))) return
       const role = plan.beats.find((x) => x.n === ls[0]!.plan)?.role ?? null
       if ((role === 'product' && !factsOnly) || role === 'cta') return
+      // A HOOK IS HELD TO WHAT A SCRIPT LINE IS HELD TO: every number and ordinal is in her source line, it is a whole sentence, and it does not start on "And".
+      const src = plan.beats.find((x) => x.n === ls[0]!.plan)
+      if (!src || numbersNotInSource(c.t, [src.text, items.find((it) => it.id === src.source)?.text ?? '']).length) return
+      if (/^and\b/i.test(c.t) || !subjectAndVerb(c.t) || sceneOnly(c.t)) return
     }
     out.push(c.t); if (c.q) questions++
   }
