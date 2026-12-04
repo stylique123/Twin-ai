@@ -5,7 +5,7 @@
 // the single check, the finish, the refill and the hooks. A "voice" may stand
 // in for the writing call to add the lines a model adds (an invented claim, a
 // question to the viewer, a cut sentence), so the check is proved on them.
-import { writerItems, type WriterItem, type FoQuestion } from '../factsOnly'
+import { writerItems, polishFactsOnly, type WriterItem, type FoQuestion } from '../factsOnly'
 import { buildLedger } from '../inventionGate'
 import { STORY_KINDS, STORY_REST_AFTER } from '../storyRotation'
 import {
@@ -62,7 +62,7 @@ export const fixtureAnswerer: Answerer = (q, c, r) => {
   const mine = c.sim_answers?.[r.note] ?? {}
   if (/^mn:fo:request:.*:again$/.test(q.key)) return mine.request_again ?? mine.request ?? null
   if (/^mn:fo:request:/.test(q.key)) return mine.request ?? null
-  if (/^mn:fo:piece:[^:]+:more$/.test(q.key)) return mine.more ?? null
+  if (/^mn:fo:piece:[^:]+:more$/.test(q.key) && mine.more) return mine.more
   if (/^mn:fo:piece:/.test(q.key)) {
     const piece = q.key.split(':')[4] ?? ''
     const quoted = /In your story "([^"…]+)/.exec(q.question)?.[1] ?? ''
@@ -132,7 +132,7 @@ export function simRequest(c: SimCreator, r: SimRequest, state: SimState, o: { a
   const draft = o.voice ? o.voice(plan) : scriptFromPlan(plan)
   const ck = checkAgainstPlan(draft, plan, items, ckOpts)
   const name = products.find((p) => p.id === (plan.product ?? product?.id))?.name ?? null
-  const fin = finishScript(ck.beats, plan, { productName: name, note: r.note, productNames: products.map((p) => p.name), recentOpenings: state.scripts.map((s) => s.lines[0] ?? '').filter(Boolean) })
+  const fin = finishScript(polishFactsOnly(ck.beats, { keepOrdinals: true }).beats, plan, { productName: name, note: r.note, productNames: products.map((p) => p.name), recentOpenings: state.scripts.map((s) => s.lines[0] ?? '').filter(Boolean) })
   const rf = refillFromPlan(fin.beats, plan)
   const lines = rf.beats.map((b) => String(b.line ?? '')).filter(Boolean)
   const hooks = buildHooks(plan, items, o.modelHooks ?? [], ckOpts)

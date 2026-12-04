@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { panel14Answers, isFactsOnlyStop, fixtureAnswers, skipAnswers, panelAnswerMode, panelPlanB, panelQuestionUse, questionRecord, questionSummary, ANSWER_KEY_FOR_FIELD, PANEL_SKIP_ANSWER } from './panelRun.mjs'
 import { panelQuestions } from './exportPanel.mjs'
+import { panelSkipPath, panelFilterFromEnv } from './panelRun.mjs'
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/fictional-panel.json', import.meta.url), 'utf8'))
 
@@ -179,3 +180,11 @@ console.log('panel14 answers selftest: ok')
   assert.deepEqual([sum.requests, sum.scripts, sum.questions_waiting, sum.no_result, sum.short_with_note, sum.strong_hooks, sum.fallbacks.time_guard, sum.questions_asked], [3, 1, 1, 1, 1, 4, 1, 2])
   console.log('panel final sets: ok')
 }
+
+// The 12: the skip path is every 5th request, unless the run keeps a request off it.
+assert.equal(panelSkipPath(29), true)
+assert.equal(panelSkipPath(28), false)
+assert.equal(panelSkipPath(29, panelFilterFromEnv({}, 'panel,panel-no-skip:30')), false)
+assert.equal(panelSkipPath(94, panelFilterFromEnv({}, 'panel,panel-no-skip:30')), true)
+assert.equal(panelSkipPath(94, panelFilterFromEnv({}, 'panel,panel-no-skip')), false)
+assert.deepEqual(panelFilterFromEnv({}, 'panel,panel-range:30+63').noSkip, undefined)

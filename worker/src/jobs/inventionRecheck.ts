@@ -119,7 +119,7 @@ export function applyFactsOnly(bp: Record<string, unknown>, extra: Record<string
       const finOpts = { rested: Array.isArray(extra.final_rested) ? extra.final_rested.map(String) : [], recentOpenings: Array.isArray(extra.final_openings) ? extra.final_openings.map(String) : [], requiredLines: Array.isArray(extra.final_required) ? extra.final_required.map(String) : [], productName: products.find((p) => p.id === fwTarget)?.name ?? null }
       const ckOpts = { targetProductId: fwTarget, products, styleTexts: style.map((x) => x.text), profileTexts: items.filter((it) => it.profile).map((it) => it.text), note: typeof extra.final_note === 'string' ? extra.final_note : '', requiredLines: Array.isArray(extra.final_required) ? extra.final_required.map(String) : [] }
       let ck = checkAgainstPlan(bp.script as Array<Record<string, unknown>>, plan, items, ckOpts)
-      let checked = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>).beats, plan, finOpts).beats
+      let checked = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>, { keepOrdinals: true }).beats, plan, finOpts).beats
       const thinW = scriptThin(checked as Array<{ line?: unknown; section?: unknown }>)
       const approvedW = approved ? scriptThin(approved.script as Array<{ line?: unknown }>) : null
       // Never fewer lines than the server approved, and never an unchecked line:
@@ -130,7 +130,7 @@ export function applyFactsOnly(bp: Record<string, unknown>, extra: Record<string
       // Thin on the final path: under 40 spoken words or under 3 spoken sentences.
       if (approved && approvedW && (finalScriptThin(checked as Array<{ line?: unknown; section?: unknown }>).thin || thinW.lines < approvedW.lines)) {
         const ckS = checkAgainstPlan(approved.script as Array<Record<string, unknown>>, plan, items, ckOpts)
-        const serverChecked = finishScript(polishFactsOnly(ckS.beats as Array<Record<string, unknown> & { line?: unknown }>).beats, plan, finOpts).beats
+        const serverChecked = finishScript(polishFactsOnly(ckS.beats as Array<Record<string, unknown> & { line?: unknown }>, { keepOrdinals: true }).beats, plan, finOpts).beats
         const thinS = scriptThin(serverChecked as Array<{ line?: unknown; section?: unknown }>)
         const useServer = thinS.lines > thinW.lines || (thinS.lines === thinW.lines && thinS.words > thinW.words)
         if (useServer) { ck = ckS; checked = serverChecked }

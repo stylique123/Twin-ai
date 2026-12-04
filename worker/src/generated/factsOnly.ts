@@ -824,7 +824,7 @@ const EMPTY_FRAGMENT = /^(?:look|listen|okay|ok|so|right|well|honestly|anyway|ye
 export const LINK_TRAILING = /\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*?)?)[.!]+(?=\s|$)/gi
 export interface FoPolishRecord { filler: number; fragments: number; ordinals: number; links: number; beats_dropped: number }
 
-export function polishFactsOnly<B extends { line?: unknown }>(beats: readonly B[]): { beats: B[]; record: FoPolishRecord } {
+export function polishFactsOnly<B extends { line?: unknown }>(beats: readonly B[], opts: { /** FINAL WRITER: her number never changes. "The second mistake" stays "the second mistake", whatever was said before it. */ keepOrdinals?: boolean } = {}): { beats: B[]; record: FoPolishRecord } {
   const rec: FoPolishRecord = { filler: 0, fragments: 0, ordinals: 0, links: 0, beats_dropped: 0 }
   const counts = new Map<string, number>()
   const anotherSeen = new Map<string, number>()
@@ -842,7 +842,7 @@ export function polishFactsOnly<B extends { line?: unknown }>(beats: readonly B[
       // 4a (compare-1, advisor): ordinals are numbered in the order the script
       // says them, per list noun ("second check, third check" with no first
       // becomes "first check, second check"), never a run of "Another".
-      sentence = sentence.replace(ORDINAL_RE, (m, ord: string, noun: string) => {
+      if (!opts.keepOrdinals) sentence = sentence.replace(ORDINAL_RE, (m, ord: string, noun: string) => {
         const key = noun.toLowerCase().replace(/s$/, '')
         const k = (counts.get(key) ?? 0) + 1
         counts.set(key, k)
@@ -854,7 +854,7 @@ export function polishFactsOnly<B extends { line?: unknown }>(beats: readonly B[
       })
       // compare-3 (S-5F4D07, S-6EFD33, S-F4539A, S-AC5A4A, S-5C7731): a list
       // never opens on "Another X": the first item of a list is "One X".
-      sentence = sentence.replace(/\b(another)\s+(step|steps|mistake|check|thing|item|tip|rule|reason|way|sign|lesson|habit|question|part|point|option)\b/gi, (m, a: string, noun: string) => {
+      if (!opts.keepOrdinals) sentence = sentence.replace(/\b(another)\s+(step|steps|mistake|check|thing|item|tip|rule|reason|way|sign|lesson|habit|question|part|point|option)\b/gi, (m, a: string, noun: string) => {
         const key = noun.toLowerCase().replace(/s$/, '')
         if ((counts.get(key) ?? 0) > 0 || (anotherSeen.get(key) ?? 0) > 0) { anotherSeen.set(key, (anotherSeen.get(key) ?? 0) + 1); return m }
         anotherSeen.set(key, 1)

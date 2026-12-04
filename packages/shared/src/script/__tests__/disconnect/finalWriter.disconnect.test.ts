@@ -73,6 +73,8 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'if (thin.thin && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {',
       "...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3 } : {})",
       '      if (finalNow() && !isShadowRun) {\n        if (thin.thin && !fwShort) {',
+      // The 12: her number never changes on the final path (the old path still renumbers).
+      '{ keepOrdinals: finalNow() })',
     ]
     for (const u of uses) expect(EDGE, u).toContain(u)
     // No use outside the list (the definition line is not a call).
