@@ -1237,6 +1237,17 @@ export function addedToBeat(sentence: string, sources: readonly string[]): { wor
   return { words, quantities, numbers: numbersOf(sentence).filter((n) => !srcNums.has(n)) }
 }
 const ORDINAL_WORD = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/gi
+const ORD_PLACE: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 }
+const LIST_ORDINAL = /^the\s+(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+([a-z][a-z'-]*)\b/i
+/** A sentence that names an item of her list by its place ("The second mistake is …"): its place and the list word. */
+export function listOrdinal(sentence: string): { k: number; noun: string } | null {
+  const m = LIST_ORDINAL.exec(String(sentence ?? '').trim())
+  return m ? { k: ORD_PLACE[m[1]!.toLowerCase()]!, noun: m[2]!.toLowerCase() } : null
+}
+/** Her list sentence said without its place, when the items before it are not in the script ("The second mistake is X." → "One mistake is X."). */
+export function withoutListOrdinal(sentence: string): string {
+  return String(sentence ?? '').trim().replace(/^the\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+/i, 'One ')
+}
 /**
  * NUMBER FIDELITY (the 12: her "second mistake" was said as "The first
  * mistake"). The numbers and ordinals a spoken line says that none of its
@@ -1731,7 +1742,7 @@ export function productMomentQuestion(req: FoRequest): FoQuestion | null {
 
 // ── 10. THE FINISH ─────────────────────────────────────────────────────────
 export interface FinishOpts { /** Filler phrases her last script used: none of them in this one. */ rested?: readonly string[]; productName?: string | null; /** The opening lines of her last scripts (up to 5): this one opens differently. */ recentOpenings?: readonly string[]; /** Required lines (disclosure, sold-out notice): never dropped, never moved off the opening half. */ requiredLines?: readonly string[]; /** The request (topic fit, and the topic-bound question that may open a script). */ note?: string; /** Spoken lines of her last scripts (up to 5). */ recentLines?: readonly string[]; productNames?: readonly string[] }
-export interface FinishRecord { /** A line that began "And …" joined back to the sentence before it (or dropped). */ and_joined?: number; /** Lines one of her last five scripts already said. */ repeats_recent?: number; /** Fact or opinion lines that do not touch the request. */ off_topic?: number; filler_removed: number; fillers_kept: string[]; duplicates: number; broken: number; clipped_joined: number; moved: number; unanswered_dropped: number; leaks?: number; fragments?: number; opening?: 'fresh' | 'changed' | 'repeat'; /** The opening is a fact-free question to the viewer (every opening beat of hers had opened a recent script). */ craft_opening?: boolean }
+export interface FinishRecord { /** List sentences put back in their order. */ ordinals_reordered?: number; /** List sentences whose earlier items were not in the script: said without the place, or dropped. */ ordinals_unplaced?: number; /** A line that began "And …" joined back to the sentence before it (or dropped). */ and_joined?: number; /** Lines one of her last five scripts already said. */ repeats_recent?: number; /** Fact or opinion lines that do not touch the request. */ off_topic?: number; filler_removed: number; fillers_kept: string[]; duplicates: number; broken: number; clipped_joined: number; moved: number; unanswered_dropped: number; leaks?: number; fragments?: number; opening?: 'fresh' | 'changed' | 'repeat'; /** The opening is a fact-free question to the viewer (every opening beat of hers had opened a recent script). */ craft_opening?: boolean }
 /** A spoken line has a subject and a verb. */
 const SUBJECT = /\b(?:i|we|you|she|he|they|it|this|that|these|those|there|here|my|our|your|her|his|their|the|a|an|what|who|why|how|every|each|some|most|one|no|nobody|people|let|stay|listen|hear|watch|want|tell|look|try|stop|start|keep|take|make|ask|read|check|save|follow|tap|get|go|come|do|don't)\b/i
 /** A name opening the sentence ("Calm Cream costs…"), not a lone participle ("Frustrated."). */
@@ -1962,6 +1973,35 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
       r.sents = r.sents.map((s) => { const named = re.test(s); const out = named && prevNamed ? s.replace(re, 'It ') : s; prevNamed = named; return out })
     }
   }
+  // 9b. LISTED ORDINALS IN ORDER (the 12c: request 95 said the second, third, then first mistake; request 112 opened a how-to on "The second
+  // mistake …" with no first). Her list sentences keep their places, lowest first. One whose earlier items are not in the script is said
+  // without its place when it is her own sentence ("One mistake is …"), and dropped when it is not.
+  {
+    const at: Array<{ r: L; i: number; k: number; noun: string }> = []
+    for (const r of live) { if (r.role === 'cta') continue; r.sents.forEach((s, i) => { const o = listOrdinal(s); if (o) at.push({ r, i, ...o }) }) }
+    for (const noun of new Set(at.map((x) => x.noun))) {
+      const g = at.filter((x) => x.noun === noun)
+      const sorted = [...g].sort((a, b) => a.k - b.k)
+      if (sorted.some((x, j) => x !== g[j])) {
+        const texts = sorted.map((x) => ({ t: x.r.sents[x.i]!, srcs: x.r.srcs, one: x.r.sents.length === 1 }))
+        g.forEach((x, j) => { x.r.sents[x.i] = texts[j]!.t; if (x.r.sents.length === 1 && texts[j]!.one) x.r.srcs = texts[j]!.srcs })
+        rec.ordinals_reordered = (rec.ordinals_reordered ?? 0) + 1
+      }
+      const have = new Set(g.map((x) => x.k))
+      for (const x of g) {
+        const t = x.r.sents[x.i]!
+        const o = listOrdinal(t)
+        if (!o) continue
+        let gap = false
+        for (let j = 1; j < o.k; j++) if (!have.has(j)) gap = true
+        if (!gap) continue
+        x.r.sents[x.i] = herSentences.has(normT(t)) || plan.beats.some((pb) => normT(pb.text).includes(normT(t))) ? withoutListOrdinal(t) : ''
+        rec.ordinals_unplaced = (rec.ordinals_unplaced ?? 0) + 1
+      }
+    }
+    for (const r of live) r.sents = r.sents.filter(Boolean)
+    live = live.filter((r) => r.sents.length)
+  }
   // THE CALL TO ACTION IS LAST, whatever moved above.
   live = [...live.filter((r) => r.role !== 'cta'), ...live.filter((r) => r.role === 'cta').slice(0, 1)]
   const out = live.map((r) => ({ ...r.b, line: r.sents.join(' '), ...(r.srcs.length ? { source_ids: r.srcs } : {}) }) as B)
@@ -2142,6 +2182,8 @@ export function buildHooks(plan: BeatPlan, items: readonly WriterItem[], modelHo
       const src = plan.beats.find((x) => x.n === ls[0]!.plan)
       if (!src || numbersNotInSource(c.t, [src.text, items.find((it) => it.id === src.source)?.text ?? '']).length) return
       if (/^and\b/i.test(c.t) || !subjectAndVerb(c.t) || sceneOnly(c.t)) return
+      // A hook stands alone, so it never names a later place in her list ("The second mistake is …").
+      if ((listOrdinal(c.t)?.k ?? 1) > 1) return
     }
     out.push(c.t); if (c.q) questions++
   }
@@ -2150,6 +2192,23 @@ export function buildHooks(plan: BeatPlan, items: readonly WriterItem[], modelHo
   return out
 }
 
+/**
+ * THE HOOK WHEN THE SCRIPT FALLS BACK TO HER PLAN LINES (the 12b, request 63). It is held to what every hook is held to: one whole
+ * sentence of hers, every number and ordinal in her planned line, no start on "And", no scene with no main clause, no later place in a
+ * list, nothing clipped. The first of her plan sentences that passes is the hook; with none, there is no hook.
+ */
+export function planLineHooks(plan: BeatPlan): string[] {
+  for (const b of plan.beats) {
+    if (b.role === 'cta' || b.role === 'product') continue
+    for (const raw of b.text.split(SENT)) {
+      const t = raw.trim()
+      if (!hookOk(t) || /\?\s*$/.test(t) || /^and\b/i.test(t) || !subjectAndVerb(t) || sceneOnly(t)) continue
+      if ((listOrdinal(t)?.k ?? 1) > 1 || numbersNotInSource(t, [b.text]).length) continue
+      return [t]
+    }
+  }
+  return []
+}
 /** A strong hook: her own line with a number, a turn or a feeling in it (not a question built from the request). */
 export function hookStrong(h: string): boolean {
   const t = String(h ?? '')
