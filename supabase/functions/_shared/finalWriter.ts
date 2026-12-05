@@ -577,9 +577,14 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   }
   const missing: string[] = []
   if (gap) missing.push(gapNote(i.req, gap))
+  // A "LATEST UPDATE" WITH NOTHING NEW SAID (compare-8, requests 34 and 36: she was asked what changed, answered with a view, and the script
+  // told her old stories as if they were the update). Her stories are not planned for it; only her facts and views that are about it stay.
+  // With nothing left, the request stops and says what is missing: no old story stands in for the news.
+  const newsOpen = gap?.kind === 'news'
+  if (newsOpen) { beatPlan = withoutStories(beatPlan); count = countOf(beatPlan) }
   // NEVER A DEAD END: nothing of hers touches this request. Her truest lines are used, and the note says so.
   let offTopic = false
-  if (!beatPlan.beats.some((b) => b.role !== 'cta')) {
+  if (!newsOpen && !beatPlan.beats.some((b) => b.role !== 'cta')) {
     const any = build(true, true)
     if (any.beats.some((b) => b.role !== 'cta')) { beatPlan = any; count = countOf(any); allowRepeats = true; offTopic = true }
   }
@@ -590,6 +595,11 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   if (!beatPlan.beats.some((b) => b.role !== 'cta')) return { ...base, ...planned, plan: { action: 'stop', reason: 'no_material', missing } }
   const from = beatPlan.beats.some((b) => b.role !== 'product' && b.role !== 'cta') ? 'material' as const : 'product_facts' as const
   return { ...base, ...planned, plan: { action: 'write', story: beatPlan.lead, from, ...(missing.length ? { short: true, missing, ...(offTopic ? { off_topic: true } : {}) } : {}) } }
+}
+/** The plan with no story in it (its lead, supporting story and their answers): what is left is her facts, views and the product. */
+export function withoutStories(plan: BeatPlan): BeatPlan {
+  const beats = plan.beats.filter((b) => b.role === 'cta' || (b.role !== 'lead' && b.role !== 'support' && !b.story)).map((b, i) => ({ ...b, n: i + 1 }))
+  return { ...plan, beats, words: beats.reduce((n, b) => n + wc(b.text), 0), lead: null, support: null }
 }
 /**
  * WHAT A QUESTION ASKS FOR, so two that ask for the same thing in different
@@ -1240,6 +1250,34 @@ export function addedToBeat(sentence: string, sources: readonly string[]): { wor
 const ORDINAL_WORD = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/gi
 const ORD_PLACE: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 }
 const LIST_ORDINAL = /^the\s+(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+([a-z][a-z'-]*)\b/i
+const DETAIL_PIECE = /(?:^|:)mn:fo:piece:[^:]+:(when|where|who)\b/
+const DETAIL_SAYS = /^(?:that|it|this)\s+(?:was|happened)\s+(.+?)[.!]?$/i
+const PRONOUN_SUBJECT = /\b(?:i|we|she|he|they|you)\s+[a-z]+/i
+const TIME_WORD = /\b(?:ago|last|early|late|year|month|week|day|morning|evening|night|afternoon|spring|summer|autumn|fall|winter|christmas|weekend|season|launch|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)s?\b/i
+const PART_START = /^(?:right (?:after|before)|just|only|within|after|before|around|about|during|since|until|over|nearly|almost)\b/i
+/**
+ * A sentence of hers that is only a detail, not a line: a time or place said on its own ("That was an evening last autumn.") → 'when';
+ * a part-sentence ("Just me, and a pharmacist who told me to stop.", "Within one hour, and it took four days to settle.") or a short
+ * answer to who or where ("The loom was the grandmother's.") → 'part'. Else null.
+ */
+export function answerDetail(sentence: string, sources: readonly string[] = []): 'when' | 'part' | null {
+  const t = String(sentence ?? '').trim()
+  const m = DETAIL_SAYS.exec(t)
+  if (m && wc(t) <= 10 && !PRONOUN_SUBJECT.test(m[1]!)) return TIME_WORD.test(m[1]!) && !numbersOf(m[1]!).length ? 'when' : 'part'
+  if (PART_START.test(t)) { const after = t.split(',').slice(1).join(',').trim(); if (after ? /^(?:and|or|but)\b/i.test(after) : !subjectAndVerb(t)) return 'part' }
+  const piece = sources.map((x) => DETAIL_PIECE.exec(x)?.[1]).find(Boolean)
+  if (piece && wc(t) <= 6 && !PRONOUN_SUBJECT.test(t)) return 'part'
+  return null
+}
+/** "That was an evening last autumn." joined to its story sentence: "…, an evening last autumn." Null when the sentence is long or already says when. */
+export function joinDetail(host: string, detail: string): string | null {
+  const m = DETAIL_SAYS.exec(String(detail ?? '').trim())
+  const h = String(host ?? '').trim()
+  if (!m || !h || wc(h) + wc(m[1]!) > 36 || /\?$/.test(h)) return null
+  const what = m[1]!.replace(/[.!]+$/, '').trim()
+  if (!what || h.toLowerCase().includes(what.toLowerCase())) return null
+  return `${h.replace(/[.!]+$/, '')}, ${what.charAt(0).toLowerCase()}${what.slice(1)}.`
+}
 /** A sentence that names an item of her list by its place ("The second mistake is …"): its place and the list word. */
 export function listOrdinal(sentence: string): { k: number; noun: string } | null {
   const m = LIST_ORDINAL.exec(String(sentence ?? '').trim())
@@ -1743,7 +1781,7 @@ export function productMomentQuestion(req: FoRequest): FoQuestion | null {
 
 // ── 10. THE FINISH ─────────────────────────────────────────────────────────
 export interface FinishOpts { /** Filler phrases her last script used: none of them in this one. */ rested?: readonly string[]; productName?: string | null; /** The opening lines of her last scripts (up to 5): this one opens differently. */ recentOpenings?: readonly string[]; /** Required lines (disclosure, sold-out notice): never dropped, never moved off the opening half. */ requiredLines?: readonly string[]; /** The request (topic fit, and the topic-bound question that may open a script). */ note?: string; /** Spoken lines of her last scripts (up to 5). */ recentLines?: readonly string[]; productNames?: readonly string[] }
-export interface FinishRecord { /** List sentences put back in their order. */ ordinals_reordered?: number; /** List sentences whose earlier items were not in the script: said without the place, or dropped. */ ordinals_unplaced?: number; /** A line that began "And …" joined back to the sentence before it (or dropped). */ and_joined?: number; /** Lines one of her last five scripts already said. */ repeats_recent?: number; /** Fact or opinion lines that do not touch the request. */ off_topic?: number; filler_removed: number; fillers_kept: string[]; duplicates: number; broken: number; clipped_joined: number; moved: number; unanswered_dropped: number; leaks?: number; fragments?: number; opening?: 'fresh' | 'changed' | 'repeat'; /** The opening is a fact-free question to the viewer (every opening beat of hers had opened a recent script). */ craft_opening?: boolean }
+export interface FinishRecord { /** A time or place of hers joined to its story sentence. */ details_joined?: number; /** A detail or a part-sentence of hers said on its own: dropped. */ details_dropped?: number; /** List sentences put back in their order. */ ordinals_reordered?: number; /** List sentences whose earlier items were not in the script: said without the place, or dropped. */ ordinals_unplaced?: number; /** A line that began "And …" joined back to the sentence before it (or dropped). */ and_joined?: number; /** Lines one of her last five scripts already said. */ repeats_recent?: number; /** Fact or opinion lines that do not touch the request. */ off_topic?: number; filler_removed: number; fillers_kept: string[]; duplicates: number; broken: number; clipped_joined: number; moved: number; unanswered_dropped: number; leaks?: number; fragments?: number; opening?: 'fresh' | 'changed' | 'repeat'; /** The opening is a fact-free question to the viewer (every opening beat of hers had opened a recent script). */ craft_opening?: boolean }
 /** A spoken line has a subject and a verb. */
 const SUBJECT = /\b(?:i|we|you|she|he|they|it|this|that|these|those|there|here|my|our|your|her|his|their|the|a|an|what|who|why|how|every|each|some|most|one|no|nobody|people|let|stay|listen|hear|watch|want|tell|look|try|stop|start|keep|take|make|ask|read|check|save|follow|tap|get|go|come|do|don't)\b/i
 /** A name opening the sentence ("Calm Cream costs…"), not a lone participle ("Frustrated."). */
@@ -1846,6 +1884,28 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
         if (host) { host.r.sents[host.i] = `${before} and ${rest}`; host.r.srcs = [...new Set([...host.r.srcs, ...r.srcs])] }
         r.sents[i] = ''
         rec.and_joined = (rec.and_joined ?? 0) + 1
+      }
+      r.sents = r.sents.filter(Boolean)
+    }
+  }
+  // 3c. A DETAIL OF HERS IS NOT A LINE ON ITS OWN (compare-8: "Just me, and a pharmacist who told me to stop.", "Within one hour, and it
+  // took four days to settle.", "The loom was the grandmother's.", "That was an evening last autumn.", "It was early this year."). Her answer
+  // that is only a time, a place or who was there joins the sentence of the story it belongs to; one that is not a sentence goes.
+  {
+    const joinedHosts = new Set<string>()
+    for (const r of rows) {
+      if (r.role === 'cta' || r.role === 'product') continue
+      for (let i = 0; i < r.sents.length; i++) {
+        const t = r.sents[i]!
+        const kind = answerDetail(t, r.srcs)
+        if (!kind) continue
+        // It joins the first sentence of its own story (the event it tells the time of), never a nearby line of another kind.
+        const hostRow = r.story ? rows.find((x) => x.story === r.story && (x.role === 'lead' || x.role === 'support') && x.sents.length) ?? null : null
+        const host = hostRow ? hostRow.sents[0]! : ''
+        const joined = kind === 'when' && host && !joinedHosts.has(host) ? joinDetail(host, t) : null
+        if (joined && hostRow) { joinedHosts.add(joined); hostRow.sents[0] = joined; hostRow.srcs = [...new Set([...hostRow.srcs, ...r.srcs])]; rec.details_joined = (rec.details_joined ?? 0) + 1 }
+        else rec.details_dropped = (rec.details_dropped ?? 0) + 1
+        r.sents[i] = ''
       }
       r.sents = r.sents.filter(Boolean)
     }
@@ -2027,6 +2087,8 @@ export function refillFromPlan<B extends { section?: unknown; line?: unknown; so
   for (const pb of plan.beats) {
     if (!finalScriptThin(out).thin) break
     if (pb.role === 'cta' ? out.some((b) => normT(String(b.line ?? '')) === normT(pb.text)) : saysBeat(spoken(), pb.text) >= COVERS_BEAT) continue
+    // A detail of hers that the finish step joined or dropped is never put back on its own.
+    if (pb.role !== 'cta' && pb.text.split(SENT).some((x) => answerDetail(x.trim(), [pb.source]))) continue
     const nb = { section: pb.role === 'cta' ? 'CTA' : pb.role === 'lead' || pb.role === 'answer' || pb.role === 'support' ? 'Story' : 'Payoff', line: pb.text, source_ids: [pb.source], layer_tag: pb.role === 'opinion' ? 'opinion' : 'fact' } as unknown as B
     const end = out.findIndex((b) => String(b.section ?? '') === 'CTA')
     out.splice(pb.role !== 'cta' && end >= 0 ? end : out.length, 0, nb)
@@ -2185,6 +2247,7 @@ export function buildHooks(plan: BeatPlan, items: readonly WriterItem[], modelHo
       if (/^and\b/i.test(c.t) || !subjectAndVerb(c.t) || sceneOnly(c.t)) return
       // A hook stands alone, so it never names a later place in her list ("The second mistake is …").
       if ((listOrdinal(c.t)?.k ?? 1) > 1) return
+      if (answerDetail(c.t, [src.source])) return
     }
     out.push(c.t); if (c.q) questions++
   }
@@ -2204,7 +2267,7 @@ export function planLineHooks(plan: BeatPlan): string[] {
     for (const raw of b.text.split(SENT)) {
       const t = raw.trim()
       if (!hookOk(t) || /\?\s*$/.test(t) || /^and\b/i.test(t) || !subjectAndVerb(t) || sceneOnly(t)) continue
-      if ((listOrdinal(t)?.k ?? 1) > 1 || numbersNotInSource(t, [b.text]).length) continue
+      if ((listOrdinal(t)?.k ?? 1) > 1 || numbersNotInSource(t, [b.text]).length || answerDetail(t, [b.source])) continue
       return [t]
     }
   }
