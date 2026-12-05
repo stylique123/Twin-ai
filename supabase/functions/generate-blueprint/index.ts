@@ -114,7 +114,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { finalWriterOn, finalStopBody, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalThinQuestion, finalMayAsk, refillFromPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { finalWriterOn, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalThinQuestion, finalMayAsk, refillFromPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -7293,6 +7293,17 @@ async function handle(req: Request): Promise<Response> {
   let fwGapPlan: BeatPlan | null = null
   let fwAllowRepeats = false
   let fwAskedHere = 0
+  // QE v2 durable fire count (design 9): recorded on every final-path blueprint as question_step.
+  const fwQStep: QuestionStep = emptyQuestionStep()
+  let fwAngleGist = ''
+  const countSave = (r: { outcome: string; saved: boolean; failed: boolean }) => {
+    if (r.outcome === 'answered') fwQStep.answered++
+    if (r.saved) fwQStep.saved++
+    if (r.outcome === 'skipped') fwQStep.skipped++
+    if (r.failed) fwQStep.failed++
+  }
+  // QE v2 (design 9): the request a question belongs to (mode, idea text, product, reference, angle), for its link columns.
+  const fwQeCtx = (note: string, product: { id: string } | null, angle: string | null): QeRequestCtx => ({ ownerId: user.id, mode: product ? 'product' : reference_url ? 'reference' : 'idea', note, productId: product?.id ?? null, referenceUrl: reference_url || null, angle })
   let fwShort = false
   let fwMissing: string[] = []
   let fwOffTopic = false
@@ -7959,34 +7970,78 @@ function clipAtSentence(t: string, max = 240): string {
 // angle_answer mode, and the Quality Controller's thin-material answer (plan
 // v6.8 §33, key 'mn:qc:*') arriving in a generate request's readiness_answers.
 // Same answer gate, same answerFactRow (source 'asked'), same question_asks row.
-async function storeAngleAnswer(sb: ReturnType<typeof createClient>, user: { id: string }, b: { key?: unknown; piece?: unknown; answer?: unknown; skip?: unknown; ask_id?: unknown }, pid: string | null, tag?: { topicKey: string; question?: string | null }): Promise<{ outcome: string; saved: boolean }> {
+/** QE v2 (design 9): questions shown on the final path, written with their link columns. Before 0299 (and 0298) are applied the
+ * columns are missing, so the rows are written without them: the question is still recorded, never lost. */
+async function recordShownFinal(sb: ReturnType<typeof createClient>, rows: Array<Record<string, unknown>>): Promise<void> {
+  if (!rows.length) return
+  try {
+    let { error } = await sb.from('question_asks').insert(rows)
+    if (missingColumn(error)) ({ error } = await sb.from('question_asks').insert(rows.map((r) => withoutLinkColumns(r))))
+    if (missingColumn(error)) await sb.from('question_asks').insert(rows.map((r) => { const x: Record<string, unknown> = { ...withoutLinkColumns(r) }; delete x.request_key; delete x.topic_key; return x }))
+  } catch { /* recording a question never fails a build */ }
+}
+
+async function storeAngleAnswer(sb: ReturnType<typeof createClient>, user: { id: string }, b: { key?: unknown; piece?: unknown; answer?: unknown; skip?: unknown; ask_id?: unknown }, pid: string | null, tag?: { topicKey: string; question?: string | null }, final?: { voiceId: string | null }): Promise<{ outcome: string; saved: boolean; knowledgeId: string | null; failed: boolean }> {
       const key = String(b.key ?? '').slice(0, 160)
       const piece = String(b.piece ?? '').slice(0, 40)
       const herAnswer = b.skip === true || typeof b.answer !== 'string' ? '' : b.answer.trim().slice(0, 2000)
       const gate = herAnswer ? gateAnswer(herAnswer, {}, { known: await knownForGate(sb, user.id) }) : null
+      // QE v2 (design 8.1): the final path always attaches a voice: her newest ready voice, else the generation's own.
+      const voiceId = gate ? ((await readyVoiceId(sb, user.id)) ?? final?.voiceId ?? null) : null
       const row = gate && gate.outcome !== 'filler' && gate.outcome !== 'direction'
-        ? answerFactRow({ ownerId: user.id, voiceId: gate ? await readyVoiceId(sb, user.id) : null, productId: pid, key, piece, answer: herAnswer, now: new Date().toISOString() }) : null
-      const outcome = !herAnswer || !row ? (gate ? 'filler' : 'skipped') : 'answered'
-      if (typeof b.ask_id === 'string' && /^[0-9a-f-]{36}$/.test(b.ask_id)) {
-        await sb.from('question_asks').update({ outcome, answered_at: new Date().toISOString() }).eq('id', b.ask_id).eq('owner_id', user.id)
-      } else {
-        await sb.from('question_asks').insert({ owner_id: user.id, entity_key: pid ? `product:${pid}` : 'none', option_id: 'mn', slot_id: key, angle: 'first', wording: '-', outcome })
-          .then(() => {}, () => {})
-      }
+        ? answerFactRow({ ownerId: user.id, voiceId, productId: pid, key, piece, answer: herAnswer, now: new Date().toISOString() }) : null
+      // FIX O1 (design 8.2): her answer is written FIRST. The question is "answered" only when that write succeeded; a failed write
+      // leaves it "shown", so the key stays open and she can be asked again. Before, a failed insert still closed the key.
       let saved = false
+      let knowledgeId: string | null = null
       if (row) {
         // FACTS_ONLY_WRITER (tag set only with the flag on): the answer carries the
         // question key and wording (0298). Until 0298 is applied the columns are
         // missing, so the row is saved without them (source_ref still holds the key).
         const tagged = tag ? { topic_key: tag.topicKey.slice(0, 160), question_text: tag.question ? tag.question.slice(0, 400) : null } : null
-        let { error } = tagged
-          ? await sb.from('creator_knowledge').insert({ ...row, sensitive: gate?.sensitive === true, ...tagged })
-          : await sb.from('creator_knowledge').insert({ ...row, sensitive: gate?.sensitive === true })
-        if (error && tagged && (error.code === '42703' || error.code === 'PGRST204')) ({ error } = await sb.from('creator_knowledge').insert({ ...row, sensitive: gate?.sensitive === true }))
+        // The final path reads back the saved row's id, to link the question to it (0299). The old path's insert is unchanged.
+        let { data, error } = final
+          ? (tagged
+            ? await sb.from('creator_knowledge').insert({ ...row, sensitive: gate?.sensitive === true, ...tagged }).select('id').maybeSingle()
+            : await sb.from('creator_knowledge').insert({ ...row, sensitive: gate?.sensitive === true }).select('id').maybeSingle())
+          : (tagged
+            ? await sb.from('creator_knowledge').insert({ ...row, sensitive: gate?.sensitive === true, ...tagged })
+            : await sb.from('creator_knowledge').insert({ ...row, sensitive: gate?.sensitive === true }))
+        if (error && tagged && (error.code === '42703' || error.code === 'PGRST204')) ({ data, error } = final
+          ? await sb.from('creator_knowledge').insert({ ...row, sensitive: gate?.sensitive === true }).select('id').maybeSingle()
+          : await sb.from('creator_knowledge').insert({ ...row, sensitive: gate?.sensitive === true }))
         saved = !error || error.code === '23505'
+        const id = (data as { id?: unknown } | null)?.id
+        knowledgeId = typeof id === 'string' ? id : null
+      }
+      const outcome = askOutcomeAfterSave({ answer: herAnswer, gated: !!gate, row: !!row, saved })
+      const failed = !!row && !saved
+      const nowIso = new Date().toISOString()
+      if (typeof b.ask_id === 'string' && /^[0-9a-f-]{36}$/.test(b.ask_id)) {
+        await sb.from('question_asks').update({ outcome, answered_at: nowIso }).eq('id', b.ask_id).eq('owner_id', user.id)
+      } else if (final) {
+        // QE v2 (design 8.1): the row shown for this key is found and UPDATED (newest first), with the saved answer linked (0299).
+        // No new "-" row. Before 0299 is applied the link column is missing, so it is written without it.
+        try {
+          const { data: shown } = await sb.from('question_asks').select('id').eq('owner_id', user.id).eq('slot_id', key).eq('outcome', 'shown').order('created_at', { ascending: false }).limit(1).maybeSingle()
+          const askId = (shown as { id?: unknown } | null)?.id
+          if (typeof askId === 'string') {
+            const upd = { outcome, answered_at: outcome === 'shown' ? null : nowIso, knowledge_id: knowledgeId }
+            let { error } = await sb.from('question_asks').update(upd).eq('id', askId).eq('owner_id', user.id)
+            if (missingColumn(error)) ({ error } = await sb.from('question_asks').update(withoutLinkColumns(upd)).eq('id', askId).eq('owner_id', user.id))
+          } else if (outcome !== 'shown') {
+            const ins = { owner_id: user.id, entity_key: pid ? `product:${pid}` : 'none', option_id: 'fo', slot_id: key, angle: 'facts_only', wording: '-', outcome, answered_at: nowIso, knowledge_id: knowledgeId }
+            let { error } = await sb.from('question_asks').insert(ins)
+            if (missingColumn(error)) ({ error } = await sb.from('question_asks').insert(withoutLinkColumns(ins)))
+          }
+        } catch { /* closing the question never fails a build */ }
+        if (failed) console.log(JSON.stringify({ event: 'answer_save_failed', piece }))
+      } else {
+        await sb.from('question_asks').insert({ owner_id: user.id, entity_key: pid ? `product:${pid}` : 'none', option_id: 'mn', slot_id: key, angle: 'first', wording: '-', outcome })
+          .then(() => {}, () => {})
       }
       console.log(JSON.stringify({ event: 'mn_answer', outcome, piece, saved }))
-      return { outcome, saved }
+      return { outcome, saved, knowledgeId, failed }
 }
 
 async function knownForGate(sb: ReturnType<typeof createClient>, ownerId: string): Promise<string> {
@@ -9536,9 +9591,21 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         try {
           const kind = key.split(':')[2] ?? 'story'
           const pidQ = kind === 'product_fact' && (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
-          const r = await storeAngleAnswer(admin, user, { key, piece: kind === 'story' ? 'story' : kind, answer: v }, pidQ, { topicKey: key })
+          const r = await storeAngleAnswer(admin, user, { key, piece: kind === 'story' ? 'story' : kind, answer: v }, pidQ, { topicKey: key }, finalNow() ? { voiceId: (voice as { id?: string } | null)?.id ?? null } : undefined)
+          if (finalNow()) countSave(r)
           console.log(JSON.stringify({ event: 'facts_only_answer_stored', kind, outcome: r.outcome, saved: r.saved }))
         } catch { /* storing her answer never fails a build */ }
+      }
+      // QE v2 (design 8.1): on the final path her QC answers are saved here too, before anything can fail (they were saved after the build).
+      if (finalNow() && qualityProfile()) {
+        for (const qa of qcAnswersToStore(body.readiness_answers as Record<string, unknown> | undefined)) {
+          try {
+            const pidQ = qa.product && (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
+            const r = await storeAngleAnswer(admin, user, { key: qa.key, piece: qa.piece, answer: qa.answer }, pidQ, undefined, { voiceId: (voice as { id?: string } | null)?.id ?? null })
+            countSave(r)
+            console.log(JSON.stringify({ event: 'qc_answer_stored', piece: qa.piece, outcome: r.outcome, saved: r.saved, at: 'start' }))
+          } catch { /* storing her answer never fails a build */ }
+        }
       }
     }
     const pid = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
@@ -9551,11 +9618,11 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     }))
     const [{ data: hist }, { data: saved }] = await Promise.all([
       // compare-3: every question ever shown to her (never repeated), with its outcome.
-      admin.from('question_asks').select('slot_id, outcome, wording, created_at').eq('owner_id', user.id).limit(1000),
+      admin.from('question_asks').select('slot_id, outcome, wording, created_at, answered_at').eq('owner_id', user.id).limit(1000),
       admin.from('creator_knowledge').select('id, text, source_ref').eq('owner_id', user.id).eq('source', 'asked').is('superseded_at', null).limit(400),
     ]).catch(() => [{ data: null }, { data: null }] as const)
     const savedRows = (saved ?? []) as Array<{ id?: unknown; text?: unknown; source_ref?: unknown }>
-    const closedKeys = closedKeysFrom((hist ?? []) as Array<{ slot_id?: unknown; outcome?: unknown }>, savedRows)
+    const closedKeys = closedKeysFrom((hist ?? []) as Array<{ slot_id?: unknown; outcome?: unknown; created_at?: unknown; answered_at?: unknown }>, savedRows, finalNow() ? { now: Date.now() } : undefined)
     const histRows = (hist ?? []) as Array<{ slot_id?: unknown; outcome?: unknown; wording?: unknown; created_at?: unknown }>
     const askedKeys = histRows.map((r) => String(r.slot_id ?? '')).filter(Boolean)
     const askedTexts = histRows.map((r) => String(r.wording ?? '')).filter((t) => t.length > 3)
@@ -9591,6 +9658,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       fwSkip = skip; fwAnsweredHere = answeredHere
       const angleRaw = (body as { angle?: unknown }).angle
       const angleGist = angleRaw && typeof angleRaw === 'object' ? String((angleRaw as { gist?: unknown }).gist ?? '').trim() : ''
+      fwAngleGist = angleGist
       // The whole step is one shared function (finalGapStep), so its test is the test of this path.
       try {
         const { data: led } = await admin.from('generations').select('lead:blueprint->facts_only->plan->>lead, script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
@@ -9641,12 +9709,23 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       // QE v2 CARD STOP (3.L): the would-be questions come first in next_steps under their real keys; her answers go back in
       // readiness_answers[field], save to creator_knowledge (source 'asked') like any answer, and count in the cap of 3.
       const retryQs = finalNow() ? ((d as { retry?: FoQuestion[] }).retry ?? []) : []
-      if (retryQs.length) await admin.from('question_asks').insert(retryQs.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }))).then(() => {}, () => {})
+      // QE v2 (design 9): the stop itself is recorded (no generation follows), and each would-be question with its link columns.
+      if (finalNow()) {
+        const qc = fwQeCtx(String(foReq.note ?? ''), foReq.product ?? null, fwAngleGist || null)
+        const base = { owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', outcome: 'shown' }
+        await recordShownFinal(admin, [
+          { ...base, slot_id: `mn:fo:stop:${qeQuestionLink({ key: 'mn:fo:stop', kind: 'stop' }, qc, 'stop').request_key}`, angle: 'facts_only:stop', wording: '-', ...qeQuestionLink({ key: 'mn:fo:stop', kind: 'stop' }, qc, 'stop') },
+          ...retryQs.map((q) => ({ ...base, slot_id: q.key, angle: 'facts_only', wording: q.question, ...qeQuestionLink(q, qc, 'card_stop') })),
+        ])
+      }
       return json(stopLog ? finalStopBody(steps, { reason: stopLog.reason, missing: stopMissing, retry: retryQs }) : thinStopBody(steps, false), 409)
     }
     if (d.action === 'ask') {
       // Shown once: recorded so none of them is ever asked again.
-      await admin.from('question_asks').insert(d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }))).then(() => {}, () => {})
+      if (finalNow()) {
+        const qc = fwQeCtx(String(foReq.note ?? ''), foReq.product ?? null, fwAngleGist || null)
+        await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, qc, d.tier) })))
+      } else await admin.from('question_asks').insert(d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }))).then(() => {}, () => {})
       return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : d.tier === 'first_story' ? 'One question first: a real story of yours for this script. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, kind: q.kind, question: q.question, ...((q as { quick?: readonly string[] }).quick?.length ? { quick: (q as { quick?: readonly string[] }).quick } : {}) })), ...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {}) }, 409)
     }
   }
@@ -18252,7 +18331,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // her answer to the QC's one question is saved through the EXISTING
     // angle-answer store (storeAngleAnswer: answer gate, answerFactRow, source
     // 'asked'), so the next request's ledger carries it as her fact.
-    if (qualityProfile()) {
+    if (qualityProfile() && !finalNow()) {
       for (const qa of qcAnswersToStore(body.readiness_answers as Record<string, unknown> | undefined)) {
         try {
           const pidQ = qa.product && (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
@@ -18683,6 +18762,8 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           suppliedKnowledgeIds = suppliedKnowledgeIds.filter((id) => usedIds.has(id))
           if (Array.isArray(bpo.shot_list)) bpo.shot_list = syncShotListSpokenText(bpo.shot_list as Array<{ spoken_text?: unknown }>, bpo.script as Array<{ line?: unknown }>).shots
           bpo.facts_only = { final_writer: true, calls_skipped: fwSkippedCalls, elapsed_ms: Date.now() - reqStartedAt, layers_handed: layerCounts(foItems, foStyle, foBackground), plan: { beats: fwPlan.beats.length, words: fwPlan.words, budget: fwPlan.budget, lead: fwPlan.lead, support: fwPlan.support, flow: fwFlow, from: fwFrom }, final_check: ck.record, finish: fin.record, hooks: { ...hookReport(bpo.hook_options as string[]), from_model: fwModelHooks.length }, from_plan: fwFromPlan, refilled: fwRefilled, fallbacks: fwFallbacks, asked_here: fwAskedHere, repeats_allowed: fwAllowRepeats, plan_cuts: fwPlan.cuts ?? null, request_unanswered: !!fwPlan.unanswered, product: fwPlan.product ?? null }
+          // QE v2 durable fire count (design 9): every final-path generation records its question step.
+          bpo.question_step = { ...fwQStep, asked: fwAskedHere }
           offRequest = ck.record.off_request
           foCenter = ck.record.centerpiece
           console.log(JSON.stringify({ event: 'final_writer_check', cut: ck.record.cut, replaced: ck.record.replaced, restored: ck.record.restored, lengthened: ck.record.lengthened, words: ck.record.words, lines: ck.record.spoken_lines }))
@@ -18692,6 +18773,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           // (her words, counted at the question step) are the last valid version.
           const planLines = fwPlan.beats.length ? scriptFromPlan(fwPlan) : []
           bpo.facts_only = { final_writer: true, error: true, from_plan: planLines.length > 0, fallbacks: fwFallbacks }
+          bpo.question_step = { ...fwQStep, asked: fwAskedHere }
           if (planLines.length) {
             bpo.script = planLines
             bpo.hook_options = planLineHooks(fwPlan)
@@ -18814,7 +18896,8 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         const fwThinReason = bpo.facts_only && (bpo.facts_only as { error?: unknown }).error ? 'check_failed' : offRequest ? 'request_unanswered' : 'thin_after_check'
         if (finalNow()) console.log(JSON.stringify({ event: 'final_stop', where: 'after_check', reason: fwThinReason, asked: !!q, words: thin.words, plan_words: fwPlan?.words ?? 0, what_to_add: fwThinSteps.map((x) => x.kind), skip: fwSkip, answered_here: fwAnsweredHere }))
         await refundOnce('facts_only_thin')
-        if (q) await admin.from('question_asks').insert({ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }).then(() => {}, () => {})
+        if (q && finalNow()) await recordShownFinal(admin, [{ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, fwQeCtx(String(foReqT.note ?? ''), foReqT.product ?? null, null), 'thin') }])
+        else if (q) await admin.from('question_asks').insert({ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }).then(() => {}, () => {})
         return json(q
           ? { code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, thin: true, error: 'One specific question first: what you have told Twin is not enough for this script yet.', questions: [{ field: q.key, kind: q.kind, question: q.question }], ...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true } : {}) }
           : finalNow() ? finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }) : thinStopBody(thinNextSteps(foReqT), true), 409)
@@ -19051,7 +19134,13 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // (EdgeRuntime.waitUntil). A no-op unless the registry is loaded and a component is past S0.
     if (!isShadowRun) scheduleShadowRun({ admin: adminRw, env: Deno.env, supabaseUrl, serviceKey, account: releaseAccount, registry: releaseRegistry, body: body as Record<string, unknown>, generationId: gen?.id ?? null, liveLatencyMs: Date.now() - reqStartedAt, liveBlueprint: gen?.blueprint ?? null })
 
-    return json(gen)
+    // QE v2 (design 9): the answers saved for this request are linked to the script they led to.
+    if (finalNow() && !isShadowRun && (gen as { id?: unknown } | null)?.id) {
+      const keys = Object.keys((body.readiness_answers ?? {}) as Record<string, unknown>).filter((k) => /^mn:(?:fo|qc):/.test(k)).slice(0, 20)
+      if (keys.length) await admin.from('question_asks').update({ generation_id: (gen as { id: string }).id }).eq('owner_id', user.id).in('slot_id', keys).eq('outcome', 'answered').is('generation_id', null).then(() => {}, () => {})
+    }
+    // QE v2 (contract 6): the final path says so on the 200 too, not only inside the blueprint.
+    return json(finalNow() && !isShadowRun ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)
   } catch (err) {
     // ── THE PAID SCRIPT IS SAVED BEFORE ANYTHING IS REFUNDED ─────────────────
     //

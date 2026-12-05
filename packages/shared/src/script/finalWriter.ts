@@ -2302,3 +2302,51 @@ export function finalStopBody(steps: readonly FoNextStep[], o: { thin?: boolean;
   }
   return { ...body, stop_reason: o.reason, ...(o.missing?.length ? { missing: [...o.missing] } : {}), final_writer: true, ...(retry.length ? { retry_asks: true } : {}) }
 }
+
+// ── QE v2 SAVING AND LINKING (design sections 8 and 9). Pure rules; the edge does the reads and writes.
+
+/** Fix O1 (design 8.2, both paths): a question is "answered" only when her answer row was saved. A row that failed to save leaves the
+ * question "shown" (open), never closed. A skip is "skipped"; an answer the gate turned down is "filler". */
+export function askOutcomeAfterSave(s: { answer: string; gated: boolean; row: boolean; saved: boolean }): 'answered' | 'shown' | 'filler' | 'skipped' {
+  if (!s.answer) return s.gated ? 'filler' : 'skipped'
+  if (!s.row) return 'filler'
+  return s.saved ? 'answered' : 'shown'
+}
+
+/** The six columns 0299 adds. Every write that carries them retries once without them on 42703 / PGRST204 (before the migration). */
+export const QE_LINK_COLUMNS = ['source_kind', 'source_item', 'mode', 'tier', 'question_kind', 'knowledge_id'] as const
+export function withoutLinkColumns<T extends Record<string, unknown>>(row: T): Partial<T> {
+  const out: Record<string, unknown> = { ...row }
+  for (const c of QE_LINK_COLUMNS) delete out[c]
+  return out as Partial<T>
+}
+export const missingColumn = (e: { code?: string } | null | undefined): boolean => !!e && (e.code === '42703' || e.code === 'PGRST204')
+
+/** A short stable hash (FNV-1a, 32 bit, hex). Not for security: it groups rows of one request. */
+export function shortHash(t: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
+  return h.toString(16).padStart(8, '0')
+}
+
+export type QeMode = 'product' | 'reference' | 'idea'
+export interface QeRequestCtx { ownerId: string; mode: QeMode; note: string; productId: string | null; referenceUrl: string | null; angle: string | null }
+/** request_key (design 9): a hash of owner, mode, idea text, product id, reference url and angle. */
+export function qeRequestKey(c: QeRequestCtx): string {
+  return `rq_${shortHash([c.ownerId, c.mode, c.note.trim().toLowerCase(), c.productId ?? '', c.referenceUrl ?? '', (c.angle ?? '').trim().toLowerCase()].join('|'))}`
+}
+
+/** The link columns for a question shown on the final path (design 9). source_item is an id or a slug, never her text. */
+export function qeQuestionLink(q: { key: string; kind: string }, c: QeRequestCtx, tier: string): Record<string, string | null> {
+  const parts = q.key.split(':') // mn:fo:<family>:<item>[:<piece>]
+  const family = parts[2] ?? ''
+  const item = parts[3] ?? null
+  const source_kind = family === 'product' || q.kind === 'product_fact' ? 'product' : 'gap'
+  const source_item = family === 'product' ? (c.productId ?? item) : item
+  const subject = family === 'piece' || family === 'story' ? (item ?? 'story') : family === 'product' ? (c.productId ?? 'product') : (item ?? family)
+  return { request_key: qeRequestKey(c), topic_key: `${c.mode}:${q.kind}:${subject}`.slice(0, 160), source_kind, source_item: source_item ? source_item.slice(0, 120) : null, mode: c.mode, tier, question_kind: q.kind }
+}
+
+/** The durable fire count every final-path generation records (design 9). */
+export interface QuestionStep { tier: string | null; asked: number; answered: number; saved: number; skipped: number; failed: number; nag_guard: boolean; objective_asked_here: boolean; links?: Record<string, Record<string, unknown>> }
+export function emptyQuestionStep(): QuestionStep { return { tier: null, asked: 0, answered: 0, saved: 0, skipped: 0, failed: 0, nag_guard: false, objective_asked_here: false } }

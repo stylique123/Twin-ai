@@ -27,6 +27,16 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
   })
   it('every final-writer branch on the edge is behind finalNow(): the full list', () => {
     const uses = [
+      "{ topicKey: key }, finalNow() ? { voiceId: (voice as { id?: string } | null)?.id ?? null } : undefined)",
+      "          if (finalNow()) countSave(r)",
+      "      if (finalNow() && qualityProfile()) {",
+      "savedRows, finalNow() ? { now: Date.now() } : undefined)",
+      "      // QE v2 (design 9): the stop itself is recorded (no generation follows), and each would-be question with its link columns.\n      if (finalNow()) {",
+      "        await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id",
+      "    if (qualityProfile() && !finalNow()) {",
+      "        if (q && finalNow()) await recordShownFinal(admin, [{",
+      "    if (finalNow() && !isShadowRun && (gen as { id?: unknown } | null)?.id) {",
+      "    return json(finalNow() && !isShadowRun ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)",
       "const retryQs = finalNow() ? ((d as { retry?: FoQuestion[] }).retry ?? []) : []",
       "const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(",
       "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, request_note: String(reference_note ?? ''), measure_only: true } : {})",

@@ -71,14 +71,6 @@ const MIG = join(REPO, 'supabase', 'migrations')
 // ⚠️ EVERY ENTRY IS A DECISION SOMEBODY MADE, WITH A DATE. An unregistered
 // unread column fails the build; a registered one is a debt that was named.
 export const REGISTRY = {
-  'question_asks.source_kind': {
-    why: 'QE v2 (0299, 2026-12-05): what a final-path question is about (story, product, request, piece). Written with the '
-      + 'saved-and-linked answers from the QE v2 design; read by the panel report when that lands. WIRE with the design file.',
-  },
-  'question_asks.question_kind': {
-    why: 'QE v2 (0299, 2026-12-05): the kind of a final-path question (story, opinion, product_fact, steps). Written with the '
-      + 'saved-and-linked answers from the QE v2 design; read by the panel report when that lands. WIRE with the design file.',
-  },
   'creator_knowledge.superseded_reason': {
     why: 'Audit trail for 0282: why a fact was retired (duplicate, or a claim held until she confirms '
       + 'a softer wording). Read by hand when a decision is undone. WIRE with the My Twin "Left out" list.',
