@@ -10,7 +10,11 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { simRequest, newState, skipAnswerer, type SimCreator, type SimRequest, type SimResult } from './finalSim'
+<<<<<<< HEAD
 import { finishScript, askOf, howToLine, numbersNotInSource, classifyRequest, saysBeat, requestNeed, requestAnswerer, answerFitsRequest, answerDetail, joinDetail, withoutStories, listOrdinal, planLineHooks, brokenSentence, clippedLine, sceneOnly, subjectAndVerb, FINAL_MAX_QUESTIONS, type BeatPlan, type PlanBeat } from '../finalWriter'
+=======
+import { finishScript, askOf, howToLine, numbersNotInSource, classifyRequest, saysBeat, requestNeed, requestAnswerer, listOrdinal, planLineHooks, brokenSentence, clippedLine, sceneOnly, subjectAndVerb, FINAL_MAX_QUESTIONS, type BeatPlan, type PlanBeat } from '../finalWriter'
+>>>>>>> origin/main
 import type { WriterItem } from '../factsOnly'
 import { polishFactsOnly } from '../factsOnly'
 
@@ -337,6 +341,7 @@ describe('the 12c: listed ordinals in order, and plan-line hooks held like every
     expect(EDGE).not.toContain('bpo.hook_options = [planLines[0]!.line]')
   })
 })
+<<<<<<< HEAD
 
 describe('compare-8: no detail said on its own, and no old story written as the update', () => {
   it('the compare-8 lines are details, not lines; a full sentence of hers is not', () => {
@@ -372,3 +377,5 @@ describe('compare-8: no detail said on its own, and no old story written as the 
     expect(withoutStories(plan).beats.map((b) => [b.n, b.text])).toEqual([[1, 'Starter Lessons is $40 per lesson.']])
   })
 })
+=======
+>>>>>>> origin/main
