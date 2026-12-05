@@ -251,5 +251,50 @@
     "after": {
       "request_note": "<the request note, string>"
     }
+  },
+  "update_stop": {
+    "_about": "Update request ('what's new with X?') with nothing new on file. A stop with next steps (stop_reason no_material, as the server sends it), which the app shows as a question. Key pattern: mn:fo:request:<request slug>:what_changed. Never a dead end.",
+    "status": 409,
+    "body": {
+      "code": "NEEDS_STORY",
+      "check_status": "needs_answers",
+      "facts_only": true,
+      "error": "Not enough of your own material for this request yet, so nothing was written. Here is what would let Twin write it.",
+      "questions": [],
+      "next_steps": [
+        {
+          "kind": "question",
+          "field": "mn:fo:request:whats-new-with-the-studio:what_changed",
+          "suggestion": "What changed? Tell Twin the one thing that is new since last time.",
+          "where": {
+            "path": "/v2",
+            "label": "Answer and try again"
+          }
+        },
+        {
+          "kind": "video",
+          "suggestion": "Make a video where you tell it, then try again.",
+          "where": {
+            "path": "/v2",
+            "label": "Create"
+          }
+        }
+      ],
+      "remedies": [
+        "What changed? Tell Twin the one thing that is new since last time. (Answer and try again)",
+        "Make a video where you tell it, then try again. (Create)"
+      ],
+      "stop_reason": "no_material",
+      "missing": [
+        "What changed since last time"
+      ],
+      "final_writer": true,
+      "retry_asks": true
+    },
+    "next_request_must_send": {
+      "readiness_answers": {
+        "mn:fo:request:whats-new-with-the-studio:what_changed": "<her answer>"
+      }
+    }
   }
 }
