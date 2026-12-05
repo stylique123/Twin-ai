@@ -65,8 +65,10 @@ This already works the same in product, reference and idea modes.
 ## 6. Objective card (Option B / 3.E-1) and `final_writer`
 
 - On 200, `blueprint.facts_only.final_writer === true` on the final path (IDX:18681).
-- On 409, **top-level `final_writer: true`**. **Pending, the backend must add this**:
-  9aa1a852 does not send it on 409s.
+- On 409, **top-level `final_writer: true` on every final-path 409**: the question
+  round, the thin-script question, the message-only stop and the card stop. Every 409
+  example in the fixtures carries it. **Pending: the backend must add this**, because
+  9aa1a852 does not send it on 409s. The old path never sends it.
 - The app stores the last value per account (localStorage `twin.finalWriter.<userId>`).
   It hides the objective card on the next product build only when the stored value is
   `true`. A response without the field clears it. With no stored value, the card shows

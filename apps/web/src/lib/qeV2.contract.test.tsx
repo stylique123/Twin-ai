@@ -128,6 +128,14 @@ describe('card stop (retry_asks)', () => {
   })
 })
 
+describe('final_writer on every final-path 409', () => {
+  it('every 409 example carries final_writer: true', () => {
+    const e409 = Object.entries(F).filter(([k, v]) => !k.startsWith('_') && (v as { status?: number })?.status === 409)
+    expect(e409.map(([k]) => k).sort()).toEqual(['card_stop', 'message_only', 'question_round'])
+    for (const [, v] of e409) expect(readFinalWriter((v as { body: unknown }).body)).toBe(true)
+  })
+})
+
 describe('request_note rename', () => {
   it('only an object final_note is a note, before and after the rename', () => {
     expect(readFinalNote(F.worker_payload_rename.before)).toBeNull()
@@ -150,7 +158,9 @@ describe('final_writer memory (3.E-1) and loading', () => {
     expect(finalWriterKnown('u1', s)).toBe(false)
     rememberFinalWriter('u1', readFinalWriter(F.question_round.body), s)
     expect(finalWriterKnown('u1', s)).toBe(true)
-    rememberFinalWriter('u1', readFinalWriter(F.message_only.body), s)
+    // An old-path response (no final_writer field) clears it.
+    const { final_writer: _fw, ...oldPath } = F.message_only.body
+    rememberFinalWriter('u1', readFinalWriter(oldPath), s)
     expect(finalWriterKnown('u1', s)).toBe(false)
   })
   it('progress climbs to the 110 s guard and never claims done', () => {
