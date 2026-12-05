@@ -81,6 +81,15 @@ This already works the same in product, reference and idea modes.
   each answer as `readiness_answers[field]`. Steps of any other kind stay as links.
   Without `retry_asks` (or with no `field`), the steps show as plain links, as today.
 
+## 6b. Update request ("what changed?")
+
+An update request (what is new with X) with nothing new on file ends as a 409 stop with
+next steps (fixture `update_stop`), in the same shape as the card stop:
+`stop_reason: 'no_material'`, `retry_asks: true`, `final_writer: true`, and the question
+in `next_steps` as `{kind: 'question', field: 'mn:fo:request:<request slug>:what_changed',
+suggestion: 'What changed? …'}`. The app shows it as a question with "Try again" and
+sends the answer as `readiness_answers[field]`. It is never a dead end.
+
 ## 7. Loading
 
 - The progress bar runs on a clock up to the server's 110 s guard
