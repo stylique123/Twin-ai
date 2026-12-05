@@ -121,7 +121,8 @@
       "stop_reason": "no_material",
       "missing": [
         "A real story of yours for this request"
-      ]
+      ],
+      "final_writer": true
     }
   },
   "angle_choice": {
