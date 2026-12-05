@@ -27,6 +27,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
   })
   it('every final-writer branch on the edge is behind finalNow(): the full list', () => {
     const uses = [
+      "const retryQs = finalNow() ? ((d as { retry?: FoQuestion[] }).retry ?? []) : []",
       "const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(",
       "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, request_note: String(reference_note ?? ''), measure_only: true } : {})",
       // Prompt cleanup: ONE read of the switch for every old-brief rule left out of the writing call
@@ -58,7 +59,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'const fwThinQ = finalNow() && thin.thin && !fwShort && finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere }) ?',
       'const fwThinSteps = finalNow() ? finalNextSteps(foReqT,',
       "if (finalNow()) console.log(JSON.stringify({ event: 'final_stop', where: 'after_check',",
-      ': finalNow() ? { ...thinStopBody(fwThinSteps, true), stop_reason: fwThinReason } : thinStopBody(thinNextSteps(foReqT), true), 409)',
+      ': finalNow() ? finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }) : thinStopBody(thinNextSteps(foReqT), true), 409)',
       'const optional = finalNow() ? null : foGapCtx?.optional',
       'const q = finalNow() ? fwThinQ : thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null',
       'supportId: finalNow() ? fwSel.support : null',
@@ -67,11 +68,11 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       // the question carries its count; a short script is delivered with a note instead of a stop.
       '(finalNow() ? /^mn:fo:/.test(k) && !metaInstruction(v) : /^mn:fo:(?:piece|story):/.test(k))',
       'const stopMissing = finalNow() ? (',
-      '...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3 } : {})',
+      '...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {})',
       'const thin = offRequest && !(finalNow() && thin0.words > 0) ? { ...thin0, thin: true } : thin0',
       'if (finalNow() && offRequest && thin0.words > 0 && !fwMissing.length) {',
       'if (thin.thin && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {',
-      "...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3 } : {})",
+      "...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true } : {})",
       '      if (finalNow() && !isShadowRun) {\n        if (thin.thin && !fwShort) {',
       // The 12: her number never changes on the final path (the old path still renumbers).
       '{ keepOrdinals: finalNow() })',

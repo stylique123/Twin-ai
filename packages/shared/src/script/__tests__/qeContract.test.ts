@@ -99,6 +99,21 @@ describe('QE v2 contract: the backend matches qe-response-shapes.json', () => {
     expect(WORKER).toContain('extra.request_note')
   })
 
+  it('update request with nothing new said: the stop asks "what changed?" under this request\'s own key, in the update_stop shape', () => {
+    const req = { note: 'the latest Starter Lessons update', goal: 'educate', product: null }
+    const c = panel.creators[0]!
+    const items = itemsFor(c as never, null, req.note).filter((it) => it.id === 'note')
+    const p = gapOf(req, items, { askedHere: 3 }).plan as { action: string; reason?: string; missing?: string[]; retry?: Array<{ key: string; question: string }> }
+    expect(p.action).toBe('stop')
+    expect(p.reason).toBe('no_material')
+    expect(p.retry?.map((q) => q.key)).toEqual([expect.stringMatching(/^mn:fo:request:[^:]+:what_changed$/)])
+    const body = finalStopBody([{ kind: 'video', suggestion: 'Make a video where you tell it, then try again.', where: { path: '/v2', label: 'Create' } }], { reason: p.reason!, missing: p.missing, retry: p.retry as never })
+    sameShape(body, SHAPES.update_stop!.body!, 'update_stop')
+    expect(body.retry_asks).toBe(true)
+    expect(body.final_writer).toBe(true)
+    // stop_reason stays "no_material" (owner, 2026-12-05); the contract is being updated to match.
+    expect(body.stop_reason).toBe('no_material')
+  })
   it('across every fixture request: a final-path stop with questions sends at most 3 real mn:fo: keys, never one twice', () => {
     let stops = 0
     for (const r of panel.requests) {

@@ -593,7 +593,8 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // Not one true line of hers to say, and no question left: the one case with no script.
   if (!beatPlan.beats.some((b) => b.role !== 'cta')) {
     // QE v2 CARD STOP (3.L): the would-be questions go back with the stop under their real keys, so her answers save like any other.
-    const retry = [...qs]
+    // An update request with nothing new said asks what changed, under this request's own key (her answer then closes the gap).
+    const retry = gap?.kind === 'news' ? [{ key: `mn:fo:request:${thisRequest}:what_changed`, kind: 'opinion' as const, question: 'What changed? Tell Twin the one thing that is new since last time.' }] : [...qs]
     if (!retry.length) for (const q of [i.req.product ? productMomentQuestion(i.req) : null, firstStoryQuestion(i.req)]) if (q && !retry.some((x) => x.key === q.key)) retry.push(q)
     return { ...base, ...planned, plan: { action: 'stop', reason: 'no_material', missing, ...(retry.length ? { retry: retry.slice(0, FINAL_MAX_QUESTIONS) } : {}) } }
   }
