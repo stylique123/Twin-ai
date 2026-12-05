@@ -107,6 +107,13 @@ describe('card stop (retry_asks)', () => {
     expect(n.steps.map((s) => s.kind)).toEqual(['product_fact', 'video'])
     expect(n.missing).toEqual(body.missing)
   })
+  it('matches the server: stop_reason no_material, retry_asks, mn:fo: keys', () => {
+    expect(body.stop_reason).toBe('no_material')
+    expect(body.retry_asks).toBe(true)
+    const qs = body.next_steps.filter((s: { kind: string }) => s.kind === 'question')
+    expect(qs.length).toBeGreaterThan(0)
+    for (const s of qs) expect(String(s.field)).toMatch(/^mn:fo:/)
+  })
   it('answers go to readiness_answers under their question keys', () => {
     const n = readNeedsStory(body)
     if (n.view !== 'message') throw new Error('not message')

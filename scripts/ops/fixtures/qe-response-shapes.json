@@ -230,7 +230,7 @@
         "Add one fact about the product to its page. (Product Library)",
         "Make a video where you tell it, then try again. (Create)"
       ],
-      "stop_reason": "card_stop",
+      "stop_reason": "no_material",
       "missing": [
         "A real story of yours for this product"
       ],
