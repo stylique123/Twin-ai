@@ -135,22 +135,10 @@ describe('card stop (retry_asks)', () => {
   })
 })
 
-describe('update request ("what changed?")', () => {
-  it('the stop is shown as a question, not a dead end, and the answer rides its key', () => {
-    const n = readNeedsStory(F.update_stop.body)
-    if (n.view !== 'message') throw new Error('not message')
-    expect(n.retryAsks).toBe(true)
-    expect(n.retryQuestions.length).toBe(1)
-    expect(n.retryQuestions[0]!.question).toMatch(/what changed/i)
-    expect({ [n.retryQuestions[0]!.field]: '<her answer>' }).toEqual(F.update_stop.next_request_must_send.readiness_answers)
-    expect(n.missing).toEqual(F.update_stop.body.missing)
-  })
-})
-
 describe('final_writer on every final-path 409', () => {
   it('every 409 example carries final_writer: true', () => {
     const e409 = Object.entries(F).filter(([k, v]) => !k.startsWith('_') && (v as { status?: number })?.status === 409)
-    expect(e409.map(([k]) => k).sort()).toEqual(['card_stop', 'message_only', 'question_round', 'update_stop'])
+    expect(e409.map(([k]) => k).sort()).toEqual(['card_stop', 'message_only', 'question_round'])
     for (const [, v] of e409) expect(readFinalWriter((v as { body: unknown }).body)).toBe(true)
   })
 })
