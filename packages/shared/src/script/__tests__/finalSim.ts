@@ -12,6 +12,7 @@ import {
   finalGapStep, scriptFromPlan, checkAgainstPlan, finishScript, refillFromPlan, buildHooks, hookReport, finalScriptThin, metaInstruction,
   instructionLeak, namedProducts, productTagger, brokenSentence, sceneOnly, subjectAndVerb, nearDuplicate, saysBeat, hookOk, answerFitsRequest, requestNeed,
   FINAL_MAX_QUESTIONS, GENERIC_QUESTION, type BeatPlan, type GapStepResult,
+  answerDetail,
 } from '../finalWriter'
 
 export interface SimCreator {
@@ -163,7 +164,8 @@ export function defectsOf(res: SimResult, c: SimCreator, r: SimRequest): Record<
   // NOTHING CUTS AFTER THE PLAN: every planned beat is said (its first sentence, with the product named or as "It").
   d.cut_after_plan = []
   const saidAll = norm(res.lines.join(' '))
-  for (const b of res.plan?.beats ?? []) { const first = norm(String(b.text).split(SENT)[0] ?? "").split(" ").slice(-3).join(" "); if (first && !saidAll.includes(first)) d.cut_after_plan.push(b.text) }
+  // A detail of hers that is not a line on its own (a time, a place, who was there) is joined to its story sentence or dropped, by design.
+  for (const b of res.plan?.beats ?? []) { const first = norm(String(b.text).split(SENT)[0] ?? "").split(" ").slice(-3).join(" "); if (first && !saidAll.includes(first) && !answerDetail(String(b.text).split(SENT)[0] ?? '', [b.source])) d.cut_after_plan.push(b.text) }
   const planSents = (res.plan?.beats ?? []).flatMap((b) => [b.text, ...b.text.split(SENT)]).map(norm)
   const offer = c.products.find((p) => p.key === target)?.offer ?? ''
   const all: string[] = []
@@ -180,7 +182,9 @@ export function defectsOf(res: SimResult, c: SimCreator, r: SimRequest): Record<
       if (brokenSentence(s)) d.fragment!.push(s)
       else if (sceneOnly(s)) d.fragment!.push(s)
       else if (!hers && !subjectAndVerb(s)) d.fragment!.push(s)
-      if (!hers && !(res.plan?.beats ?? []).some((b) => saysBeat(b.text, s) >= 0.99)) d.no_source!.push(s)
+      // A time of hers joined to its story sentence ("…, an evening last autumn.") is said from two of her planned lines.
+      const pb = res.plan?.beats ?? []
+      if (!hers && !pb.some((b) => saysBeat(b.text, s) >= 0.99) && !pb.some((a) => pb.some((b) => a !== b && saysBeat(`${a.text} ${b.text}`, s) >= 0.99))) d.no_source!.push(s)
       if (all.some((x) => nearDuplicate(x, s))) d.repeated_fact!.push(s)
       all.push(s)
     }

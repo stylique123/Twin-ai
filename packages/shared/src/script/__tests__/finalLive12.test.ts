@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { simRequest, newState, skipAnswerer, type SimCreator, type SimRequest, type SimResult } from './finalSim'
-import { finishScript, askOf, howToLine, numbersNotInSource, classifyRequest, saysBeat, requestNeed, requestAnswerer, brokenSentence, clippedLine, sceneOnly, subjectAndVerb, FINAL_MAX_QUESTIONS, type BeatPlan, type PlanBeat } from '../finalWriter'
+import { finishScript, askOf, howToLine, numbersNotInSource, classifyRequest, saysBeat, requestNeed, requestAnswerer, answerFitsRequest, answerDetail, joinDetail, withoutStories, listOrdinal, planLineHooks, brokenSentence, clippedLine, sceneOnly, subjectAndVerb, FINAL_MAX_QUESTIONS, type BeatPlan, type PlanBeat } from '../finalWriter'
 import type { WriterItem } from '../factsOnly'
 import { polishFactsOnly } from '../factsOnly'
 
@@ -69,7 +69,7 @@ describe('1. an answer never opens the script or comes before its story', () => 
   it('across every fixture request: a planned answer beat sits after the first line of the story it belongs to', () => {
     for (const { n, res } of [...RUNS, ...SKIPPED]) {
       for (const b of res.plan?.beats ?? []) {
-        if (b.role !== 'answer' || !b.story) continue
+        if (b.role !== 'answer' || !b.story || answerDetail(b.text.split(SENT)[0] ?? '', [b.source])) continue
         const first = res.plan!.beats.find((x) => x.story === b.story && (x.role === 'lead' || x.role === 'support'))
         if (!first) continue
         const at = res.lines.findIndex((l) => norm(l).includes(norm(b.text)))
@@ -282,5 +282,93 @@ describe('the 12b: a how-to needs her steps, a told story has led, tighter fit, 
       expect(clippedLine(h) || sceneOnly(h) || !subjectAndVerb(h) || /^and\b/i.test(h), `request ${n}: hook "${h}"`).toBe(false)
     }
     expect(hooks).toBeGreaterThan(300)
+  })
+})
+
+describe('the 12c: listed ordinals in order, and plan-line hooks held like every hook', () => {
+  const plan = (texts: string[]): BeatPlan => ({ beats: texts.map((t, n) => ({ n, role: 'fact', text: t, source: `s${n}` })), lead: null, words: 0 } as unknown as BeatPlan)
+  const say = (texts: string[], lines: string[]) => finishScript(lines.map((l, i) => ({ section: i ? 'Payoff' : 'Hook', line: l, source_ids: [] })), plan(texts)).beats.map((b) => String(b.line))
+  it('request 95: second, third, first is said first, second, third', () => {
+    const t = ['The first mistake new plant owners make is watering on a schedule.', 'The second mistake is choosing a pot with no drainage hole.', 'The third mistake is moving a plant every few days.']
+    expect(say(t, [t[1]!, t[2]!, t[0]!])).toEqual(t)
+  })
+  it('request 112: a how-to does not open on "The second mistake"; her sentence is said without its place', () => {
+    const t = ['The second mistake is sending invoices with no due date.', 'To send an invoice that gets paid: first put the due date at the top, then send it the same day you finish.']
+    const out = say(t, t)
+    expect(out[0]).toBe('One mistake is sending invoices with no due date.')
+    expect(out.join(' ')).not.toMatch(/\bthe second mistake\b/i)
+  })
+  it('a list sentence that is not hers and has no earlier items is dropped', () => {
+    const out = say(['I keep a sheet.'], ['I keep a sheet.', 'The third step is filing it.'])
+    expect(out).toEqual(['I keep a sheet.'])
+  })
+  const scripts = [...RUNS, ...SKIPPED].filter((x) => x.res.result === 'script')
+  it('across every fixture request: list ordinals run in order with no earlier item missing, and no hook names a later place', () => {
+    let lists = 0
+    for (const { n, res } of scripts) {
+      const sents = res.lines.flatMap((l) => l.split(SENT)).map((x) => x.trim()).filter(Boolean)
+      const byNoun = new Map<string, number[]>()
+      for (const s of sents) { const o = listOrdinal(s); if (o) byNoun.set(o.noun, [...(byNoun.get(o.noun) ?? []), o.k]) }
+      for (const [noun, ks] of byNoun) {
+        lists++
+        expect(ks, `request ${n}: ${noun}`).toEqual([...ks].sort((a, b) => a - b))
+        expect(ks, `request ${n}: ${noun} starts after its first item`).toEqual(ks.map((_, i) => i + 1))
+      }
+      for (const h of res.hooks) expect(listOrdinal(h)?.k ?? 1, `request ${n}: hook "${h}"`).toBe(1)
+    }
+    expect(lists).toBeGreaterThan(0)
+  })
+  it('across every fixture request: the plan-line hook passes the number, ordinal and cut checks', () => {
+    let hooks = 0
+    for (const { n, res } of scripts) {
+      if (!res.plan) continue
+      for (const h of planLineHooks(res.plan)) {
+        hooks++
+        const src = res.plan.beats.find((b) => b.text.split(SENT).some((x) => x.trim() === h))
+        expect(src, `request ${n}: "${h}" is one sentence of hers`).toBeTruthy()
+        expect(numbersNotInSource(h, [src!.text]), `request ${n}: "${h}"`).toEqual([])
+        expect(brokenSentence(h) || clippedLine(h) || sceneOnly(h) || !subjectAndVerb(h) || /^and\b/i.test(h) || (listOrdinal(h)?.k ?? 1) > 1, `request ${n}: "${h}"`).toBe(false)
+      }
+    }
+    expect(hooks).toBeGreaterThan(100)
+  })
+  it('the edge fallback uses the checked plan-line hook, not her first line as it stands', () => {
+    expect(EDGE).toContain('bpo.hook_options = planLineHooks(fwPlan)')
+    expect(EDGE).not.toContain('bpo.hook_options = [planLines[0]!.line]')
+  })
+})
+
+describe('compare-8: no detail said on its own, and no old story written as the update', () => {
+  it('the compare-8 lines are details, not lines; a full sentence of hers is not', () => {
+    for (const t of ['Just me, and a pharmacist who told me to stop.', 'Within one hour, and it took four days to settle.', 'That was an evening last autumn.', 'It was early this year.', 'It was just me, and one patient customer.']) expect(answerDetail(t), t).not.toBeNull()
+    expect(answerDetail('The loom was the grandmother\'s.', ['answer:mn:fo:piece:s1:where'])).toBe('part')
+    for (const t of ['In my experience, the batch I threw out taught me more than any good one.', 'That was the day I stopped putting fragrance in anything I make.', 'After my deadlift went wrong I spent a whole month with just a broomstick.', 'Before Calm Cream, I patch-tested each version on my arm for three days.']) expect(answerDetail(t), t).toBeNull()
+  })
+  it('a time of hers joins the first sentence of its story; with no story it is dropped', () => {
+    expect(joinDetail('My first batch separated in the jar overnight.', 'That was an evening last autumn.')).toBe('My first batch separated in the jar overnight, an evening last autumn.')
+    const plan = { beats: [{ n: 1, role: 'lead', text: 'My first batch separated in the jar overnight.', source: 's1', story: 's1' }, { n: 2, role: 'answer', text: 'That was an evening last autumn.', source: 'a1', story: 's1' }, { n: 3, role: 'answer', text: 'Just me, and a pharmacist who told me to stop.', source: 'a2', story: 's1' }, { n: 4, role: 'fact', text: 'It was early this year.', source: 'f1', story: null }], lead: 's1', words: 0 } as unknown as BeatPlan
+    const out = finishScript(plan.beats.map((b) => ({ section: 'Story', line: b.text, source_ids: [b.source] })), plan).beats.map((b) => String(b.line))
+    expect(out).toEqual(['My first batch separated in the jar overnight, an evening last autumn.'])
+  })
+  const scripts = [...RUNS, ...SKIPPED].filter((x) => x.res.result === 'script')
+  it('across every fixture request: no spoken sentence is a time, a place or a part-sentence of hers on its own', () => {
+    let n = 0
+    for (const { n: req, res } of scripts) for (const s of res.lines.flatMap((l) => l.split(SENT)).map((x) => x.trim()).filter(Boolean)) { n++; expect(answerDetail(s), `request ${req}: "${s}"`).toBeNull() }
+    expect(n).toBeGreaterThan(1000)
+  })
+  it('across every fixture request: a "latest update" with nothing new said plans no story', () => {
+    let seen = 0
+    for (const { n, r, res } of [...RUNS, ...SKIPPED]) {
+      if (classifyRequest(r.note) !== 'news' || res.gap?.kind !== 'news') continue
+      seen++
+      expect(res.plan?.beats.filter((b) => b.role === 'lead' || b.role === 'support' || !!b.story) ?? [], `request ${n}`).toEqual([])
+    }
+    expect(seen).toBeGreaterThan(0)
+  })
+  it('a non-answer does not answer what changed, and the story is taken out of the plan', () => {
+    expect(answerFitsRequest('the latest Starter Lessons update', 'Nothing specific, keep it general.')).toBe(false)
+    expect(answerFitsRequest('the latest Starter Lessons update', 'I think fragrance is in most skincare for the shopper, not for the skin.')).toBe(false)
+    const plan = { beats: [{ n: 1, role: 'lead', text: 'I taught my first adult student at fifty-two.', source: 's1', story: 's1' }, { n: 2, role: 'product', text: 'Starter Lessons is $40 per lesson.', source: 'p1', story: null }], lead: 's1', support: null, words: 0 } as unknown as BeatPlan
+    expect(withoutStories(plan).beats.map((b) => [b.n, b.text])).toEqual([[1, 'Starter Lessons is $40 per lesson.']])
   })
 })
