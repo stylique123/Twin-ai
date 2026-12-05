@@ -31,7 +31,8 @@ function pairsFor(scores, owner, pick) {
   return out
 }
 
-if (process.argv.includes('--selftest')) {
+const isMain = import.meta.url === `file://${process.argv[1]}`
+if (!isMain) { /* imported (viewerAgreement.mjs): no CLI side effects */ } else if (process.argv.includes('--selftest')) {
   const a = agreement([[1, 2], [2, 3], [3, 4], [4, 5], [5, 6]])
   if (a.r !== 1 || a.bias !== 1) { console.error('FAIL', a); process.exit(1) }
   const b = agreement([[1, 1], [2, 2]])
