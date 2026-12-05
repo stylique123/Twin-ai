@@ -1250,7 +1250,6 @@ export function addedToBeat(sentence: string, sources: readonly string[]): { wor
 const ORDINAL_WORD = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/gi
 const ORD_PLACE: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 }
 const LIST_ORDINAL = /^the\s+(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+([a-z][a-z'-]*)\b/i
-<<<<<<< HEAD
 const DETAIL_PIECE = /(?:^|:)mn:fo:piece:[^:]+:(when|where|who)\b/
 const DETAIL_SAYS = /^(?:that|it|this)\s+(?:was|happened)\s+(.+?)[.!]?$/i
 const PRONOUN_SUBJECT = /\b(?:i|we|she|he|they|you)\s+[a-z]+/i
@@ -1279,8 +1278,6 @@ export function joinDetail(host: string, detail: string): string | null {
   if (!what || h.toLowerCase().includes(what.toLowerCase())) return null
   return `${h.replace(/[.!]+$/, '')}, ${what.charAt(0).toLowerCase()}${what.slice(1)}.`
 }
-=======
->>>>>>> origin/main
 /** A sentence that names an item of her list by its place ("The second mistake is …"): its place and the list word. */
 export function listOrdinal(sentence: string): { k: number; noun: string } | null {
   const m = LIST_ORDINAL.exec(String(sentence ?? '').trim())
@@ -1784,11 +1781,7 @@ export function productMomentQuestion(req: FoRequest): FoQuestion | null {
 
 // ── 10. THE FINISH ─────────────────────────────────────────────────────────
 export interface FinishOpts { /** Filler phrases her last script used: none of them in this one. */ rested?: readonly string[]; productName?: string | null; /** The opening lines of her last scripts (up to 5): this one opens differently. */ recentOpenings?: readonly string[]; /** Required lines (disclosure, sold-out notice): never dropped, never moved off the opening half. */ requiredLines?: readonly string[]; /** The request (topic fit, and the topic-bound question that may open a script). */ note?: string; /** Spoken lines of her last scripts (up to 5). */ recentLines?: readonly string[]; productNames?: readonly string[] }
-<<<<<<< HEAD
 export interface FinishRecord { /** A time or place of hers joined to its story sentence. */ details_joined?: number; /** A detail or a part-sentence of hers said on its own: dropped. */ details_dropped?: number; /** List sentences put back in their order. */ ordinals_reordered?: number; /** List sentences whose earlier items were not in the script: said without the place, or dropped. */ ordinals_unplaced?: number; /** A line that began "And …" joined back to the sentence before it (or dropped). */ and_joined?: number; /** Lines one of her last five scripts already said. */ repeats_recent?: number; /** Fact or opinion lines that do not touch the request. */ off_topic?: number; filler_removed: number; fillers_kept: string[]; duplicates: number; broken: number; clipped_joined: number; moved: number; unanswered_dropped: number; leaks?: number; fragments?: number; opening?: 'fresh' | 'changed' | 'repeat'; /** The opening is a fact-free question to the viewer (every opening beat of hers had opened a recent script). */ craft_opening?: boolean }
-=======
-export interface FinishRecord { /** List sentences put back in their order. */ ordinals_reordered?: number; /** List sentences whose earlier items were not in the script: said without the place, or dropped. */ ordinals_unplaced?: number; /** A line that began "And …" joined back to the sentence before it (or dropped). */ and_joined?: number; /** Lines one of her last five scripts already said. */ repeats_recent?: number; /** Fact or opinion lines that do not touch the request. */ off_topic?: number; filler_removed: number; fillers_kept: string[]; duplicates: number; broken: number; clipped_joined: number; moved: number; unanswered_dropped: number; leaks?: number; fragments?: number; opening?: 'fresh' | 'changed' | 'repeat'; /** The opening is a fact-free question to the viewer (every opening beat of hers had opened a recent script). */ craft_opening?: boolean }
->>>>>>> origin/main
 /** A spoken line has a subject and a verb. */
 const SUBJECT = /\b(?:i|we|you|she|he|they|it|this|that|these|those|there|here|my|our|your|her|his|their|the|a|an|what|who|why|how|every|each|some|most|one|no|nobody|people|let|stay|listen|hear|watch|want|tell|look|try|stop|start|keep|take|make|ask|read|check|save|follow|tap|get|go|come|do|don't)\b/i
 /** A name opening the sentence ("Calm Cream costs…"), not a lone participle ("Frustrated."). */
@@ -2254,10 +2247,7 @@ export function buildHooks(plan: BeatPlan, items: readonly WriterItem[], modelHo
       if (/^and\b/i.test(c.t) || !subjectAndVerb(c.t) || sceneOnly(c.t)) return
       // A hook stands alone, so it never names a later place in her list ("The second mistake is …").
       if ((listOrdinal(c.t)?.k ?? 1) > 1) return
-<<<<<<< HEAD
       if (answerDetail(c.t, [src.source])) return
-=======
->>>>>>> origin/main
     }
     out.push(c.t); if (c.q) questions++
   }
@@ -2277,11 +2267,7 @@ export function planLineHooks(plan: BeatPlan): string[] {
     for (const raw of b.text.split(SENT)) {
       const t = raw.trim()
       if (!hookOk(t) || /\?\s*$/.test(t) || /^and\b/i.test(t) || !subjectAndVerb(t) || sceneOnly(t)) continue
-<<<<<<< HEAD
       if ((listOrdinal(t)?.k ?? 1) > 1 || numbersNotInSource(t, [b.text]).length || answerDetail(t, [b.source])) continue
-=======
-      if ((listOrdinal(t)?.k ?? 1) > 1 || numbersNotInSource(t, [b.text]).length) continue
->>>>>>> origin/main
       return [t]
     }
   }
