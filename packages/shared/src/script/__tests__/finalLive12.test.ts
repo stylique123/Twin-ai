@@ -100,6 +100,17 @@ describe('2. no line starts with "And …" with no subject', () => {
     const out = finishScript([line('A neighbor gave me a dying snake plant in a coffee tin.', 's1'), line('And it grew four new leaves after I did nothing but stop watering it.', 's1')], plan).beats.map((b) => b.line)
     expect(out).toEqual([her2])
   })
+  it('a line that starts "And" with a subject of its own is said without the "And" (the 12d, request 112)', () => {
+    const a = 'I sent my first invoice with no due date on it and waited ninety days to be paid.'
+    const b = 'A client of mine found two thousand dollars in unpaid invoices the first time she listed them all in one sheet.'
+    const plan = planOf([beat(1, 'lead', 's1', a, 's1'), beat(2, 'support', 's2', b, 's2')])
+    const out = finishScript([line(a, 's1'), line(`And ${b.charAt(0).toLowerCase()}${b.slice(1)}`, 's2')], plan)
+    expect(out.beats.map((x) => x.line)).toEqual([a, b])
+    expect(out.record.and_dropped).toBe(1)
+  })
+  it('across every fixture request, no spoken sentence starts with "And" at all', () => {
+    for (const { n, res } of [...RUNS, ...SKIPPED]) for (const l of res.lines) for (const s of l.split(SENT)) expect(/^and\b/i.test(s.trim()), `request ${n}: ${s}`).toBe(false)
+  })
   it('across every fixture request, no spoken sentence starts with "And" and no subject', () => {
     for (const { n, res } of [...RUNS, ...SKIPPED]) for (const l of res.lines) for (const s of l.split(SENT)) expect(AND_NO_SUBJECT.test(s), `request ${n}: ${s}`).toBe(false)
   })
