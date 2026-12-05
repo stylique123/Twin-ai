@@ -28,7 +28,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
   it('every final-writer branch on the edge is behind finalNow(): the full list', () => {
     const uses = [
       "const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(",
-      "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, final_note: String(reference_note ?? ''), measure_only: true } : {})",
+      "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, request_note: String(reference_note ?? ''), measure_only: true } : {})",
       // Prompt cleanup: ONE read of the switch for every old-brief rule left out of the writing call
       // (system prompt, creator DNA, hook rule, writer loop, facts-only block, reference block).
       // Everything else reads `fwClean` / `oldBrief(...)`, never the switch again.
@@ -142,7 +142,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(WORKER).toContain("supportId: typeof extra.facts_only_support === 'string' ? extra.facts_only_support : null")
   })
   it('on the final path the model gate only measures (a log): it never rewrites', () => {
-    expect(EDGE).toContain("final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, final_note: String(reference_note ?? ''), measure_only: true }")
+    expect(EDGE).toContain("final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, request_note: String(reference_note ?? ''), measure_only: true }")
     // Spread after the gate's own extras on both enqueues, so it wins.
     expect(EDGE.match(/Object\.assign\((?:inventionRecheck|rescueRecheck)\.ledger, factsOnlyGateExtras\(\)\)/g)).toHaveLength(2)
   })

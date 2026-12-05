@@ -16,8 +16,8 @@ import { overlap } from './meaningOverlap.js'
 import {
   chooseStory, eventFit, questionRulesOk, relevantItems, needsFor, foSlug, knownPieces, storyAnchor, NEXT_STEP_PLACES,
   FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO, ORPHAN_OPENER,
-  feelingsOf, productScope, otherProductWords, ctaCheck, numbersOf, statesAFact, resolveSourceIds, scriptThin, STORY_PIECES, pieceKey, askPart,
-  type StoryPiece, type FoQuestion, type FoRequest, type WriterItem,
+  feelingsOf, productScope, otherProductWords, ctaCheck, numbersOf, statesAFact, resolveSourceIds, scriptThin, STORY_PIECES, pieceKey, askPart, thinStopBody,
+  type StoryPiece, type FoQuestion, type FoRequest, type WriterItem, type FoNextStep,
 } from './factsOnly.js'
 import type { LedgerItem } from './inventionGate.js'
 
@@ -276,7 +276,7 @@ export function saidWithoutChosen(said: readonly string[], chosenTexts: readonly
 export type FinalPlan =
   | { action: 'ask'; tier: 'deepen' | 'gaps' | 'first_story'; story: string | null; questions: FoQuestion[] }
   | { action: 'write'; story: string | null; from: 'material' | 'product_facts'; /** Written from what is known: under the bar, or the request's own gap is still open. */ short?: boolean; /** What was missing, in plain words (the note that goes with a short script). */ missing?: string[]; /** Nothing of hers touches this request: these are her closest true lines. */ off_topic?: boolean }
-  | { action: 'stop'; /** Why nothing is written (logged with every stop). */ reason?: StopReason; missing?: string[] }
+  | { action: 'stop'; /** Why nothing is written (logged with every stop). */ reason?: StopReason; missing?: string[]; /** QE v2 card stop (3.L): the questions that would let it write, sent as next steps she can answer and try again. */ retry?: FoQuestion[] }
 /** Every reason the final writer ends without a script. Only `no_material` (not one true line on file, and no question left) is still returned. */
 export type StopReason = 'too_thin_to_ask' | 'request_unanswered' | 'no_material' | 'too_thin' | 'thin_after_check' | 'check_failed'
 /** The generic wording the final writer never asks. */
@@ -586,7 +586,12 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   else if (count.thin) missing.push(`Only about ${count.words} words of your own fit ${quote(note || i.req.product?.name || 'this video')}. Tell one real story for it, or add a fact, and it will be longer.`)
   const planned = { planWords: count.words, planSentences: count.sentences ?? 0, beatPlan, allowRepeats, questionsLeft: left }
   // Not one true line of hers to say, and no question left: the one case with no script.
-  if (!beatPlan.beats.some((b) => b.role !== 'cta')) return { ...base, ...planned, plan: { action: 'stop', reason: 'no_material', missing } }
+  if (!beatPlan.beats.some((b) => b.role !== 'cta')) {
+    // QE v2 CARD STOP (3.L): the would-be questions go back with the stop under their real keys, so her answers save like any other.
+    const retry = [...qs]
+    if (!retry.length) for (const q of [i.req.product ? productMomentQuestion(i.req) : null, firstStoryQuestion(i.req)]) if (q && !retry.some((x) => x.key === q.key)) retry.push(q)
+    return { ...base, ...planned, plan: { action: 'stop', reason: 'no_material', missing, ...(retry.length ? { retry: retry.slice(0, FINAL_MAX_QUESTIONS) } : {}) } }
+  }
   const from = beatPlan.beats.some((b) => b.role !== 'product' && b.role !== 'cta') ? 'material' as const : 'product_facts' as const
   return { ...base, ...planned, plan: { action: 'write', story: beatPlan.lead, from, ...(missing.length ? { short: true, missing, ...(offTopic ? { off_topic: true } : {}) } : {}) } }
 }
@@ -2159,4 +2164,21 @@ export function hookStrong(h: string): boolean {
 /** The hook count, and how many are strong. */
 export function hookReport(hooks: readonly string[]): { options: number; strong: number; topic_questions: number } {
   return { options: hooks.length, strong: hooks.filter(hookStrong).length, topic_questions: hooks.filter((h) => /\?\s*$/.test(h)).length }
+}
+
+/**
+ * QE v2 final-path stop body (contract docs/notes/qe-v2-contract.md §4 and §6). Every final-path 409 carries `final_writer: true`.
+ * The card stop (3.L) puts each would-be question first in `next_steps` as `{kind: 'question', field, suggestion, quick?, where}`
+ * with `retry_asks: true`: `field` is the real `mn:fo:` key, so her answer goes back in `readiness_answers[field]` and saves to
+ * creator_knowledge (source 'asked') like any answer, counted in the cap of 3. With no question, the body is the plain stop.
+ */
+export function finalStopBody(steps: readonly FoNextStep[], o: { thin?: boolean; reason: string; missing?: readonly string[]; retry?: readonly FoQuestion[] }): Record<string, unknown> {
+  const body = thinStopBody(steps, o.thin === true)
+  const retry = (o.retry ?? []).slice(0, FINAL_MAX_QUESTIONS)
+  if (retry.length) {
+    const qSteps = retry.map((q) => ({ kind: 'question', field: q.key, suggestion: q.question, ...(q.quick?.length ? { quick: [...q.quick] } : {}), where: { path: '/v2', label: 'Answer and try again' } }))
+    body.next_steps = [...qSteps, ...steps]
+    body.remedies = [...qSteps.map((x) => `${x.suggestion} (${x.where.label})`), ...(body.remedies as string[])]
+  }
+  return { ...body, stop_reason: o.reason, ...(o.missing?.length ? { missing: [...o.missing] } : {}), final_writer: true, ...(retry.length ? { retry_asks: true } : {}) }
 }
