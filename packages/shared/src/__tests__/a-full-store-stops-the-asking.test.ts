@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nextQuestionByDeficit, storeGap } from '../questionDeficit'
+import { nextQuestionByDeficit } from '../questionDeficit'
 import { nextQuestion, CREATOR_QUESTIONS } from '../creatorQuestions'
 
 describe('nextQuestionByDeficit — ask about what the store lacks', () => {
@@ -70,21 +70,3 @@ describe('nextQuestionByDeficit — ask about what the store lacks', () => {
   })
 })
 
-describe('storeGap — name the gap, never a target number', () => {
-  it('names the first empty kind', () => {
-    expect(storeGap({ opinion: 3, experience: 0, framework: 2, claim: 1 })).toBe('experience')
-  })
-
-  it('returns null when nothing is empty', () => {
-    expect(storeGap({ opinion: 1, experience: 1, framework: 1, claim: 1 })).toBeNull()
-  })
-
-  it('returns null when the store could not be read', () => {
-    expect(storeGap(null)).toBeNull()
-    expect(storeGap(undefined)).toBeNull()
-  })
-
-  it('an absent key counts as empty', () => {
-    expect(storeGap({ opinion: 5 })).toBe('experience')
-  })
-})
