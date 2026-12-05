@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { simRequest, newState, skipAnswerer, type SimCreator, type SimRequest, type SimResult } from './finalSim'
-import { finishScript, askOf, howToLine, numbersNotInSource, classifyRequest, saysBeat, requestNeed, requestAnswerer, brokenSentence, clippedLine, sceneOnly, subjectAndVerb, FINAL_MAX_QUESTIONS, type BeatPlan, type PlanBeat } from '../finalWriter'
+import { finishScript, askOf, howToLine, numbersNotInSource, classifyRequest, saysBeat, requestNeed, requestAnswerer, listOrdinal, planLineHooks, brokenSentence, clippedLine, sceneOnly, subjectAndVerb, FINAL_MAX_QUESTIONS, type BeatPlan, type PlanBeat } from '../finalWriter'
 import type { WriterItem } from '../factsOnly'
 import { polishFactsOnly } from '../factsOnly'
 
@@ -282,5 +282,58 @@ describe('the 12b: a how-to needs her steps, a told story has led, tighter fit, 
       expect(clippedLine(h) || sceneOnly(h) || !subjectAndVerb(h) || /^and\b/i.test(h), `request ${n}: hook "${h}"`).toBe(false)
     }
     expect(hooks).toBeGreaterThan(300)
+  })
+})
+
+describe('the 12c: listed ordinals in order, and plan-line hooks held like every hook', () => {
+  const plan = (texts: string[]): BeatPlan => ({ beats: texts.map((t, n) => ({ n, role: 'fact', text: t, source: `s${n}` })), lead: null, words: 0 } as unknown as BeatPlan)
+  const say = (texts: string[], lines: string[]) => finishScript(lines.map((l, i) => ({ section: i ? 'Payoff' : 'Hook', line: l, source_ids: [] })), plan(texts)).beats.map((b) => String(b.line))
+  it('request 95: second, third, first is said first, second, third', () => {
+    const t = ['The first mistake new plant owners make is watering on a schedule.', 'The second mistake is choosing a pot with no drainage hole.', 'The third mistake is moving a plant every few days.']
+    expect(say(t, [t[1]!, t[2]!, t[0]!])).toEqual(t)
+  })
+  it('request 112: a how-to does not open on "The second mistake"; her sentence is said without its place', () => {
+    const t = ['The second mistake is sending invoices with no due date.', 'To send an invoice that gets paid: first put the due date at the top, then send it the same day you finish.']
+    const out = say(t, t)
+    expect(out[0]).toBe('One mistake is sending invoices with no due date.')
+    expect(out.join(' ')).not.toMatch(/\bthe second mistake\b/i)
+  })
+  it('a list sentence that is not hers and has no earlier items is dropped', () => {
+    const out = say(['I keep a sheet.'], ['I keep a sheet.', 'The third step is filing it.'])
+    expect(out).toEqual(['I keep a sheet.'])
+  })
+  const scripts = [...RUNS, ...SKIPPED].filter((x) => x.res.result === 'script')
+  it('across every fixture request: list ordinals run in order with no earlier item missing, and no hook names a later place', () => {
+    let lists = 0
+    for (const { n, res } of scripts) {
+      const sents = res.lines.flatMap((l) => l.split(SENT)).map((x) => x.trim()).filter(Boolean)
+      const byNoun = new Map<string, number[]>()
+      for (const s of sents) { const o = listOrdinal(s); if (o) byNoun.set(o.noun, [...(byNoun.get(o.noun) ?? []), o.k]) }
+      for (const [noun, ks] of byNoun) {
+        lists++
+        expect(ks, `request ${n}: ${noun}`).toEqual([...ks].sort((a, b) => a - b))
+        expect(ks, `request ${n}: ${noun} starts after its first item`).toEqual(ks.map((_, i) => i + 1))
+      }
+      for (const h of res.hooks) expect(listOrdinal(h)?.k ?? 1, `request ${n}: hook "${h}"`).toBe(1)
+    }
+    expect(lists).toBeGreaterThan(0)
+  })
+  it('across every fixture request: the plan-line hook passes the number, ordinal and cut checks', () => {
+    let hooks = 0
+    for (const { n, res } of scripts) {
+      if (!res.plan) continue
+      for (const h of planLineHooks(res.plan)) {
+        hooks++
+        const src = res.plan.beats.find((b) => b.text.split(SENT).some((x) => x.trim() === h))
+        expect(src, `request ${n}: "${h}" is one sentence of hers`).toBeTruthy()
+        expect(numbersNotInSource(h, [src!.text]), `request ${n}: "${h}"`).toEqual([])
+        expect(brokenSentence(h) || clippedLine(h) || sceneOnly(h) || !subjectAndVerb(h) || /^and\b/i.test(h) || (listOrdinal(h)?.k ?? 1) > 1, `request ${n}: "${h}"`).toBe(false)
+      }
+    }
+    expect(hooks).toBeGreaterThan(100)
+  })
+  it('the edge fallback uses the checked plan-line hook, not her first line as it stands', () => {
+    expect(EDGE).toContain('bpo.hook_options = planLineHooks(fwPlan)')
+    expect(EDGE).not.toContain('bpo.hook_options = [planLines[0]!.line]')
   })
 })
