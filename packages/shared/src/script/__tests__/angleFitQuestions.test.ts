@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { pickAngleCards, angleCardsRecord, ANGLE_IDS, ANGLE_SPECS, GOAL_ANGLES, angleCandidates } from '../angleFit'
-import { usefulQuestions, candidatesFromNeedCheck, questionNecessity, questionUse, isForbiddenPiece } from '../questionUsefulness'
+import { isForbiddenPiece } from '../questionUsefulness'
 import { HOOK_SHAPE_IDS } from '../hooks/hookShapes'
 import { needCheck } from '../itemFormat'
 
@@ -48,34 +48,3 @@ describe('angle fit', () => {
   })
 })
 
-describe('question usefulness', () => {
-  it('ranks story, product slot, profile; max three; all skippable', () => {
-    const nc = needCheck({ voiceCard: false, exemplars: 0, storyIds: [], kind: 'PHYSICAL_PRODUCT', productItems: [], nicheFindings: 0, pillars: [], pillarMatched: false, urgencyFact: false })
-    const qs = usefulQuestions({
-      candidates: candidatesFromNeedCheck(nc.ask, ['what_it_is', 'show_it']),
-      required: ['story', 'what_it_is', 'show_it'], onFile: [],
-    })
-    expect(qs.map((q) => q.kind)).toEqual(['story', 'product_slot', 'product_slot'])
-    expect(qs.every((q) => q.skippable)).toBe(true)
-  })
-  it('skips pieces on file, not required, dates and scarcity; profile once', () => {
-    const qs = usefulQuestions({
-      candidates: [
-        { kind: 'product_slot', piece: 'close', fallback: 'general' },
-        { kind: 'product_slot', piece: 'proof', fallback: 'general' },
-        { kind: 'niche', piece: 'launch_date', fallback: 'general' },
-        { kind: 'product_slot', piece: 'scarcity', fallback: 'general' },
-        { kind: 'profile', piece: 'profile', fallback: 'general' },
-      ],
-      required: ['close'], onFile: ['close'], profileAsked: true,
-    })
-    expect(qs).toEqual([])
-    expect(isForbiddenPiece('event_date')).toBe(true)
-  })
-  it('records necessity and use without text', () => {
-    const qs = usefulQuestions({ candidates: [{ kind: 'story', piece: 'story', fallback: 'invented' }], required: ['story'], onFile: [] })
-    expect(questionNecessity(qs).avoided_invented).toBe(1)
-    const use = questionUse({ story: 'The garage froze my wax overnight', other: 'unrelated tangent here' }, ['The garage froze my wax solid overnight.'])
-    expect(use).toEqual({ answered: 2, skipped: 0, used: 1, used_keys: ['story'] })
-  })
-})

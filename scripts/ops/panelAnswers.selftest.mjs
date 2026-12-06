@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { panel14Answers, isFactsOnlyStop, fixtureAnswers, skipAnswers, panelAnswerMode, panelPlanB, panelQuestionUse, questionRecord, questionSummary, ANSWER_KEY_FOR_FIELD, PANEL_SKIP_ANSWER } from './panelRun.mjs'
 import { panelQuestions } from './exportPanel.mjs'
+import { panelSkipPath, panelFilterFromEnv } from './panelRun.mjs'
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/fictional-panel.json', import.meta.url), 'utf8'))
 
@@ -118,3 +119,72 @@ console.log('panel14 answers selftest: ok')
   if (abk(qClay, clay, null) !== a2) throw new Error('answerByKind routes piece questions to the fixture')
   console.log('panel answers selftest (piece answers per creator): ok')
 }
+{
+  // Phase 2 run: the two writers alternate request by request; timeouts are counted apart from failures.
+  const { writerVariants, isTimeoutStatus } = await import('./panelRun.mjs')
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  if (!same(writerVariants({}), [{ suffix: '', writer: 'default' }])) throw new Error('no setting: one batch, the flags decide')
+  if (!same(writerVariants({ PANEL_WRITER: 'old' }), [{ suffix: '', writer: 'old' }])) throw new Error('old: one batch, old writer')
+  if (!same(writerVariants({ PANEL_WRITER: 'alternate' }), [{ suffix: '-a', writer: 'old' }, { suffix: '-b', writer: 'default' }])) throw new Error('alternate: old first as -a, then the flags as -b')
+  for (const st of [504, 502, 408, 0, 546]) if (!isTimeoutStatus(st)) throw new Error(`status ${st} is a timeout, not a writer failure`)
+  for (const st of [200, 409, 500, 422]) if (isTimeoutStatus(st)) throw new Error(`status ${st} is not a timeout`)
+  console.log('panel answers selftest (writer variants, timeouts): ok')
+}
+{
+  // After a timeout the runner collects the script the function saved; the timeout still counts.
+  const { collectSavedScript } = await import('./panelRun.mjs')
+  const fake = (rowsByCall) => { let call = 0; const q = { select: () => q, eq: () => q, gte: () => q, order: () => q, limit: async () => ({ data: rowsByCall[Math.min(call++, rowsByCall.length - 1)] }) }; return { from: () => q, calls: () => call } }
+  const noSleep = async () => {}
+  const saved = { id: 'g1', blueprint: { script: [{ line: 'My first kiln load came out with every mug glued to the shelf.' }] } }
+  const a = fake([[], [], [saved]])
+  const got = await collectSavedScript(a, 'owner', Date.now(), { waitMs: 50_000, everyMs: 10_000, sleep: noSleep })
+  if (got?.id !== 'g1' || a.calls() !== 3) throw new Error('the saved script is collected once it appears')
+  const b = fake([[]])
+  if (await collectSavedScript(b, 'owner', Date.now(), { waitMs: 30_000, everyMs: 10_000, sleep: noSleep }) !== null) throw new Error('nothing saved in time: null, the request stays a timeout')
+  const c = fake([[{ id: 'g2', blueprint: { script: [] } }]])
+  if (await collectSavedScript(c, 'owner', Date.now(), { waitMs: 10_000, everyMs: 10_000, sleep: noSleep }) !== null) throw new Error('a generation with no script is not a collected script')
+  console.log('panel answers selftest (collect after timeout): ok')
+}
+
+// ── Final writer sets (owner, 4 Dec): the merged fixture, her own answers per request, and how a request ended.
+{
+  const { loadPanelFixture, mergePanelSets } = await import('./panelFixture.mjs')
+  const { simAnswer, answerByKind, finalOutcome, finalOutcomeSummary, panelSelection } = await import('./panelRun.mjs')
+  const merged = loadPanelFixture()
+  // The base requests keep their numbers; the new ones follow.
+  assert.equal(merged.requests.length, fixture.requests.length + 44)
+  fixture.requests.forEach((r, n) => assert.equal(merged.requests[n].id, r.id))
+  assert.equal(merged.requests[fixture.requests.length].id, 'panel-94')
+  assert.deepEqual(panelSelection(merged, { range: '94-95' }), [93, 94])
+  // Rich creators hold about 34 rows, thin ones under 10; Quiet Loom stays the 2-row extreme.
+  const rowsOf = (c) => c.stories.length
+  for (const k of merged.sets.rich) assert.ok(rowsOf(merged.creators.find((c) => c.key === k)) >= 30 && rowsOf(merged.creators.find((c) => c.key === k)) <= 38, `${k} is rich`)
+  for (const k of merged.sets.thin) assert.ok(rowsOf(merged.creators.find((c) => c.key === k)) < 10, `${k} is thin`)
+  assert.ok(merged.creators.some((c) => c.key === 'quiet-loom'))
+  // A base creator is never replaced by the sets file.
+  assert.equal(mergePanelSets(fixture, { creators: [{ key: 'mayas-coffee', stories: [] }], requests: [] }).creators.length, fixture.creators.length)
+  // Her answer is the one written for THIS request and THIS question; anything else is a skip (never a guess by kind).
+  const thinC = merged.creators.find((c) => c.key === merged.sets.thin[0])
+  const [note, mine] = Object.entries(thinC.sim_answers).find(([, v]) => typeof v.request === 'string')
+  assert.equal(simAnswer({ field: 'mn:fo:request:x', kind: 'opinion', question: '?' }, thinC, { note }), mine.request)
+  assert.equal(answerByKind({ field: 'mn:fo:request:x', kind: 'opinion', question: '?' }, thinC, { note }), mine.request)
+  assert.equal(answerByKind({ field: 'mn:fo:story:x', kind: 'story', question: '?' }, thinC, { note: 'a note with no answers on file' }), null)
+  // How a request ended: a script, a question waiting, or nothing (the gate is 0).
+  const script = finalOutcome({ status: 200, json: {} }, { final_note: { short: true, under_bar: true, missing: ['x'] }, facts_only: { fallbacks: [{ reason: 'time_guard' }], from_plan: true, hooks: { options: 6, strong: 4 } } }, ['a line'])
+  assert.deepEqual([script.result, script.short, script.missing, script.fallbacks, script.hooks.strong], ['script', true, 1, ['time_guard'], 4])
+  const question = finalOutcome({ status: 409, json: { code: 'NEEDS_STORY', questions: [{ field: 'f', question: 'q' }] } }, null, [])
+  assert.equal(question.result, 'question')
+  const none = finalOutcome({ status: 504, json: null }, null, [])
+  assert.equal(none.result, 'none')
+  const sum = finalOutcomeSummary([{ ...script, questions_asked: 2, rounds: 1 }, question, none])
+  assert.deepEqual([sum.requests, sum.scripts, sum.questions_waiting, sum.no_result, sum.short_with_note, sum.strong_hooks, sum.fallbacks.time_guard, sum.questions_asked], [3, 1, 1, 1, 1, 4, 1, 2])
+  console.log('panel final sets: ok')
+}
+
+// The 12: the skip path is every 5th request, unless the run keeps a request off it.
+assert.equal(panelSkipPath(29), true)
+assert.equal(panelSkipPath(28), false)
+assert.equal(panelSkipPath(29, panelFilterFromEnv({}, 'panel,panel-no-skip:30')), false)
+assert.equal(panelSkipPath(94, panelFilterFromEnv({}, 'panel,panel-no-skip:30')), true)
+assert.equal(panelSkipPath(94, panelFilterFromEnv({}, 'panel,panel-no-skip')), false)
+assert.deepEqual(panelFilterFromEnv({}, 'panel,panel-range:30+63').noSkip, undefined)

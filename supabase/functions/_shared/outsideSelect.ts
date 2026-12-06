@@ -122,6 +122,20 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '')
  * order preserved. Verification: research is sourced, trends are measured from
  * the library, niche notes and moments are corpus/search, Reddit is audience.
  */
+/**
+ * The request's angle as words the picker can read. The angle arrives as an
+ * object ({ kind, gist }); turned into a string as it is, it reads
+ * "[object Object]". Its kind and gist are the words. A plain string passes through.
+ */
+export function angleRequestText(angle: unknown): string {
+  if (typeof angle === 'string') return angle.trim()
+  if (!angle || typeof angle !== 'object') return ''
+  const a = angle as { kind?: unknown; gist?: unknown }
+  const kind = typeof a.kind === 'string' ? a.kind.replace(/_/g, ' ').trim() : ''
+  const gist = typeof a.gist === 'string' ? a.gist.trim() : ''
+  return [kind, gist].filter(Boolean).join(' ')
+}
+
 export function pickOutsideForWriter<N, T, M, R, D>(lists: OutsideLists<N, T, M, R, D>, topicTexts: readonly string[], opts: OutsideSelectOptions = {}): { lists: OutsideLists<N, T, M, R, D>; record: OutsideSelected } {
   const items: OutsideItem[] = []
   const add = (prefix: string, rows: readonly unknown[], text: (r: Record<string, unknown>) => string, verification: OutsideVerification) => {

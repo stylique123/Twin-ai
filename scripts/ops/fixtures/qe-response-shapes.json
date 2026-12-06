@@ -1,0 +1,301 @@
+{
+  "_about": "QE v2 contract fixtures (docs/notes/qe-v2-contract.md). One example of each generate-blueprint response the app must render. Field names read from main at 9aa1a852. Wording is the server's own copy; no creator text. Fields marked in _pending are NOT sent by 9aa1a852 yet: the backend must add them (the app treats them as optional).",
+  "_source_commit": "9aa1a852",
+  "_pending": {
+    "final_writer_on_409": "Every final-path 409 body carries final_writer: true (design 3.E-1). 9aa1a852 sends it only inside the 200 blueprint (blueprint.facts_only.final_writer).",
+    "retry_asks": "Card-stop body carries retry_asks: true and next_steps of kind 'question' with field = the question key (design 3.L). Backend lands this first.",
+    "request_note": "Worker payload field final_note (the request note, a string; factsOnlyGateExtras) is renamed request_note, so blueprint.final_note is only ever the object.",
+    "update_stop": "An update request ('what changed?') with nothing new on file ends as a stop whose next_steps carry the 'what changed' question as kind:'question' + field, with retry_asks: true. Key and stop_reason are proposed here; the backend confirms or changes them in this file first."
+  },
+  "question_round": {
+    "status": 409,
+    "body": {
+      "code": "NEEDS_STORY",
+      "check_status": "needs_answers",
+      "facts_only": true,
+      "ask_first": true,
+      "tier": "gaps",
+      "can_skip": true,
+      "skip_label": "Skip and write now",
+      "error": "A few specific questions first. You can skip them and write now.",
+      "questions": [
+        {
+          "field": "mn:fo:piece:s1:moment",
+          "kind": "story",
+          "question": "What happened the first time you tried it?"
+        },
+        {
+          "field": "mn:fo:request:changed",
+          "kind": "opinion",
+          "question": "Did it change how you work now?",
+          "quick": [
+            "Yes",
+            "No"
+          ]
+        }
+      ],
+      "asked_so_far": 2,
+      "max_questions": 3,
+      "final_writer": true
+    },
+    "next_request_must_send": {
+      "fo_asked": 2,
+      "readiness_answers": {
+        "mn:fo:piece:s1:moment": "<her answer>",
+        "mn:fo:request:changed": "Yes"
+      }
+    }
+  },
+  "skip": {
+    "_about": "What the app sends when she taps 'Skip and write now'. The response is a normal 200 script (see script_with_note) or, if nothing true is on file, message_only.",
+    "request": {
+      "skip_questions": true,
+      "fo_asked": 2
+    }
+  },
+  "script_with_note": {
+    "status": 200,
+    "body": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "blueprint": {
+        "script": [
+          {
+            "beat": "hook",
+            "line": "<her line>"
+          },
+          {
+            "beat": "body",
+            "line": "<her line>"
+          }
+        ],
+        "hook_options": [
+          "<her line>"
+        ],
+        "final_note": {
+          "short": true,
+          "under_bar": true,
+          "missing": [
+            "Only about 30 words of your own fit this request. Tell one real story for it, or add a fact, and it will be longer."
+          ]
+        },
+        "facts_only": {
+          "final_writer": true,
+          "short": true,
+          "under_bar": true,
+          "missing": [
+            "Only about 30 words of your own fit this request. Tell one real story for it, or add a fact, and it will be longer."
+          ]
+        }
+      }
+    }
+  },
+  "message_only": {
+    "status": 409,
+    "body": {
+      "code": "NEEDS_STORY",
+      "check_status": "needs_answers",
+      "facts_only": true,
+      "error": "Not enough of your own material for this request yet, so nothing was written. Here is what would let Twin write it.",
+      "questions": [],
+      "next_steps": [
+        {
+          "kind": "story",
+          "suggestion": "Tell one real story of yours about this topic.",
+          "where": {
+            "path": "/brain",
+            "label": "My Twin"
+          }
+        },
+        {
+          "kind": "video",
+          "suggestion": "Make a video where you tell it, then try again.",
+          "where": {
+            "path": "/v2",
+            "label": "Create"
+          }
+        }
+      ],
+      "remedies": [
+        "Tell one real story of yours about this topic. (My Twin)",
+        "Make a video where you tell it, then try again. (Create)"
+      ],
+      "stop_reason": "no_material",
+      "missing": [
+        "A real story of yours for this request"
+      ],
+      "final_writer": true
+    }
+  },
+  "angle_choice": {
+    "_about": "Angles come from mode:'idea_questions' (readIdeaParagraph). The pick rides the build request as body.angle; the server stores it as blueprint.angle_choice.",
+    "angles_response": {
+      "status": 200,
+      "body": {
+        "questions": [],
+        "purpose": null,
+        "angles": [
+          {
+            "kind": "story",
+            "label": "Your story",
+            "gist": "Tell what happened when you started"
+          },
+          {
+            "kind": "how_to",
+            "label": "How it works",
+            "gist": "Show it step by step"
+          },
+          {
+            "kind": "myth",
+            "label": "A common mistake",
+            "gist": "What most people get wrong about it"
+          }
+        ]
+      }
+    },
+    "request": {
+      "angle": {
+        "kind": "story",
+        "gist": "Tell what happened when you started",
+        "offered": [
+          "story",
+          "how_to",
+          "myth"
+        ]
+      }
+    },
+    "stored_as": {
+      "angle_choice": {
+        "kind": "story",
+        "gist": "Tell what happened when you started",
+        "offered": [
+          "story",
+          "how_to",
+          "myth"
+        ]
+      }
+    }
+  },
+  "card_stop": {
+    "_about": "Card stop with retry_asks (design 3.L). The app shows the kind:'question' steps as questions and sends each answer under its field in readiness_answers.",
+    "status": 409,
+    "body": {
+      "code": "NEEDS_STORY",
+      "check_status": "needs_answers",
+      "facts_only": true,
+      "error": "Not enough of your own material for this request yet, so nothing was written. Here is what would let Twin write it.",
+      "questions": [],
+      "next_steps": [
+        {
+          "kind": "question",
+          "field": "mn:fo:piece:s1:moment",
+          "suggestion": "What happened the first time you tried it?",
+          "where": {
+            "path": "/v2",
+            "label": "Answer and try again"
+          }
+        },
+        {
+          "kind": "question",
+          "field": "mn:fo:request:changed",
+          "suggestion": "Did it change how you work now?",
+          "quick": [
+            "Yes",
+            "No"
+          ],
+          "where": {
+            "path": "/v2",
+            "label": "Answer and try again"
+          }
+        },
+        {
+          "kind": "product_fact",
+          "suggestion": "Add one fact about the product to its page.",
+          "where": {
+            "path": "/products",
+            "label": "Product Library"
+          }
+        },
+        {
+          "kind": "video",
+          "suggestion": "Make a video where you tell it, then try again.",
+          "where": {
+            "path": "/v2",
+            "label": "Create"
+          }
+        }
+      ],
+      "remedies": [
+        "What happened the first time you tried it? (Answer and try again)",
+        "Did it change how you work now? (Answer and try again)",
+        "Add one fact about the product to its page. (Product Library)",
+        "Make a video where you tell it, then try again. (Create)"
+      ],
+      "stop_reason": "card_stop",
+      "missing": [
+        "A real story of yours for this product"
+      ],
+      "final_writer": true,
+      "retry_asks": true
+    },
+    "next_request_must_send": {
+      "readiness_answers": {
+        "mn:fo:piece:s1:moment": "<her answer>",
+        "mn:fo:request:changed": "Yes"
+      }
+    }
+  },
+  "worker_payload_rename": {
+    "_about": "Not a response the app reads. Recorded so neither side reuses the name.",
+    "before": {
+      "final_note": "<the request note, string>"
+    },
+    "after": {
+      "request_note": "<the request note, string>"
+    }
+  },
+  "update_stop": {
+    "_about": "Update request ('what's new with X?') where Twin does not know what changed. A stop with next steps, which the app shows as a question (same reader as card_stop). Never a dead end.",
+    "status": 409,
+    "body": {
+      "code": "NEEDS_STORY",
+      "check_status": "needs_answers",
+      "facts_only": true,
+      "error": "Not enough of your own material for this request yet, so nothing was written. Here is what would let Twin write it.",
+      "questions": [],
+      "next_steps": [
+        {
+          "kind": "question",
+          "field": "mn:fo:update:what_changed",
+          "suggestion": "What changed? Tell Twin the one thing that is new since last time.",
+          "where": {
+            "path": "/v2",
+            "label": "Answer and try again"
+          }
+        },
+        {
+          "kind": "video",
+          "suggestion": "Make a video where you tell it, then try again.",
+          "where": {
+            "path": "/v2",
+            "label": "Create"
+          }
+        }
+      ],
+      "remedies": [
+        "What changed? Tell Twin the one thing that is new since last time. (Answer and try again)",
+        "Make a video where you tell it, then try again. (Create)"
+      ],
+      "stop_reason": "update_unknown",
+      "missing": [
+        "What changed since last time"
+      ],
+      "final_writer": true,
+      "retry_asks": true
+    },
+    "next_request_must_send": {
+      "readiness_answers": {
+        "mn:fo:update:what_changed": "<her answer>"
+      }
+    }
+  }
+}

@@ -95,7 +95,7 @@ export const REGISTRY = {
   'script/questionLadder.ts': {
     symbols: ['LADDER'],
     why: 'Create flow spec v4 Part 7: the story question engine core (ladder, anchored templates, validation). '
-      + 'The ladder and validator are read by questionUsefulness.ts (angle questions, ANGLE_LADDER_ON). LADDER stays unread by name (read through the module).',
+      + 'Its only caller (the angle-question ladder, ANGLE_LADDER_ON) was removed in QE v2 lane B (#4); wiring-ledger row 4.3a marks it an orphan. LADDER stays unread by name.',
   },
   'outcomeLog.ts': {
     symbols: ['listPostAttributions', 'mintPostAttribution', 'listDnaClaims'],

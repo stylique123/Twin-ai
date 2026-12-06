@@ -117,16 +117,9 @@
     },
     {
       "id": "4.3a",
-      "feature": "Question ladder (angle questions, ANGLE_LADDER_ON, default off)",
-      "consumer": "packages/shared/src/script/questionUsefulness.ts",
-      "symbol": "validateLadderQuestion",
-      "mustContain": ["nextBeat(", "ladderTemplate("]
-    },
-    {
-      "id": "4.3b",
-      "feature": "storeGap",
+      "feature": "Question ladder (questionLadder.ts). Its only caller, the angle-question ladder (ANGLE_LADDER_ON), was removed in QE v2 lane B (#4)",
       "status": "orphan",
-      "symbol": "storeGap"
+      "symbol": "validateLadderQuestion"
     }
   ]
 }

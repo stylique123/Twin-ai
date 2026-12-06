@@ -38,6 +38,7 @@ import { panelFinalPass } from '../generated/panelFinalPass.js'
 import { setUrlSafeSplitting } from '../generated/urlSafe.js'
 import { scriptCleanupV1, finalPassCuts } from '../generated/scriptCleanupV1.js'
 import { writerItems, styleItems, backgroundItems, traceAndCut, traceHooks, polishFactsOnly, scriptThin, finalCheck } from '../generated/factsOnly.js'
+import { checkAgainstPlan, finalScriptThin, finishScript, type BeatPlan } from '../generated/finalWriter.js'
 
 const PANEL_STORY_ORIGINS = new Set(['her_story', 'her_answer'])
 /** ⚖️ PANEL FINAL PASS (panel 13b, 9 Nov). Runs right after the QC, only when
@@ -109,6 +110,38 @@ export function applyFactsOnly(bp: Record<string, unknown>, extra: Record<string
     // Panel 14 fixes 2 and 4: another product's facts and words stay out, the
     // hook traces like any line, then the quality cleanup (cuts only).
     const opts = { style, background, names, hasProduct: typeof extra.target_product_id === 'string' && extra.target_product_id !== '', targetProductId: target, products }
+    // FINAL_WRITER: the one check, the same as on the edge, against the plan the
+    // edge built. The worker's polish can change a line after the edge's check;
+    // it is read again here. Never fewer lines than the server approved.
+    const plan = extra.final_writer === true ? rec(extra.final_plan) as unknown as BeatPlan : null
+    if (plan && Array.isArray(plan.beats)) {
+      const fwTarget = typeof plan.product === 'string' && plan.product ? plan.product : target
+      const finOpts = { rested: Array.isArray(extra.final_rested) ? extra.final_rested.map(String) : [], recentOpenings: Array.isArray(extra.final_openings) ? extra.final_openings.map(String) : [], requiredLines: Array.isArray(extra.final_required) ? extra.final_required.map(String) : [], productName: products.find((p) => p.id === fwTarget)?.name ?? null }
+      const ckOpts = { targetProductId: fwTarget, products, styleTexts: style.map((x) => x.text), profileTexts: items.filter((it) => it.profile).map((it) => it.text), note: typeof extra.request_note === 'string' ? extra.request_note : typeof extra.final_note === 'string' ? extra.final_note : '', requiredLines: Array.isArray(extra.final_required) ? extra.final_required.map(String) : [] }
+      let ck = checkAgainstPlan(bp.script as Array<Record<string, unknown>>, plan, items, ckOpts)
+      let checked = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>, { keepOrdinals: true }).beats, plan, finOpts).beats
+      const thinW = scriptThin(checked as Array<{ line?: unknown; section?: unknown }>)
+      const approvedW = approved ? scriptThin(approved.script as Array<{ line?: unknown }>) : null
+      // Never fewer lines than the server approved, and never an unchecked line:
+      // when the worker's result is thin or shorter, the SERVER's lines are put
+      // through the same check and that result is used if it is longer. The
+      // server's script is never restored as it stood.
+      let rechecked: { worker_words: number; worker_lines: number; server_lines: number; used: 'server_rechecked' | 'worker' } | null = null
+      // Thin on the final path: under 40 spoken words or under 3 spoken sentences.
+      if (approved && approvedW && (finalScriptThin(checked as Array<{ line?: unknown; section?: unknown }>).thin || thinW.lines < approvedW.lines)) {
+        const ckS = checkAgainstPlan(approved.script as Array<Record<string, unknown>>, plan, items, ckOpts)
+        const serverChecked = finishScript(polishFactsOnly(ckS.beats as Array<Record<string, unknown> & { line?: unknown }>, { keepOrdinals: true }).beats, plan, finOpts).beats
+        const thinS = scriptThin(serverChecked as Array<{ line?: unknown; section?: unknown }>)
+        const useServer = thinS.lines > thinW.lines || (thinS.lines === thinW.lines && thinS.words > thinW.words)
+        if (useServer) { ck = ckS; checked = serverChecked }
+        rechecked = { worker_words: thinW.words, worker_lines: thinW.lines, server_lines: approvedW.lines, used: useServer ? 'server_rechecked' : 'worker' }
+      }
+      bp.script = checked
+      resyncShotListToScript(bp)
+      bp.facts_only = { ...rec(bp.facts_only), worker: { final_writer: true, final_check: ck.record, ...(rechecked ? { rechecked_server_script: rechecked } : {}) } }
+      console.log(JSON.stringify({ event: 'final_writer_check', where: 'worker', generation_id: generationId, cut: ck.record.cut, replaced: ck.record.replaced, restored: ck.record.restored, lengthened: ck.record.lengthened, words: ck.record.words, rechecked_server_script: rechecked?.used ?? null }))
+      return
+    }
     const r = traceAndCut(bp.script as Array<Record<string, unknown>>, items, { ...opts, strictHook: true })
     const pol = polishFactsOnly(r.beats as Array<Record<string, unknown> & { line?: unknown }>)
     bp.script = pol.beats
@@ -124,8 +157,9 @@ export function applyFactsOnly(bp: Record<string, unknown>, extra: Record<string
     // passes can add lines after the edge's check). Cuts only; logged per line.
     const note = items.find((it) => it.id === 'note')?.text ?? ''
     const storyOf = new Map(Object.entries(rec(extra.facts_only_story_of)).map(([k, v]) => [k, String(v)]))
-    const fc = finalCheck(bp.script as Array<Record<string, unknown>>, items, { note, targetProductId: target, products, centerpieceId: typeof extra.facts_only_centerpiece === 'string' ? extra.facts_only_centerpiece : null, storyOf, answerIds: Array.isArray(extra.facts_only_answer_ids) ? extra.facts_only_answer_ids.map(String) : [] })
-    bp.script = fc.beats
+    const fc = finalCheck(bp.script as Array<Record<string, unknown>>, items, { note, targetProductId: target, products, centerpieceId: typeof extra.facts_only_centerpiece === 'string' ? extra.facts_only_centerpiece : null, storyOf, supportId: typeof extra.facts_only_support === 'string' ? extra.facts_only_support : null, answerIds: Array.isArray(extra.facts_only_answer_ids) ? extra.facts_only_answer_ids.map(String) : [] })
+    // compare-3 last attempt item 3: orphan ordinals renumbered after the cuts.
+    bp.script = polishFactsOnly(fc.beats as Array<Record<string, unknown> & { line?: unknown }>).beats
     resyncShotListToScript(bp)
     const thinF = scriptThin(bp.script as Array<{ line?: unknown; section?: unknown }>)
     // compare-3 proof fix 4 (owner, 27 Nov): the worker never ships fewer
@@ -512,9 +546,18 @@ async function runInventionRecheckOnce(job: Job, deps: RecheckDeps): Promise<Rec
     applyPanelFinalPass(bp, extra, ledger, products, target, generationId)
     applyScriptCleanupV1(bp, extra, ledger, products, generationId)
     applyFactsOnly(bp, extra, ledger, generationId, products, target, approved)
+    // FINAL_WRITER: the model gate only measures (its record is a log; it never
+    // rewrites). The script's check is the final writer's own, which just ran,
+    // so the script is checked.
+    const finalChecked = extra.final_writer === true && rec(rec(rec(bp.facts_only).worker).final_check).lines !== undefined
+    if (finalChecked) bp.check_status = 'checked'
     bp.gate_progress = gateProgress('done', perf?.judge_calls ?? 0, perf?.judge_calls ?? 0, clock())
     await chain
     await deps.saveBlueprint(generationId, bp)
+    if (finalChecked) {
+      console.log(JSON.stringify({ event: 'invention_recheck', generation_id: generationId, outcome: 'measure_only', check_status: 'checked', final_writer: true, before: gate.record.before, ms: gate.record.ms }))
+      return { generation_id: generationId, outcome: 'measure_only', check_status: 'checked', ms: gate.record.ms }
+    }
     console.log(JSON.stringify({ event: 'invention_recheck', generation_id: generationId, outcome: 'measure_only', check_status: 'unchecked', before: gate.record.before, ms: gate.record.ms, judge_calls: perf?.judge_calls ?? 0, escalations: perf?.escalations ?? 0, strong_calls: perf?.strong_calls ?? 0, verdicts: gate.record.verdicts ?? null }))
     return { generation_id: generationId, outcome: 'measure_only', check_status: 'unchecked', ms: gate.record.ms }
   }

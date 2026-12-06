@@ -8,10 +8,10 @@ import { ledgerWithText, assertOutsideRepo, csvCell, gatePending } from './expor
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/fictional-panel.json', import.meta.url), 'utf8'))
 
-// The design: 8 creators, 40 requests plus coverage additions appended at the END (plan v5.1 item I;
+// The design: 9 creators (the ninth, wren-cycles, is the richer one: 12 stories, 3 products), 40 requests plus coverage additions appended at the END (plan v5.1 item I;
 // coverage is checked in panelFixtures.selftest.mjs and templateCoverage.test.ts).
 // The first six creators keep their original four requests (educate, sell/leads, story, thin).
-assert.equal(fixture.creators.length, 8)
+assert.equal(fixture.creators.length, 9)
 assert.ok(fixture.requests.length >= 40)
 // Wrong-product check stays meaningful: Harbor Blend and Night Owl share size and label facts,
 // but each keeps facts the other must not carry.
@@ -30,7 +30,7 @@ for (const c of fixture.creators) {
   if (c.key === 'quiet-loom') assert.equal(c.stories.length, 0, 'quiet-loom has no creator truth on purpose')
   // Richer fixtures: originals (3-4), up to five appended on-topic items, plus up to four
   // "messy" spoken-style items (coach-ana, flowdesk only). Every appended item is marked fictional.
-  else assert.ok(c.stories.length >= 3 && c.stories.length <= 13, `${c.key}: 3-13 stories`)
+  else assert.ok(c.stories.length >= 3 && c.stories.length <= 18, `${c.key}: 3-18 stories`)
   for (const s of c.stories.slice(5)) assert.equal(s.fictional, true, `${c.key}: appended story marked fictional`)
   const messy = c.stories.filter((s) => s.messy)
   if (messy.length) assert.ok(['coach-ana', 'flowdesk'].includes(c.key) && messy.length <= 4, `${c.key}: messy set is small and scoped`)

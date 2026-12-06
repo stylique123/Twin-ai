@@ -159,8 +159,13 @@ export function loopBucket(userId: string): number {
 
 const fence = (label: string, body: string) => `<<<${label}\n${body}\n>>>`
 
-/** The whole block. Empty sections are left out; the structure is always present. */
-export function renderWriterLoop(a: { answers: readonly LoopAnswer[]; pillars: readonly string[]; profile: DurationProfile; voice?: VoiceForWriter | null; painThemes?: readonly string[]; uncapped?: boolean }): string {
+/**
+ * The whole block. Empty sections are left out; the structure is always present,
+ * except with `noStructure` (FINAL_WRITER only; default off = unchanged): a beat
+ * plan sets the order there, so the house structure is left out and the block
+ * may be ''.
+ */
+export function renderWriterLoop(a: { answers: readonly LoopAnswer[]; pillars: readonly string[]; profile: DurationProfile; voice?: VoiceForWriter | null; painThemes?: readonly string[]; uncapped?: boolean; noStructure?: boolean }): string {
   const parts: string[] = []
   const v = a.voice ?? null
   // FACTS_ONLY_WRITER (default off): `uncapped` hands over every sample line and pain theme.
@@ -190,7 +195,7 @@ export function renderWriterLoop(a: { answers: readonly LoopAnswer[]; pillars: r
     parts.push(fence('what her audience struggles with (outside research; topics only)', pains.map((t) => `- ${a.uncapped ? t : t.slice(0, 160)}`).join('\n'))
       + '\nUse one of these only to name the problem (step 2) or shape the hook, in your own words. Never present it as her experience, never quote it, never say "most people", "everyone" or a number about it.')
   }
-  parts.push(renderHouseStructure(a.profile, { noWordBudget: a.uncapped === true }))
+  if (a.noStructure !== true) parts.push(renderHouseStructure(a.profile, { noWordBudget: a.uncapped === true }))
   return parts.join('\n\n')
 }
 

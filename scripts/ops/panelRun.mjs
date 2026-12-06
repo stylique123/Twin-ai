@@ -29,13 +29,13 @@
 import { readFileSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
 import { templateOf } from './templateOf.mjs'
+import { loadPanelFixture } from './panelFixture.mjs'
 import { awaitChecked, backgroundPending, blueprintLoader, checkUnsettled } from './awaitChecked.mjs'
 import { realisticPlan, planSummary, realisticBody, realisticCostReport } from './realisticPanelPlan.mjs'
 
 export const PANEL_SKIP_ANSWER = 'Nothing specific, keep it general.'
 // A request's duration profile (templateData.ts DURATION_PROFILES) sets its target length.
 export const PROFILE_SECONDS = { sprint: 30, standard: 60, deep: 90 }
-const FIXTURE = new URL('./fixtures/fictional-panel.json', import.meta.url)
 
 // ⚖️ MODES (modes harness). A request's mode is its explicit `mode` field:
 // 'reference' (remix a MADE-UP reference stored in the fixture) or 'idea' (the
@@ -85,8 +85,16 @@ export function panelFilterFromEnv(env = process.env, group = '') {
   const repTok = tokens.find((x) => x.startsWith('panel-repeat:'))?.slice('panel-repeat:'.length) ?? ''
   const repeat = repTok.split(/[+;]/).map((x) => Number(x.trim())).filter((x) => Number.isInteger(x) && x >= 1)
   if (repeat.length) out.repeat = repeat
+  // The 12: `panel-no-skip:30+95` keeps those requests (1-based) off the skip path, so a creator with
+  // no material is asked her questions. A bare `panel-no-skip` turns the skip path off for the run.
+  if (tokens.includes('panel-no-skip')) out.noSkip = 'all'
+  const nsTok = tokens.find((x) => x.startsWith('panel-no-skip:'))?.slice('panel-no-skip:'.length) ?? ''
+  const noSkip = nsTok.split(/[+;]/).map((x) => Number(x.trim())).filter((x) => Number.isInteger(x) && x >= 1)
+  if (noSkip.length) out.noSkip = noSkip
   return out
 }
+/** Is this request (0-based fixture index) on the skip path ("Skip and write now")? Every 5th, unless the run says not. */
+export const panelSkipPath = (n, filter = {}) => n % 5 === 4 && filter.noSkip !== 'all' && !(Array.isArray(filter.noSkip) && filter.noSkip.includes(n + 1))
 
 /** Does a `--group=` value ask for the panel (`panel` or any `panel:<mode>` token)? */
 export const isPanelGroup = (group) => String(group ?? '').split(',').map((x) => x.trim()).some((x) => x === 'panel' || x.startsWith('panel:'))
@@ -391,6 +399,59 @@ export function pieceAnswer(q, creator) {
   const v = row?.[piece]
   return typeof v === 'string' && v.trim() ? v : null
 }
+/**
+ * Final writer sets (owner, 4 Dec): the creator's own answer to a final-writer
+ * question, by the question's key, for this request's note (`sim_answers`),
+ * and her story pieces from `piece_answers`. The same table the offline
+ * simulator answers from (finalSim.ts fixtureAnswerer). Null means she skips.
+ */
+export function simAnswer(q, creator, request) {
+  const key = String(q?.field ?? q?.key ?? '')
+  const mine = creator?.sim_answers?.[String(request?.note ?? '')] ?? {}
+  const s = (v) => (typeof v === 'string' && v.trim() ? v : null)
+  if (/^mn:fo:request:.*:again$/.test(key)) return s(mine.request_again) ?? s(mine.request)
+  if (/^mn:fo:request:/.test(key)) return s(mine.request)
+  if (/^mn:fo:piece:[^:]+:more$/.test(key)) return s(mine.more) ?? pieceAnswer(q, creator)
+  if (/^mn:fo:piece:/.test(key)) return pieceAnswer(q, creator)
+  if (/^mn:fo:product:/.test(key)) return s(mine.moment)
+  if (/^mn:fo:story:/.test(key)) return s(mine.story)
+  if (/^mn:fo:opinion:/.test(key)) return s(mine.opinion)
+  if (/^mn:fo:steps:/.test(key)) return s(mine.steps)
+  if (/^mn:fo:product_fact:/.test(key)) return s(mine.product_fact)
+  return s(mine[String(q?.kind ?? '')])
+}
+/**
+ * Never a dead end (owner, 4 Dec): how one request ended. `script` (a spoken
+ * script came back), `question` (a question is waiting for her) or `none`.
+ * With the note of a short script, the fallbacks used and the hook counts.
+ */
+export function finalOutcome(r, bp, lines) {
+  const fo = bp?.facts_only ?? {}
+  const result = lines.length > 0 ? 'script' : r?.status === 409 && r?.json?.code === 'NEEDS_STORY' && (r.json.questions ?? []).length > 0 ? 'question' : 'none'
+  return {
+    result,
+    short: bp?.final_note?.short === true,
+    under_bar: bp?.final_note?.under_bar === true,
+    missing: Array.isArray(bp?.final_note?.missing) ? bp.final_note.missing.length : 0,
+    fallbacks: Array.isArray(fo.fallbacks) ? fo.fallbacks.map((f) => String(f?.reason ?? '')) : [],
+    from_plan: fo.from_plan === true,
+    hooks: fo.hooks ? { options: fo.hooks.options ?? 0, strong: fo.hooks.strong ?? 0 } : null,
+    stop_reason: result === 'none' ? String(r?.json?.stop_reason ?? r?.json?.code ?? r?.status ?? '') : null,
+  }
+}
+/** Batch totals of finalOutcome (counts only). */
+export function finalOutcomeSummary(outs) {
+  const os = outs.filter(Boolean)
+  const count = (f) => os.filter(f).length
+  const by = {}
+  for (const o of os) for (const f of o.fallbacks) by[f] = (by[f] ?? 0) + 1
+  return {
+    requests: os.length, scripts: count((o) => o.result === 'script'), questions_waiting: count((o) => o.result === 'question'), no_result: count((o) => o.result === 'none'),
+    short_with_note: count((o) => o.short), under_bar: count((o) => o.under_bar), from_plan: count((o) => o.from_plan), fallbacks: by,
+    hook_options: os.reduce((a, o) => a + (o.hooks?.options ?? 0), 0), strong_hooks: os.reduce((a, o) => a + (o.hooks?.strong ?? 0), 0),
+    questions_asked: os.reduce((a, o) => a + (o.questions_asked ?? 0), 0), question_rounds: os.reduce((a, o) => a + (o.rounds ?? 0), 0),
+  }
+}
 /** A creator's profile or niche text (never an answer to a material question). */
 export function isProfileText(text, creator) {
   const t = String(text ?? '').trim().toLowerCase()
@@ -405,6 +466,8 @@ export function isProfileText(text, creator) {
  */
 export function answerByKind(q, creator, request) {
   if (!creator) return null
+  // Final writer sets: the answer she would give to THIS question on THIS request, or a skip. Never a guess by kind.
+  if (creator.sim_answers) return simAnswer(q, creator, request)
   const parts = String(q?.field ?? '').split(':')
   // compare-3: a question deepening one piece of a story (mn:fo:piece:<story>:<piece>).
   if (parts[2] === 'piece') return pieceAnswer(q, creator)
@@ -453,7 +516,40 @@ async function signInAs(url, anon, admin, email) {
   return client
 }
 
-export async function runPanel({ url, anon, service, batch, limit = Infinity, paceMs = 15000, filter = panelFilterFromEnv() }) {
+/**
+ * PANEL_WRITER: which writer a batch asks for (test accounts only; the edge ignores it for anyone else).
+ *  - default: whatever the flags give;  - old: the old writer on every request;
+ *  - alternate: EVERY request is run twice, back to back, old writer then the flags' writer, stored as
+ *    two batches `<label>-a` (old) and `<label>-b`. A slow model spell then hits both writers equally.
+ */
+export function writerVariants(env = process.env) {
+  const w = String(env.PANEL_WRITER ?? 'default')
+  if (w === 'alternate') return [{ suffix: '-a', writer: 'old' }, { suffix: '-b', writer: 'default' }]
+  return [{ suffix: '', writer: w === 'old' ? 'old' : 'default' }]
+}
+/** A gateway timeout or a dropped connection is not a writer failure: reported apart, with its time. */
+export const isTimeoutStatus = (status) => status === 504 || status === 502 || status === 408 || status === 0 || status === 546
+
+/**
+ * After a gateway timeout the edge function usually still finishes and saves the script. This waits
+ * for the generation saved for this creator since the request was sent (newest first), so a slow day
+ * still yields a script to compare. Null when none appears in time. The timeout is reported either way.
+ */
+export async function collectSavedScript(admin, ownerId, sinceMs, { waitMs = 150_000, everyMs = 10_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const since = new Date(sinceMs).toISOString()
+  for (let waited = 0; waited <= waitMs; waited += everyMs) {
+    const { data } = await admin.from('generations').select('id, blueprint, created_at').eq('user_id', ownerId).gte('created_at', since).order('created_at', { ascending: false }).limit(1)
+    const g = (data ?? [])[0]
+    if (g?.id && Array.isArray(g.blueprint?.script) && g.blueprint.script.length) return g
+    if (waited + everyMs > waitMs) break
+    await sleep(everyMs)
+  }
+  return null
+}
+
+export async function runPanel({ url, anon, service, batch: batch0, limit = Infinity, paceMs = 15000, filter = panelFilterFromEnv() }) {
+  const variants = writerVariants()
+  let batch = `${batch0}${variants[0].suffix}`
   const viewerArmsOn = panelViewerArmsOn() || filter.viewerArms === true
   const admin = createClient(url, service, { auth: { persistSession: false } })
   const fileId = Number(process.env.PANEL_FILE_ID || 0)
@@ -461,7 +557,7 @@ export async function runPanel({ url, anon, service, batch, limit = Infinity, pa
   const { data: row, error } = await admin.from('test_run_files').select('kind, content').eq('id', fileId).single()
   if (error || !row || row.kind !== 'other') throw new Error(`panel: test_run_files row ${fileId} not found or not kind=other`)
   const accounts = JSON.parse(row.content)
-  const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8'))
+  const fixture = loadPanelFixture()
   const budget = Number(process.env.PANEL_BUDGET_USD || 2.5)
   const qArms = qualityArms(accounts)
   const list = withRepeats(expandQualityArms(panelScenarios(fixture, accounts, limit, filter), qArms), fixture, accounts, filter.repeat ?? [])
@@ -470,9 +566,20 @@ export async function runPanel({ url, anon, service, batch, limit = Infinity, pa
   if (filter.modes.length || filter.range) console.log(`panel ${batch}: subset modes=${filter.modes.join(',') || 'all'} range=${filter.range || 'all'} -> ${list.length} requests, est $${panelEstimate(list.length).toFixed(2)} at $${PANEL_EST_USD_PER_REQUEST}/request`)
   const mode = panelAnswerMode()
   const answersBy = new Map(fixture.creators.map((c) => [c.key, c.answers ?? {}]))
-  const records = []
-  const { data: doneRows } = await admin.from('script_batch_results').select('n').eq('batch', batch).eq('status', 200)
-  const done = new Set((doneRows ?? []).map((x) => x.n))
+  const recordsBy = new Map()
+  const outcomesBy = new Map()
+  const doneBy = new Map()
+  for (const v of variants) {
+    const b = `${batch0}${v.suffix}`
+    const { data: doneRows } = await admin.from('script_batch_results').select('n').eq('batch', b).eq('status', 200)
+    doneBy.set(b, new Set((doneRows ?? []).map((x) => x.n)))
+    recordsBy.set(b, [])
+  }
+  let records = recordsBy.get(batch)
+  let done = doneBy.get(batch)
+  const timeouts = []
+  let stop = false
+  if (variants.length > 1) console.log(`panel ${batch0}: writers alternate per request (${variants.map((v) => `${batch0}${v.suffix}=${v.writer}`).join(', ')}), one request at a time`)
   if (refillArm(accounts)) console.log(`panel ${batch}: refill arm ${refillArm(accounts)}${refillArm(accounts) === 'alternate' ? ' (odd n baseline_p10, even n refill_v2)' : ' on every request'}`)
   if (panelArmsOn(accounts)) console.log(`panel ${batch}: arms plan_b=${list.filter((x) => panelArm(accounts, x.n) === 'plan_b').length} writer=${list.filter((x) => panelArm(accounts, x.n) === 'writer').length}`)
   console.log(`panel ${batch}: ${list.length} scenarios, ${done.size} already done, budget $${budget}`)
@@ -493,9 +600,14 @@ export async function runPanel({ url, anon, service, batch, limit = Infinity, pa
     return { usd: (cost ?? []).reduce((a, r) => a + Number(r.est_usd ?? 0), 0), scripts: ids.length }
   }
   for (const sc of list) {
+   if (stop) break
+   for (const variant of variants) {
+    batch = `${batch0}${variant.suffix}`
+    records = recordsBy.get(batch)
+    done = doneBy.get(batch)
     if (done.has(sc.n)) continue
     const before = await spent()
-    if (before.usd >= budget) { console.log(`::warning title=panel-budget::stopped at $${before.usd.toFixed(3)} after ${before.scripts} scripts (budget $${budget})`); break }
+    if (before.usd >= budget) { console.log(`::warning title=panel-budget::${batch} stopped at $${before.usd.toFixed(3)} after ${before.scripts} scripts (budget $${budget})`); stop = true; break }
     if (!clients.has(sc.creator)) clients.set(sc.creator, await signInAs(url, anon, admin, sc.email))
     const client = clients.get(sc.creator)
     const token = async () => (await client.auth.getSession()).data?.session?.access_token
@@ -506,10 +618,12 @@ export async function runPanel({ url, anon, service, batch, limit = Infinity, pa
     // (subject 'reference'); the edge reads it by transcript_id and never fetches the url.
     const refBody = sc.reference ? { transcript_id: await storeFictionalReference(admin, sc.owner_id, sc.reference) } : {}
     // compare-3: the skip path ("Skip and write now") on every 5th request.
-    const skipPath = (sc.request_n ?? sc.n) % 5 === 4
-    let body = { ...sc.body, ...(skipPath ? { skip_questions: true } : {}), ...refBody, ...(process.env.BATCH_LENGTHEN === 'on' ? {} : { lengthen: false }), ...armBody(accounts, sc.request_n ?? sc.n), ...realisticBody(real, sc), ...(sc.quality_profile ? { quality_profile: sc.quality_profile } : {}), idempotency_key: `${batch}-${sc.n}` }
+    const skipPath = panelSkipPath(sc.request_n ?? sc.n, filter)
+    let body = { ...sc.body, ...(variant.writer === 'old' ? { writer: 'old' } : {}), ...(skipPath ? { skip_questions: true } : {}), ...refBody, ...(process.env.BATCH_LENGTHEN === 'on' ? {} : { lengthen: false }), ...armBody(accounts, sc.request_n ?? sc.n), ...realisticBody(real, sc), ...(sc.quality_profile ? { quality_profile: sc.quality_profile } : {}), idempotency_key: `${batch}-${sc.n}` }
+    let lastPostAt = Date.now()
     const post = async () => {
       const t0 = Date.now()
+      lastPostAt = t0
       const res = await fetch(`${url}/functions/v1/generate-blueprint`, {
         method: 'POST', headers: { authorization: `Bearer ${await token()}`, apikey: anon, 'content-type': 'application/json' },
         body: JSON.stringify(body), signal: AbortSignal.timeout(240_000),
@@ -548,6 +662,7 @@ export async function runPanel({ url, anon, service, batch, limit = Infinity, pa
     try { r = await post() } catch (e) { r = { status: 0, ok: false, json: null, text: `network: ${String(e?.message ?? e).slice(0, 120)}`, ms: 0 } }
     const asked = []
     const fields = []
+    let rounds = 0
     // One loop for both stops, in whatever order the edge returns them (Panel 14:
     // a facts-only answer can be followed by a readiness question, and the reverse).
     // Readiness: answered as before (fixture or skip) and sent again. Facts-only
@@ -561,10 +676,24 @@ export async function runPanel({ url, anon, service, batch, limit = Infinity, pa
       asked.push(...r.json.questions.map((q) => q.question))
       fields.push(...r.json.questions.map((q) => q?.field).filter((f) => f && f !== 'selected_product'))
       if (factsOnly && mode !== 'fixture') break
+      // Up to 3 questions per request over all rounds: the count the edge returned is sent back with the answers.
+      if (factsOnly && Number.isFinite(Number(r.json.asked_so_far))) body = { ...body, fo_asked: Number(r.json.asked_so_far) }
+      rounds++
       body = { ...body, ...(factsOnly ? panel14Answers(r.json.questions, body, fixture.requests[sc.request_n ?? sc.n]?.id, null, fixture.creators.find((c) => c.key === sc.creator) ?? null, fixture.requests[sc.request_n ?? sc.n] ?? null)
         : mode === 'fixture' ? fixtureAnswers(r.json.questions, body, answersBy.get(sc.creator)) : skipAnswers(r.json.questions, body)) }
       await new Promise((res) => setTimeout(res, 6000))
       try { r = await post() } catch (e) { r = { status: 0, ok: false, json: null, text: `network: ${String(e?.message ?? e).slice(0, 120)}`, ms: 0 } }
+    }
+    // A timeout is recorded with its time, apart from writer failures. The script the function saved
+    // after the gateway gave up is collected, so the blind pack can still compare it.
+    const timedOut = isTimeoutStatus(r.status) ? r.status : null
+    let collected = false
+    if (timedOut !== null) {
+      const g = await collectSavedScript(admin, sc.owner_id, lastPostAt - 2000, { waitMs: 1000 * Number(process.env.PANEL_COLLECT_WAIT_S ?? 150) })
+      collected = !!g
+      timeouts.push({ batch, n: sc.n, creator: sc.creator, status: timedOut, at: new Date(lastPostAt).toISOString(), script_collected: collected })
+      console.log(JSON.stringify({ event: 'panel_timeout', batch, n: sc.n, status: timedOut, script_collected: collected }))
+      if (g) r = { status: 200, ok: true, json: { id: g.id, blueprint: g.blueprint }, text: '', ms: r.ms }
     }
     // Async polish (trial): read the script only after the worker has polished and checked it.
     let bp = r.json?.blueprint ?? null
@@ -589,13 +718,16 @@ export async function runPanel({ url, anon, service, batch, limit = Infinity, pa
     // Plan v7.1 WP12: the angle loop's counts, and whether her answers reached the script.
     if (panelAngleLoopOn()) Object.assign(qrec, { angle_asked: angleAsked, angle_answered: angleAnswered, angle_use: panelQuestionUse(body.mn_answers ?? {}, lines) })
     records.push(qrec)
+    const fout = { ...finalOutcome(r, bp, lines), questions_asked: fields.length, rounds }
+    ;(outcomesBy.get(batch) ?? outcomesBy.set(batch, []).get(batch)).push(fout)
+    console.log(JSON.stringify({ event: 'panel_final_outcome', batch, n: sc.n, ...fout }))
     // No viewer panel on a measure run: claim the script before the worker's poll can.
     // With the viewer arms on, the viewers must run, so nothing is claimed.
     const viewerArms = viewerArmsOn
     if (r.json?.id && !viewerArms) await admin.from('audience_tests').upsert({ generation_id: r.json.id, owner_id: sc.owner_id, status: 'failed', failure: 'skipped: fictional panel measure run', created_at: new Date().toISOString() }, { onConflict: 'generation_id', ignoreDuplicates: true })
     const row = (arm, armBp, armLines, extra = {}) => ({
       batch, n: sc.n,
-      scenario: { group: 'panel', ...(arm ? { viewer_arm: arm, ...extra } : {}), mode: sc.mode, label: sc.label, creator: sc.creator, kind: sc.kind, product: sc.product, fictional: true, answers_simulated: asked.length > 0, answer_style: asked.length ? mode : null, questions: qrec, ...(asked.length ? { asked_questions: asked.slice(0, 9) } : {}), template: templateOf(bp), ...(body.skip_questions ? { skipped_questions: true } : {}), ...(bp?.facts_only_question ? { optional_question: String(bp.facts_only_question.question ?? '') } : {}), ...(r.json?.next_steps ? { next_steps: r.json.next_steps.length } : {}), panel_arm: bp?.panel_arm ?? (armBody(accounts, sc.request_n ?? sc.n).panel_arm ?? null), refill_arm: bp?.refill_arm ?? (armBody(accounts, sc.request_n ?? sc.n).refill_arm ?? null), quality_profile: sc.quality_profile ?? bp?.quality_profile?.profile ?? null, request_n: sc.request_n ?? sc.n, word_budget: bp?.word_budget ?? null, body },
+      scenario: { group: 'panel', ...(arm ? { viewer_arm: arm, ...extra } : {}), mode: sc.mode, label: sc.label, creator: sc.creator, kind: sc.kind, product: sc.product, fictional: true, ...(timedOut !== null ? { timed_out: timedOut, collected_after_timeout: collected } : {}), final: fout, answers_simulated: asked.length > 0, answer_style: asked.length ? mode : null, questions: qrec, ...(asked.length ? { asked_questions: asked.slice(0, 9) } : {}), template: templateOf(bp), ...(body.skip_questions ? { skipped_questions: true } : {}), ...(bp?.facts_only_question ? { optional_question: String(bp.facts_only_question.question ?? '') } : {}), ...(r.json?.next_steps ? { next_steps: r.json.next_steps.length } : {}), panel_arm: bp?.panel_arm ?? (armBody(accounts, sc.request_n ?? sc.n).panel_arm ?? null), refill_arm: bp?.refill_arm ?? (armBody(accounts, sc.request_n ?? sc.n).refill_arm ?? null), quality_profile: sc.quality_profile ?? bp?.quality_profile?.profile ?? null, request_n: sc.request_n ?? sc.n, word_budget: bp?.word_budget ?? null, body },
       status: r.status, code: r.json?.code ?? null, reason: r.ok ? null : String(r.json?.error ?? r.text).slice(0, 400),
       generation_id: r.json?.id ?? null, duration_ms: r.ms,
       findings: [
@@ -630,11 +762,19 @@ export async function runPanel({ url, anon, service, batch, limit = Infinity, pa
       await admin.from('script_batch_results').insert(row('on', onBp, onLines, { viewers: v.status, viewers_changed: onLines.join('\n') !== lines.join('\n') }))
       console.log(JSON.stringify({ event: 'panel_viewer_arms', n: sc.n, viewers: v.status, waited_ms: v.waited_ms, changed: onLines.join('\n') !== lines.join('\n') }))
     }
-    console.log(`#${sc.n} panel/${sc.mode}/${sc.label}/${sc.body.goal} → ${r.status} gate=${bp?.invention_gate?.outcome ?? '-'} I=${bp?.invention_gate?.before?.I ?? '-'} asked=${qrec.questions_asked} used=${qrec.question_use.used}/${qrec.question_use.answered}`)
+    console.log(`${variants.length > 1 ? `[${batch}] ` : ''}#${sc.n} panel/${sc.mode}/${sc.label}/${sc.body.goal} → ${r.status} gate=${bp?.invention_gate?.outcome ?? '-'} I=${bp?.invention_gate?.before?.I ?? '-'} asked=${qrec.questions_asked} used=${qrec.question_use.used}/${qrec.question_use.answered}`)
+   }
   }
-  console.log(`::notice title=panel-questions::${JSON.stringify(questionSummary(records))}`)
-  const end = await spent()
-  console.log(`::notice title=panel-cost::est $${end.usd.toFixed(3)} for ${end.scripts} scripts, $${(end.usd / Math.max(1, end.scripts)).toFixed(4)}/script (UNCONFIRMED prices)`)
+  for (const v of variants) {
+    batch = `${batch0}${v.suffix}`
+    console.log(`::notice title=panel-questions${v.suffix}::${JSON.stringify(questionSummary(recordsBy.get(batch)))}`)
+    // Never a dead end: scripts, questions waiting and requests with no result (the gate is 0), short scripts, fallbacks, strong hooks.
+    console.log(`::notice title=panel-final-outcomes${v.suffix}::${JSON.stringify(finalOutcomeSummary(outcomesBy.get(batch) ?? []))}`)
+    const end = await spent()
+    console.log(`::notice title=panel-cost${v.suffix}::est $${end.usd.toFixed(3)} for ${end.scripts} scripts, $${(end.usd / Math.max(1, end.scripts)).toFixed(4)}/script (UNCONFIRMED prices)`)
+  }
+  // Timeouts and gateway errors, apart from writer failures, each with its time.
+  console.log(`::notice title=panel-timeouts::${JSON.stringify({ count: timeouts.length, scripts_collected: timeouts.filter((t) => t.script_collected).length, by_batch: Object.fromEntries(variants.map((v) => [`${batch0}${v.suffix}`, timeouts.filter((t) => t.batch === `${batch0}${v.suffix}`).length])), items: timeouts })}`)
   if (real.decision.mode === 'full') {
     const { data: rs } = await admin.from('script_batch_results').select('generation_id').eq('batch', batch).gte('n', 0).not('generation_id', 'is', null)
     console.log(`::notice title=panel-realistic-cost::${JSON.stringify({ by_caller_model: await realisticCostReport(admin, (rs ?? []).map((r) => r.generation_id), startedAt), extras_use: real.ledger.report() })}`)

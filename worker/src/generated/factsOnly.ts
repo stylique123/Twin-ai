@@ -97,8 +97,15 @@ export function backgroundItems(texts: readonly string[], startAt = 1): WriterIt
 export const LINE_TAGS = ['fact', 'style', 'opinion', 'link'] as const
 export type LineTag = typeof LINE_TAGS[number]
 
-/** The four labelled blocks placed in the writer brief. */
-export function renderFactsOnlyBlock(items: readonly WriterItem[], style: readonly WriterItem[] = [], background: readonly WriterItem[] = []): string {
+/**
+ * The four labelled blocks placed in the writer brief.
+ * `planned` (FINAL_WRITER only; default off = the block is unchanged): a beat
+ * plan follows this block and decides content, length and the hook options, so
+ * the four lines that say otherwise are left out (the "link" tag, the LENGTH
+ * line, "do not copy more than about 8 words", "at least 2 hook options").
+ */
+export function renderFactsOnlyBlock(items: readonly WriterItem[], style: readonly WriterItem[] = [], background: readonly WriterItem[] = [], opts: { planned?: boolean } = {}): string {
+  const planned = opts.planned === true
   const facts = items.filter((it) => it.layer === 'fact')
   const bg = [...items.filter((it) => it.layer === 'background'), ...background]
   const list = (xs: readonly WriterItem[]) => xs.map((it) => `[${it.ref}]${it.opinion ? ' (her stated opinion)' : ''} ${it.text}`).join('\n') || '(none)'
@@ -110,12 +117,16 @@ export function renderFactsOnlyBlock(items: readonly WriterItem[], style: readon
     'For EVERY script beat return `layer_tag` and `source_ids`:',
     '- "fact": states something from layer 1; source_ids = the F refs it uses.',
     '- "opinion": her stated opinion; source_ids = its B ref.',
-    '- "link": ties to another of her real stored stories that genuinely fits; source_ids = that story\'s F ref.',
+    ...(planned ? [] : ['- "link": ties to another of her real stored stories that genuinely fits; source_ids = that story\'s F ref.']),
     '- "style": wording only (hook, transition, call to action) with no new claim; source_ids = [].',
     'Quote her facts faithfully. Never add an effect, a scene, a number, a consequence or a detail that is not in the F item you cite.',
-    'There is no word count. Write as much as layer 1 supports and stop. Do not pad.',
-    'Retell her facts in her spoken voice. Do not copy more than about 8 words in a row from any item; keep her numbers and names exact.',
-    'Give at least 2 hook options, each from layer 1. A hook is never a line about who she is or who she talks to.',
+    ...(planned ? [] : ['LENGTH: at least 6 script beats and about 70 to 90 spoken words. Reach it with layer 1: her story told in full, her answers, and her product and general facts as supporting lines. Every beat states something from layer 1 (or is her opinion, a hook or a call to action); never add anything that is not in layer 1.']),
+    planned
+      ? 'Retell her facts in her spoken voice. Keep her numbers and names exact.'
+      : 'Retell her facts in her spoken voice. Do not copy more than about 8 words in a row from any item; keep her numbers and names exact.',
+    planned
+      ? 'A hook is never a line about who she is or who she talks to.'
+      : 'Give at least 2 hook options, each from layer 1. A hook is never a line about who she is or who she talks to.',
     'If you promise a number of items ("three things"), give exactly that many, in order. Never start a list with "another" or "the second".',
   ].join('\n')
 }
@@ -134,15 +145,17 @@ export function resolveSourceIds(raw: unknown, items: readonly WriterItem[]): st
 
 // ── 2. ENOUGH MATERIAL? STOP AND ASK ───────────────────────────────────────
 export type NeedKind = 'story' | 'number' | 'proof' | 'product_fact' | 'steps' | 'opinion'
-export interface FoQuestion { key: string; kind: NeedKind; question: string }
-export interface FoRequest { note: string; goal?: string | null; product?: { id: string; name: string } | null }
+export interface FoQuestion { key: string; kind: NeedKind; question: string; /** Quick answers she can tap ("Yes", "No"); a short line of her own is always accepted too. */ quick?: readonly string[] }
+/** `angle` (the picked angle's gist) is set by the final writer only; absent, nothing changes. */
+export interface FoRequest { note: string; goal?: string | null; product?: { id: string; name: string } | null; angle?: string | null }
 export type FoDecision =
   | { action: 'write'; relevant: string[]; questions: [] }
   | { action: 'ask'; relevant: string[]; questions: FoQuestion[]; reason: 'too_little_material' | 'missing_need' }
   | { action: 'stop'; relevant: string[]; questions: []; reason: 'too_little_material_all_asked' }
 
-const slug = (t: string) => [...new Set(String(t ?? '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length >= 4))].sort().slice(0, 5).join('-') || 'general'
-const STORY_ORIGINS = new Set(['her_story', 'her_answer'])
+export const foSlug = (t: string) => [...new Set(String(t ?? '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length >= 4))].sort().slice(0, 5).join('-') || 'general'
+const slug = foSlug
+export const STORY_ORIGINS = new Set(['her_story', 'her_answer'])
 const quote = (t: string) => `"${t.replace(/\s+/g, ' ').trim().slice(0, 80)}"`
 
 /** What this request needs before an honest script exists, each worded for THIS request. */
@@ -176,7 +189,7 @@ export function needsFor(req: FoRequest): FoQuestion[] {
 
 /** Items that share meaning with this request (or belong to its product). */
 export function relevantItems(req: FoRequest, items: readonly WriterItem[], ledger: readonly LedgerItem[] = []): WriterItem[] {
-  const ask = `${req.note ?? ''} ${req.product?.name ?? ''}`
+  const ask = `${req.note ?? ''} ${req.product?.name ?? ''}${req.angle ? ` ${req.angle}` : ''}`
   const productOf = new Map(ledger.map((l) => [l.id, l.product_id]))
   // The request note is the ask itself, never material for it.
   return items.filter((it) => it.layer === 'fact' && it.id !== 'note' && ((req.product?.id && productOf.get(it.id) === req.product.id) || overlap(it.text, ask) > 0))
@@ -202,9 +215,19 @@ function covered(n: FoQuestion, rel: readonly WriterItem[], all: readonly Writer
  * key: when an answer is saved at the start of a request and the build then
  * fails, the same request does not ask again.
  */
-export function closedKeysFrom(asks: ReadonlyArray<{ slot_id?: unknown; outcome?: unknown }>, saved: ReadonlyArray<{ source_ref?: unknown }>): string[] {
+export function closedKeysFrom(asks: ReadonlyArray<{ slot_id?: unknown; outcome?: unknown; created_at?: unknown; answered_at?: unknown }>, saved: ReadonlyArray<{ source_ref?: unknown }>, final?: { now: number; skipDays?: number }): string[] {
+  // QE v2 (design 8.1), FINAL PATH ONLY (the option is passed only there): only "answered" closes a key for good. A skip closes it
+  // for 30 days, and a second skip closes it. Filler does not close it. Without the option the result is exactly today's.
+  const closesFinal = (r: { slot_id?: unknown; outcome?: unknown; created_at?: unknown; answered_at?: unknown }): boolean => {
+    const o = String(r.outcome ?? '')
+    if (o === 'answered') return true
+    if (o !== 'skipped') return false
+    const at = Date.parse(String(r.answered_at ?? r.created_at ?? ''))
+    const fresh = Number.isFinite(at) && final!.now - at < (final!.skipDays ?? 30) * 86_400_000
+    return fresh || asks.filter((x) => String(x.slot_id ?? '') === String(r.slot_id ?? '') && String(x.outcome ?? '') === 'skipped').length >= 2
+  }
   const keys = [
-    ...asks.filter((r) => ['answered', 'skipped', 'filler'].includes(String(r.outcome ?? ''))).map((r) => String(r.slot_id ?? '')),
+    ...asks.filter((r) => (final ? closesFinal(r) : ['answered', 'skipped', 'filler'].includes(String(r.outcome ?? '')))).map((r) => String(r.slot_id ?? '')),
     ...saved.map((r) => String(r.source_ref ?? '')).filter((x) => x.startsWith('asked:')).map((x) => x.slice('asked:'.length)),
   ]
   return [...new Set(keys.filter(Boolean))]
@@ -271,8 +294,11 @@ const contentWords = (t: string) => [...new Set(String(t ?? '').toLowerCase().re
 const stem = (w: string) => (w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w)
 // Fix B (owner, 13 Nov): numbers written in words are compared as numbers
 // ("eighty five dollars" = "$85"), with the invention gate's normalizeNumbers.
-const numbersOf = (t: string) => (normalizeNumbers(t).match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(',', '.'))
+export const numbersOf = (t: string) => (normalizeNumbers(t).match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(',', '.'))
 const wordsOf = (t: string) => contentWords(normalizeNumbers(t).replace(/\d+(?:[.,]\d+)?/g, ' '))
+
+/** Stems of the content words of these texts, for `addedBeyond`'s `ignore` (her storytelling words). */
+export const ignoreWordsOf = (texts: readonly string[]): Set<string> => new Set(texts.flatMap((t) => wordsOf(t)).map(stem))
 
 /**
  * Rule E (owner, 13 Nov): common connecting and framing words never count as
@@ -641,13 +667,16 @@ export const THIN_MIN_LINES = 3
 // compare-1 (advisor): a link line or a call to action is not content. A
 // script carried by its CTA and a URL ("Harbor Fog Scarf at https://…") is thin.
 const NOT_CONTENT = (l: string) => /https?:\/\/|\b(?:[a-z0-9-]+\.)+(?:com|shop|co|net|org|store)\b/i.test(l) || isViewerAsk(l)
-export function scriptThin(beats: ReadonlyArray<{ line?: unknown; section?: unknown }>): { words: number; lines: number; thin: boolean } {
+export function scriptThin(beats: ReadonlyArray<{ line?: unknown; section?: unknown }>, opts: { /** Final writer: the 3-unit bar counts spoken sentences, not lines. */ sentences?: boolean } = {}): { words: number; lines: number; sentences?: number; thin: boolean } {
   // compare-3 (owner): every spoken line counts, the call to action included
   // (S-2F02FB shipped at 38 words); a URL is not a word, and a line that is
   // only a link or a viewer ask is not a content line.
   const spoken = beats.map((b) => (typeof b?.line === 'string' ? b.line.replace(/\bhttps?:\/\/\S+/g, ' ').trim() : '')).filter((l) => l && !(NOT_CONTENT(l) && l.split(/\s+/).length < 6))
   const words = spoken.reduce((n, l) => n + l.split(/\s+/).filter(Boolean).length, 0)
   const lines = spoken.filter((l) => l.split(/\s+/).filter(Boolean).length >= 3).length
+  // A spoken sentence: 3 or more words up to a full stop, question mark or exclamation mark.
+  const sentences = spoken.flatMap((l) => l.split(/(?<=[.!?])["')\]]*\s+/)).filter((x) => x.split(/\s+/).filter(Boolean).length >= 3).length
+  if (opts.sentences) return { words, lines, sentences, thin: words < THIN_MIN_WORDS || sentences < THIN_MIN_LINES }
   return { words, lines, thin: words < THIN_MIN_WORDS || lines < THIN_MIN_LINES }
 }
 
@@ -805,7 +834,7 @@ const EMPTY_FRAGMENT = /^(?:look|listen|okay|ok|so|right|well|honestly|anyway|ye
 export const LINK_TRAILING = /\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*?)?)[.!]+(?=\s|$)/gi
 export interface FoPolishRecord { filler: number; fragments: number; ordinals: number; links: number; beats_dropped: number }
 
-export function polishFactsOnly<B extends { line?: unknown }>(beats: readonly B[]): { beats: B[]; record: FoPolishRecord } {
+export function polishFactsOnly<B extends { line?: unknown }>(beats: readonly B[], opts: { /** FINAL WRITER: her number never changes. "The second mistake" stays "the second mistake", whatever was said before it. */ keepOrdinals?: boolean } = {}): { beats: B[]; record: FoPolishRecord } {
   const rec: FoPolishRecord = { filler: 0, fragments: 0, ordinals: 0, links: 0, beats_dropped: 0 }
   const counts = new Map<string, number>()
   const anotherSeen = new Map<string, number>()
@@ -823,7 +852,7 @@ export function polishFactsOnly<B extends { line?: unknown }>(beats: readonly B[
       // 4a (compare-1, advisor): ordinals are numbered in the order the script
       // says them, per list noun ("second check, third check" with no first
       // becomes "first check, second check"), never a run of "Another".
-      sentence = sentence.replace(ORDINAL_RE, (m, ord: string, noun: string) => {
+      if (!opts.keepOrdinals) sentence = sentence.replace(ORDINAL_RE, (m, ord: string, noun: string) => {
         const key = noun.toLowerCase().replace(/s$/, '')
         const k = (counts.get(key) ?? 0) + 1
         counts.set(key, k)
@@ -835,7 +864,7 @@ export function polishFactsOnly<B extends { line?: unknown }>(beats: readonly B[
       })
       // compare-3 (S-5F4D07, S-6EFD33, S-F4539A, S-AC5A4A, S-5C7731): a list
       // never opens on "Another X": the first item of a list is "One X".
-      sentence = sentence.replace(/\b(another)\s+(step|steps|mistake|check|thing|item|tip|rule|reason|way|sign|lesson|habit|question|part|point|option)\b/gi, (m, a: string, noun: string) => {
+      if (!opts.keepOrdinals) sentence = sentence.replace(/\b(another)\s+(step|steps|mistake|check|thing|item|tip|rule|reason|way|sign|lesson|habit|question|part|point|option)\b/gi, (m, a: string, noun: string) => {
         const key = noun.toLowerCase().replace(/s$/, '')
         if ((counts.get(key) ?? 0) > 0 || (anotherSeen.get(key) ?? 0) > 0) { anotherSeen.set(key, (anotherSeen.get(key) ?? 0) + 1); return m }
         anotherSeen.set(key, 1)
@@ -947,6 +976,44 @@ const SAVE_THING_RE = /\bsave (?:this|my) (\w+)/i
 const BACKREF_RE = /\b(?:that (?:whole |same |first |very )?(?:evening|day|night|morning|week|batch|load|time|moment|winter|fair|buyer|customer)|after that|since then|from then on)\b/i
 const contentOf = (t: string) => new Set(String(t ?? '').toLowerCase().match(/[a-z]{4,}/g)?.filter((w) => !STOP.has(w)) ?? [])
 
+/** A call to action, judged against everything she has on file: a DM ask, a restock date, a "save this X" or a number she never gave is not on file. One rule for the final check and the final writer's check. */
+export function ctaCheck(sentence: string, allText: string): 'not_cta' | 'on_file' | 'not_on_file' {
+  if (!(isViewerAsk(sentence) || CLOSE_WORDS.test(sentence) || RESTOCK_RE.test(sentence))) return 'not_cta'
+  const dm = DM_ASK.test(sentence) && !DM_ASK.test(allText) && !/\b(?:dm|direct message)\b/i.test(allText)
+  const restock = (RESTOCK_RE.test(sentence) && !RESTOCK_RE.test(allText)) || (RESTOCK_RE.test(sentence) && /\b(?:today|tonight|tomorrow|this week|right now)\b/i.test(sentence) && !/\b(?:today|tonight|tomorrow|this week|right now)\b/i.test(allText))
+  const save = SAVE_THING_RE.exec(sentence)
+  const saveOff = !!save && !new RegExp(`\\b${save[1]}`, 'i').test(allText) && !/^(?:video|post|reel|one|this)$/i.test(save[1]!)
+  const num = numbersOf(sentence).some((n) => !numbersOf(allText).includes(n))
+  return dm || restock || saveOff || num ? 'not_on_file' : 'on_file'
+}
+
+/**
+ * compare-3 last attempt (owner, 28 Nov): when the writer returns under 40
+ * spoken words, the script is assembled from her own lines only, in order:
+ * the chosen story, her answers for it, one supporting product or general
+ * fact, and a call to action only if one is on file (the offer). No model
+ * wording, so nothing can be invented. Null when there is no story to tell.
+ */
+export function assembleFromMaterial(items: readonly WriterItem[], opts: { centerpieceId?: string | null; answerIds?: readonly string[]; note?: string; targetProductId?: string | null; storyOf?: ReadonlyMap<string, string> } = {}): Array<{ section: string; line: string; source_ids: string[]; layer_tag: string; assembled: true }> | null {
+  const usable = (it: WriterItem | undefined): it is WriterItem => !!it && it.layer === 'fact' && !it.profile && it.id !== 'note' && !!it.text.trim()
+  const story = items.find((it) => it.id === opts.centerpieceId && usable(it)) ?? items.find((it) => usable(it) && (opts.answerIds ?? []).includes(it.id) && /mn:fo:story:/.test(it.id))
+  if (!usable(story)) return null
+  const sentence = (t: string) => { const x = t.replace(/\s+/g, ' ').trim(); return /[.!?]$/.test(x) ? x : `${x}.` }
+  const out: Array<{ section: string; line: string; source_ids: string[]; layer_tag: string; assembled: true }> = []
+  const parts = story.text.split(SENTENCES).map((x) => x.trim()).filter(Boolean)
+  parts.forEach((p, i) => out.push({ section: i === 0 ? 'Hook' : 'Story', line: sentence(p), source_ids: [story.id], layer_tag: 'fact', assembled: true }))
+  const center = story.id
+  const answers = items.filter((it) => usable(it) && ((opts.answerIds ?? []).includes(it.id) || storyIdOfItem(it.id, items, opts.storyOf) === center) && it.id !== center)
+  for (const a of answers) if (!out.some((b) => overlap(b.line, a.text) >= 0.6)) out.push({ section: 'Story', line: sentence(a.text), source_ids: [a.id], layer_tag: 'fact', assembled: true })
+  const note = opts.note ?? ''
+  const support = items.filter((it) => usable(it) && !it.opinion && it.origin !== 'offer' && !storyIdOfItem(it.id, items, opts.storyOf) && (it.origin === 'product_fact' ? (!opts.targetProductId || it.productId === opts.targetProductId) : it.origin === 'her_fact'))
+    .sort((a, b) => (b.productId && b.productId === opts.targetProductId ? 1 : 0) - (a.productId && a.productId === opts.targetProductId ? 1 : 0) || overlap(b.text, note) - overlap(a.text, note))[0]
+  if (support && !out.some((b) => overlap(b.line, support.text) >= 0.6)) out.push({ section: 'Payoff', line: sentence(support.text), source_ids: [support.id], layer_tag: 'fact', assembled: true })
+  const offer = items.find((it) => usable(it) && it.origin === 'offer' && (!opts.targetProductId || !it.productId || it.productId === opts.targetProductId))
+  if (offer) out.push({ section: 'CTA', line: sentence(offer.text), source_ids: [offer.id], layer_tag: 'fact', assembled: true })
+  return out
+}
+
 /**
  * compare-3 proof fix 2: the story an item belongs to. Her story is its own;
  * an answer to a piece question (`mn:fo:piece:<story>:<piece>`) belongs to
@@ -1011,7 +1078,7 @@ export function chooseStory(rows: ReadonlyArray<{ id?: unknown; text?: unknown; 
   return near[0]!
 }
 
-export function finalCheck<B extends { section?: unknown; line?: unknown }>(beats: readonly B[], items: readonly WriterItem[], extra: { note?: string; profileTexts?: readonly string[]; targetProductId?: string | null; products?: ReadonlyArray<{ id: string; name: string }>; centerpieceId?: string | null; storyOf?: ReadonlyMap<string, string>; answerIds?: readonly string[] } = {}): { beats: B[]; record: FinalCheck } {
+export function finalCheck<B extends { section?: unknown; line?: unknown }>(beats: readonly B[], items: readonly WriterItem[], extra: { note?: string; profileTexts?: readonly string[]; targetProductId?: string | null; products?: ReadonlyArray<{ id: string; name: string }>; centerpieceId?: string | null; storyOf?: ReadonlyMap<string, string>; answerIds?: readonly string[]; /** Final writer: the one supporting story allowed beside the centerpiece. */ supportId?: string | null } = {}): { beats: B[]; record: FinalCheck } {
   const scope = productScope(extra.targetProductId, extra.products ?? [], items)
   const profileTexts = [...items.filter((it) => it.profile).map((it) => it.text), ...(extra.profileTexts ?? [])].filter((t) => t.trim().split(/\s+/).length >= 3)
   const pool = items.filter((it) => (it.layer === 'fact' || it.opinion) && !it.profile && it.id !== 'note' && !belongsElsewhere(it, scope))
@@ -1041,14 +1108,9 @@ export function finalCheck<B extends { section?: unknown; line?: unknown }>(beat
     for (const sentence of raw.split(SENTENCES).map((x) => x.trim()).filter(Boolean)) {
       const log = (kept_: boolean, why: FinalWhy, src: WriterItem | null = null) => lines.push({ beat: i, line: sentence, source: src ? src.id : null, origin: src ? src.origin : null, kept: kept_, why })
       if (profileTexts.some((t) => overlap(sentence, t) >= 0.5 || (SELF_INTRO.test(sentence) && overlap(sentence, t) >= 0.2)) || SELF_INTRO.test(sentence)) { log(false, 'profile'); continue }
-      const isCta = isViewerAsk(sentence) || CLOSE_WORDS.test(sentence) || RESTOCK_RE.test(sentence)
-      if (isCta) {
-        const dm = DM_ASK.test(sentence) && !DM_ASK.test(allText) && !/\b(?:dm|direct message)\b/i.test(allText)
-        const restock = (RESTOCK_RE.test(sentence) && !RESTOCK_RE.test(allText)) || (RESTOCK_RE.test(sentence) && /\b(?:today|tonight|tomorrow|this week|right now)\b/i.test(sentence) && !/\b(?:today|tonight|tomorrow|this week|right now)\b/i.test(allText))
-        const save = SAVE_THING_RE.exec(sentence)
-        const saveOff = !!save && !new RegExp(`\\b${save[1]}`, 'i').test(allText) && !/^(?:video|post|reel|one|this)$/i.test(save[1]!)
-        const num = numbersOf(sentence).some((n) => !numbersOf(allText).includes(n))
-        if (dm || restock || saveOff || num) { log(false, 'cta_not_on_file'); continue }
+      const cta = ctaCheck(sentence, allText)
+      if (cta !== 'not_cta') {
+        if (cta === 'not_on_file') { log(false, 'cta_not_on_file'); continue }
         kept.push(sentence); keptSrc.push(null); keptLog.push(lines.length); log(true, 'cta_on_file'); continue
       }
       if (/\?\s*$/.test(sentence) && !numbersOf(sentence).length && !FIRST_PERSON_HISTORY.test(sentence)) { kept.push(sentence); keptSrc.push(null); keptLog.push(lines.length); log(true, 'viewer_question'); continue }
@@ -1088,7 +1150,7 @@ export function finalCheck<B extends { section?: unknown; line?: unknown }>(beat
     const keep: number[] = []
     st.keptSrc.forEach((id, k) => {
       const sid = storyIdOf(id)
-      if (center && sid && sid !== center) { const l = lines[st.keptLog[k]!]!; l.kept = false; l.why = 'other_story' } else keep.push(k)
+      if (center && sid && sid !== center && sid !== (extra.supportId ?? null)) { const l = lines[st.keptLog[k]!]!; l.kept = false; l.why = 'other_story' } else keep.push(k)
     })
     if (keep.length) out.push({ ...st.b, line: keep.map((k) => st.kept[k]).join(' '), _src: keep.map((k) => st.keptSrc[k]).filter((x): x is string => !!x) })
   }
@@ -1099,7 +1161,7 @@ export function finalCheck<B extends { section?: unknown; line?: unknown }>(beat
     const it = items.find((x) => x.id === aid)
     if (!it || it.layer !== 'fact' || it.profile) continue
     const sid = storyIdOf(aid)
-    if (center && sid && sid !== center) continue
+    if (center && sid && sid !== center && sid !== (extra.supportId ?? null)) continue
     if (out.some((b) => (b._src ?? []).includes(aid))) continue
     const text = it.text.replace(/\s+/g, ' ').trim().replace(/([^.!?])$/, '$1.')
     if (!text || out.some((b) => overlap(String(b.line ?? ''), text) >= 0.6)) continue
@@ -1168,7 +1230,9 @@ export function knownPieces(storyText: string, savedForStory: readonly string[] 
 }
 export const pieceKey = (storyId: string, piece: StoryPiece) => `mn:fo:piece:${storyId}:${piece}`
 /** The one question that deepens a story: the first missing piece not already asked (by key or by meaning). */
-export function pieceQuestion(story: { id: string; text: string }, ctx: { closedKeys?: readonly string[]; askedKeys?: readonly string[]; askedTexts?: readonly string[]; savedAnswers?: readonly string[]; savedForStory?: readonly string[] } = {}): FoQuestion | null {
+/** The asking part of a story question: what is asked, without the quoted story ("In your story \"…\", "). */
+export const askPart = (q: string): string => String(q ?? '').replace(/^In your story "[^"]*"[,…\s]*/, '').trim()
+export function pieceQuestion(story: { id: string; text: string }, ctx: { closedKeys?: readonly string[]; askedKeys?: readonly string[]; askedTexts?: readonly string[]; savedAnswers?: readonly string[]; savedForStory?: readonly string[]; /** Final writer: compare only what is asked, not the quoted story, for the never-repeat check. */ askPartOnly?: boolean } = {}): FoQuestion | null {
   const known = knownPieces(story.text, ctx.savedForStory ?? [])
   const anchor = storyAnchor(story.text)
   for (const p of STORY_PIECES) {
@@ -1176,7 +1240,9 @@ export function pieceQuestion(story: { id: string; text: string }, ctx: { closed
     const key = pieceKey(story.id, p)
     const q: FoQuestion = { key, kind: 'story', question: `In your story "${anchor}…", ${PIECE_ASK[p]}` }
     if ((ctx.closedKeys ?? []).includes(key) || (ctx.askedKeys ?? []).includes(key)) continue
-    if ((ctx.askedTexts ?? []).some((t) => overlap(t, q.question) >= 0.8)) continue
+    // Every question about one story quotes the same opening words; with `askPartOnly` only a
+    // question that asks the same thing ABOUT THE SAME STORY counts as a repeat.
+    if (ctx.askPartOnly ? (ctx.askedTexts ?? []).some((t) => t.includes(`"${anchor}`) && overlap(askPart(t), askPart(q.question)) >= 0.8) : (ctx.askedTexts ?? []).some((t) => overlap(t, q.question) >= 0.8)) continue
     if (QUESTION_BANNED.test(q.question)) continue
     return q
   }

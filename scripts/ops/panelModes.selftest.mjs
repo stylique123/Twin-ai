@@ -19,7 +19,7 @@ assert.equal(modes.length, 24, 'reference+idea = the sixteen mode requests + the
 assert.deepEqual(modes.filter((n) => n < 63).map((n) => fixture.requests[n].id), Array.from({ length: 16 }, (_, i) => `panel-${48 + i}`))
 assert.equal(panelSelection(fixture, { modes: ['reference'] }).length, 16)
 assert.equal(panelSelection(fixture, { modes: ['idea'] }).length, 8)
-assert.equal(panelSelection(fixture, { modes: ['panel'] }).length, 63, 'panel = the 47 pre-modes requests + the 16 panel-13 idea/product requests')
+assert.equal(panelSelection(fixture, { modes: ['panel'] }).length, 69, 'panel = the 47 pre-modes requests + the 16 panel-13 idea/product requests + the 6 of the ninth creator (88-93)')
 // Panel 13 (owner 5 Nov): 24 fresh requests, run as PANEL_RANGE=64-87.
 // Panel 14: '+' separates parts too (the group field is comma-split).
 assert.deepEqual(panelSelection(fixture, { range: '1+5+9+13+17+21+25+29' }).map((n) => fixture.requests[n].id), ['panel-01', 'panel-05', 'panel-09', 'panel-13', 'panel-17', 'panel-21', 'panel-25', 'panel-29'])

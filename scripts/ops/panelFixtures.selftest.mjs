@@ -91,6 +91,8 @@ for (const r of reqs) {
 const raw = JSON.stringify(fixture)
 for (const u of raw.match(/https?:\/\/[^\s"']+/g) ?? []) assert.match(u, /^https:\/\/example\.com\//, `link ${u}`)
 assert.ok(!/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(raw), 'no uuids')
+// The ninth creator (wren-cycles, 3 Dec: 12 stories, 3 products) was added after panel 13 and the
+// mode requests, so it has no reference or mode request of its own.
 // New creators carry no numbers outside their product facts.
 for (const key of ['pip-sprocket', 'quiet-loom']) {
   const { products, ...rest } = creators.get(key)
@@ -124,13 +126,13 @@ assert.equal(byMode.idea, 8, 'eight idea-mode requests')
 const p13 = reqs.slice(63, 87)
 assert.equal(p13.length, 24, 'panel 13 has 24 requests')
 assert.equal(p13.filter((r) => r.mode === 'reference').length, 8, 'panel 13: eight reference requests')
-assert.deepEqual(new Set(p13.filter((r) => r.mode === 'reference').map((r) => r.creator)), new Set(fixture.creators.map((c) => c.key)), 'panel 13: one reference per creator')
+assert.deepEqual(new Set(p13.filter((r) => r.mode === 'reference').map((r) => r.creator)), new Set(fixture.creators.map((c) => c.key).filter((k) => k !== 'wren-cycles')), 'panel 13: one reference per creator')
 assert.equal(p13.filter((r) => r.mode !== 'reference' && ['idea', 'product'].includes(r.door)).length, 16, 'panel 13: sixteen idea or product')
 // A panel 13 reference transcript is fresh: it repeats no earlier reference's text.
 const earlier = new Set(reqs.slice(0, 63).filter((r) => r.reference).map((r) => r.reference.text))
 for (const r of p13.filter((x) => x.reference)) assert.ok(!earlier.has(r.reference.text), `${r.id}: fresh reference text`)
 assert.ok(reqs.slice(0, 47).every((r) => !('mode' in r)), 'the first 47 requests are unchanged')
-for (const m of ['reference', 'idea']) assert.deepEqual(new Set(reqs.filter((r) => r.mode === m).map((r) => r.creator)), new Set(fixture.creators.map((c) => c.key)), `${m}: every creator`)
+for (const m of ['reference', 'idea']) assert.deepEqual(new Set(reqs.filter((r) => r.mode === m).map((r) => r.creator)), new Set(fixture.creators.map((c) => c.key).filter((k) => k !== 'wren-cycles')), `${m}: every creator`)
 
 if (process.argv.includes('--table')) console.log(JSON.stringify({ byTemplate, byProfile, byGoal, byType, byLack }, null, 1))
 console.log('panel fixtures selftest: ok')
