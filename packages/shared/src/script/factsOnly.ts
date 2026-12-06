@@ -212,9 +212,19 @@ function covered(n: FoQuestion, rel: readonly WriterItem[], all: readonly Writer
  * key: when an answer is saved at the start of a request and the build then
  * fails, the same request does not ask again.
  */
-export function closedKeysFrom(asks: ReadonlyArray<{ slot_id?: unknown; outcome?: unknown }>, saved: ReadonlyArray<{ source_ref?: unknown }>): string[] {
+export function closedKeysFrom(asks: ReadonlyArray<{ slot_id?: unknown; outcome?: unknown; created_at?: unknown; answered_at?: unknown }>, saved: ReadonlyArray<{ source_ref?: unknown }>, final?: { now: number; skipDays?: number }): string[] {
+  // QE v2 (design 8.1), FINAL PATH ONLY (the option is passed only there): only "answered" closes a key for good. A skip closes it
+  // for 30 days, and a second skip closes it. Filler does not close it. Without the option the result is exactly today's.
+  const closesFinal = (r: { slot_id?: unknown; outcome?: unknown; created_at?: unknown; answered_at?: unknown }): boolean => {
+    const o = String(r.outcome ?? '')
+    if (o === 'answered') return true
+    if (o !== 'skipped') return false
+    const at = Date.parse(String(r.answered_at ?? r.created_at ?? ''))
+    const fresh = Number.isFinite(at) && final!.now - at < (final!.skipDays ?? 30) * 86_400_000
+    return fresh || asks.filter((x) => String(x.slot_id ?? '') === String(r.slot_id ?? '') && String(x.outcome ?? '') === 'skipped').length >= 2
+  }
   const keys = [
-    ...asks.filter((r) => ['answered', 'skipped', 'filler'].includes(String(r.outcome ?? ''))).map((r) => String(r.slot_id ?? '')),
+    ...asks.filter((r) => (final ? closesFinal(r) : ['answered', 'skipped', 'filler'].includes(String(r.outcome ?? '')))).map((r) => String(r.slot_id ?? '')),
     ...saved.map((r) => String(r.source_ref ?? '')).filter((x) => x.startsWith('asked:')).map((x) => x.slice('asked:'.length)),
   ]
   return [...new Set(keys.filter(Boolean))]

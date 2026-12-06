@@ -27,8 +27,19 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
   })
   it('every final-writer branch on the edge is behind finalNow(): the full list', () => {
     const uses = [
+      "{ topicKey: key }, finalNow() ? { voiceId: (voice as { id?: string } | null)?.id ?? null } : undefined)",
+      "          if (finalNow()) countSave(r)",
+      "      if (finalNow() && qualityProfile()) {",
+      "savedRows, finalNow() ? { now: Date.now() } : undefined)",
+      "      // QE v2 (design 9): the stop itself is recorded (no generation follows), and each would-be question with its link columns.\n      if (finalNow()) {",
+      "        await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id",
+      "    if (qualityProfile() && !finalNow()) {",
+      "        if (q && finalNow()) await recordShownFinal(admin, [{",
+      "    if (finalNow() && !isShadowRun && (gen as { id?: unknown } | null)?.id) {",
+      "    return json(finalNow() && !isShadowRun ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)",
+      "const retryQs = finalNow() ? ((d as { retry?: FoQuestion[] }).retry ?? []) : []",
       "const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(",
-      "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, final_note: String(reference_note ?? ''), measure_only: true } : {})",
+      "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, request_note: String(reference_note ?? ''), measure_only: true } : {})",
       // Prompt cleanup: ONE read of the switch for every old-brief rule left out of the writing call
       // (system prompt, creator DNA, hook rule, writer loop, facts-only block, reference block).
       // Everything else reads `fwClean` / `oldBrief(...)`, never the switch again.
@@ -58,7 +69,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'const fwThinQ = finalNow() && thin.thin && !fwShort && finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere }) ?',
       'const fwThinSteps = finalNow() ? finalNextSteps(foReqT,',
       "if (finalNow()) console.log(JSON.stringify({ event: 'final_stop', where: 'after_check',",
-      ': finalNow() ? { ...thinStopBody(fwThinSteps, true), stop_reason: fwThinReason } : thinStopBody(thinNextSteps(foReqT), true), 409)',
+      ': finalNow() ? finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }) : thinStopBody(thinNextSteps(foReqT), true), 409)',
       'const optional = finalNow() ? null : foGapCtx?.optional',
       'const q = finalNow() ? fwThinQ : thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null',
       'supportId: finalNow() ? fwSel.support : null',
@@ -67,11 +78,11 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       // the question carries its count; a short script is delivered with a note instead of a stop.
       '(finalNow() ? /^mn:fo:/.test(k) && !metaInstruction(v) : /^mn:fo:(?:piece|story):/.test(k))',
       'const stopMissing = finalNow() ? (',
-      '...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3 } : {})',
+      '...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {})',
       'const thin = offRequest && !(finalNow() && thin0.words > 0) ? { ...thin0, thin: true } : thin0',
       'if (finalNow() && offRequest && thin0.words > 0 && !fwMissing.length) {',
       'if (thin.thin && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {',
-      "...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3 } : {})",
+      "...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true } : {})",
       '      if (finalNow() && !isShadowRun) {\n        if (thin.thin && !fwShort) {',
       // The 12: her number never changes on the final path (the old path still renumbers).
       '{ keepOrdinals: finalNow() })',
@@ -142,7 +153,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(WORKER).toContain("supportId: typeof extra.facts_only_support === 'string' ? extra.facts_only_support : null")
   })
   it('on the final path the model gate only measures (a log): it never rewrites', () => {
-    expect(EDGE).toContain("final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, final_note: String(reference_note ?? ''), measure_only: true }")
+    expect(EDGE).toContain("final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, request_note: String(reference_note ?? ''), measure_only: true }")
     // Spread after the gate's own extras on both enqueues, so it wins.
     expect(EDGE.match(/Object\.assign\((?:inventionRecheck|rescueRecheck)\.ledger, factsOnlyGateExtras\(\)\)/g)).toHaveLength(2)
   })

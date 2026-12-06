@@ -291,7 +291,7 @@ describe('8. stops. Root causes: a plan with nothing in it was still sent to the
   it('every stop is logged with its reason and what to add, and the reply carries the reason', () => {
     expect(EDGE).toContain("const stopLog = finalNow() ? { event: 'final_stop', where: 'gap', reason: String((d as { reason?: unknown }).reason ?? 'no_material'), plan_words: fwGapWords, what_to_add: steps.map((x) => x.kind)")
     expect(EDGE).toContain("event: 'final_stop', where: 'after_check', reason: fwThinReason, asked: !!q")
-    expect(EDGE).toContain('stop_reason: fwThinReason')
+    expect(EDGE).toContain('finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason })')
     expect(EDGE).toContain("console.log(JSON.stringify({ event: 'final_writer_from_plan', shipped: fwFromPlan")
   })
 })

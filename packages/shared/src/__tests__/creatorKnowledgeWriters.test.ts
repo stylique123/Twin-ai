@@ -159,7 +159,8 @@ describe('creator_knowledge writers', () => {
     // FACTS_ONLY_WRITER (default off): the angle store's same row, with the
     // question key (0298) when the flag is on, and the plain insert if 0298 is
     // not applied yet. Still her answer, built only by answerFactRow.
-    expect(mn).toHaveLength(4)
+    // QE v2 (design 8.1): the final path writes the same row and reads back its id to link the question (three more literal inserts).
+    expect(mn).toHaveLength(7)
     expect(code).toMatch(/const row = [\s\S]{0,200}answerFactRow\(\{ ownerId: user\.id[^}]*answer: herAnswer/)
     expect(code).toMatch(/const row = answerFactRow\(\{ ownerId, [\s\S]{0,200}key: 'spine:problem'[\s\S]{0,60}answer: problemAnswer\.text/)
     expect(code).toMatch(/let problemAnswer = problemAnswerItem\(rawProblem\)/)

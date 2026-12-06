@@ -72,6 +72,8 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0299_question_asks_qe_v2':
+    'Six additive nullable columns on question_asks (where each question came from, and the saved answer it led to) and an index on (owner_id, request_key), for the Question Engine v2 final path (FACTS_ONLY_WRITER, default off, panel and test accounts only); NOT yet applied (file only, Eashah applies it before merge; rollback in supabase/rollbacks/). The editor never reads them.',
   '0298_facts_only_ledger':
     'Additive nullable columns (creator_knowledge.question_text/topic_key, question_asks.topic_key/request_key) and two partial indexes for the facts-only writer (FACTS_ONLY_WRITER, default off, panel and test accounts only); NOT yet applied (file only, owner applies by hand). The editor never reads them. No staging-only surface.',
   '0297_writer_usage_ledger':

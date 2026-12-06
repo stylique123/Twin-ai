@@ -13,8 +13,8 @@ import { overlap } from './meaningOverlap.js'
 import {
   chooseStory, eventFit, questionRulesOk, relevantItems, needsFor, foSlug, knownPieces, storyAnchor, NEXT_STEP_PLACES,
   FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO, ORPHAN_OPENER,
-  feelingsOf, productScope, otherProductWords, ctaCheck, numbersOf, statesAFact, resolveSourceIds, scriptThin, STORY_PIECES, pieceKey, askPart,
-  type StoryPiece, type FoQuestion, type FoRequest, type WriterItem,
+  feelingsOf, productScope, otherProductWords, ctaCheck, numbersOf, statesAFact, resolveSourceIds, scriptThin, STORY_PIECES, pieceKey, askPart, thinStopBody,
+  type StoryPiece, type FoQuestion, type FoRequest, type WriterItem, type FoNextStep,
 } from './factsOnly.js'
 import type { LedgerItem } from './inventionGate.js'
 
@@ -273,7 +273,7 @@ export function saidWithoutChosen(said: readonly string[], chosenTexts: readonly
 export type FinalPlan =
   | { action: 'ask'; tier: 'deepen' | 'gaps' | 'first_story'; story: string | null; questions: FoQuestion[] }
   | { action: 'write'; story: string | null; from: 'material' | 'product_facts'; /** Written from what is known: under the bar, or the request's own gap is still open. */ short?: boolean; /** What was missing, in plain words (the note that goes with a short script). */ missing?: string[]; /** Nothing of hers touches this request: these are her closest true lines. */ off_topic?: boolean }
-  | { action: 'stop'; /** Why nothing is written (logged with every stop). */ reason?: StopReason; missing?: string[] }
+  | { action: 'stop'; /** Why nothing is written (logged with every stop). */ reason?: StopReason; missing?: string[]; /** QE v2 card stop (3.L): the questions that would let it write, sent as next steps she can answer and try again. */ retry?: FoQuestion[] }
 /** Every reason the final writer ends without a script. Only `no_material` (not one true line on file, and no question left) is still returned. */
 export type StopReason = 'too_thin_to_ask' | 'request_unanswered' | 'no_material' | 'too_thin' | 'thin_after_check' | 'check_failed'
 /** The generic wording the final writer never asks. */
@@ -588,7 +588,13 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   else if (count.thin) missing.push(`Only about ${count.words} words of your own fit ${quote(note || i.req.product?.name || 'this video')}. Tell one real story for it, or add a fact, and it will be longer.`)
   const planned = { planWords: count.words, planSentences: count.sentences ?? 0, beatPlan, allowRepeats, questionsLeft: left }
   // Not one true line of hers to say, and no question left: the one case with no script.
-  if (!beatPlan.beats.some((b) => b.role !== 'cta')) return { ...base, ...planned, plan: { action: 'stop', reason: 'no_material', missing } }
+  if (!beatPlan.beats.some((b) => b.role !== 'cta')) {
+    // QE v2 CARD STOP (3.L): the would-be questions go back with the stop under their real keys, so her answers save like any other.
+    // An update request with nothing new said asks what changed, under this request's own key (her answer then closes the gap).
+    const retry = gap?.kind === 'news' ? [{ key: `mn:fo:request:${thisRequest}:what_changed`, kind: 'opinion' as const, question: 'What changed? Tell Twin the one thing that is new since last time.' }] : [...qs]
+    if (!retry.length) for (const q of [i.req.product ? productMomentQuestion(i.req) : null, firstStoryQuestion(i.req)]) if (q && !retry.some((x) => x.key === q.key)) retry.push(q)
+    return { ...base, ...planned, plan: { action: 'stop', reason: 'no_material', missing, ...(retry.length ? { retry: retry.slice(0, FINAL_MAX_QUESTIONS) } : {}) } }
+  }
   const from = beatPlan.beats.some((b) => b.role !== 'product' && b.role !== 'cta') ? 'material' as const : 'product_facts' as const
   return { ...base, ...planned, plan: { action: 'write', story: beatPlan.lead, from, ...(missing.length ? { short: true, missing, ...(offTopic ? { off_topic: true } : {}) } : {}) } }
 }
@@ -2280,3 +2286,68 @@ export function hookStrong(h: string): boolean {
 export function hookReport(hooks: readonly string[]): { options: number; strong: number; topic_questions: number } {
   return { options: hooks.length, strong: hooks.filter(hookStrong).length, topic_questions: hooks.filter((h) => /\?\s*$/.test(h)).length }
 }
+
+/**
+ * QE v2 final-path stop body (contract docs/notes/qe-v2-contract.md §4 and §6). Every final-path 409 carries `final_writer: true`.
+ * The card stop (3.L) puts each would-be question first in `next_steps` as `{kind: 'question', field, suggestion, quick?, where}`
+ * with `retry_asks: true`: `field` is the real `mn:fo:` key, so her answer goes back in `readiness_answers[field]` and saves to
+ * creator_knowledge (source 'asked') like any answer, counted in the cap of 3. With no question, the body is the plain stop.
+ */
+export function finalStopBody(steps: readonly FoNextStep[], o: { thin?: boolean; reason: string; missing?: readonly string[]; retry?: readonly FoQuestion[] }): Record<string, unknown> {
+  const body = thinStopBody(steps, o.thin === true)
+  const retry = (o.retry ?? []).slice(0, FINAL_MAX_QUESTIONS)
+  if (retry.length) {
+    const qSteps = retry.map((q) => ({ kind: 'question', field: q.key, suggestion: q.question, ...(q.quick?.length ? { quick: [...q.quick] } : {}), where: { path: '/v2', label: 'Answer and try again' } }))
+    body.next_steps = [...qSteps, ...steps]
+    body.remedies = [...qSteps.map((x) => `${x.suggestion} (${x.where.label})`), ...(body.remedies as string[])]
+  }
+  return { ...body, stop_reason: o.reason, ...(o.missing?.length ? { missing: [...o.missing] } : {}), final_writer: true, ...(retry.length ? { retry_asks: true } : {}) }
+}
+
+// ── QE v2 SAVING AND LINKING (design sections 8 and 9). Pure rules; the edge does the reads and writes.
+
+/** Fix O1 (design 8.2, both paths): a question is "answered" only when her answer row was saved. A row that failed to save leaves the
+ * question "shown" (open), never closed. A skip is "skipped"; an answer the gate turned down is "filler". */
+export function askOutcomeAfterSave(s: { answer: string; gated: boolean; row: boolean; saved: boolean }): 'answered' | 'shown' | 'filler' | 'skipped' {
+  if (!s.answer) return s.gated ? 'filler' : 'skipped'
+  if (!s.row) return 'filler'
+  return s.saved ? 'answered' : 'shown'
+}
+
+/** The six columns 0299 adds. Every write that carries them retries once without them on 42703 / PGRST204 (before the migration). */
+export const QE_LINK_COLUMNS = ['source_kind', 'source_item', 'mode', 'tier', 'question_kind', 'knowledge_id'] as const
+export function withoutLinkColumns<T extends Record<string, unknown>>(row: T): Partial<T> {
+  const out: Record<string, unknown> = { ...row }
+  for (const c of QE_LINK_COLUMNS) delete out[c]
+  return out as Partial<T>
+}
+export const missingColumn = (e: { code?: string } | null | undefined): boolean => !!e && (e.code === '42703' || e.code === 'PGRST204')
+
+/** A short stable hash (FNV-1a, 32 bit, hex). Not for security: it groups rows of one request. */
+export function shortHash(t: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
+  return h.toString(16).padStart(8, '0')
+}
+
+export type QeMode = 'product' | 'reference' | 'idea'
+export interface QeRequestCtx { ownerId: string; mode: QeMode; note: string; productId: string | null; referenceUrl: string | null; angle: string | null }
+/** request_key (design 9): a hash of owner, mode, idea text, product id, reference url and angle. */
+export function qeRequestKey(c: QeRequestCtx): string {
+  return `rq_${shortHash([c.ownerId, c.mode, c.note.trim().toLowerCase(), c.productId ?? '', c.referenceUrl ?? '', (c.angle ?? '').trim().toLowerCase()].join('|'))}`
+}
+
+/** The link columns for a question shown on the final path (design 9). source_item is an id or a slug, never her text. */
+export function qeQuestionLink(q: { key: string; kind: string }, c: QeRequestCtx, tier: string): Record<string, string | null> {
+  const parts = q.key.split(':') // mn:fo:<family>:<item>[:<piece>]
+  const family = parts[2] ?? ''
+  const item = parts[3] ?? null
+  const source_kind = family === 'product' || q.kind === 'product_fact' ? 'product' : 'gap'
+  const source_item = family === 'product' ? (c.productId ?? item) : item
+  const subject = family === 'piece' || family === 'story' ? (item ?? 'story') : family === 'product' ? (c.productId ?? 'product') : (item ?? family)
+  return { request_key: qeRequestKey(c), topic_key: `${c.mode}:${q.kind}:${subject}`.slice(0, 160), source_kind, source_item: source_item ? source_item.slice(0, 120) : null, mode: c.mode, tier, question_kind: q.kind }
+}
+
+/** The durable fire count every final-path generation records (design 9). */
+export interface QuestionStep { tier: string | null; asked: number; answered: number; saved: number; skipped: number; failed: number; nag_guard: boolean; objective_asked_here: boolean; links?: Record<string, Record<string, unknown>> }
+export function emptyQuestionStep(): QuestionStep { return { tier: null, asked: 0, answered: 0, saved: 0, skipped: 0, failed: 0, nag_guard: false, objective_asked_here: false } }
