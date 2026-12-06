@@ -167,7 +167,7 @@ import {
 import { placeFacts } from '../_shared/factPlacement.ts'
 import { serviceKeyFrom } from '../_shared/serviceKey.ts'
 import { applyMaterialFloor, materialFloorOn } from '../_shared/materialFloor.ts'
-import { requestFingerprint, sameRequestPrior, deliveryCharge, SAME_REQUEST_WINDOW_MS } from '../_shared/blueprintCharge.ts'
+import { requestFingerprint, isRegenerate, sameRequestPrior, deliveryCharge, SAME_REQUEST_WINDOW_MS } from '../_shared/blueprintCharge.ts'
 
 // Internal credits per recreation. Adjustable via the RECREATION_COST secret so we
 // can quietly change the credit<->video rate later WITHOUT a code change and
@@ -9082,13 +9082,12 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // is: same creator, request text, mode, angle and answers, within the window,
   // with a CHARGED script already delivered. That script is returned and nothing
   // is spent. A failed or refunded request has no charged row, so its retry runs.
-  const requestFp = finalNow() ? requestFingerprint({
-    note: reference_note, referenceUrl: reference_url, goal: body.goal, angle: body.angle,
-    mode: (body as { mode?: unknown }).mode, productId: (ownedEntity as { id?: unknown } | null)?.id ?? null,
-    transcriptId: transcript_id, fidelity, skip: (body as { skip_questions?: unknown }).skip_questions === true,
-    answers: { ...((body as { mn_answers?: Record<string, unknown> }).mn_answers ?? {}), ...((body.readiness_answers ?? {}) as Record<string, unknown>) },
-  }) : null
-  if (requestFp && !isPanel && !isShadowRun) {
+  // The key is the whole request body (less the per-click key and the regenerate
+  // flag), read before anything below changes it. "Make a new version" sends
+  // regenerate: a new script and a new charge on purpose, never a replay.
+  const requestFp = finalNow() ? requestFingerprint(body as Record<string, unknown>) : null
+  const regenerateAsked = isRegenerate(body as Record<string, unknown>)
+  if (requestFp && !regenerateAsked && !isPanel && !isShadowRun) {
     try {
       const since = new Date(Date.now() - SAME_REQUEST_WINDOW_MS).toISOString()
       const { data: recent } = await admin

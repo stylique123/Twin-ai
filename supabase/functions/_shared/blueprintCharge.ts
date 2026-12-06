@@ -18,6 +18,7 @@
 //    within a short window, with a CHARGED script already delivered. That
 //    request gets the delivered script back and is not charged. A failed or
 //    refunded request leaves no charged row, so a retry is a fresh request.
+//    "Make a new version" (regenerate) is never replayed: new script, new charge.
 //
 // The edge mirror is generated: edit this file, then run
 // `node scripts/ci/generate_shared_pilot_core.mjs`.
@@ -29,28 +30,22 @@ export const SAME_REQUEST_WINDOW_MS = 10 * 60_000
 export const REFUND_UNDER_BAR = 'blueprint_refund_quality'
 export const REFUND_THIN_STOP = 'facts_only_thin'
 
-export interface RequestShape {
-  note?: unknown
-  referenceUrl?: unknown
-  goal?: unknown
-  angle?: unknown
-  mode?: unknown
-  productId?: unknown
-  transcriptId?: unknown
-  fidelity?: unknown
-  skip?: unknown
-  answers?: unknown
-}
+/** Body fields that never make two requests different: the per-click key and the regenerate flag. */
+export const NOT_PART_OF_REQUEST: ReadonlySet<string> = new Set(['idempotency_key', 'regenerate'])
 
-const norm = (v: unknown): string =>
-  v === null || v === undefined ? '' : String(typeof v === 'object' ? JSON.stringify(v) : v).replace(/\s+/g, ' ').trim().toLowerCase()
-
-const answersOf = (a: unknown): Array<[string, string]> => {
-  if (!a || typeof a !== 'object') return []
-  return Object.entries(a as Record<string, unknown>)
-    .map(([k, v]) => [k, norm(v)] as [string, string])
-    .filter(([, v]) => v !== '')
-    .sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))
+const canon = (v: unknown): unknown => {
+  if (v === null || v === undefined) return null
+  if (typeof v === 'string') { const t = v.replace(/\s+/g, ' ').trim().toLowerCase(); return t === '' ? null : t }
+  if (Array.isArray(v)) return v.map(canon)
+  if (typeof v === 'object') {
+    const out: Array<[string, unknown]> = []
+    for (const k of Object.keys(v as Record<string, unknown>).sort()) {
+      const c = canon((v as Record<string, unknown>)[k])
+      if (c !== null) out.push([k, c])
+    }
+    return out
+  }
+  return v
 }
 
 // FNV-1a, twice with different seeds: deterministic and synchronous, so the
@@ -64,14 +59,22 @@ const fnv = (s: string, seed: number): string => {
   return h.toString(16).padStart(8, '0')
 }
 
-/** The server's key for "the same request". Whitespace and case do not matter; answer order does not matter. */
-export function requestFingerprint(r: RequestShape): string {
-  const canon = JSON.stringify([
-    norm(r.note), norm(r.referenceUrl), norm(r.goal), norm(r.angle), norm(r.mode),
-    norm(r.productId), norm(r.transcriptId), norm(r.fidelity), r.skip ? 1 : 0, answersOf(r.answers),
-  ])
-  return `rq1:${fnv(canon, 0x811c9dc5)}${fnv(canon, 0x01000193 ^ 0x5bd1e995)}`
+/**
+ * The server's key for "the same request": EVERY field of the request body
+ * (text, link, goal, mode, angle, answers, length, knowledge picks, door, …)
+ * except the per-click key and the regenerate flag. Case, spacing, key order
+ * and empty fields do not matter. Any other difference is a different request.
+ * The creator is not in the key: the lookup is always scoped to her own rows.
+ */
+export function requestFingerprint(body: Record<string, unknown>): string {
+  const kept: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(body ?? {})) if (!NOT_PART_OF_REQUEST.has(k)) kept[k] = v
+  const c = JSON.stringify(canon(kept))
+  return `rq2:${fnv(c, 0x811c9dc5)}${fnv(c, 0x01000193 ^ 0x5bd1e995)}`
 }
+
+/** "Make a new version" asks for a new script on purpose: never replayed. */
+export const isRegenerate = (body: Record<string, unknown> | null | undefined): boolean => body?.regenerate === true
 
 export interface PriorRow {
   created_at?: unknown

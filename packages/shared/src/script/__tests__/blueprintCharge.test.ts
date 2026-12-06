@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import {
-  requestFingerprint, sameRequestPrior, deliveryCharge, SAME_REQUEST_WINDOW_MS,
+  requestFingerprint, isRegenerate, sameRequestPrior, deliveryCharge, SAME_REQUEST_WINDOW_MS,
   REFUND_UNDER_BAR, REFUND_THIN_STOP,
 } from '../blueprintCharge'
 import { finalScriptThin } from '../finalWriter'
@@ -30,10 +30,11 @@ function world() {
   let now = Date.parse('2026-12-06T10:00:00Z')
   let n = 0
   const balance = () => ledger.reduce((s, e) => s + e.amount, 0)
-  const send = (req: { note: string; answers?: Record<string, string>; key?: string; angle?: string }, outcome: Outcome, opts: { raceWith?: Row } = {}) => {
-    const fp = requestFingerprint({ note: req.note, answers: req.answers, angle: req.angle })
+  const send = (req: { note: string; answers?: Record<string, string>; key?: string; angle?: string; target_seconds?: number; regenerate?: boolean }, outcome: Outcome, opts: { raceWith?: Row } = {}) => {
+    const body: Record<string, unknown> = { reference_note: req.note, readiness_answers: req.answers, angle: req.angle, target_seconds: req.target_seconds, idempotency_key: req.key, regenerate: req.regenerate }
+    const fp = requestFingerprint(body)
     if (req.key) { const p = rows.find((r) => r.key === req.key); if (p) return { status: 200, row: p, replay: 'key' } }
-    const same = sameRequestPrior(rows.slice().reverse(), fp, now)
+    const same = isRegenerate(body) ? null : sameRequestPrior(rows.slice().reverse(), fp, now)
     if (same) return { status: 200, row: same, replay: 'same_request' }
     if (outcome.kind === 'question' || outcome.kind === 'card_stop') return { status: 409 }
     ledger.push({ amount: -COST, reason: 'blueprint' })
@@ -164,17 +165,69 @@ describe('one request is charged at most once', () => {
   })
 })
 
+describe('regenerate ("Make a new version")', () => {
+  it('within the window: a new script and a new charge, never the old script back', () => {
+    const w = world()
+    const a = w.send({ note: 'same link', key: 'k1' }, { kind: 'deliver', script: LONG })
+    w.tick(60_000)
+    const b = w.send({ note: 'same link', key: 'k2', regenerate: true }, { kind: 'deliver', script: LONG })
+    expect(b.replay).toBeUndefined()
+    expect(b.row?.id).not.toBe(a.row?.id)
+    expect(w.rows).toHaveLength(2)
+    expect(w.balance()).toBe(-20)
+  })
+  it('the same request without regenerate is replayed and not charged', () => {
+    const w = world()
+    w.send({ note: 'same link', key: 'k1' }, { kind: 'deliver', script: LONG })
+    w.tick(60_000)
+    expect(w.send({ note: 'same link', key: 'k2' }, { kind: 'deliver', script: LONG }).replay).toBe('same_request')
+    expect(w.balance()).toBe(-10)
+  })
+  it('regenerate after a refunded first script: a new script, charged once in all', () => {
+    const w = world()
+    w.send({ note: 'same link', key: 'k1' }, { kind: 'deliver', script: SHORT_NOTE })
+    expect(w.balance()).toBe(0)
+    const b = w.send({ note: 'same link', key: 'k2', regenerate: true }, { kind: 'deliver', script: LONG })
+    expect(b.replay).toBeUndefined()
+    expect(w.balance()).toBe(-10)
+  })
+  it('after a regenerate, a plain repeat replays the NEWEST script', () => {
+    const w = world()
+    w.send({ note: 'same link', key: 'k1' }, { kind: 'deliver', script: LONG })
+    const b = w.send({ note: 'same link', key: 'k2', regenerate: true }, { kind: 'deliver', script: LONG })
+    const c = w.send({ note: 'same link', key: 'k3' }, { kind: 'deliver', script: LONG })
+    expect(c.row?.id).toBe(b.row?.id)
+    expect(w.balance()).toBe(-20)
+  })
+  it('isRegenerate is true only for regenerate: true', () => {
+    expect(isRegenerate({ regenerate: true })).toBe(true)
+    for (const v of [false, 'true', 1, undefined, null]) expect(isRegenerate({ regenerate: v })).toBe(false)
+    expect(isRegenerate(null)).toBe(false)
+  })
+})
+
 describe('requestFingerprint', () => {
-  it('ignores case, spacing and answer order; reads every field', () => {
-    const base = { note: 'A b', answers: { x: '1', y: '2' }, angle: 'myth', mode: 'product', productId: 'p', goal: 'sell' }
+  it('ignores case, spacing, key order, empty fields, the per-click key and the regenerate flag', () => {
+    const base = { reference_note: 'A b', readiness_answers: { x: '1', y: '2' }, angle: { kind: 'myth', gist: 'g' }, goal: 'sell' }
     const fp = requestFingerprint(base)
-    expect(requestFingerprint({ ...base, note: ' a  B ', answers: { y: '2', x: '1' } })).toBe(fp)
-    for (const k of ['note', 'angle', 'mode', 'productId', 'goal', 'referenceUrl', 'transcriptId', 'fidelity'] as const) {
-      expect(requestFingerprint({ ...base, [k]: 'other' })).not.toBe(fp)
-    }
-    expect(requestFingerprint({ ...base, skip: true })).not.toBe(fp)
-    expect(requestFingerprint({ ...base, answers: { x: '1', y: '3' } })).not.toBe(fp)
-    expect(fp).toMatch(/^rq1:[0-9a-f]{16}$/)
+    expect(requestFingerprint({ goal: 'SELL', readiness_answers: { y: '2', x: '1' }, angle: { gist: 'g', kind: 'myth' }, reference_note: ' a  B ', door: '', idempotency_key: 'k9', regenerate: true })).toBe(fp)
+    expect(fp).toMatch(/^rq2:[0-9a-f]{16}$/)
+  })
+  it('every other field makes a different request (length, knowledge picks, door, link, answers, skip, product …)', () => {
+    const base: Record<string, unknown> = { reference_note: 'n', readiness_answers: { x: '1' } }
+    const fp = requestFingerprint(base)
+    const changes: Array<Record<string, unknown>> = [
+      { reference_note: 'm' }, { readiness_answers: { x: '2' } }, { target_seconds: 60 }, { exclude_knowledge_ids: ['a'] },
+      { use_knowledge_ids: ['b'] }, { door: 'idea' }, { reference_url: 'https://x' }, { skip_questions: true },
+      { selected_product_id: 'p' }, { mn_answers: { q: 'a' } }, { angle: { kind: 'myth' } }, { tone: 'bold' }, { fidelity: 'loose' },
+    ]
+    for (const c of changes) expect(requestFingerprint({ ...base, ...c }), JSON.stringify(c)).not.toBe(fp)
+  })
+  it('a longer length within the window is a new request, not the old script', () => {
+    const w = world()
+    w.send({ note: 'n', target_seconds: 30 }, { kind: 'deliver', script: LONG })
+    expect(w.send({ note: 'n', target_seconds: 60 }, { kind: 'deliver', script: LONG }).replay).toBeUndefined()
+    expect(w.balance()).toBe(-20)
   })
   it('sameRequestPrior wants a charged row, the same key, inside the window', () => {
     const now = Date.parse('2026-12-06T10:00:00Z')
@@ -196,8 +249,11 @@ describe('the edge follows the same order', () => {
     expect(same).toBeLessThan(spend)
   })
   it('the same-request check is final-writer only, skips panel and shadow runs, and wants a charged row', () => {
-    expect(EDGE).toContain('const requestFp = finalNow() ? requestFingerprint({')
-    expect(EDGE).toContain('if (requestFp && !isPanel && !isShadowRun) {')
+    expect(EDGE).toContain('const requestFp = finalNow() ? requestFingerprint(body as Record<string, unknown>) : null')
+    expect(EDGE).toContain('if (requestFp && !regenerateAsked && !isPanel && !isShadowRun) {')
+    // Scoped to the creator: another creator's script can never come back.
+    const q = EDGE.slice(at("const { data: recent } = await admin"), at("event: 'same_request_replay'"))
+    expect(q).toContain(".eq('user_id', user.id)")
     expect(EDGE).toContain(".gt('credits_spent', 0)")
     expect(EDGE).toContain("...(requestFp ? { request_fp: requestFp } : {}),")
   })
@@ -206,6 +262,14 @@ describe('the edge follows the same order', () => {
     expect(EDGE.slice(short - 400, short)).toContain("if (deliveryCharge({ thin }).refund) {\n            await refundOnce('blueprint_refund_quality')")
     expect(EDGE).toContain('credits_spent: unbillable || fwUnderBarRefunded ? 0 : BLUEPRINT_COST,')
     expect(EDGE).toContain("event: 'final_under_bar_refund', words: rThin.words, rescued: true")
+  })
+  it('the web page sends regenerate only from "Make a new version", and the build screen forwards it', () => {
+    const CREATE = readFileSync(new URL('../../../../../apps/web/src/pages/v2/V2Create.tsx', import.meta.url), 'utf8')
+    const BUILD = readFileSync(new URL('../../../../../apps/web/src/pages/v2/V2Building.tsx', import.meta.url), 'utf8')
+    expect(CREATE).toContain('>Make a new version</button>')
+    expect(CREATE).toContain('{ setDup(null); proceed({ regenerate: true }) }')
+    expect(CREATE.match(/proceed\(\{ regenerate: true \}\)/g)).toHaveLength(1)
+    expect(BUILD).toContain('...(state.regenerate ? { regenerate: true } : {}),')
   })
   it('the existing refunds stay', () => {
     for (const r of ["refundOnce('facts_only_thin')", "p_reason: 'blueprint_refund_duplicate'", "refundOnce('disclosure_missing')", "p_reason: 'blueprint_refund',"]) expect(EDGE, r).toContain(r)
