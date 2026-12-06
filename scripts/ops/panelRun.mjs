@@ -418,6 +418,8 @@ export function simAnswer(q, creator, request) {
   if (/^mn:fo:opinion:/.test(key)) return s(mine.opinion)
   if (/^mn:fo:steps:/.test(key)) return s(mine.steps)
   if (/^mn:fo:product_fact:/.test(key)) return s(mine.product_fact)
+  // QE v2 (mn:fo:imp:<subject>:<kind>): her answer to that kind (detail, result, feeling, doubter, why_chose, who_for), or a skip.
+  if (/^mn:fo:imp:/.test(key)) return s(mine[key.split(':')[4] ?? ''])
   return s(mine[String(q?.kind ?? '')])
 }
 /**

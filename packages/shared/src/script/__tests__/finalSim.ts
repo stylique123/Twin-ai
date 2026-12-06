@@ -77,6 +77,8 @@ export const fixtureAnswerer: Answerer = (q, c, r) => {
   if (/^mn:fo:opinion:/.test(q.key)) return mine.opinion ?? null
   if (/^mn:fo:steps:/.test(q.key)) return mine.steps ?? null
   if (/^mn:fo:product_fact:/.test(q.key)) return mine.product_fact ?? null
+  // QE v2 (mn:fo:imp:<subject>:<kind>): her answer to that kind, or a skip.
+  if (/^mn:fo:imp:/.test(q.key)) return mine[q.key.split(':')[4] ?? ''] ?? null
   return mine[q.kind] ?? null
 }
 export const skipAnswerer: Answerer = () => null
