@@ -157,18 +157,38 @@ export function ctaFitsTopic(cta: string, topic: string): boolean {
   return topicWords(m[1]!).some((w) => want.has(w) || [...want].some((t) => t.startsWith(w.slice(0, 5)) || w.startsWith(t.slice(0, 5))))
 }
 
+const SIGN_OFF_FILLER = new Set('okay alright gonna going really make keep today time thing things want need know good great them they then what when there their from have will some'.split(' '))
+
+/**
+ * Test account, 6 Dec 2026: her typed "Go clean your machine, okay?" asks for
+ * nothing and closed a craft-fair video. A typed line with no ask words fits
+ * only a video that shares one of its words; with no topic known it is trusted.
+ */
+function signOffFitsTopic(cta: string, topic: string): boolean {
+  const own = topicWords(cta).filter((w) => !SIGN_OFF_FILLER.has(w))
+  if (!own.length || !topic.trim()) return true
+  const want = topicWords(topic)
+  return own.some((w) => want.some((t) => t.startsWith(w.slice(0, 5)) || w.startsWith(t.slice(0, 5))))
+}
+
+/** A line with no ask word (a bare "?" is not one: "…, okay?") must fit the topic. */
+export function ctaFitsVideo(cta: string, topic: string): boolean {
+  return ctaJob(cta.replace(/\?\s*$/, '')) !== 'other' || signOffFitsTopic(cta, topic)
+}
+
 export function pickHerCta(
   goal: unknown,
   opts: { typed?: unknown; recurring?: readonly unknown[] | null; topic?: string },
 ): CtaPick | null {
   const wants = WANTS[String(goal ?? '').toLowerCase()] ?? []
   if (!wants.length) return null
-  const typed = looksLikeCta(opts.typed) ? String(opts.typed).trim() : ''
+  const topic = opts.topic ?? ''
+  const typed = looksLikeCta(opts.typed) && ctaFitsVideo(String(opts.typed).trim(), topic) ? String(opts.typed).trim() : ''
   // Her typed CTA is the commercial one unless its words say otherwise.
   const typedJob: CtaJob | null = typed ? (ctaJob(typed) === 'other' ? 'shop' : ctaJob(typed)) : null
   const pool: CtaPick[] = [
     ...(typed && typedJob ? [{ text: typed, job: typedJob }] : []),
-    ...(opts.recurring ?? []).filter(isAsk).filter((c) => ctaFitsTopic(String(c), opts.topic ?? '')).map((c) => ({ text: String(c).trim(), job: ctaJob(String(c)) })),
+    ...(opts.recurring ?? []).filter(isAsk).filter((c) => ctaFitsTopic(String(c), topic) && ctaFitsVideo(String(c), topic)).map((c) => ({ text: String(c).trim(), job: ctaJob(String(c)) })),
   ]
   for (const job of wants) {
     const hit = pool.find((c) => c.job === job)

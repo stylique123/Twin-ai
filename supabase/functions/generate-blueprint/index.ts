@@ -76,7 +76,7 @@ import { planQuestionsForAngle, questionPlanRecord, answerFactRow, painItemsFrom
 import { inferShowability as inferShowabilityFromProduct } from '../_shared/inferShowability.ts'
 import { SCREEN_KINDS as SHOW_SCREEN_KINDS, enforceShowItBeat, applyCloseUpShots, productWords, trialSoftwareBlockExtends, trialSoftwareTarget,
   CLOSE_UP_SHOT_RULE, CLOSE_UP_SHOT_LIST_RULE } from '../_shared/showItBeat.ts'
-import { pickHerCta, looksLikeCta, isHedgedCta, closeDescribesOffer, offerClose, offerIsSpeakable, closeAsk } from '../_shared/ctaAllocation.ts'
+import { pickHerCta, ctaFitsVideo, looksLikeCta, isHedgedCta, closeDescribesOffer, offerClose, offerIsSpeakable, closeAsk } from '../_shared/ctaAllocation.ts'
 import { recentlySaid, renderRecentlySaid } from '../_shared/recentlySaid.ts'
 import { unconfirmedRoleClaims } from '../_shared/roleClaims.ts'
 import { gateAnswer } from '../_shared/answerGate.ts'
@@ -11550,10 +11550,12 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // is a real ask for this goal, else the one of her recurring CTAs whose
     // job fits it (shop for sell, stick-around for follow…). A price list in
     // the CTA field (test account) is not a CTA and is never read out.
+    // What the video is about, so a sign-off about something else never closes it (test account, 6 Dec 2026).
+    const ctaTopic = [reference_note, (ownedEntity as { name?: unknown } | null)?.name, ref?.text].map((v) => String(v ?? '')).join(' ')
     const herCtaPick = pickHerCta(intent.goal ?? body.goal, {
       typed: brief.defaultCta,
       recurring: heardCtasWithoutCommercialTerms((vp as Record<string, unknown>)?.recurring_ctas),
-      topic: String(reference_note ?? ''),
+      topic: ctaTopic,
     })
     const typedCta = herCtaPick ? herCtaPick.text.slice(0, 240) : ''
     console.log(JSON.stringify({ event: 'her_cta_picked', goal: String(intent.goal ?? body.goal ?? ''), job: herCtaPick?.job ?? null, typed_is_cta: looksLikeCta(brief.defaultCta) }))
@@ -16116,7 +16118,8 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           const commercial = ['sell', 'leads', 'launch'].includes(String(intent.goal ?? body.goal ?? ''))
           const beatsNow = Array.isArray(bpAny.script) ? bpAny.script as Array<{ line?: unknown; section?: unknown; camera?: unknown }> : []
           const hasClose = beatsNow.some((b) => /cta|call to action|close|next step|offer/i.test(String(b?.section ?? '')))
-          const cta = readyPresent(brief.defaultCta) ? String(brief.defaultCta).trim() : ''
+          const typedNow = readyPresent(brief.defaultCta) ? String(brief.defaultCta).trim() : ''
+          const cta = typedNow && ctaFitsVideo(typedNow, `${ctaTopic} ${beatsNow.map((b) => String(b?.line ?? '')).join(' ')}`) ? typedNow : ''
           if (commercial && !hasClose && cta.split(/\s+/).length >= 3 && beatsNow.length) {
             const line = /[.!?]$/.test(cta) ? cta : `${cta}.`
             bpAny.script = [...beatsNow, { section: 'CTA', line, camera: 'front', action_posing: 'Looks into the lens and points to where to go next' }]
@@ -17606,7 +17609,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         const spokenIdx = beats.map((b, i) => (typeof b?.line === 'string' && b.line.trim() ? i : -1)).filter((i) => i >= 0)
         const payoffLine = String(beats[pay.payoffIndex ?? spokenIdx[1] ?? -1]?.line ?? '')
         const closed = ensureGoalClose(beats, intent.goal ?? body.goal, {
-          herCta: pickHerCta(intent.goal ?? body.goal, { typed: brief.defaultCta, recurring: heardCtasWithoutCommercialTerms((vp as Record<string, unknown>)?.recurring_ctas), topic: String(reference_note ?? '') })?.text ?? '',
+          herCta: pickHerCta(intent.goal ?? body.goal, { typed: brief.defaultCta, recurring: heardCtasWithoutCommercialTerms((vp as Record<string, unknown>)?.recurring_ctas), topic: `${ctaTopic} ${beats.map((b) => String(b?.line ?? '')).join(' ')}` })?.text ?? '',
           payoffLine,
           followAllowed: followOk,
         })
