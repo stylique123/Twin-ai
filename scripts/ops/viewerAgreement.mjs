@@ -53,7 +53,7 @@ export function ownerScores(rows) {
   if (!idK || !scK) throw new Error(`CSV needs an id column and a score column; found: ${keys.join(', ')}`)
   const m = new Map()
   for (const r of rows) {
-    const v = Number(r[scK])
+    const v = r[scK] === '' ? NaN : Number(r[scK])
     if (r[idK] && Number.isFinite(v)) m.set(String(r[idK]), [...(m.get(String(r[idK])) ?? []), v])
   }
   // Read twice: the owner's score is the mean of her reads.
