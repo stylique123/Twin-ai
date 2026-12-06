@@ -1,0 +1,108 @@
+// GENERATED FROM packages/shared/src/script/blueprintCharge.ts — DO NOT EDIT.
+// Run: node scripts/ci/generate_shared_pilot_core.mjs
+// Edit the source instead. CI regenerates this file and fails on a diff.
+// @ts-nocheck
+// BLUEPRINT CHARGE RULE (owner, billing trace, 2026-12-06). Final-writer path only.
+//
+// 1. Asking is free: a 409 question or stop never reaches the spend.
+// 2. Ten credits are reserved before the writer runs and KEPT only when a script
+//    is delivered; every other ending returns them. So the net charge happens
+//    once, at delivery.
+// 3. A delivered script below the thin bar (40 spoken words and 3 sentences) is
+//    not charged: it is refunded through the existing quality reason. Above the
+//    bar, a short script with a note is charged.
+// 4. A thin stop after the check (no usable words) is refunded through the
+//    existing `facts_only_thin` reason, as before.
+// 5. One request is charged at most once. The server decides what "the same
+//    request" is: same creator, same request text, mode, angle and answers,
+//    within a short window, with a CHARGED script already delivered. That
+//    request gets the delivered script back and is not charged. A failed or
+//    refunded request leaves no charged row, so a retry is a fresh request.
+//
+// The edge mirror is generated: edit this file, then run
+// `node scripts/ci/generate_shared_pilot_core.mjs`.
+
+/** How long a delivered, charged script answers a repeat of the same request. */
+export const SAME_REQUEST_WINDOW_MS = 10 * 60_000
+
+/** The existing refund reasons this rule uses. No new reason is added. */
+export const REFUND_UNDER_BAR = 'blueprint_refund_quality'
+export const REFUND_THIN_STOP = 'facts_only_thin'
+
+export interface RequestShape {
+  note?: unknown
+  referenceUrl?: unknown
+  goal?: unknown
+  angle?: unknown
+  mode?: unknown
+  productId?: unknown
+  transcriptId?: unknown
+  fidelity?: unknown
+  skip?: unknown
+  answers?: unknown
+}
+
+const norm = (v: unknown): string =>
+  v === null || v === undefined ? '' : String(typeof v === 'object' ? JSON.stringify(v) : v).replace(/\s+/g, ' ').trim().toLowerCase()
+
+const answersOf = (a: unknown): Array<[string, string]> => {
+  if (!a || typeof a !== 'object') return []
+  return Object.entries(a as Record<string, unknown>)
+    .map(([k, v]) => [k, norm(v)] as [string, string])
+    .filter(([, v]) => v !== '')
+    .sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))
+}
+
+// FNV-1a, twice with different seeds: deterministic and synchronous, so the
+// edge and the tests compute the same key without crypto.subtle.
+const fnv = (s: string, seed: number): string => {
+  let h = seed >>> 0
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h.toString(16).padStart(8, '0')
+}
+
+/** The server's key for "the same request". Whitespace and case do not matter; answer order does not matter. */
+export function requestFingerprint(r: RequestShape): string {
+  const canon = JSON.stringify([
+    norm(r.note), norm(r.referenceUrl), norm(r.goal), norm(r.angle), norm(r.mode),
+    norm(r.productId), norm(r.transcriptId), norm(r.fidelity), r.skip ? 1 : 0, answersOf(r.answers),
+  ])
+  return `rq1:${fnv(canon, 0x811c9dc5)}${fnv(canon, 0x01000193 ^ 0x5bd1e995)}`
+}
+
+export interface PriorRow {
+  created_at?: unknown
+  credits_spent?: unknown
+  request_fp?: unknown
+}
+
+/** The delivered, charged script that answers this request again, if any. */
+export function sameRequestPrior<T extends PriorRow>(rows: ReadonlyArray<T>, fp: string, nowMs: number, windowMs = SAME_REQUEST_WINDOW_MS): T | null {
+  for (const r of rows) {
+    if (r.request_fp !== fp) continue
+    if (!(Number(r.credits_spent) > 0)) continue
+    const at = Date.parse(String(r.created_at ?? ''))
+    if (!Number.isFinite(at) || nowMs - at > windowMs || at - nowMs > 60_000) continue
+    return r
+  }
+  return null
+}
+
+export type DeliveryCharge =
+  | { keep: true; refund: null; why: 'delivered' }
+  | { keep: false; refund: typeof REFUND_UNDER_BAR; why: 'under_thin_bar' }
+  | { keep: false; refund: null; why: 'not_billed' }
+
+/**
+ * What happens to the reserved credits when a final-path script is delivered.
+ * `thin` is `finalScriptThin(script)`: under 40 spoken words or 3 sentences.
+ * A script with no spoken word is never delivered (it is a thin stop).
+ */
+export function deliveryCharge(i: { thin: { thin: boolean; words: number }; notBilled?: boolean }): DeliveryCharge {
+  if (i.notBilled) return { keep: false, refund: null, why: 'not_billed' }
+  if (i.thin.thin) return { keep: false, refund: REFUND_UNDER_BAR, why: 'under_thin_bar' }
+  return { keep: true, refund: null, why: 'delivered' }
+}

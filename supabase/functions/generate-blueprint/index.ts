@@ -167,6 +167,7 @@ import {
 import { placeFacts } from '../_shared/factPlacement.ts'
 import { serviceKeyFrom } from '../_shared/serviceKey.ts'
 import { applyMaterialFloor, materialFloorOn } from '../_shared/materialFloor.ts'
+import { requestFingerprint, sameRequestPrior, deliveryCharge, SAME_REQUEST_WINDOW_MS } from '../_shared/blueprintCharge.ts'
 
 // Internal credits per recreation. Adjustable via the RECREATION_COST secret so we
 // can quietly change the credit<->video rate later WITHOUT a code change and
@@ -9075,6 +9076,39 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     if (prior) return json(prior)
   }
 
+  // ⚖️ ONE REQUEST, ONE CHARGE (owner billing rule 5; final writer only). The web
+  // page makes a fresh key per submit, so a second "write" click or a re-sent
+  // request is not caught by the key. The SERVER decides what the same request
+  // is: same creator, request text, mode, angle and answers, within the window,
+  // with a CHARGED script already delivered. That script is returned and nothing
+  // is spent. A failed or refunded request has no charged row, so its retry runs.
+  const requestFp = finalNow() ? requestFingerprint({
+    note: reference_note, referenceUrl: reference_url, goal: body.goal, angle: body.angle,
+    mode: (body as { mode?: unknown }).mode, productId: (ownedEntity as { id?: unknown } | null)?.id ?? null,
+    transcriptId: transcript_id, fidelity, skip: (body as { skip_questions?: unknown }).skip_questions === true,
+    answers: { ...((body as { mn_answers?: Record<string, unknown> }).mn_answers ?? {}), ...((body.readiness_answers ?? {}) as Record<string, unknown>) },
+  }) : null
+  if (requestFp && !isPanel && !isShadowRun) {
+    try {
+      const since = new Date(Date.now() - SAME_REQUEST_WINDOW_MS).toISOString()
+      const { data: recent } = await admin
+        .from('generations')
+        .select('*, request_fp:blueprint->>request_fp')
+        .eq('user_id', user.id)
+        .gte('created_at', since)
+        .gt('credits_spent', 0)
+        .eq('blueprint->>request_fp', requestFp)
+        .order('created_at', { ascending: false })
+        .limit(3)
+      const same = sameRequestPrior((recent ?? []) as Array<Record<string, unknown>>, requestFp, Date.now())
+      if (same) {
+        console.log(JSON.stringify({ event: 'same_request_replay', generation_id: same.id ?? null }))
+        const { request_fp: _fp, ...row } = same
+        return json(row)
+      }
+    } catch { /* a failed lookup never blocks a build; the key replay above still holds */ }
+  }
+
   // ── A SECOND SCRIPT FOR THE SAME REFERENCE IS A REFUSAL ──────────────────
   //
   // ⚠️ MEASURED NOWHERE UNTIL NOW. A creator who regenerates has rejected what
@@ -10058,6 +10092,8 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   let outsideSelected: { offered: number; kept: number; min_score: number } | null = null
   // Everything the writer was given, kept for the figure audit (Maya #23).
   let writerMaterial = ''
+  // Billing rule 3: a delivered final script under the thin bar was refunded.
+  let fwUnderBarRefunded = false
   let refunded = false
   // A panel account spent nothing (see spend above), so every refund path is a
   // no-op: the one-refund latch starts closed for it.
@@ -18909,6 +18945,12 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           // The short honest script, with what was missing, so there is something to work with.
           bpo.final_note = { short: true, under_bar: thin.thin, missing: fwMissing, ...(fwOffTopic ? { off_topic: true } : {}) }
           bpo.facts_only = { ...((bpo.facts_only ?? {}) as Record<string, unknown>), short: true, under_bar: thin.thin, missing: fwMissing, fallbacks: fwFallbacks }
+          // Billing rule 3: a delivered script under the thin bar is not charged.
+          if (deliveryCharge({ thin }).refund) {
+            await refundOnce('blueprint_refund_quality')
+            fwUnderBarRefunded = true
+            console.log(JSON.stringify({ event: 'final_under_bar_refund', words: thin.words, fallbacks: fwFallbacks.map((f) => f.reason) }))
+          }
           console.log(JSON.stringify({ event: 'final_short', where: 'after_check', words: thin.words, under_bar: thin.thin, plan_words: fwPlan?.words ?? 0, missing: fwMissing.length, off_topic: fwOffTopic, asked_here: fwAskedHere, skip: fwSkip }))
         }
       }
@@ -18980,6 +19022,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         // call this request made (see _shared/aiUsage.ts).
         blueprint: {
           ...(blueprint as Record<string, unknown>),
+          ...(requestFp ? { request_fp: requestFp } : {}),
           ...(referenceScopeNote ? { reference_scope_note: referenceScopeNote } : {}),
           ...(writerRaw ? { writer_raw: writerRaw } : {}),
           // 🐤 Canary tag: the daily error and cost report finds canary scripts by it.
@@ -19003,7 +19046,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         transcript_id: transcript_id || null,
         // ⚖️ WHAT WAS ACTUALLY KEPT, not what was reserved. A row claiming a
         // charge the ledger reversed makes every downstream count wrong.
-        credits_spent: unbillable ? 0 : BLUEPRINT_COST,
+        credits_spent: unbillable || fwUnderBarRefunded ? 0 : BLUEPRINT_COST,
         idempotency_key: idempotency_key || null,
         // ⚠️ THE SAME COUNTERS THE SHADOW LOG EMITS, KEPT. They were emitted to
         // edge logs only, which expire within days, so a month of production
@@ -19199,6 +19242,15 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
             if (cleanupV1) rescueRecheck.ledger.script_cleanup_v1 = true
             console.log(JSON.stringify({ event: 'invention_gate_queued', rescued: true }))
           } catch { /* the gate bookkeeping never loses a rescued script */ }
+        }
+        // Billing rules 3 and 5 hold for a rescued final script too.
+        if (finalNow() && rescuedBp && typeof rescuedBp === 'object') {
+          if (requestFp) (rescuedBp as Record<string, unknown>).request_fp = requestFp
+          const rThin = finalScriptThin((((rescuedBp as { script?: unknown }).script ?? []) as Array<{ line?: unknown }>))
+          if (rThin.words > 0 && deliveryCharge({ thin: rThin }).refund) {
+            await refundOnce('blueprint_refund_quality')
+            console.log(JSON.stringify({ event: 'final_under_bar_refund', words: rThin.words, rescued: true }))
+          }
         }
         const { data: saved, error: rescueInsErr } = await admin
           .from('generations')
