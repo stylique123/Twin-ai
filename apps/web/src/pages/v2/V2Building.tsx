@@ -119,6 +119,8 @@ interface BuildState {
   // Minted by V2Create, one per click of "build". Carried in nav state so a
   // remount of THIS screen reuses it — see buildKey below.
   idempotency_key?: string
+  /** "Make a new version": the server must write a new script, not replay the last one. */
+  regenerate?: boolean
   /** ⚠️ THE PRODUCT THE CREATOR STARTED FROM. Two paths set it, and both are
    *  the creator's own tap rather than a default:
    *   · "Make a video about this" on a Library card;
@@ -1863,6 +1865,7 @@ export default function V2Building() {
           // Same intent → same key → the server returns the build it already
           // made instead of charging for it twice (0119).
           idempotency_key: key,
+          ...(state.regenerate ? { regenerate: true } : {}),
           ...(excludedKnowledge.size > 0 ? { exclude_knowledge_ids: [...excludedKnowledge] } : {}),
           ...((ids) => (ids ? { use_knowledge_ids: ids } : {}))(usedKnowledgeIds ?? idsAtWrite.current),
           ...((ids) => (ids?.length ? { excluded_by_her_ids: ids } : {}))(excludedByHer ?? herExclusionsAtWrite.current),

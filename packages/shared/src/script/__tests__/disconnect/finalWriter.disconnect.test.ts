@@ -27,6 +27,9 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
   })
   it('every final-writer branch on the edge is behind finalNow(): the full list', () => {
     const uses = [
+      // Billing rule (one charge per request; nothing under the thin bar).
+      "  const requestFp = finalNow() ? requestFingerprint(body as Record<string, unknown>) : null",
+      "        if (finalNow() && rescuedBp && typeof rescuedBp === 'object') {",
       "{ topicKey: key }, finalNow() ? { voiceId: (voice as { id?: string } | null)?.id ?? null } : undefined)",
       "          if (finalNow()) countSave(r)",
       "      if (finalNow() && qualityProfile()) {",

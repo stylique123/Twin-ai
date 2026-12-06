@@ -189,7 +189,7 @@ describe('the quality gate returns the credit', () => {
   it('records what was KEPT, not what was reserved', () => {
     // A row claiming a charge the ledger reversed makes every downstream count
     // wrong — revenue, remixes-used, the data room.
-    expect(EDGE).toMatch(/credits_spent: unbillable \? 0 : BLUEPRINT_COST/)
+    expect(EDGE).toMatch(/credits_spent: unbillable \|\| fwUnderBarRefunded \? 0 : BLUEPRINT_COST/)
   })
 
   it('refunds AT MOST ONCE, across all three paths', () => {
