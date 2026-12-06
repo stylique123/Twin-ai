@@ -37,11 +37,6 @@ import { CREATOR_QUESTIONS, type CreatorQuestion, type AskedKind } from './creat
  *  claiming everything is scarce. */
 export type StoreCounts = Partial<Record<AskedKind, number>>
 
-/** The whole vocabulary. The selector below
- *  deliberately derives its candidate kinds from the BANK instead, so a kind with
- *  no unanswered questions left cannot win. */
-const KINDS: readonly AskedKind[] = Object.freeze(['opinion', 'experience', 'framework', 'claim'])
-
 /**
  * The next question to put, weighted toward what the store lacks.
  *
