@@ -27,7 +27,12 @@ export const REFUND_UNDER_BAR = 'blueprint_refund_quality'
 export const REFUND_THIN_STOP = 'facts_only_thin'
 
 /** Body fields that never make two requests different: the per-click key and the regenerate flag. */
-export const NOT_PART_OF_REQUEST: ReadonlySet<string> = new Set(['idempotency_key', 'regenerate'])
+// `transcript_id`: the ingest clones the cached transcript for every build, so
+// the same link gets a NEW id on every click (`reference_url` names the link).
+export const NOT_PART_OF_REQUEST: ReadonlySet<string> = new Set(['idempotency_key', 'regenerate', 'transcript_id'])
+// `angle.offered` is the list the page was shown, rebuilt on each visit; the
+// pick (kind, gist) is the request.
+const NOT_PART_OF_ANGLE: ReadonlySet<string> = new Set(['offered'])
 
 const canon = (v: unknown): unknown => {
   if (v === null || v === undefined) return null
@@ -64,9 +69,17 @@ const fnv = (s: string, seed: number): string => {
  */
 export function requestFingerprint(body: Record<string, unknown>): string {
   const kept: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(body ?? {})) if (!NOT_PART_OF_REQUEST.has(k)) kept[k] = v
+  for (const [k, v] of Object.entries(body ?? {})) {
+    if (NOT_PART_OF_REQUEST.has(k)) continue
+    if (k === 'angle' && v && typeof v === 'object' && !Array.isArray(v)) {
+      kept[k] = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([ak]) => !NOT_PART_OF_ANGLE.has(ak)))
+    } else if (/_ids$/.test(k) && Array.isArray(v)) {
+      // A set of ids: the order it was gathered in is not part of the request.
+      kept[k] = [...new Set(v.map((x) => String(x)))].sort()
+    } else kept[k] = v
+  }
   const c = JSON.stringify(canon(kept))
-  return `rq2:${fnv(c, 0x811c9dc5)}${fnv(c, 0x01000193 ^ 0x5bd1e995)}`
+  return `rq3:${fnv(c, 0x811c9dc5)}${fnv(c, 0x01000193 ^ 0x5bd1e995)}`
 }
 
 /** "Make a new version" asks for a new script on purpose: never replayed. */
@@ -88,6 +101,25 @@ export function sameRequestPrior<T extends PriorRow>(rows: ReadonlyArray<T>, fp:
     return r
   }
   return null
+}
+
+/**
+ * The overlap check, just before this request saves its script: a CHARGED row
+ * for the same request, by the same creator, saved after this request STARTED,
+ * means another submit (with another key) finished first. The earliest one
+ * wins; this request is refunded as the duplicate and returns it. A request
+ * that saved first never sees a later one here, so it is never the one refunded.
+ */
+export function overlapWinner<T extends PriorRow>(rows: ReadonlyArray<T>, fp: string, startedAtMs: number): T | null {
+  let best: T | null = null
+  let bestAt = Infinity
+  for (const r of rows) {
+    if (r.request_fp !== fp || !(Number(r.credits_spent) > 0)) continue
+    const at = Date.parse(String(r.created_at ?? ''))
+    if (!Number.isFinite(at) || at < startedAtMs) continue
+    if (at < bestAt) { best = r; bestAt = at }
+  }
+  return best
 }
 
 export type DeliveryCharge =

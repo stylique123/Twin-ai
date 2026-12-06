@@ -167,7 +167,7 @@ import {
 import { placeFacts } from '../_shared/factPlacement.ts'
 import { serviceKeyFrom } from '../_shared/serviceKey.ts'
 import { applyMaterialFloor, materialFloorOn } from '../_shared/materialFloor.ts'
-import { requestFingerprint, isRegenerate, sameRequestPrior, deliveryCharge, SAME_REQUEST_WINDOW_MS } from '../_shared/blueprintCharge.ts'
+import { requestFingerprint, isRegenerate, sameRequestPrior, overlapWinner, deliveryCharge, SAME_REQUEST_WINDOW_MS } from '../_shared/blueprintCharge.ts'
 
 // Internal credits per recreation. Adjustable via the RECREATION_COST secret so we
 // can quietly change the credit<->video rate later WITHOUT a code change and
@@ -9094,6 +9094,28 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         return json(row)
       }
     } catch { /* a failed lookup never blocks a build; the key replay above still holds */ }
+  }
+  // ⚖️ THE OVERLAP (billing rule 5, owner review): a second submit with a NEW key
+  // while the first is still writing passes both lookups above. Just before this
+  // request saves, a charged row for the same request saved since it STARTED
+  // means the other one finished first: this one is the duplicate.
+  const overlapRow = async (): Promise<Record<string, unknown> | null> => {
+    if (!requestFp || regenerateAsked || isPanel || isShadowRun) return null
+    try {
+      const { data: rows } = await admin
+        .from('generations')
+        .select('*, request_fp:blueprint->>request_fp')
+        .eq('user_id', user.id)
+        .gte('created_at', new Date(reqStartedAt).toISOString())
+        .gt('credits_spent', 0)
+        .eq('blueprint->>request_fp', requestFp)
+        .order('created_at', { ascending: true })
+        .limit(3)
+      const won = overlapWinner((rows ?? []) as Array<Record<string, unknown>>, requestFp, reqStartedAt)
+      if (!won) return null
+      const { request_fp: _fp, ...row } = won
+      return row
+    } catch { return null } // a failed lookup saves as before
   }
 
   // ── A SECOND SCRIPT FOR THE SAME REFERENCE IS A REFUSAL ──────────────────
@@ -18990,6 +19012,14 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     if (isShadowRun) {
       return json({ shadow: true, component: shadowComponent, blueprint, ai_usage: currentUsage(), latency_ms: Date.now() - reqStartedAt })
     }
+    {
+      const won = await overlapRow()
+      if (won) {
+        await refundOnce('blueprint_refund_duplicate')
+        console.log(JSON.stringify({ event: 'same_request_overlap', generation_id: won.id ?? null }))
+        return json(won)
+      }
+    }
     const { data: gen, error: insErr } = await admin
       .from('generations')
       .insert({
@@ -19233,6 +19263,14 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           if (rThin.words > 0 && deliveryCharge({ thin: rThin }).refund) {
             await refundOnce('blueprint_refund_quality')
             console.log(JSON.stringify({ event: 'final_under_bar_refund', words: rThin.words, rescued: true }))
+          }
+        }
+        {
+          const won = await overlapRow()
+          if (won) {
+            await refundOnce('blueprint_refund_duplicate')
+            console.log(JSON.stringify({ event: 'same_request_overlap', generation_id: won.id ?? null, rescued: true }))
+            return json(won)
           }
         }
         const { data: saved, error: rescueInsErr } = await admin

@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import {
-  requestFingerprint, isRegenerate, sameRequestPrior, deliveryCharge, SAME_REQUEST_WINDOW_MS,
+  requestFingerprint, isRegenerate, sameRequestPrior, overlapWinner, deliveryCharge, SAME_REQUEST_WINDOW_MS,
   REFUND_UNDER_BAR, REFUND_THIN_STOP,
 } from '../blueprintCharge'
 import { finalScriptThin } from '../finalWriter'
@@ -211,7 +211,7 @@ describe('requestFingerprint', () => {
     const base = { reference_note: 'A b', readiness_answers: { x: '1', y: '2' }, angle: { kind: 'myth', gist: 'g' }, goal: 'sell' }
     const fp = requestFingerprint(base)
     expect(requestFingerprint({ goal: 'SELL', readiness_answers: { y: '2', x: '1' }, angle: { gist: 'g', kind: 'myth' }, reference_note: ' a  B ', door: '', idempotency_key: 'k9', regenerate: true })).toBe(fp)
-    expect(fp).toMatch(/^rq2:[0-9a-f]{16}$/)
+    expect(fp).toMatch(/^rq3:[0-9a-f]{16}$/)
   })
   it('every other field makes a different request (length, knowledge picks, door, link, answers, skip, product …)', () => {
     const base: Record<string, unknown> = { reference_note: 'n', readiness_answers: { x: '1' } }
@@ -273,5 +273,147 @@ describe('the edge follows the same order', () => {
   })
   it('the existing refunds stay', () => {
     for (const r of ["refundOnce('facts_only_thin')", "p_reason: 'blueprint_refund_duplicate'", "refundOnce('disclosure_missing')", "p_reason: 'blueprint_refund',"]) expect(EDGE, r).toContain(r)
+  })
+})
+
+// Two requests that overlap in time: both pass the replay lookups (nothing is
+// saved yet) and both spend. The overlap check runs just before each saves.
+function overlapWorld() {
+  const ledger: Array<{ amount: number; reason: string; who: string }> = []
+  const rows: Array<{ id: string; key: string; request_fp: string; credits_spent: number; created_at: string }> = []
+  const keys = new Set<string>()
+  const start = (who: string, body: Record<string, unknown>, at: number) => {
+    const fp = requestFingerprint(body)
+    let refunded = false
+    ledger.push({ amount: -COST, reason: 'blueprint', who })
+    const refundOnce = (reason: string) => { if (refunded) return; refunded = true; ledger.push({ amount: COST, reason, who }) }
+    return {
+      save: (now: number) => {
+        const won = isRegenerate(body) ? null : overlapWinner(rows, fp, at)
+        if (won) { refundOnce('blueprint_refund_duplicate'); return { who, returned: won.id } }
+        const key = String(body.idempotency_key)
+        if (keys.has(key)) { refundOnce('blueprint_refund_duplicate'); return { who, returned: rows.find((r) => r.key === key)!.id } } // unique index (23505)
+        keys.add(key)
+        const id = `${who}-row`
+        rows.push({ id, key, request_fp: fp, credits_spent: COST, created_at: new Date(now).toISOString() })
+        return { who, returned: id }
+      },
+    }
+  }
+  return { ledger, rows, start, net: () => ledger.reduce((s, e) => s + e.amount, 0) }
+}
+
+describe('overlapping requests (a second submit while the first is still writing)', () => {
+  const T = Date.parse('2026-12-06T12:00:00Z')
+  const body = (key: string, extra: Record<string, unknown> = {}) => ({ reference_note: 'overlap', idempotency_key: key, ...extra })
+  it('two overlapping requests with different keys: one charge, both get the same script', () => {
+    const w = overlapWorld()
+    const a = w.start('A', body('k1'), T)
+    const b = w.start('B', body('k2'), T + 2_000)
+    const ra = a.save(T + 40_000)
+    const rb = b.save(T + 42_000)
+    expect(rb.returned).toBe(ra.returned)
+    expect(w.rows).toHaveLength(1)
+    expect(w.net()).toBe(-10)
+    expect(w.ledger.filter((e) => e.reason === 'blueprint_refund_duplicate').map((e) => e.who)).toEqual(['B'])
+  })
+  it('the request that finishes first is never the one refunded, even if it started second', () => {
+    const w = overlapWorld()
+    const a = w.start('A', body('k1'), T)
+    const b = w.start('B', body('k2'), T + 2_000)
+    const rb = b.save(T + 30_000) // B finishes first
+    const ra = a.save(T + 45_000)
+    expect(ra.returned).toBe(rb.returned)
+    expect(w.ledger.filter((e) => e.reason === 'blueprint_refund_duplicate').map((e) => e.who)).toEqual(['A'])
+    expect(w.net()).toBe(-10)
+  })
+  it('overlapping with the same key stays as today (the unique index decides; the loser is refunded)', () => {
+    const w = overlapWorld()
+    const a = w.start('A', body('same'), T)
+    const b = w.start('B', body('same'), T + 1_000)
+    a.save(T + 40_000)
+    expect(b.save(T + 41_000).returned).toBe('A-row')
+    expect(w.net()).toBe(-10)
+  })
+  it('a row saved BEFORE this request started is not an overlap (that is the replay\'s job)', () => {
+    expect(overlapWinner([{ request_fp: 'f', credits_spent: 10, created_at: new Date(T - 1).toISOString() }], 'f', T)).toBeNull()
+    expect(overlapWinner([{ request_fp: 'f', credits_spent: 0, created_at: new Date(T + 1).toISOString() }], 'f', T)).toBeNull()
+    expect(overlapWinner([{ request_fp: 'g', credits_spent: 10, created_at: new Date(T + 1).toISOString() }], 'f', T)).toBeNull()
+  })
+  it('the earliest of several later rows wins', () => {
+    const rows = [
+      { id: 'late', request_fp: 'f', credits_spent: 10, created_at: new Date(T + 9_000).toISOString() },
+      { id: 'early', request_fp: 'f', credits_spent: 10, created_at: new Date(T + 3_000).toISOString() },
+    ]
+    expect(overlapWinner(rows, 'f', T)?.id).toBe('early')
+  })
+  it('a regenerate that overlaps is still its own script and charge', () => {
+    const w = overlapWorld()
+    const a = w.start('A', body('k1'), T)
+    const b = w.start('B', body('k2', { regenerate: true }), T + 1_000)
+    a.save(T + 40_000)
+    expect(b.save(T + 41_000).returned).toBe('B-row')
+    expect(w.net()).toBe(-20)
+  })
+  it('the edge checks just before both saves, refunds through the latch, and does not save', () => {
+    const main = EDGE.indexOf('    const { data: gen, error: insErr } = await admin')
+    const rescue = EDGE.indexOf('        const { data: saved, error: rescueInsErr } = await admin')
+    for (const at of [main, rescue]) {
+      const before = EDGE.slice(at - 420, at)
+      expect(before).toContain('const won = await overlapRow()')
+      expect(before).toContain("await refundOnce('blueprint_refund_duplicate')")
+      expect(before).toContain('return json(won)')
+    }
+    expect(EDGE).toContain("if (!requestFp || regenerateAsked || isPanel || isShadowRun) return null")
+    expect(EDGE).toContain(".gte('created_at', new Date(reqStartedAt).toISOString())")
+    const q = EDGE.slice(EDGE.indexOf('const overlapRow = async'), EDGE.indexOf('const won = overlapWinner('))
+    expect(q).toContain(".eq('user_id', user.id)")
+  })
+})
+
+// A body as the build screen sends it (V2Building generateBlueprint call), the
+// second time with everything that differs between two clicks of the SAME request.
+describe('a realistic captured body', () => {
+  const first = {
+    mentioned_product_id: undefined,
+    reference_url: 'https://www.tiktok.com/@maker/video/7400000000000000000',
+    reference_note: 'Why I switched to sourdough\nWhat happened: I sold 40 jars at the fair',
+    fidelity: 'balanced', tone: 'balanced', target_seconds: 45,
+    goal: 'sell', focus: 'product', outcome: 'buy', reference_use: 'structure', door: 'link',
+    angle: { kind: 'result', gist: 'sold out at the fair', offered: ['result', 'myth', 'how_to'] },
+    readiness_answers: { story: 'I sold 40 jars at the fair', 'mn:fo:imp:jar:result': 'sold out by noon' },
+    mn_answers: { 'mn:fo:imp:jar:detail': 'rye and honey' },
+    idempotency_key: '7f0b6c1e-0000-4000-8000-000000000001',
+    use_knowledge_ids: ['k3', 'k1', 'k2'],
+    excluded_by_her_ids: ['k9'],
+    transcript_id: 'aaaaaaaa-0000-4000-8000-000000000001',
+    selected_product_id: 'p1',
+  }
+  it('every field the page sends that changes per click (key, transcript copy, angles offered, id order) is not in the key', () => {
+    const second = {
+      ...first,
+      idempotency_key: '7f0b6c1e-0000-4000-8000-000000000002', // minted per click (V2Create)
+      transcript_id: 'aaaaaaaa-0000-4000-8000-000000000002', // ingest clones the cached transcript per build
+      angle: { kind: 'result', gist: 'sold out at the fair', offered: ['myth', 'result'] }, // rebuilt per visit
+      use_knowledge_ids: ['k1', 'k2', 'k3'], // gathered in another order
+    }
+    expect(requestFingerprint(second)).toBe(requestFingerprint(first))
+  })
+  it('a real change in that body is a new request', () => {
+    const fp = requestFingerprint(first)
+    expect(requestFingerprint({ ...first, target_seconds: 60 })).not.toBe(fp)
+    expect(requestFingerprint({ ...first, use_knowledge_ids: ['k1', 'k2'] })).not.toBe(fp)
+    expect(requestFingerprint({ ...first, angle: { kind: 'myth', gist: 'sold out at the fair' } })).not.toBe(fp)
+    expect(requestFingerprint({ ...first, reference_url: 'https://www.tiktok.com/@maker/video/7400000000000000001' })).not.toBe(fp)
+  })
+  it('the page sends no timestamp, counter or other per-click field besides those', () => {
+    const BUILD = readFileSync(new URL('../../../../../apps/web/src/pages/v2/V2Building.tsx', import.meta.url), 'utf8')
+    const from = BUILD.indexOf('const gen = await generateBlueprint({')
+    const call = BUILD.slice(from, BUILD.indexOf('\n        })\n', from)).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')
+    expect(call).toContain('idempotency_key: key,')
+    const sent = [...call.matchAll(/(?:^|[\s{(,])([a-z_]+):/gm)].map((m) => m[1])
+    const known = ['mentioned_product_id', 'reference_url', 'reference_note', 'fidelity', 'tone', 'target_seconds', 'goal', 'focus', 'outcome', 'reference_use', 'door', 'angle', 'kind', 'gist', 'offered', 'readiness_answers', 'skip_questions', 'mn_answers', 'idempotency_key', 'regenerate', 'exclude_knowledge_ids', 'use_knowledge_ids', 'excluded_by_her_ids', 'on_by_her_ids', 'transcript_id', 'selected_product_id']
+    for (const f of new Set(sent)) expect(known, `new field "${f}": check whether it changes per click`).toContain(f)
+    expect(call).not.toMatch(/Date\.now|new Date|randomUUID|Math\.random|performance\.now/)
   })
 })
