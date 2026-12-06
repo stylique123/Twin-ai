@@ -23,7 +23,7 @@ import { UsingList } from '../components/UsingList'
 import { GeneralVersionBanner } from '../components/GeneralVersionBanner'
 import { generateBlueprint } from '../lib/api'
 import { recordScriptIntent } from '../lib/api'
-import { getGeneration, markPosted, updateGenerationChoice, setGenerationApproved, createReviewLink, logEvent, signEditUrls, signTakeUrl, listPosts, getReadySourceAsset, getPendingSourceAsset, pollSourceAssetReady, getLatestEditProject, cancelEditProject, startEditorV2, newIdempotencyKey, EDIT_PROJECT_ACTIVE_STATUSES, editProducedVideo, editFinishedWithoutVideo, getOutputBundle, resolveFinishedOutputsResult, loadCapabilities, approvalState, approvalBlockReason } from '../lib/api'
+import { getGeneration, markPosted, updateGenerationChoice, setGenerationApproved, createReviewLink, logEvent, signEditUrls, signTakeUrl, listPosts, getReadySourceAsset, getPendingSourceAsset, pollSourceAssetReady, getLatestEditProject, cancelEditProject, startEditorV2, newIdempotencyKey, EDIT_PROJECT_ACTIVE_STATUSES, editProducedVideo, editFinishedWithoutVideo, editCanStartAgain, getOutputBundle, resolveFinishedOutputsResult, loadCapabilities, approvalState, approvalBlockReason } from '../lib/api'
 import { explainFailure } from '../lib/api'
 import { creatorPick, defaultCapture, freeformEntry } from '../lib/api'
 import { withSelectedHook, establishDurableRecordingScriptLive } from '../lib/api'
@@ -1181,7 +1181,7 @@ export default function Result() {
                       here would only ever produce `source_not_ready`. Hidden once
                       an edit exists unless that edit ended without a video, which
                       is the one case where trying again is the right move. */}
-                  {(!editProject || editProject.status === 'failed' || editProject.status === 'cancelled') && (
+                  {editCanStartAgain(editProject) && (
                     <>
                       {/* ⚠️ SHOWN WITHOUT A READY ASSET TOO, DISABLED AND SAYING
                           WHY. The old rule — render nothing until
