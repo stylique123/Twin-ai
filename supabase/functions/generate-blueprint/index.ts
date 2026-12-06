@@ -72,7 +72,7 @@ import { decideBeatCameras } from '../_shared/beatCamera.ts'
 import { auditSoftwareClose } from '../_shared/softwareClose.ts'
 import { itemFromCreatorKnowledge, itemFromProductFact, slotCoverage, groupProductFactLines, kindReadiness, needCheck } from '../_shared/itemFormat.ts'
 import { pickAngleCards, angleCardsRecord, ANGLE_SPECS, pickAngles, anglePickRecord, type AngleMaterial } from '../_shared/angleFit.ts'
-import { usefulQuestions, candidatesFromNeedCheck, questionNecessity, questionUse, planQuestionsForAngle, questionPlanRecord, answerFactRow, painItemsFromMap, PROBLEM_QUESTION_KEY, angleMaterialUsable, type OutsideItem } from '../_shared/questionUsefulness.ts'
+import { planQuestionsForAngle, questionPlanRecord, answerFactRow, painItemsFromMap, angleMaterialUsable, type OutsideItem } from '../_shared/questionUsefulness.ts'
 import { inferShowability as inferShowabilityFromProduct } from '../_shared/inferShowability.ts'
 import { SCREEN_KINDS as SHOW_SCREEN_KINDS, enforceShowItBeat, applyCloseUpShots, productWords, trialSoftwareBlockExtends, trialSoftwareTarget,
   CLOSE_UP_SHOT_RULE, CLOSE_UP_SHOT_LIST_RULE } from '../_shared/showItBeat.ts'
@@ -114,7 +114,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { finalWriterOn, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalThinQuestion, finalMayAsk, refillFromPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { finalWriterOn, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalThinQuestion, finalMayAsk, refillFromPlan, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -133,7 +133,7 @@ import { blueprintCompliance } from '../_shared/blueprintCompliance.ts'
 import { restRepeatedLines } from '../_shared/lineRepeat.ts'
 import { budgetExtendDecision, budgetPromptLine } from '../_shared/scriptIntegrity.ts'
 import { assemblePlanB, applyPolish, planBScript, planBRecord, planBPolishPrompt, parsePolish, planBInputFromLedger, planBEligible } from '../_shared/planBAssembly.ts'
-import { moveCtaLast, completeSpine, spineCompleteOn, polishReorderOn, missingProblemQuestion, problemAnswerItem, SPINE_PROBLEM_KEY, isProblemLine } from '../_shared/spineComplete.ts'
+import { moveCtaLast, completeSpine, spineCompleteOn, polishReorderOn, missingProblemQuestion, problemAnswerItem, SPINE_PROBLEM_KEY } from '../_shared/spineComplete.ts'
 import { resolveQualityProfile, qualityFlag, qualityLevers, qualityRefillArm, type QualityLever, type QualityProfile } from '../_shared/qualityProfile.ts'
 import { QC_STORY_KEY, QC_PRODUCT_KEY, qcProfileForSeconds, qcAnswersToStore, runQualityController, qcLogRecord } from '../_shared/qualityController.ts'
 import { filledProductSlots } from '../_shared/productSlots.ts'
@@ -7052,8 +7052,6 @@ async function handle(req: Request): Promise<Response> {
     let questions: Array<{ ask_id: string | null; key: string; piece: string; kind: string; source: string; text: string; skippable: true }> = []
     if (picked) {
       const rows = (hist ?? []) as Array<{ slot_id?: unknown; outcome?: unknown }>
-      const ladderOn = Deno.env.get('ANGLE_LADDER_ON') === '1'
-      const problemQOn = Deno.env.get('ANGLE_PROBLEM_Q_ON') === '1'
 
       // ⚖️ THE QUESTION ENGINE (plan v7.1 §3; QUESTION_ENGINE=off is the kill
       // switch): two questions about THIS request's gaps — a niche pain asking
@@ -7075,7 +7073,7 @@ async function handle(req: Request): Promise<Response> {
         factsOnly: factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), isPanelAccount(user) || (Deno.env.get('HEARTBEAT_USER_ID') ?? '') === user.id),
       } : null
       // The engine replaces the older planner; with QUESTION_ENGINE=off the
-      // planner (and its ladder / problem-question flags) asks instead.
+      // planner asks instead.
       const plan = engineInput ? pickTwo(engineInput) : planQuestionsForAngle({
         angle: picked, angleNeeds: ANGLE_SPECS[picked].needs, onFile: [...new Set(material.map((m) => m.slot))],
         hasProduct: !!p, entityKey: p ? `product:${p.id}` : 'none',
@@ -7084,19 +7082,6 @@ async function handle(req: Request): Promise<Response> {
         skippedKeys: rows.filter((r) => r.outcome === 'skipped' || r.outcome === 'filler' || r.outcome === 'answered').map((r) => String(r.slot_id)),
         profileAskedEver: rows.some((r) => r.slot_id === 'mn:profile'),
         profileMissing: !String(prof?.audience ?? '').trim(),
-        // Story ladder (#1148) and the pre-writing problem question: both OFF
-        // unless ANGLE_LADDER_ON / ANGLE_PROBLEM_Q_ON is '1'. Off = unchanged.
-        ...(ladderOn ? (() => {
-          const st = material.find((m) => m.slot === 'story' && (m.source ?? 'her_material') === 'her_material')
-          const sid = String(st?.id ?? 'story').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').slice(0, 40) || 'x'
-          const have = rows.filter((r) => r.outcome === 'answered' && String(r.slot_id).startsWith(`mn:ladder:${sid}:`))
-            .map((r) => Number(String(r.slot_id).split(':').pop())).filter((n) => n >= 1 && n <= 6) as Array<1 | 2 | 3 | 4 | 5 | 6>
-          return {
-            ladder: { on: true, storyId: st?.id ?? 'story', anchor: st?.text ?? '', have, topic: String(p?.name ?? '').trim().slice(0, 60), herWords: material.filter((m) => (m.source ?? 'her_material') === 'her_material').map((m) => m.text).join('\n').slice(0, 4000) },
-            askedTexts: rows.map((r) => String((r as { wording?: unknown }).wording ?? '')).filter((w) => w && w !== '-').slice(-50),
-          }
-        })() : {}),
-        ...(problemQOn ? { problem: { on: true, onFile: rows.some((r) => r.slot_id === PROBLEM_QUESTION_KEY && r.outcome === 'answered') || material.some((m) => isProblemLine(m.text)) } } : {}),
         // ANGLE_TEMPLATES=on (default OFF; this path is test/panel accounts only):
         // her missing-slot question uses the picked angle's template.
         ...(Deno.env.get('ANGLE_TEMPLATES') === 'on' ? { angleWording: { topic: String(p?.name ?? prof?.niche ?? '').trim() } } : {}),
@@ -7296,6 +7281,8 @@ async function handle(req: Request): Promise<Response> {
   // QE v2 durable fire count (design 9): recorded on every final-path blueprint as question_step.
   const fwQStep: QuestionStep = emptyQuestionStep()
   let fwAngleGist = ''
+  // QE v2 (design 5): the one picture of this request; the outside picker reads its angle words on the final path.
+  let fwPicture: RequestPicture | null = null
   const countSave = (r: { outcome: string; saved: boolean; failed: boolean }) => {
     if (r.outcome === 'answered') fwQStep.answered++
     if (r.saved) fwQStep.saved++
@@ -7303,7 +7290,7 @@ async function handle(req: Request): Promise<Response> {
     if (r.failed) fwQStep.failed++
   }
   // QE v2 (design 9): the request a question belongs to (mode, idea text, product, reference, angle), for its link columns.
-  const fwQeCtx = (note: string, product: { id: string } | null, angle: string | null): QeRequestCtx => ({ ownerId: user.id, mode: product ? 'product' : reference_url ? 'reference' : 'idea', note, productId: product?.id ?? null, referenceUrl: reference_url || null, angle })
+  const fwQeCtx = (note: string, product: { id: string } | null, angle: string | null): QeRequestCtx => ({ ownerId: user.id, mode: product ? 'product' : reference_url ? 'reference' : note.trim() ? 'idea' : 'suggest', note, productId: product?.id ?? null, referenceUrl: reference_url || null, angle })
   let fwShort = false
   let fwMissing: string[] = []
   let fwOffTopic = false
@@ -7511,9 +7498,7 @@ async function handle(req: Request): Promise<Response> {
   const storyFirstOn = trialOn && Deno.env.get('STORY_FIRST') !== 'false'
   const outsideFloorOn = trialOn && Deno.env.get('OUTSIDE_MIN_RELEVANCE') !== 'false'
   const durationFromMaterialOn = trialOn && Deno.env.get('DURATION_FROM_MATERIAL') !== 'false'
-  const questionUsefulnessOn = trialOn && (body as { question_usefulness?: unknown }).question_usefulness !== false && Deno.env.get('QUESTION_USEFULNESS_KILL') !== '1'
   let angleCardsRec: ReturnType<typeof angleCardsRecord> | null = null
-  let questionNecessityRec: ReturnType<typeof questionNecessity> | null = null
   // ONE CLICK-INTENT, ONE REMIX (0119). Bounded because it reaches a unique
   // index; anything longer is a caller bug, not a key.
   const idempotency_key = (body.idempotency_key ?? '').trim().slice(0, 200)
@@ -8564,6 +8549,9 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     } catch { return e }
   })()
   const ownedEntity = declinedAProduct ? null : chosenEntity
+  // QE v2 (design 5): the mode, computed once from the same inputs as before; the material board below reads this same value.
+  const knowledgeModeEarly: KnowledgeMode = String(body.selected_product_id ?? '').startsWith('brand:') ? 'brand'
+    : reference_url ? 'reference' : (ownedEntity || body.door === 'product') ? 'product' : 'idea'
   // Owner 2026-10-05 (blind set 2 #13, #15): scanned rows must share a
   // distinctive word with THIS product and ask, or they stay out (trial).
   if (trialOn && !factsOnlyNow() && (ownedEntity || String(reference_note ?? '').trim())) {
@@ -9653,7 +9641,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // FINAL_WRITER: one question step. Lead and supporting story chosen first;
     // the angle she picked is part of the request; a skip or an answer in this
     // request always writes; no story question for a story already on file.
-    let dFinal: { action: 'ask'; tier: 'deepen' | 'gaps' | 'first_story'; story: string | null; questions: Array<{ key: string; kind: string; question: string; quick?: readonly string[] }> } | { action: 'write'; story: string | null } | { action: 'stop'; reason?: string; missing?: string[] } | null = null
+    let dFinal: { action: 'ask'; tier: 'deepen' | 'gaps' | 'first_story'; qe_tier?: 'improving' | 'blocking'; story: string | null; questions: Array<{ key: string; kind: string; question: string; quick?: readonly string[] }> } | { action: 'write'; story: string | null } | { action: 'stop'; reason?: string; missing?: string[] } | null = null
     if (finalNow()) {
       fwSkip = skip; fwAnsweredHere = answeredHere
       const angleRaw = (body as { angle?: unknown }).angle
@@ -9674,9 +9662,31 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       } catch { /* a failed read plans the call to action as before */ }
       // Up to 3 questions per request over all its rounds: the answers sent back, or the count the client echoes (asked_so_far).
       fwAskedHere = Math.min(9, Math.max(foAnsHere.length, Number((body as { fo_asked?: unknown }).fo_asked) || 0))
-      const gs = finalGapStep({ recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate, recentLines: fwRecentLines, answerIds: foAnswerIdsOf(body.readiness_answers), askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only' })
+      // QE v2 (design 2, 3, 5): on unless QUESTION_ENGINE_V2=off. The objective card was on screen (the web app says so), or its
+      // answer came with this request: the step does not ask. The nag guard reads her last two final-path requests.
+      let qeIn: QeStepInput | undefined
+      if (Deno.env.get('QUESTION_ENGINE_V2') !== 'off') {
+        const objShown = (body as { objective_shown?: unknown }).objective_shown === true
+        const objectiveAskedHere = objShown || objectiveAnswerInline(answers) != null
+        if (!objShown && objectiveAskedHere) console.log(JSON.stringify({ event: 'double_ask_possible' }))
+        let nag = false
+        try {
+          const { data: tr, error: trErr } = await admin.from('question_asks').select('request_key, tier, outcome, created_at').eq('owner_id', user.id).eq('option_id', 'fo').not('tier', 'is', null).order('created_at', { ascending: false }).limit(60)
+          if (trErr && missingColumn(trErr)) {
+            const { data: gq } = await admin.from('generations').select('qs:blueprint->question_step').eq('user_id', user.id).order('created_at', { ascending: false }).limit(2)
+            nag = nagGuard([], ((gq ?? []) as Array<{ qs?: unknown }>).map((g) => (g.qs && typeof g.qs === 'object' ? g.qs as { tier?: unknown; asked?: unknown; answered?: unknown } : null)))
+          } else nag = nagGuard((tr ?? []) as Array<{ request_key?: unknown; tier?: unknown; outcome?: unknown; created_at?: unknown }>)
+        } catch { /* a failed read never holds a question back */ }
+        const seen = [...(histRows as Array<{ wording?: unknown; created_at?: unknown }>)].sort((x, y) => String(x.created_at ?? '').localeCompare(String(y.created_at ?? ''))).map((r) => String(r.wording ?? '')).filter((w) => w.length > 3).slice(-10)
+        qeIn = { request: { note: String(foReq.note ?? ''), product: foReq.product ?? null, referenceUrl: reference_url || null, angle: angleRaw && typeof angleRaw === 'object' ? { kind: String((angleRaw as { kind?: unknown }).kind ?? ''), gist: angleGist } : angleGist }, objectiveAskedHere, nag, seen }
+        fwQStep.nag_guard = nag; fwQStep.objective_asked_here = objectiveAskedHere
+      }
+      const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate, recentLines: fwRecentLines, answerIds: foAnswerIdsOf(body.readiness_answers), askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only' })
       fwAskedKeys = [...closedKeys, ...(histRows as Array<{ slot_id?: unknown }>).map((r) => String(r.slot_id ?? '')).filter(Boolean)]
       fwSel = gs.sel
+      fwPicture = gs.picture ?? null
+      if (fwPicture) console.log(JSON.stringify({ event: 'qe_question_step', mode: fwPicture.mode, action: gs.plan.action, tier: gs.plan.action === 'ask' ? (gs.plan.qe_tier ?? null) : null, questions: gs.plan.action === 'ask' ? gs.plan.questions.length : 0, missing: fwPicture.missing.length, nag: fwQStep.nag_guard, objective_asked_here: fwQStep.objective_asked_here }))
+      if (gs.plan.action === 'ask' && gs.plan.qe_tier) fwQStep.tier = gs.plan.qe_tier
       foChosenStoryId = fwSel.lead
       for (const [k, v] of gs.storyOf) foStoryOf.set(k, v)
       fwFlow = gs.flow
@@ -9709,13 +9719,13 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       // QE v2 CARD STOP (3.L): the would-be questions come first in next_steps under their real keys; her answers go back in
       // readiness_answers[field], save to creator_knowledge (source 'asked') like any answer, and count in the cap of 3.
       const retryQs = finalNow() ? ((d as { retry?: FoQuestion[] }).retry ?? []) : []
-      // QE v2 (design 9): the stop itself is recorded (no generation follows), and each would-be question with its link columns.
+      // QE v2 (design 9, 3.L): only the stop itself is recorded (no generation follows). The listed questions are NOT recorded as
+      // asked, so the retry asks them for real.
       if (finalNow()) {
         const qc = fwQeCtx(String(foReq.note ?? ''), foReq.product ?? null, fwAngleGist || null)
         const base = { owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', outcome: 'shown' }
         await recordShownFinal(admin, [
           { ...base, slot_id: `mn:fo:stop:${qeQuestionLink({ key: 'mn:fo:stop', kind: 'stop' }, qc, 'stop').request_key}`, angle: 'facts_only:stop', wording: '-', ...qeQuestionLink({ key: 'mn:fo:stop', kind: 'stop' }, qc, 'stop') },
-          ...retryQs.map((q) => ({ ...base, slot_id: q.key, angle: 'facts_only', wording: q.question, ...qeQuestionLink(q, qc, 'card_stop') })),
         ])
       }
       return json(stopLog ? finalStopBody(steps, { reason: stopLog.reason, missing: stopMissing, retry: retryQs }) : thinStopBody(steps, false), 409)
@@ -9724,7 +9734,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       // Shown once: recorded so none of them is ever asked again.
       if (finalNow()) {
         const qc = fwQeCtx(String(foReq.note ?? ''), foReq.product ?? null, fwAngleGist || null)
-        await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, qc, d.tier) })))
+        await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, qc, (d as { qe_tier?: string }).qe_tier ?? d.tier) })))
       } else await admin.from('question_asks').insert(d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }))).then(() => {}, () => {})
       return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : d.tier === 'first_story' ? 'One question first: a real story of yours for this script. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, kind: q.kind, question: q.question, ...((q as { quick?: readonly string[] }).quick?.length ? { quick: (q as { quick?: readonly string[] }).quick } : {}) })), ...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {}) }, 409)
     }
@@ -10556,7 +10566,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         if (newOn('outside_select')) {
           // Owner (panel-current-5, trial; kill switch OUTSIDE_MIN_RELEVANCE='false'):
           // a real floor of request words, niche words not counted, zero allowed.
-          const outsideRequest = [reference_note, intent.focus, intent.outcome, angleRequestText(body.angle), offer !== 'unspecified' ? offer : ''].map((v) => String(v ?? ''))
+          const outsideRequest = [reference_note, intent.focus, intent.outcome, finalNow() && fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle), offer !== 'unspecified' ? offer : ''].map((v) => String(v ?? ''))
           const sel = pickOutsideForWriter({ notes, trends, moments, research, reddit },
             [...outsideRequest, subNiche, niche].map((v) => String(v ?? '')),
             outsideFloorOn ? { requestTexts: outsideRequest } : {})
@@ -11205,27 +11215,14 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
           urgencyFact: facts.some((f) => f?.field === 'urgency' && f?.trust !== 'unconfirmed'),
         })
         console.log(JSON.stringify({ event: 'feature_fired', feature: 'need_check', layers: nc.layers, decision: nc.decision, ask: nc.ask }))
-        if (angleFitOn || questionUsefulnessOn) {
+        if (angleFitOn) {
           const mat = [
             ...speakable.map((k) => itemFromCreatorKnowledge(k as Record<string, unknown>)),
             ...facts.map((f) => itemFromProductFact(f, oe?.id ? String(oe.id) : null)),
           ].filter((x): x is NonNullable<typeof x> => !!x && x.status !== 'unconfirmed').map((x) => ({ id: x.id, slot: x.slot_hint, text: x.text }))
           const cards = pickAngleCards({ goal: videoGoal ?? body.goal, hasProduct: !!ownedEntity, material: mat })
-          if (angleFitOn) {
-            angleCardsRec = angleCardsRecord(cards)
-            console.log(JSON.stringify({ event: 'feature_fired', feature: 'angle_fit', cards: angleCardsRec }))
-          }
-          if (questionUsefulnessOn) {
-            const chosen = pickedAngle && ANGLE_SPECS[String(pickedAngle.kind ?? '') as keyof typeof ANGLE_SPECS]
-              ? String(pickedAngle.kind) : cards[0]?.angle
-            const spec = chosen ? ANGLE_SPECS[chosen as keyof typeof ANGLE_SPECS] : null
-            const onFile = [...new Set(mat.map((m) => m.slot))]
-            const required = [...new Set([...(spec?.needs ?? []), ...nc.layers.product.missing])]
-            const gaps = required.filter((r) => !onFile.includes(r))
-            const qs = usefulQuestions({ candidates: candidatesFromNeedCheck(nc.ask, gaps), required, onFile })
-            questionNecessityRec = questionNecessity(qs)
-            console.log(JSON.stringify({ event: 'feature_fired', feature: 'question_necessity', ...questionNecessityRec }))
-          }
+          angleCardsRec = angleCardsRecord(cards)
+          console.log(JSON.stringify({ event: 'feature_fired', feature: 'angle_fit', cards: angleCardsRec }))
         }
       } catch { /* measuring never fails a generation */ }
     }
@@ -12560,8 +12557,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     const thumbStyleLine = (vp as { thumbnail_style?: string } | null)?.thumbnail_style || 'NONE STORED. Keep the thumbnail plain and general; never present a style as her established look.'
     // ⚖️ THE MATERIAL BOARD: which source feeds which part of this video, for
     // this mode, goal, angle, focus and outcome (docs/design/knowledge-orchestration.md).
-    const knowledgeMode: KnowledgeMode = String(body.selected_product_id ?? '').startsWith('brand:') ? 'brand'
-      : reference_url ? 'reference' : (ownedEntity || body.door === 'product') ? 'product' : 'idea'
+    const knowledgeMode: KnowledgeMode = knowledgeModeEarly
     knowledgeRoute = routeKnowledge({
       mode: knowledgeMode, goal: intent.goal ?? body.goal ?? null,
       angle: pickedAngle ? String(pickedAngle.kind ?? '') : null,
@@ -17471,16 +17467,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         }
         bp.line_sources = traced
         if (angleCardsRec) bp.angle_cards = angleCardsRec
-        if (questionUsefulnessOn) {
-          if (questionNecessityRec) bp.question_necessity = questionNecessityRec
-          // v5.1 M: answers to the angle questions (angle_plan) ride in as `mn_answers` {key: text}.
-          const mnAnswers = (body as { mn_answers?: unknown }).mn_answers
-          const mnA = mnAnswers && typeof mnAnswers === 'object' && !Array.isArray(mnAnswers)
-            ? Object.fromEntries(Object.entries(mnAnswers as Record<string, unknown>).filter(([k, v]) => /^mn:/.test(k) && typeof v === 'string').slice(0, 3)) : {}
-          const qu = questionUse({ ...(body.readiness_answers ?? {}), ...mnA },(bp.script as Array<{ line?: unknown }>).map((b) => String(b?.line ?? '')))
-          bp.question_use = qu
-          console.log(JSON.stringify({ event: 'feature_fired', feature: 'question_use', answered: qu.answered, used: qu.used }))
-        }
         // ⚖️ WHICH KNOWLEDGE SHAPED EACH LINE (material board, measurement only).
         if (boardMaterial.length) {
           const board = traceLines(bp.script as Array<{ line?: unknown }>, boardMaterial)
@@ -18492,9 +18478,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         // neither stored nor used), is stored as her fact through the same
         // row the angle questions use (answerFactRow, source 'asked'), and is
         // placed after the hook word for word. Never an invented problem line.
-        // With ANGLE_PROBLEM_Q_ON, her pre-writing answer (mn_answers['mn:problem']) counts too.
-        const mnProblem = Deno.env.get('ANGLE_PROBLEM_Q_ON') === '1' ? ((body as { mn_answers?: Record<string, unknown> }).mn_answers ?? {})[PROBLEM_QUESTION_KEY] : undefined
-        const rawProblem = (body.readiness_answers as Record<string, unknown> | undefined)?.[SPINE_PROBLEM_KEY] ?? mnProblem
+        const rawProblem = (body.readiness_answers as Record<string, unknown> | undefined)?.[SPINE_PROBLEM_KEY]
         let problemAnswer = problemAnswerItem(rawProblem)
         if (problemAnswer) {
           const g = gateAnswer(problemAnswer.text, {}, { known: await knownForGate(admin, ownerId) })

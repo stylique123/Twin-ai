@@ -31,13 +31,14 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       "          if (finalNow()) countSave(r)",
       "      if (finalNow() && qualityProfile()) {",
       "savedRows, finalNow() ? { now: Date.now() } : undefined)",
-      "      // QE v2 (design 9): the stop itself is recorded (no generation follows), and each would-be question with its link columns.\n      if (finalNow()) {",
+      "      // asked, so the retry asks them for real.\n      if (finalNow()) {",
       "        await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id",
       "    if (qualityProfile() && !finalNow()) {",
       "        if (q && finalNow()) await recordShownFinal(admin, [{",
       "    if (finalNow() && !isShadowRun && (gen as { id?: unknown } | null)?.id) {",
       "    return json(finalNow() && !isShadowRun ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)",
       "const retryQs = finalNow() ? ((d as { retry?: FoQuestion[] }).retry ?? []) : []",
+      "finalNow() && fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle)",
       "const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(",
       "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, request_note: String(reference_note ?? ''), measure_only: true } : {})",
       // Prompt cleanup: ONE read of the switch for every old-brief rule left out of the writing call
@@ -103,7 +104,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     }
   })
   it('the edge question step is the shared finalGapStep, given every saved row and the question history as read', () => {
-    expect(EDGE).toContain('const gs = finalGapStep({ recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ')
+    expect(EDGE).toContain('const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ')
     expect(EDGE).toContain('.filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger,')
     // The edge no longer assembles the step itself.
     expect(EDGE).not.toContain('planFinal(')

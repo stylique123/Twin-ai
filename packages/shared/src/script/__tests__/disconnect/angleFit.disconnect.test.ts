@@ -37,7 +37,7 @@ describe('ANGLE_FIT disconnect', () => {
     expect(off.angle_cards).toBeUndefined()
   })
   it('the edge still makes the call under the gate and saves the record', () => {
-    expect(edgeAfter('if (angleFitOn) {', 120)).toContain('angleCardsRec = angleCardsRecord(cards)')
+    expect(edgeAfter('if (angleFitOn) {', 1200)).toContain('angleCardsRec = angleCardsRecord(cards)')
     expect(EDGE).toContain('if (angleCardsRec) bp.angle_cards = angleCardsRec')
   })
 })

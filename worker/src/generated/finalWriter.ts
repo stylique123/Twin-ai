@@ -274,7 +274,7 @@ export function saidWithoutChosen(said: readonly string[], chosenTexts: readonly
 // file gets one specific, skippable story question; skipped, the script is
 // written from her product facts.
 export type FinalPlan =
-  | { action: 'ask'; tier: 'deepen' | 'gaps' | 'first_story'; story: string | null; questions: FoQuestion[] }
+  | { action: 'ask'; tier: 'deepen' | 'gaps' | 'first_story'; story: string | null; questions: FoQuestion[]; /** QE v2 (design 2): blocking waits for her answers or her skip; improving is asked once and skippable. */ qe_tier?: 'improving' | 'blocking' }
   | { action: 'write'; story: string | null; from: 'material' | 'product_facts'; /** Written from what is known: under the bar, or the request's own gap is still open. */ short?: boolean; /** What was missing, in plain words (the note that goes with a short script). */ missing?: string[]; /** Nothing of hers touches this request: these are her closest true lines. */ off_topic?: boolean }
   | { action: 'stop'; /** Why nothing is written (logged with every stop). */ reason?: StopReason; missing?: string[]; /** QE v2 card stop (3.L): the questions that would let it write, sent as next steps she can answer and try again. */ retry?: FoQuestion[] }
 /** Every reason the final writer ends without a script. Only `no_material` (not one true line on file, and no question left) is still returned. */
@@ -349,7 +349,7 @@ function allowed(q: FoQuestion, req: FoRequest, ctx: Parameters<typeof questionR
   // compared the asking part for this story; the key check stays.
   const piece = /^mn:fo:piece:/.test(q.key)
   if (!questionRulesOk(q, req, piece ? { ...ctx, savedAnswers: [], askedTexts: [] } : ctx)) return false
-  if (q.kind === 'story' && !/^mn:fo:piece:/.test(q.key)) {
+  if (q.kind === 'story' && !/^mn:fo:(?:piece|imp):/.test(q.key)) {
     const ask = `${req.note ?? ''} ${req.angle ?? ''}`
     if (storyTexts.some((t) => eventFit(t, ask) > 0 || overlap(t, ask) >= 0.34)) return false
   }
@@ -398,6 +398,8 @@ export interface GapStepInput {
   recentLines?: readonly string[]
   /** Sold out, or a review with no commercial tie: no call to action is planned (counted here as it is at the writing call). */
   noOffer?: boolean
+  /** QE v2 (final path, QUESTION_ENGINE_V2 not off): the request picture, the objective rule and the nag guard. Absent, nothing changes. */
+  qe?: QeStepInput
 }
 export interface GapStepResult {
   sel: StorySelection; plan: FinalPlan; flow: FlowState
@@ -416,6 +418,8 @@ export interface GapStepResult {
   gap: RequestNeed | null
   /** Questions this request may still ask after this step. */
   questionsLeft: number
+  /** QE v2: the one picture of this request (design 5), for the outside picker and the writer. */
+  picture?: RequestPicture
 }
 /** A second, clearer wording of the request's own question, asked once when her first answer did not answer it. */
 export function requestReask(req: FoRequest, need: RequestNeed): FoQuestion | null {
@@ -562,10 +566,35 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // TIERS: one gap, 1; thin or under the bar, 2; nothing of her own for this request, up to 3.
   const tierMax = own.length === 0 ? 3 : under || thin || leadAgain ? 2 : 1
   const n = Math.min(left, tierMax, FACTS_ONLY_MAX_QUESTIONS)
-  const base = { sel, flow, storyOf, lead, gap }
-  if (qs.length && n > 0 && (gap || under || ((thin || leadAgain) && askedHere === 0 && !i.regenerate))) {
+  let askNow = !!qs.length && n > 0 && !!(gap || under || ((thin || leadAgain) && askedHere === 0 && !i.regenerate))
+  let nAsk = n
+  // ── QE v2 (design 2, 3 and 4). Blocking: no lead story and under PRODUCT_ASK_UNDER words, up to 3 (story → result → the mode's
+  // core slot); a skip writes from what is known with a note (the Phase 2 rule), never the stop screen. Improving: 1 or 2, asked
+  // on the first round only, never under the nag guard. Neither when the objective card was on screen.
+  const qeTier = i.qe ? questionTier({ lead: !!lead, planWords: count.words }) : null
+  const picture = i.qe ? requestPicture({ ...i.qe.request, lead, herTexts: [...i.items.filter((it) => !it.profile && it.id !== 'note' && it.origin !== 'product_fact' && it.origin !== 'offer').map((it) => it.text), ...savedAnswers] }) : undefined
+  const base = { sel, flow, storyOf, lead, gap, ...(picture ? { picture } : {}) }
+  if (i.qe && picture && left > 0) {
+    const p = picture
+    const seen = [...(i.qe.seen ?? []), ...qs.map((q) => q.question)]
+    if (qeTier === 'blocking') {
+      for (const k of ['result', QE_MODE_KINDS[p.mode][0]!] as QeKind[]) if (qs.length < FINAL_MAX_QUESTIONS && p.missing.includes(k)) push(qeQuestion(p, k, seen))
+      nAsk = Math.min(left, FINAL_MAX_QUESTIONS, FACTS_ONLY_MAX_QUESTIONS)
+      askNow = qs.length > 0 && nAsk > 0
+    } else {
+      const firstRound = askedHere === 0 && !i.regenerate && !i.answeredHere
+      if (!askNow && firstRound) {
+        for (const q of improvingQuestions(p, { asked, lastKind: lastKindAsked(i.history), seen })) push(q)
+        askNow = qs.length > 0
+      }
+      nAsk = Math.min(nAsk, 2)
+      if (i.qe.nag) askNow = false
+    }
+  }
+  if (i.qe?.objectiveAskedHere) askNow = false
+  if (askNow) {
     const tier: 'deepen' | 'gaps' | 'first_story' = /^mn:fo:piece:/.test(qs[0]!.key) ? 'deepen' : /^mn:fo:(?:story|product):/.test(qs[0]!.key) && !gap ? 'first_story' : 'gaps'
-    return { ...base, plan: { action: 'ask', tier, story: lead?.id ?? null, questions: qs.slice(0, n) }, planWords: count.words, planSentences: count.sentences ?? 0, beatPlan, allowRepeats: false, questionsLeft: left - Math.min(n, qs.length) }
+    return { ...base, plan: { action: 'ask', tier, story: lead?.id ?? null, questions: qs.slice(0, nAsk), ...(qeTier ? { qe_tier: qeTier } : {}) }, planWords: count.words, planSentences: count.sentences ?? 0, beatPlan, allowRepeats: false, questionsLeft: left - Math.min(nAsk, qs.length) }
   }
   // ── NO QUESTION LEFT: the repeat check gives way before anything is left short.
   let allowRepeats = false
@@ -2333,7 +2362,7 @@ export function shortHash(t: string): string {
   return h.toString(16).padStart(8, '0')
 }
 
-export type QeMode = 'product' | 'reference' | 'idea'
+export type QeMode = 'product' | 'reference' | 'idea' | 'suggest'
 export interface QeRequestCtx { ownerId: string; mode: QeMode; note: string; productId: string | null; referenceUrl: string | null; angle: string | null }
 /** request_key (design 9): a hash of owner, mode, idea text, product id, reference url and angle. */
 export function qeRequestKey(c: QeRequestCtx): string {
@@ -2348,9 +2377,180 @@ export function qeQuestionLink(q: { key: string; kind: string }, c: QeRequestCtx
   const source_kind = family === 'product' || q.kind === 'product_fact' ? 'product' : 'gap'
   const source_item = family === 'product' ? (c.productId ?? item) : item
   const subject = family === 'piece' || family === 'story' ? (item ?? 'story') : family === 'product' ? (c.productId ?? 'product') : (item ?? family)
-  return { request_key: qeRequestKey(c), topic_key: `${c.mode}:${q.kind}:${subject}`.slice(0, 160), source_kind, source_item: source_item ? source_item.slice(0, 120) : null, mode: c.mode, tier, question_kind: q.kind }
+  // A QE v2 question (mn:fo:imp:<subject>:<kind>) is linked by its own kind (detail, result, feeling, doubter, why_chose, who_for).
+  const kind = family === 'imp' && parts[4] ? parts[4] : q.kind
+  return { request_key: qeRequestKey(c), topic_key: `${c.mode}:${kind}:${subject}`.slice(0, 160), source_kind, source_item: source_item ? source_item.slice(0, 120) : null, mode: c.mode, tier, question_kind: kind }
 }
 
 /** The durable fire count every final-path generation records (design 9). */
 export interface QuestionStep { tier: string | null; asked: number; answered: number; saved: number; skipped: number; failed: number; nag_guard: boolean; objective_asked_here: boolean; links?: Record<string, Record<string, unknown>> }
 export function emptyQuestionStep(): QuestionStep { return { tier: null, asked: 0, answered: 0, saved: 0, skipped: 0, failed: 0, nag_guard: false, objective_asked_here: false } }
+
+// ── QE v2 QUESTION STEP (design sections 2, 3, 4, 5 and 7). Pure; the edge passes `qe` into finalGapStep on the final path.
+
+/** The request's mode (design 4). `suggest` is a request with no product, no reference and no idea text of hers. */
+export type QeV2Mode = 'product' | 'reference' | 'idea' | 'suggest'
+/** At or over this many planned words with a lead story, she has real material: questions only improve it (design 2). */
+export const ASK_NEEDS_WORDS = FINAL_ENOUGH_WORDS
+/** Under this many planned words and no lead story, the questions block: the script waits for her answers, or her skip (design 2). */
+export const PRODUCT_ASK_UNDER = FINAL_MIN_WORDS
+/** The kinds an improving question can ask, rotated so the same kind is never asked twice in a row (design 2). */
+export const QE_KINDS = ['detail', 'result', 'feeling', 'doubter', 'why_chose', 'who_for'] as const
+export type QeKind = typeof QE_KINDS[number]
+/** The slots each mode may ask about, in the order it asks them (design 4). The first is the mode's core slot. */
+export const QE_MODE_KINDS: Record<QeV2Mode, readonly QeKind[]> = {
+  product: ['detail', 'result', 'who_for', 'why_chose', 'doubter', 'feeling'],
+  reference: ['detail', 'doubter', 'result', 'feeling'],
+  idea: ['detail', 'result', 'feeling', 'doubter', 'who_for'],
+  suggest: ['detail', 'result', 'feeling', 'who_for'],
+}
+/** A slot counts as said when her own words already hold it (design 1: never ask what is in `have`). */
+const SLOT_SAID: Record<QeKind, RegExp> = {
+  detail: /\b(?:first|then|after that|next|step|every (?:morning|day|week)|i (?:use|used|wear|wore|put|mix|mixed|start|started) )/i,
+  result: /\b(?:\d+\s*(?:%|percent|days?|weeks?|months?|hours?|minutes?|orders?|sales?|people|clients?|customers?|pounds?|kg|times?)|result|changed|went from|since then|now i|saved|sold out|doubled|grew)\b/i,
+  feeling: /\b(?:felt|feel(?:ing)?|loved?|hated?|scared|nervous|proud|relieved|embarrass\w*|frustrat\w*|excited|happy|cried)\b/i,
+  doubter: /\b(?:doubt\w*|skeptic\w*|sceptic\w*|worried|hesitat\w*|didn'?t believe|thought it (?:would|wouldn'?t)|people (?:say|think|ask)|myth|wrong about)\b/i,
+  why_chose: /\b(?:because|chose|picked|switched|the reason|that'?s why|why i)\b/i,
+  who_for: /\b(?:for (?:anyone|people|those|someone|busy|new|beginners|parents|mums?|moms?|you if)|if you(?:'re| are)|made for|perfect for)\b/i,
+}
+export interface RequestPictureInput {
+  note: string
+  product?: { id: string; name: string } | null
+  referenceUrl?: string | null
+  /** The angle she picked (kind + gist), or a gist alone. */
+  angle?: { kind?: string | null; gist?: string | null } | string | null
+  /** Her lead story for this request (finalGapStep's selection), if any. */
+  lead?: { id: string; text: string } | null
+  /** Her own lines for this request: her items, stories and saved answers (never outside text). */
+  herTexts?: readonly string[]
+  /** Outside items (niche notes, trends, community): reduced to theme words only (design 1). */
+  outside?: ReadonlyArray<{ id: string; kind: string; text: string }>
+  /** Community themes are used only when QE_COMMUNITY is on (off for real creators). */
+  community?: boolean
+}
+export interface OutsidePrompt { kind: string; themeWords: string[]; id: string }
+export interface RequestPicture { mode: QeV2Mode; angle: { kind: string; gist: string }; subject: string; lead: { id: string; text: string } | null; have: QeKind[]; missing: QeKind[]; outsidePrompts: OutsidePrompt[] }
+
+const COMMUNITY_KINDS = /^(?:reddit|niche_reddit|community|audience_pain|comment)/
+/** Scrubs a community or niche item down to theme words: no handles, subreddits, links, numbers, quotes or names (design 7). */
+export function themeWordsOf(text: string): string[] {
+  const t = String(text ?? '').replace(/["“”][^"“”]*["“”]/g, ' ').replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, ' ').replace(/(?:^|\s)(?:u\/|r\/|@)\S+/gi, ' ').replace(/\d+/g, ' ')
+  const words = t.split(/[^A-Za-z']+/).filter((w) => w.length > 3 && w === w.toLowerCase())
+  return [...new Set(topicWords(words.join(' ')))].slice(0, 6)
+}
+/**
+ * ONE PICTURE OF THE REQUEST (design 5): the mode, the angle, the lead story, what her own words already hold and what is
+ * missing. The gap step, the outside picker and the writer all read the angle from here, so they cannot disagree.
+ */
+export function requestPicture(i: RequestPictureInput): RequestPicture {
+  const note = String(i.note ?? '').replace(/\s+/g, ' ').trim()
+  const mode: QeV2Mode = i.product ? 'product' : i.referenceUrl ? 'reference' : note ? 'idea' : 'suggest'
+  const a = typeof i.angle === 'string' ? { kind: '', gist: i.angle } : { kind: String(i.angle?.kind ?? ''), gist: String(i.angle?.gist ?? '') }
+  const angle = { kind: a.kind.replace(/_/g, ' ').trim(), gist: a.gist.replace(/\s+/g, ' ').trim() }
+  const subject = mode === 'product' ? i.product!.name : note ? quote(note.replace(/\?+$/, '')) : i.lead ? `"${storyAnchor(i.lead.text)}…"` : 'this video'
+  const herWords = [note, i.lead?.text ?? '', ...(i.herTexts ?? [])].join('\n')
+  const kinds = QE_MODE_KINDS[mode]
+  // A detail is held when the lead story is told at length (her own steps, scene and order), or her words already give steps.
+  const has = (k: QeKind) => k === 'detail' ? wordCount(i.lead?.text ?? '') >= 45 || SLOT_SAID.detail.test(herWords) : SLOT_SAID[k].test(herWords)
+  const have = kinds.filter(has)
+  const missing = kinds.filter((k) => !have.includes(k))
+  const outsidePrompts = (i.outside ?? []).filter((o) => i.community || !COMMUNITY_KINDS.test(o.kind)).map((o) => ({ kind: o.kind, id: o.id, themeWords: themeWordsOf(o.text) })).filter((o) => o.themeWords.length)
+  return { mode, angle, subject, lead: i.lead ?? null, have, missing, outsidePrompts }
+}
+const wordCount = (t: string) => String(t ?? '').split(/\s+/).filter(Boolean).length
+/** The angle words every reader uses (design 5, bugs B1 and B3): the angle kind and gist, the request's topic and the lead story's topic. */
+export function angleWords(p: RequestPicture, note = ''): string[] {
+  return [...new Set([...p.angle.kind.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2), ...topicWords(p.angle.gist), ...topicWords(note), ...topicWords(p.lead ? storyAnchor(p.lead.text) : '')])].slice(0, 12)
+}
+/** The tier (design 2): blocking only with no lead story and under PRODUCT_ASK_UNDER planned words; otherwise improving. */
+export function questionTier(s: { lead: boolean; planWords: number }): 'improving' | 'blocking' {
+  return !s.lead && s.planWords < PRODUCT_ASK_UNDER ? 'blocking' : 'improving'
+}
+/** The kind of the last QE v2 question she was asked (newest first), or null (design 2: never the same kind twice in a row). */
+export function lastKindAsked(history: ReadonlyArray<{ slot_id?: unknown; created_at?: unknown }>): QeKind | null {
+  const rows = [...history].filter((r) => /^mn:fo:imp:/.test(String(r.slot_id ?? ''))).sort((x, y) => String(y.created_at ?? '').localeCompare(String(x.created_at ?? '')))
+  const k = String(rows[0]?.slot_id ?? '').split(':')[4]
+  return (QE_KINDS as readonly string[]).includes(k ?? '') ? k as QeKind : null
+}
+/** At least four wordings per kind, per mode (design 7). {S} is her product, story or idea subject: every question names it. */
+const QE_TEMPLATES: Record<QeV2Mode, Record<QeKind, readonly string[]>> = (() => {
+  const base: Record<QeKind, readonly string[]> = {
+    detail: ['For {S}: walk Twin through what you actually did, step by step, the way you would show a friend.', 'For {S}: what is one small detail of how you did it that only you would know?', 'For {S}: is there one time you did it that stands out? If so, where were you and what did you do first?', 'For {S}: what did you do differently from how most people do it?'],
+    result: ['For {S}: what changed afterwards? One thing you could point to.', 'For {S}: how did it turn out, in plain words? A number if you have one.', 'For {S}: what was different a week later?', 'For {S}: what is the one result you would want a viewer to know about?'],
+    feeling: ['For {S}: is there a moment with it you still remember the feeling of? If so, what was it like?', 'For {S}: how do you feel about it now, honestly, in one line?', 'For {S}: was there a point you nearly gave up on it? If so, what was it like?', 'For {S}: did anything about it surprise you? If so, what?'],
+    doubter: ['For {S}: what would you say to someone who thinks it won\'t work for them?', 'For {S}: did you doubt it at first? If so, what changed your mind?', 'For {S}: what do people usually get wrong about it?', 'For {S}: is there a question people ask you about it? If so, what is your answer?'],
+    why_chose: ['For {S}: why this, and not the usual way?', 'For {S}: what made you decide to try it in the first place?', 'For {S}: what were you doing before, and why did you change?', 'For {S}: what was the reason that tipped it for you?'],
+    who_for: ['For {S}: who is this really for? Describe them in one line.', 'For {S}: who would you tell about it first, and why them?', 'For {S}: who should skip it?', 'For {S}: what kind of person gets the most out of it?'],
+  }
+  const product: Record<QeKind, readonly string[]> = {
+    ...base,
+    detail: ['How do you actually use {S}? Walk Twin through it, step by step.', 'What is one small thing you do with {S} that most people don\'t?', 'When did you last use {S}, and what did you do with it?', 'Show Twin your routine with {S}: what comes first, what comes after?'],
+    why_chose: ['Why did you choose {S}, and not something else?', 'What made you start using {S}?', 'What were you using before {S}, and why did you switch?', 'What was the reason {S} won you over?'],
+    who_for: ['Who is {S} really for? Describe them in one line.', 'Who would you hand {S} to first, and why?', 'Who should not buy {S}?', 'What kind of person gets the most out of {S}?'],
+  }
+  const reference: Record<QeKind, readonly string[]> = {
+    ...base,
+    detail: ['For {S}: what is your own version of this? What would you do differently?', 'For {S}: how have you done this yourself, step by step?', 'For {S}: what part of this have you actually tried, and how?', 'For {S}: if you made this video your way, what would be in it?'],
+    doubter: ['For {S}: where do you disagree with the original?', 'For {S}: what is your own view on it, in one or two lines?', 'For {S}: what does the original get wrong, or leave out?', 'For {S}: would you tell someone to do it this way? Why or why not?'],
+  }
+  return { product, reference, idea: base, suggest: base }
+})()
+/** Picks a wording by a stable hash, never one of the last 10 she saw (design 7). */
+export function qeWording(mode: QeV2Mode, kind: QeKind, subject: string, seed: string, seen: readonly string[] = []): string {
+  const all = QE_TEMPLATES[mode][kind].map((t) => t.replace('{S}', subject))
+  const recent = new Set(seen.slice(-10).map((s) => s.trim()))
+  const pool = all.filter((t) => !recent.has(t))
+  const from = pool.length ? pool : all
+  return from[parseInt(shortHash(`${seed}|${kind}`), 16) % from.length]!
+}
+/** A QE v2 question for one kind: its key carries the subject and the kind, so its link and its closing are per subject. */
+export function qeQuestion(p: RequestPicture, kind: QeKind, seen: readonly string[] = []): FoQuestion {
+  const item = foSlug(p.mode === 'product' ? p.subject : p.lead?.id ?? p.subject) || 'request'
+  const key = `mn:fo:imp:${item}:${kind}`
+  return { key, kind: kind === 'result' ? 'number' : kind === 'detail' || kind === 'feeling' ? 'story' : 'opinion', question: qeWording(p.mode, kind, p.subject, key, seen) }
+}
+/**
+ * The improving questions (design 2): 1 when only 1 or 2 slots are missing, otherwise 2. Never 3, never a closed or asked key,
+ * never the kind she was asked last, never two of one kind.
+ */
+export function improvingQuestions(p: RequestPicture, s: { asked: ReadonlySet<string>; lastKind?: QeKind | null; seen?: readonly string[] }): FoQuestion[] {
+  const n = p.missing.length <= 2 ? 1 : 2
+  const out: FoQuestion[] = []
+  for (const k of p.missing) {
+    if (out.length >= n) break
+    if (k === s.lastKind) continue
+    const q = qeQuestion(p, k, [...(s.seen ?? []), ...out.map((x) => x.question)])
+    if (!s.asked.has(q.key)) out.push(q)
+  }
+  return out
+}
+/**
+ * THE NAG GUARD (design 2): she skipped the improving questions on each of her last two final-path requests, and has answered
+ * nothing since, so this request asks no improving question. It never holds back a blocking question.
+ * Rows are question_asks with the 0299 columns; before the migration, `steps` are her last generations' blueprint.question_step.
+ */
+export function nagGuard(rows: ReadonlyArray<{ request_key?: unknown; tier?: unknown; outcome?: unknown; created_at?: unknown }>, steps: ReadonlyArray<{ tier?: unknown; asked?: unknown; answered?: unknown } | null | undefined> = []): boolean {
+  const tiered = rows.filter((r) => r.request_key && r.tier)
+  if (tiered.length) {
+    const byReq = new Map<string, Array<typeof tiered[number]>>()
+    for (const r of [...tiered].sort((x, y) => String(y.created_at ?? '').localeCompare(String(x.created_at ?? '')))) {
+      const k = String(r.request_key); if (!byReq.has(k)) byReq.set(k, []); byReq.get(k)!.push(r)
+    }
+    const last2 = [...byReq.values()].slice(0, 2)
+    if (last2.length < 2) return false
+    return last2.every((rs) => rs.some((r) => r.tier === 'improving') && !rs.some((r) => r.outcome === 'answered'))
+  }
+  const last2 = steps.filter((x): x is NonNullable<typeof x> => !!x && x.tier != null).slice(0, 2)
+  return last2.length === 2 && last2.every((x) => x.tier === 'improving' && Number(x.asked ?? 0) > 0 && Number(x.answered ?? 0) === 0)
+}
+/** QE v2 input to finalGapStep (final path only). Absent, the step is exactly today's. */
+export interface QeStepInput {
+  /** The request as the edge knows it; the step adds the lead story and her own lines, and returns the picture. */
+  request: Omit<RequestPictureInput, 'lead' | 'herTexts'>
+  /** The objective card was on screen, or its answer came with this request (design 3): the step never asks. */
+  objectiveAskedHere: boolean
+  /** The nag guard holds: no improving question this request. */
+  nag: boolean
+  /** Wordings she saw lately (newest last), so a template is not repeated. */
+  seen?: readonly string[]
+}

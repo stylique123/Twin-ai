@@ -37,11 +37,6 @@ import { CREATOR_QUESTIONS, type CreatorQuestion, type AskedKind } from './creat
  *  claiming everything is scarce. */
 export type StoreCounts = Partial<Record<AskedKind, number>>
 
-/** The whole vocabulary. Used by `storeGap` to enumerate; the selector below
- *  deliberately derives its candidate kinds from the BANK instead, so a kind with
- *  no unanswered questions left cannot win. */
-const KINDS: readonly AskedKind[] = Object.freeze(['opinion', 'experience', 'framework', 'claim'])
-
 /**
  * The next question to put, weighted toward what the store lacks.
  *
@@ -85,18 +80,4 @@ export function nextQuestionByDeficit(
   return open.find((q) => q.kind === scarcest) ?? open[0]
 }
 
-/**
- * What the store is missing, for the line under the script.
- *
- * ⚖️ NAMES A KIND, NOT A COUNT. "Twin knows 8 phrases" invites a creator to
- * optimise a number nobody set. "Twin has never heard you tell a story" names
- * the gap and is true or false.
- */
-export function storeGap(counts: StoreCounts | null | undefined): AskedKind | null {
-  if (counts === null || counts === undefined) return null
-  const empty = KINDS.filter((k) => Math.max(0, Math.trunc(counts[k] ?? 0)) === 0)
-  // ⚠️ NO GAP IS NOT THE SAME AS AN UNREADABLE STORE. Both return null here, and
-  // the caller distinguishes them by whether it had counts at all — which is why
-  // this takes the counts rather than a precomputed boolean.
-  return empty.length === 0 ? null : (empty[0] ?? null)
-}
+// storeGap (what the store is missing) was removed in QE v2 lane B (#18): it had no caller.
