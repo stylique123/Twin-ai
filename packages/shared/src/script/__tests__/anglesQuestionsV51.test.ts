@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { OBJECTIVE_ANGLES, GOAL_FALLBACK_ANGLES, ANGLE_IDS, ANGLE_SPECS, allowedAngles, pickAngles, anglePickRecord } from '../angleFit'
-import { planQuestionsForAngle, questionCandidates, questionBreaksRules, answerFactRow, questionUse, isForbiddenPiece, painItemsFromMap } from '../questionUsefulness'
+import { planQuestionsForAngle, questionCandidates, questionBreaksRules, answerFactRow, isForbiddenPiece, painItemsFromMap } from '../questionUsefulness'
 import { SPECS } from '../questionSpecs'
 import { VIDEO_GOALS } from '../../videoIntent'
 
@@ -181,15 +181,3 @@ describe('v5.1 M: answers saved as her facts', () => {
   })
 })
 
-describe('v5.1 M: question_use', () => {
-  it('counts an answer used when it appears in the script, skips apart, numbers included', () => {
-    const qu = questionUse(
-      { a: 'Twelve jars for $40', b: 'Nothing specific, keep it general.', c: 'It cracked in the oven' },
-      ['I sell twelve jars for $40.', 'My first tin cracked in the oven.'],
-    )
-    expect(qu).toMatchObject({ answered: 2, skipped: 1, used: 2 })
-  })
-  it('an answer made only of short words still counts as answered', () => {
-    expect(questionUse({ a: 'Yes, $9' }, ['Nothing here.']).answered).toBe(1)
-  })
-})

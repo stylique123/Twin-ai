@@ -46,7 +46,7 @@ export interface SimResult {
   hook_report: { options: number; strong: number }
   words: number
   /** Every question asked in this request, in order, by round. */
-  asked: Array<{ round: number; key: string; kind: string; question: string; answered: boolean; quick: boolean }>
+  asked: Array<{ round: number; key: string; kind: string; question: string; answered: boolean; quick: boolean; tier?: string | null }>
   rounds: number
   plan: BeatPlan | null
   gap: GapStepResult['gap']
@@ -82,7 +82,7 @@ export const fixtureAnswerer: Answerer = (q, c, r) => {
 export const skipAnswerer: Answerer = () => null
 
 /** One request, start to end. `voice` stands in for the writing call (default: her planned beats, as planned). */
-export function simRequest(c: SimCreator, r: SimRequest, state: SimState, o: { answer?: Answerer; skip?: boolean; voice?: (plan: BeatPlan) => Beat[]; modelHooks?: string[]; budget?: { words: number; min: number; max: number } } = {}): SimResult {
+export function simRequest(c: SimCreator, r: SimRequest, state: SimState, o: { answer?: Answerer; skip?: boolean; voice?: (plan: BeatPlan) => Beat[]; modelHooks?: string[]; budget?: { words: number; min: number; max: number }; /** QE v2 on (design 2-5): the objective rule and the nag guard as given. */ qe?: { objectiveAskedHere?: boolean; nag?: boolean; referenceUrl?: string | null } } = {}): SimResult {
   const answer = o.answer ?? fixtureAnswerer
   const products = c.products.map((p) => ({ id: p.key, name: p.name }))
   const product = r.product ? products.find((p) => p.id === r.product) ?? null : null
@@ -112,6 +112,7 @@ export function simRequest(c: SimCreator, r: SimRequest, state: SimState, o: { a
     gs = finalGapStep({
       req, knowledgeRows: rows, savedRows: state.saved, history: state.history, products, items, ledger, storyKinds: STORY_KINDS, recent, recentLeads, restAfter: STORY_REST_AFTER,
       closedKeys: [...state.history.filter((h) => ['answered', 'skipped', 'filler'].includes(h.outcome)).map((h) => h.slot_id), ...state.saved.map((s) => s.source_ref.replace(/^asked:/, ''))],
+      ...(o.qe ? { qe: { request: { note: r.note, product, referenceUrl: o.qe.referenceUrl ?? null, angle: r.angle ?? null }, objectiveAskedHere: o.qe.objectiveAskedHere === true, nag: o.qe.nag === true, seen: state.history.map((h) => h.wording) } } : {}),
       skip: o.skip === true || skipped, answeredHere: real.length > 0, askedHere: Object.keys(answers).length, answerIds: real.map(([k]) => `answer:${k}`), recentLines, budget: o.budget,
     })
     if (gs.plan.action !== 'ask') break
@@ -119,7 +120,7 @@ export function simRequest(c: SimCreator, r: SimRequest, state: SimState, o: { a
       const a = o.skip ? null : answer(q, c, r)
       answers[q.key] = a ?? SKIP_TEXT
       state.history.push({ slot_id: q.key, outcome: a ? 'answered' : 'skipped', wording: q.question, created_at: String(++state.clock).padStart(6, '0') })
-      asked.push({ round: rounds, key: q.key, kind: q.kind, question: q.question, answered: !!a, quick: !!q.quick?.length })
+      asked.push({ round: rounds, key: q.key, kind: q.kind, question: q.question, answered: !!a, quick: !!q.quick?.length, tier: gs.plan.qe_tier ?? null })
     }
   }
   const base = { asked, rounds, gap: gs!.gap, allowRepeats: gs!.allowRepeats, items, planCuts: gs!.beatPlan.cuts ?? null }

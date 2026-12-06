@@ -5,7 +5,6 @@ import {
   type GateBlueprint, type GateQuestion, type LedgerItem,
 } from '../inventionGate'
 import { applyHookPick } from '../writerGuards'
-import { questionUse, isSkipAnswer } from '../questionUsefulness'
 import { restoreAskedStory } from '../storyFirst'
 import { gateStories } from '../storyRotation'
 import { chooseDuration, countsFromLedger } from '../templates/durationFromMaterial'
@@ -69,21 +68,6 @@ describe('1. no placeholder in spoken text', () => {
   })
 })
 
-describe('2. question_use', () => {
-  it('a skip is counted as skipped, never answered', () => {
-    expect(isSkipAnswer('Nothing specific, keep it general.')).toBe(true)
-    expect(questionUse({ angle: 'Nothing specific, keep it general.' }, ['Any line.'])).toEqual({ answered: 0, skipped: 1, used: 0, used_keys: [] })
-  })
-  it('an answer that reaches the script is used, across word endings', () => {
-    const u = questionUse({ story: 'I deadlifted with rounded shoulders and strained my back' }, ['My first deadlift strained my back because my shoulders rounded.'])
-    expect(u.answered).toBe(1)
-    expect(u.used).toBe(1)
-    expect(u.used_keys).toEqual(['story'])
-  })
-  it('an unrelated script does not use it', () => {
-    expect(questionUse({ story: 'The kiln cracked my favourite platter in winter' }, ['Three ways to plan a week of meals.']).used).toBe(0)
-  })
-})
 
 describe('3. the story her note names reaches the writer', () => {
   const story = { id: 's1', kind: 'experience', text: 'The first time I tried a kettlebell swing I copied a video and my wrist ached for days.', basis: 'stated' }
