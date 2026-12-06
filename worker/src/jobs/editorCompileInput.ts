@@ -523,8 +523,14 @@ export function assertNoCentisecondLeak(input: CompileInput, decision: DirectorD
     }
   }
 
-  // Arm 2: the leak itself.
-  if (spans.length >= 2 && spans.every((s) => s.startMs % 10 === 0 && s.endMs % 10 === 0)) {
+  // Arm 2: the leak itself — only when the transcript is finer than 10 ms.
+  // faster-whisper 1.2.0 rounds every word time to 2 decimals (transcribe.py
+  // `round(..., 2)`), so with it every real span sits on 10 ms and this arm
+  // refused every edit (production edit 993aa2cc, 6 Dec 2026). A ms-resolution
+  // transcript puts ~90% of words off the boundary; a centisecond one puts none.
+  const offBoundary = input.evidence.words.filter((w) => w.startMs % 10 !== 0 || w.endMs % 10 !== 0).length
+  const transcriptFinerThan10ms = offBoundary * 2 > input.evidence.words.length
+  if (transcriptFinerThan10ms && spans.length >= 2 && spans.every((s) => s.startMs % 10 === 0 && s.endMs % 10 === 0)) {
     bad(
       'every selected span lies exactly on a 10ms boundary — this is what reading the ' +
       "decision's centisecond fields produces, and real word timings do not look like this",

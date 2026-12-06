@@ -374,6 +374,9 @@ export default function Result() {
   // free. Stops polling the instant the status leaves the active set.
   const [editProject, setEditProject] = useState<EditProject | null>(null)
   const [editCancelling, setEditCancelling] = useState(false)
+  // Keyed on this so starting an edit wakes the poll: on a page with no edit the
+  // first tick stops the timer, and edit 993aa2cc then sat on "Queued…" after it failed.
+  const editActive = editProject != null && EDIT_PROJECT_ACTIVE_STATUSES.includes(editProject.status)
   useEffect(() => {
     if (!id) return
     let live = true
@@ -390,7 +393,7 @@ export default function Result() {
     tick()
     timer = setInterval(tick, 4000)
     return () => { live = false; if (timer) clearInterval(timer) }
-  }, [id])
+  }, [id, editActive])
 
   // The finished file — fetched ONLY once the project says `completed` with a
   // real output asset. A completed project with no asset is the scaffold
