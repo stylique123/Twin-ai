@@ -28,7 +28,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { IdeasForYou, type IdeaRow } from '../../components/IdeasForYou'
-import { Link2, Wand2, Wind, Activity, Flame, SlidersHorizontal, ChevronDown, Lightbulb, Package, Compass } from 'lucide-react'
+import { Link2, Wind, Activity, Flame, SlidersHorizontal, ChevronDown, Lightbulb, Package, Compass } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { listGenerations, loadProductEntities, loadBrands, BRAND_CHOICE_PREFIX } from '../../lib/api'
 import type { ProductEntityRecord } from '../../lib/api'
@@ -39,7 +39,8 @@ import {
   DEFAULT_TARGET_SECONDS, shapeFor, type TargetSeconds,
   IDEA_GOAL_TO_VIDEO_GOAL,
 } from '@twinai/shared'
-import { Aurora } from '../../components/Aurora'
+import '../../styles/onboarding.css'
+import '../../styles/app.css'
 import { cn } from '../../lib/cn'
 
 type Tone = 'understated' | 'balanced' | 'punchy'
@@ -390,64 +391,98 @@ export default function V2Create() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buildNow, input, pickedIdea])
 
+  // ── Create board (step 1). Tabs are the four doors, in the board's words; the
+  // sentence label stays as each tab's accessible name. ──
+  const TAB_LABEL: Record<EntryDoor, string> = { reference: 'A video I liked', idea: 'My own idea', product: 'Brand or product', browse: 'Pick from Gallery' }
+  const SUB: Record<EntryDoor, string> = {
+    reference: 'Paste a video that did well. Twin takes how it’s built. Every word is yours.',
+    idea: 'Say it however it comes out. A messy thought is plenty.',
+    product: 'Pick what the video is about and how long.',
+    browse: 'Pick a video doing well in your niche. Twin takes how it’s built.',
+  }
+  // Every door but browse builds from this screen. Written as a lookup so the
+  // length gate below can still say `door !== 'browse'` in its own words.
+  const buildsHere = (['reference', 'idea', 'product'] as EntryDoor[]).includes(door)
+  const own = (myProducts ?? []).filter((p) => p.relationship === 'OWN_PRODUCT' || p.relationship === 'OWN_SERVICE' || !p.relationship)
+  const others = (myProducts ?? []).filter((p) => !own.includes(p))
+  const TAG: Record<string, [string, string]> = { AFFILIATE: ['AFFILIATE', 'text-teal'], SPONSOR: ['SPONSORED', 'text-coral-soft'], REVIEW_ONLY: ['REVIEW', 'text-label'] }
+  const productName = chosenProduct ? ((chosenProduct.name ?? '').trim() || 'Not named yet') : ''
+  const missing = [
+    door === 'product' && !chosenProduct ? 'what it’s about' : null,
+    door === 'idea' && !input.trim() ? 'your idea' : null,
+    door === 'reference' && (!input.trim() || needsLink) ? 'a video link' : null,
+  ].filter(Boolean) as string[]
+  const summary = door === 'product'
+    ? (chosenProduct ? `A video about ${productName}, ${target}s.` : 'A video.')
+    : door === 'idea' ? (input.trim() ? `An idea, ${target}s.` : 'An idea.')
+    : (input.trim() && !needsLink ? `A video built like the one you liked, ${target}s.` : 'A video.')
+  const Num = ({ n }: { n: number }) => <span className="flex h-6 w-6 items-center justify-center rounded-[8px] bg-[rgba(255,179,71,0.14)] text-[12.5px] font-extrabold text-amber">{n}</span>
+  const Req = ({ optional }: { optional?: string }) => optional
+    ? <span className="rounded-full bg-white/[0.06] px-2 py-[2px] text-[12px] font-bold text-label">{optional}</span>
+    : <span className="rounded-full bg-[rgba(255,91,123,0.12)] px-2 py-[2px] text-[12px] font-bold text-coral-soft">Required</span>
+  const Radio = ({ on }: { on: boolean }) => (
+    <span className={cn('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2', on ? 'border-coral' : 'border-white/25')}>
+      {on && <span className="h-2 w-2 rounded-full bg-coral" />}
+    </span>
+  )
+  const productCard = (p: ProductEntityRecord, onPick: () => void, tag?: [string, string]) => {
+    const on = chosenProduct?.id === p.id
+    return (
+      <li key={p.id}>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={on}
+          className={cn('flex min-h-[54px] w-full items-center gap-3 rounded-[12px] border px-3 py-[9px] text-left', on ? 'border-coral bg-[rgba(255,91,123,0.08)]' : 'border-white/[0.08] bg-ink app-hover-row')}
+          onClick={onPick}
+        >
+          <span className="h-8 w-8 shrink-0 rounded-[9px] bg-[linear-gradient(150deg,#3A2A22,#160E0C)]" aria-hidden="true" />
+          <span className="flex min-w-0 flex-grow flex-col gap-[2px]">
+            <span className="flex items-center gap-2 text-[14.5px] font-semibold text-cream">
+              <span className="truncate">{(p.name ?? '').trim() || 'Not named yet'}</span>
+              {tag && <span className={cn('shrink-0 text-[12px] font-bold tracking-[.06em]', tag[1])}>{tag[0]}</span>}
+            </span>
+            <span className="truncate text-[13px] text-label">{relationshipLabel(p.relationship)}</span>
+          </span>
+          <Radio on={on} />
+        </button>
+      </li>
+    )
+  }
+
   return (
     <>
       {/* Duplicate-link guard: you already remixed this exact link — open it or
           spend a remix on a fresh version, but never a silent double-charge. */}
       {dup && (
         <div className="fixed inset-0 z-[60] grid place-items-center bg-ink/75 p-5 backdrop-blur-sm">
-          <div className="glass gradient-border w-full max-w-md p-6 text-center">
-            <h2 className="font-display text-2xl tracking-tight">You already remixed this link</h2>
-            <p className="mt-2 text-sm leading-relaxed text-stone">
+          <div role="dialog" aria-modal="true" className="w-full max-w-[560px] rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 text-center">
+            <h2 className="m-0 text-[22px] font-bold tracking-[-0.02em]">You already remixed this link</h2>
+            <p className="mt-2 text-[14px] leading-[1.55] text-sand-muted">
               Open the remix you already made, or spend one remix to generate a fresh version with new hooks?
             </p>
-            <div className="mt-6 space-y-2.5">
-              <button onClick={() => nav(`/result/${dup.id}`)} className="btn-gradient w-full">Open my remix</button>
-              <button onClick={() => { setDup(null); proceed() }} className="btn-ghost w-full">Make a new version</button>
-              <button onClick={() => setDup(null)} className="w-full py-2 text-sm text-stone transition-colors hover:text-cream">Cancel</button>
+            <div className="mt-6 flex flex-col gap-[10px]">
+              <button type="button" onClick={() => nav(`/result/${dup.id}`)} className="ob-cta ob-gbtn w-full rounded-[12px] border-0 py-[13px] font-[inherit] text-[14.5px] font-bold text-ink">Open my remix</button>
+              <button type="button" onClick={() => { setDup(null); proceed() }} className="btn-board-ghost w-full">Make a new version</button>
+              <button type="button" onClick={() => setDup(null)} className="min-h-11 w-full border-0 bg-transparent text-[14px] text-label">Cancel</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ── One focused column on the brand canvas: doors → input → advanced
-          settings (collapsed) → the CTA. Fully responsive — the same studio page
-          on phone (narrower, tighter type) and desktop. Tone is REAL: it rides
-          the request into generate-blueprint, where it maps to a hard prompt
-          rule. Closeness to the reference is asked once, on the next screen
-          (`reference_use`) — see the FIX 10 comment above. ── */}
-      {/* Centered on phone AND desktop, and keyboard-aware. Phone height is dvh
-          (DYNAMIC viewport) minus the app chrome (~8rem = top bar + bottom tab bar),
-          so the box fills exactly the VISIBLE area between them. dvh shrinks when the
-          on-screen keyboard opens → the column re-centers ABOVE the keyboard and the
-          input stays in view, then restores cleanly when it closes (svh stayed fixed,
-          which left the page stuck scrolled with black gaps). Desktop keeps 100dvh. */}
-      <div className="relative grid min-h-[calc(100dvh-8rem)] place-items-center overflow-clip px-5 py-8 text-cream sm:px-8 lg:min-h-[100dvh] lg:py-16">
-        <Aurora className="opacity-80" />
-        <div className="pointer-events-none absolute inset-0" aria-hidden>
-          <div className="absolute left-1/3 top-1/4 h-[26rem] w-[26rem] -translate-x-1/2 rounded-full bg-coral/10 blur-[160px]" />
-          <div className="absolute right-0 bottom-0 h-[20rem] w-[20rem] rounded-full bg-teal/10 blur-[140px]" />
-        </div>
+      <div className="page-glow relative min-h-[100dvh] overflow-clip leading-[normal] text-cream">
+        <div className="relative mx-auto flex w-full max-w-[964px] flex-col gap-[26px] px-5 pb-16 pt-6 md:px-8 md:pt-12">
+          <div className="flex flex-col gap-2">
+            <h1 className="m-0 text-[28px] font-bold leading-[1.1] tracking-[-0.03em] md:text-[38px]">What are we <span className="ob-grad">making</span> today?</h1>
+            <p className="m-0 text-[15px] text-sand-muted">{SUB[door]}</p>
+          </div>
 
-        {/* ⚠️ THIS COLUMN WAS 672px ON EVERY SCREEN, which on a 1440px monitor is a
-            phone layout centred in a field of empty space. `lg:max-w-4xl` (896px)
-            gives the doors room to be a real 2×2 without stretching edge to edge —
-            a cap, not a fill, because a line of text 1400px wide is unreadable. */}
-        <div className="relative mx-auto w-full max-w-2xl text-center lg:max-w-4xl">
-          <p className="eyebrow">Studio</p>
-          <h1 className="mt-3 font-display text-4xl tracking-tight sm:text-5xl">Make a video</h1>
-          <p className="mx-auto mt-3 max-w-sm text-[15px] leading-relaxed text-stone">
-            Start from whatever you actually have.
-          </p>
-
-
-          {/* ── The four doors. All of them visible, always — a door behind a
-              toggle is a door nobody counts, and the impression row records
-              which ones were on screen precisely so that stays true. ── */}
+          {/* The four doors. All visible, always: a door behind a toggle is a
+              door nobody counts, and the impression row records which were on screen. */}
           <div
             role="radiogroup"
             aria-label="What are you starting from?"
-            className="mx-auto mt-7 grid max-w-md grid-cols-1 gap-2.5 text-left sm:max-w-xl sm:grid-cols-2 sm:gap-3 lg:max-w-2xl"
+            className="-mx-5 flex gap-1 overflow-x-auto rounded-none border-y border-white/[0.06] bg-[#131318] p-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-4 md:rounded-[12px] md:border"
           >
             {DOORS.map((d) => {
               const active = door === d.id
@@ -457,348 +492,258 @@ export default function V2Create() {
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  aria-label={d.label}
+                  title={d.blurb}
                   onClick={() => setPicked(d.id)}
                   className={cn(
-                    'rounded-card border p-3.5 transition-colors',
-                    active
-                      ? 'border-coral/50 bg-coral/[0.07]'
-                      : 'border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.04]',
+                    'flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[9px] border-0 px-3 py-3 font-[inherit] text-[13.5px] font-bold [touch-action:manipulation]',
+                    active ? 'ob-gbtn text-ink' : 'bg-transparent text-sand',
                   )}
                 >
-                  <d.icon className={cn('h-4 w-4', active ? 'text-coral' : 'text-stone')} />
-                  <div className={cn('mt-2 text-sm font-semibold', active ? 'text-cream' : 'text-sand')}>{d.label}</div>
-                  <div className="mt-0.5 text-[11px] leading-snug text-stone">{d.blurb}</div>
-                  {/* ⚖️ THE RESULT, NOT A SECOND DESCRIPTION OF THE MODE. An
-                      arrow and one concrete line is what lets a creator pick the
-                      picture she wants instead of reading four definitions. */}
-                  <div className="mt-1.5 text-[11px] leading-snug text-teal">
-                    <span aria-hidden="true">→ </span>{d.outcome}
-                  </div>
+                  <d.icon className="h-4 w-4" />{TAB_LABEL[d.id]}
                 </button>
               )
             })}
           </div>
 
-          {/* The input box — a compact, refined hero input on the canvas, with a
-              soft coral bloom on focus. Hidden for the two handoff doors, where
-              a text field could not answer what the creator just told us.
+          {door === 'browse' && (
+            <section className="ob-pop flex flex-col items-start gap-4 rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[30px]">
+              <p className="m-0 text-[15px] leading-[1.5] text-sand">Tap a video in the Gallery. It opens here in “A video I liked” with the link already in.</p>
+              <button type="button" onClick={go} className="ob-cta ob-gbtn min-h-11 rounded-[12px] border-0 px-[22px] py-[13px] font-[inherit] text-[14.5px] font-bold text-ink">Open the Gallery →</button>
+            </section>
+          )}
+          {buildsHere && (
+            <section className="ob-pop flex flex-col gap-[30px] rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[30px]">
+              {/* 1 · What it's from */}
+              {door === 'product' && (
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center gap-[10px]">
+                    <Num n={1} /><span className="text-[16.5px] font-bold">What’s it about?</span><Req />
+                    <span className="flex-grow" />
+                    <button type="button" onClick={() => nav('/products')} className="border-0 bg-transparent p-0 font-[inherit] text-[14px] text-label">Edit what Twin knows</button>
+                  </div>
+                  {/* ⚠️ THREE STATES, AND NOT KNOWING IS ONE OF THEM. A failed
+                      read must never render as "you have no products". */}
+                  {myProducts === null ? (
+                    <p className="m-0 text-[14px] text-sand-muted">
+                      We could not read your products just now.{' '}
+                      <button type="button" className="border-0 bg-transparent p-0 font-[inherit] text-coral-soft underline" onClick={() => nav('/products')}>Open your library</button>
+                    </p>
+                  ) : myProducts.length === 0 && myBrands.length === 0 ? (
+                    <p className="m-0 text-[14px] leading-[1.55] text-sand">
+                      Nothing in your library yet. Add the thing you sell once, and Twin knows what it may claim about it in every script after that.
+                    </p>
+                  ) : (
+                    <div role="radiogroup" aria-label="Which one is this video about?" className={cn('flex flex-col gap-2', picking && 'rounded-[14px] outline outline-2 outline-offset-4 outline-coral/50')}>
+                      {myBrands.map((b) => {
+                        const id = `${BRAND_CHOICE_PREFIX}${b.id}`
+                        const on = chosenProduct?.id === id
+                        return (
+                          <button
+                            key={`brand-${b.id}`}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            className={cn('flex min-h-[58px] w-full items-center gap-3 rounded-[12px] border px-[10px] py-2 text-left', on ? 'border-coral bg-[rgba(255,91,123,0.08)]' : 'border-white/[0.08] bg-ink app-hover-row')}
+                            onClick={() => {
+                              setChosenProduct({ id, name: b.name } as unknown as ProductEntityRecord)
+                              setPicking(false)
+                            }}
+                          >
+                            <span className="h-[38px] w-[38px] shrink-0 rounded-[10px] bg-[linear-gradient(135deg,#FFB347,#FF5B7B)]" aria-hidden="true" />
+                            <span className="flex min-w-0 flex-grow flex-col gap-[2px]">
+                              <span className="truncate text-[15px] font-semibold text-cream">{b.name}</span>
+                              <span className="text-[13px] text-label">The whole business</span>
+                            </span>
+                            <Radio on={on} />
+                          </button>
+                        )
+                      })}
+                      {myProducts.length === 0 ? (
+                        <p className="m-0 text-[13px] text-label">No products in your library yet, only the business itself.</p>
+                      ) : (
+                        <div className="flex flex-col gap-2 border-l border-white/[0.08] pl-[18px] md:ml-[22px]">
+                          {own.length > 0 && <span className="text-[13px] text-label">{myBrands.length ? 'Or one thing it sells' : 'Things you sell'}</span>}
+                          <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 md:grid-cols-2">
+                            {myProducts.map((p) => own.includes(p) ? productCard(p, () => {
+                              // ⚖️ CLOSE AND STAY. The choice is state on this screen;
+                              // `go` carries it into the build. Navigating from here was the bug.
+                              setChosenProduct(p)
+                              setPicking(false)
+                            }) : null)}
+                          </ul>
+                          {others.length > 0 && <span className="mt-1 text-[13px] text-label">Or something you promote for another brand</span>}
+                          <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 md:grid-cols-2">
+                            {others.map((p) => productCard(p, () => { setChosenProduct(p); setPicking(false) }, TAG[p.relationship ?? '']))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <button type="button" onClick={() => nav('/products?add=1')} className="min-h-11 self-start rounded-[12px] border border-dashed border-white/20 bg-transparent px-4 py-[11px] font-[inherit] text-[14px] font-semibold text-sand">+ Add a product</button>
+                </div>
+              )}
+              {!isHandoff && (
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center gap-[10px]">
+                    <Num n={1} /><span className="text-[16.5px] font-bold">{door === 'reference' ? 'The video you liked' : 'Your idea'}</span><Req />
+                  </div>
+                  {door === 'reference' ? (
+                    <div className="flex gap-2">
+                      <textarea
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        rows={prompt.rows}
+                        autoFocus
+                        aria-label={prompt.eyebrow}
+                        placeholder="Paste a TikTok, Instagram or YouTube link"
+                        className="ob-inp min-h-[52px] min-w-0 flex-grow resize-none rounded-[12px] border border-white/10 bg-ink px-4 py-[14px] font-[inherit] text-[16px] text-cream outline-none placeholder:text-label md:text-[15px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => { void navigator.clipboard?.readText?.().then((t) => { if (t) setInput(t.trim()) }).catch(() => {}) }}
+                        className="btn-board-ghost min-h-[52px] shrink-0 self-start"
+                      >Paste</button>
+                    </div>
+                  ) : (
+                    <div className="rounded-[16px] bg-[linear-gradient(110deg,rgba(255,179,71,0.5),rgba(255,91,123,0.5)_55%,rgba(101,229,216,0.5))] p-px">
+                      <textarea
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        rows={prompt.rows}
+                        autoFocus
+                        aria-label={prompt.eyebrow}
+                        placeholder={prompt.placeholder}
+                        className="block max-h-[40vh] min-h-[110px] w-full resize-y rounded-[15px] border-0 bg-ink px-[18px] py-4 font-[inherit] text-[16px] leading-[1.5] text-cream outline-none placeholder:text-label md:text-[17px]"
+                      />
+                    </div>
+                  )}
+                  {/* ⚖️ A COUNT UP, NEVER A COUNT DOWN. Nothing truncates what they type. */}
+                  {door === 'idea' && wordCount(input) >= LONG_ENOUGH_TO_COUNT && (
+                    <p className="m-0 text-[13px] text-label">
+                      {wordCount(input)} words — keep going if there is more.
+                    </p>
+                  )}
+                  {/* ⚖️ NO SPEECH-TO-TEXT, AND THE POINTER INSTEAD: every phone
+                      keyboard already dictates, without sending audio to a third party. */}
+                  {door === 'idea' && (
+                    <p className="m-0 text-[13px] text-label md:hidden">
+                      Tip: tap the mic on your keyboard and just talk.
+                    </p>
+                  )}
+                  {/* ⚠️ NAMES THE WAY OUT RATHER THAN JUST REFUSING. */}
+                  {needsLink && (
+                    <div className="ob-pop flex flex-col gap-[10px] rounded-[14px] border border-[rgba(255,179,71,0.3)] bg-[rgba(255,179,71,0.07)] p-4">
+                      <span className="text-[15.5px] font-bold text-[#FFCB85]">That isn’t a link.</span>
+                      <span className="flex flex-wrap gap-2">
+                        <button type="button" onClick={() => setPicked('idea')} className="btn-board-light !px-[14px] !py-[9px] !text-[13.5px]">Use it as an idea instead</button>
+                        <button type="button" onClick={() => setPicked('browse')} className="btn-board-ghost !px-[14px] !py-[9px] !text-[13.5px]">Pick from the Gallery</button>
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
 
-              ⚖️ OPPOSITE SIZING RULES, AND THEY USED TO BE THE SAME NUMBER. The
-              doors are a chooser — four short labels, sized to their content.
-              This is where she WRITES, so it is the one element that gets wider
-              on a bigger screen. Both were `max-w-md`, which made the page read
-              as four big boxes and then one more big box. */}
-          {/* ⚠️ IDEAS LIVE IN IDEA MODE ONLY, and only once she has CHOSEN it.
-              On the generic screen nobody could tell which mode they were for.
-              The two paths sit side by side as equals: a suggestion is never
-              presented as the faster or default way in. */}
+              {/* ── HOW LONG ─────────────────────────────────────────────────
+                  ⚠️ ASKED FOR EVERY DOOR THAT BUILDS FROM THIS SCREEN, product
+                  included: `browse` navigates to the Gallery and never builds
+                  here, so a length picked for it would be for nothing. */}
+              {door !== 'browse' && (
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center gap-[10px]">
+                    <Num n={2} /><span className="text-[16.5px] font-bold">How long?</span><Req />
+                  </div>
+                  <div role="radiogroup" aria-label="How long should the video be?" className="flex self-start rounded-[12px] border border-white/[0.06] bg-ink p-1">
+                    {LENGTHS.map((l) => {
+                      const active = target === l.id
+                      return (
+                        <button
+                          key={l.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          aria-label={`${l.label}. ${l.note}`}
+                          title={l.note}
+                          onClick={() => setTarget(l.id)}
+                          className={cn('min-h-11 min-w-[58px] rounded-[9px] border-0 px-[14px] py-[10px] font-[inherit] text-[15px] font-bold', active ? 'bg-cream text-ink' : 'bg-transparent text-sand')}
+                        >
+                          {l.id}s<span className="sr-only"> {l.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {/* ⚠️ THE 30-SECOND TRADE, SAID OUT LOUD. */}
+                  {!shapeFor(target).includes('episode') && (
+                    <p className="m-0 text-[13px] leading-[1.5] text-label">
+                      At 30 seconds there's room for one idea, not a story with a before and after.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Advanced settings: how it should sound. Real: tone rides the request. */}
+              {!isHandoff && (
+                <div className="flex flex-col gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setAdvanced((v) => !v)}
+                    aria-expanded={advanced}
+                    className="inline-flex min-h-11 items-center gap-2 self-start border-0 bg-transparent p-0 font-[inherit] text-[14px] text-sand-muted"
+                  >
+                    <SlidersHorizontal className="h-4 w-4" /> How it should sound
+                    <ChevronDown className={cn('h-4 w-4 transition-transform', advanced && 'rotate-180')} />
+                  </button>
+                  {advanced && <OptionRow label="How it should sound" options={TONE} value={tone} onPick={(v) => setTone(v as Tone)} />}
+                </div>
+              )}
+
+              {/* Summary bar and the one CTA. */}
+              <div className="flex flex-col gap-3 rounded-[16px] border border-white/[0.06] bg-ink px-5 py-[18px] md:flex-row md:items-center">
+                <div className="flex min-w-0 flex-grow flex-col gap-1">
+                  <span className="text-[15.5px] font-semibold">{summary}</span>
+                  {door === 'product' && chosenProduct && (
+                    <span className="text-[13px] text-sand-muted" data-testid="chosen-product">
+                      Making content for: <b className="text-cream">{productName}</b>{' '}
+                      <button type="button" onClick={() => setPicking(true)} className="border-0 bg-transparent p-0 font-[inherit] text-[13px] text-coral-soft">Change</button>
+                    </span>
+                  )}
+                  {missing.length > 0
+                    ? <span className="text-[13px] text-amber">Still needed: {missing.join(', ')}</span>
+                    : <span className="text-[13px] text-teal-soft">✓ Everything’s set</span>}
+                </div>
+                <button
+                  type="button"
+                  onClick={go}
+                  disabled={(!isHandoff && (!input.trim() || needsLink)) || checking}
+                  className="ob-cta ob-gbtn min-h-11 shrink-0 rounded-[12px] border-0 px-[30px] py-[14px] font-[inherit] text-[15.5px] font-bold text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {checking ? 'Checking…'
+                    : door === 'product' ? (chosenProduct ? 'Make this video' : 'Pick a product')
+                    : 'Continue'} →
+                </button>
+              </div>
+              <p className="m-0 text-[13px] text-label">{remixesLeft} remixes left · you're only charged when a script is written</p>
+            </section>
+          )}
+
+          {/* ⚠️ IDEAS LIVE IN IDEA MODE ONLY, and only once she has CHOSEN it. */}
           {picked === 'idea' && (
-            <div className="mx-auto mt-6 max-w-md text-left lg:max-w-2xl">
+            <section className="flex flex-col gap-3">
+              <h2 className="m-0 text-[17px] font-bold">No idea yet? Start from one of these</h2>
               <IdeasForYou onPick={(idea) => {
                 setInput(idea.premise); setPickedIdea(idea)
                 // A ready draft goes straight to the build — nothing to ask.
                 if (idea.ready) setBuildNow(true)
               }} />
-              <p className="mt-4 text-center text-[11px] uppercase tracking-[0.2em] text-stone/70">── or ──</p>
-              <p className="mt-2 text-center text-sm text-sand">Have your own idea? Type or talk about it.</p>
-            </div>
+            </section>
           )}
-
-          {!isHandoff && (
-            <div className="glass gradient-border mx-auto mt-5 max-w-md rounded-2xl p-4 text-left transition-shadow lg:max-w-2xl focus-within:shadow-[0_0_48px_-16px_rgba(255,91,123,.5)]">
-              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-sand/80">
-                <span className="grid h-6 w-6 place-items-center rounded-md bg-signature-soft">
-                  {door === 'reference' ? <Link2 className="h-3 w-3 text-cream" /> : <Lightbulb className="h-3 w-3 text-cream" />}
-                </span>
-                {prompt.eyebrow}
-              </div>
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                rows={prompt.rows}
-                autoFocus
-                placeholder={prompt.placeholder}
-                className="mt-2.5 max-h-[40vh] w-full resize-y bg-transparent text-base leading-relaxed outline-none text-cream placeholder:text-sand/35"
-              />
-              {/* ⚖️ A COUNT UP, NEVER A COUNT DOWN. Nothing truncates what they
-                  type, so this must not read as a budget being spent — it is
-                  there so somebody three paragraphs in knows the box is still
-                  with them. */}
-              {door === 'idea' && wordCount(input) >= LONG_ENOUGH_TO_COUNT && (
-                <p className="mt-2 text-[11px] text-sand/50">
-                  {wordCount(input)} words — keep going if there is more.
-                </p>
-              )}
-              {/* ⚖️ NO SPEECH-TO-TEXT, AND THE POINTER INSTEAD. Every phone
-                  keyboard already dictates, and the browser API that would do
-                  it here sends the creator's audio to a third party — a bad
-                  trade on the one surface built to collect their raw thinking.
-                  Shown only where the keyboard has the button. */}
-              {door === 'idea' && (
-                <p className="mt-2 text-[11px] text-sand/50 sm:hidden">
-                  Tip: tap the mic on your keyboard and just talk.
-                </p>
-              )}
-              {/* ⚠️ NAMES THE WAY OUT RATHER THAN JUST REFUSING. A creator who
-                  typed prose under the reference door has not made a mistake —
-                  they are in the wrong room, and the other room is one tap away. */}
-              {needsLink && (
-                <p className="mt-2 text-xs leading-relaxed text-sand">
-                  That isn't a link.{' '}
-                  <button type="button" onClick={() => setPicked('idea')} className="underline underline-offset-2 hover:text-cream">
-                    Use it as an idea instead
-                  </button>
-                  , or paste the video's URL.
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* ── HOW LONG. ────────────────────────────────────────────────────
-              ⚠️ DELIBERATELY NOT IN ADVANCED SETTINGS, and the comment two
-              blocks below says why: "What this video is for" WAS buried in that
-              collapsed panel, defaulted to unset for almost everyone, and every
-              script was told it was not a selling video. Length is the same kind
-              of question — the creator's intent, not an execution preference —
-              and burying it would reproduce that failure exactly.
-
-              ⚠️⚠️ AND THIS COMMENT USED TO SAY "IT IS ASKED FOR EVERY DOOR"
-              WHILE THE CODE BENEATH IT ASKED FOR NEITHER PRODUCT NOR BROWSE. It
-              was gated on `!isHandoff`, so ten audited Product Mode runs had no
-              duration control at all — the audit's "absent entirely". A note
-              describing behaviour nothing implements is the defect class this
-              repository keeps finding, and here it sat directly above the gate
-              that contradicted it.
-
-              ⚖️ SO THE GATE IS NOW "DOES THIS DOOR BUILD FROM THIS SCREEN",
-              WHICH IS THE REAL DISTINCTION AND NOT A WIDENING. `browse` does not
-              build here — it navigates to the Gallery, as the comment in `go`
-              says — so a length picked here would be picked for a video this
-              screen never starts. `product` DOES build here, from the branch
-              above, so it needs the question exactly as Idea and Reference do.
-
-              ⚖️ AND ONLY THIS BLOCK CHANGES. The other `!isHandoff` gates on
-              this screen cover the text box and its guards, where the product
-              door's empty-input case is deliberate — widening those would be a
-              different change with a different argument. ── */}
-          {door !== 'browse' && (
-            <div className="mx-auto mt-7 max-w-md text-left">
-              <div className="eyebrow mb-2.5">How long?</div>
-              <div role="radiogroup" aria-label="How long should the video be?" className="grid grid-cols-3 gap-2.5">
-                {LENGTHS.map((l) => {
-                  const active = target === l.id
-                  return (
-                    <button
-                      key={l.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setTarget(l.id)}
-                      className={cn(
-                        'rounded-xl border px-3 py-2.5 text-center transition-all',
-                        active
-                          ? 'border-coral/40 bg-coral/10 text-cream'
-                          : 'border-white/8 bg-white/[0.015] text-stone hover:border-white/15',
-                      )}
-                    >
-                      <div className="text-sm font-medium">{l.label}</div>
-                      <div className="mt-0.5 text-[11px] leading-snug text-stone">{l.note}</div>
-                    </button>
-                  )
-                })}
-              </div>
-              {/* ⚠️ THE 30-SECOND TRADE, SAID OUT LOUD. The episode slot only
-                  exists at 60 and above, so choosing 30 is choosing an explainer
-                  — a creator should learn that here, not at the teleprompter. */}
-              {!shapeFor(target).includes('episode') && (
-                <p className="mt-2 text-[11px] leading-relaxed text-sand/70">
-                  At 30 seconds there's room for one idea, not a story with a before and after.
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Advanced settings — a larger, more tactile toggle: the icon warms to
-              coral on hover so it reads as interactive, not just a label. Hidden
-              on the handoff doors, where nothing is being built yet. */}
-          {!isHandoff && (
-            <>
-              <button
-                onClick={() => setAdvanced((v) => !v)}
-                className="group mx-auto mt-6 inline-flex items-center gap-2.5 rounded-full border border-white/12 bg-white/[0.04] px-5 py-2.5 text-sm font-medium text-sand transition-all hover:border-coral/30 hover:bg-white/[0.06] hover:text-cream"
-              >
-                <SlidersHorizontal className="h-4 w-4 text-stone transition-colors group-hover:text-coral" /> Advanced settings
-                <ChevronDown className={cn('h-4 w-4 text-stone transition-transform', advanced && 'rotate-180')} />
-              </button>
-              {advanced && (
-                <div className="mx-auto mt-4 max-w-md space-y-6 rounded-panel border border-white/8 bg-ink2/50 p-5 text-left backdrop-blur-sm">
-                  <OptionRow label="How it should sound" options={TONE} value={tone} onPick={(v) => setTone(v as Tone)} />
-                  {/* ⚠️ "WHAT THIS VIDEO IS FOR" IS NO LONGER HERE. It was an
-                      INTENT question buried in a collapsed panel two clicks from
-                      the button, next to two EXECUTION preferences — so it defaulted
-                      to unset for almost everyone, and an unset goal meant every
-                      script was told "NOT a selling video".
-                      It now opens with the other two intent questions the moment a
-                      remix starts, where it is asked rather than discovered. What
-                      stays here is what genuinely belongs here: how the writing
-                      should be executed, not what the video is for. */}
-                  {/* ⚠️ "HOW CLOSE TO THE REFERENCE" IS NO LONGER HERE EITHER — see
-                      FIX 10 above. It duplicated `reference_use`, asked on the next
-                      screen for every build, and the two could silently disagree. */}
-                  <p className="text-xs leading-relaxed text-stone">
-                    This steers the writing for real: <span className="text-sand">sound</span> sets the energy of the hooks and lines.
-                    How closely to follow the reference is asked next.
-                  </p>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* ── PICK A PRODUCT, HERE, WITHOUT LEAVING THE BUILD ─────────────
-              ⚠️ THIS BUTTON USED TO NAVIGATE TO /products. The creator said
-              what they wanted to make a video about and was answered with a
-              filing cabinet — reported as "why does it still take me to the
-              product library and there's no option to choose anything?" */}
-          {picking && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="pick-product-title"
-              className="fixed inset-0 z-[70] grid place-items-center bg-ink/80 p-4 backdrop-blur-sm"
-            >
-              <div className="glass gradient-border w-full max-w-md rounded-2xl p-5 text-left">
-                <div className="flex items-start justify-between gap-3">
-                  <h2 id="pick-product-title" className="font-display text-xl tracking-tight">
-                    Which one is this video about?
-                  </h2>
-                  <button
-                    type="button"
-                    aria-label="Close"
-                    className="-mt-1 px-2 py-1 text-lg leading-none text-stone hover:text-cream"
-                    onClick={() => setPicking(false)}
-                  >×</button>
-                </div>
-
-                {/* ⚠️ THREE STATES, AND NOT KNOWING IS ONE OF THEM. A failed
-                    read must never render as "you have no products". */}
-                {myProducts === null ? (
-                  <p className="mt-4 text-sm text-stone">
-                    We could not read your products just now.{' '}
-                    <button type="button" className="underline underline-offset-2 hover:text-cream" onClick={() => nav('/products')}>
-                      Open your library
-                    </button>
-                  </p>
-                ) : myProducts.length === 0 ? (
-                  <>
-                    <p className="mt-3 text-sm leading-relaxed text-sand">
-                      Nothing in your library yet. Add the thing you sell once, and Twin knows
-                      what it may claim about it in every script after that.
-                    </p>
-                    <button type="button" className="btn-gradient mt-4 w-full" onClick={() => nav('/products?add=1')}>
-                      Add a product
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <ul className="mt-4 space-y-2">
-                      {myBrands.map((b) => (
-                        <li key={`brand-${b.id}`}>
-                          <button
-                            type="button"
-                            className="w-full rounded-xl border border-white/10 px-4 py-3 text-left transition-colors hover:border-white/25 hover:bg-white/[0.04]"
-                            onClick={() => {
-                              setChosenProduct({ id: `${BRAND_CHOICE_PREFIX}${b.id}`, name: b.name } as unknown as ProductEntityRecord)
-                              setPicking(false)
-                            }}
-                          >
-                            <span className="block truncate text-sm font-semibold text-cream">{b.name}</span>
-                            <span className="mt-0.5 block truncate text-xs text-stone">The whole brand</span>
-                          </button>
-                        </li>
-                      ))}
-                      {myProducts.map((p) => (
-                        <li key={p.id}>
-                          <button
-                            type="button"
-                            className="w-full rounded-xl border border-white/10 px-4 py-3 text-left transition-colors hover:border-white/25 hover:bg-white/[0.04]"
-                            onClick={() => {
-                              // ⚖️ THE CHOICE TRAVELS WITH THE BUILD, so the
-                              // building screen does not ask it again.
-                              // ⚖️ CLOSE AND STAY. The choice is state on this
-                              // screen now; `go` carries it into the build once
-                              // she has said what the video is for. Navigating
-                              // from inside the modal was the bug.
-                              setChosenProduct(p)
-                              setPicking(false)
-                            }}
-                          >
-                            <span className="block truncate text-sm font-semibold text-cream">
-                              {(p.name ?? '').trim() || 'Not named yet'}
-                            </span>
-                            <span className="mt-0.5 block truncate text-xs text-stone">
-                              {relationshipLabel(p.relationship)}
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                    <button
-                      type="button"
-                      className="mt-3 w-full py-2 text-center text-sm text-stone transition-colors hover:text-cream"
-                      onClick={() => nav('/products?add=1')}
-                    >Add another product</button>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* ⚠️ THE CHOICE, SHOWN WHERE SHE MADE IT. She picked a product and the
-              screen used to look exactly as it had before — the pick lived only
-              in a navigation that bounced. Rendering it here is what makes
-              "nothing was lost" visible rather than merely true. */}
-          {door === 'product' && chosenProduct && (
-            <div className="mx-auto mt-5 max-w-md" data-testid="chosen-product">
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                <span className="min-w-0 text-sm text-cream">
-                  <span className="text-stone">Making content for: </span>
-                  <span className="font-semibold">{(chosenProduct.name ?? '').trim() || 'Not named yet'}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPicking(true)}
-                  className="shrink-0 text-xs text-stone underline underline-offset-2 transition-colors hover:text-cream"
-                >Change</button>
-              </div>
-            </div>
-          )}
-
-          {/* The one CTA — centered, matched to the input width so the column reads
-              as one tight, intentional stack. Its wording follows the door, so the
-              button always says what is about to happen. */}
-          <div className="mx-auto mt-7 max-w-md">
-            <button
-              onClick={go}
-              disabled={(!isHandoff && (!input.trim() || needsLink)) || checking}
-              className="btn-gradient w-full !py-4 text-base"
-            >
-              <Wand2 className="h-4 w-4" />
-              {checking ? 'Checking…'
-                : door === 'product' ? (chosenProduct ? 'Make this video' : 'Pick a product')
-                : door === 'browse' ? "See what's working"
-                : 'Remix'}
-            </button>
-            {!isHandoff && (
-              <p className="mt-2.5 text-center text-xs text-stone">{remixesLeft} remixes left · you're only charged when a script is written</p>
-            )}
-          </div>
         </div>
       </div>
     </>
   )
 }
 
-/* ── Desktop option cards (the classic studio pattern: icon + label + note) ── */
+/* ── How-it-should-sound cards ── */
 function OptionRow({ label, options, value, onPick }: {
   label: string
   options: ReadonlyArray<{ id: string; label: string; note: string; icon: React.ComponentType<{ className?: string }> }>
@@ -806,28 +751,23 @@ function OptionRow({ label, options, value, onPick }: {
   onPick: (id: string) => void
 }) {
   return (
-    <div>
-      <div className="eyebrow mb-2.5">{label}</div>
-      <div className={cn('grid gap-2.5', options.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
-        {options.map((o) => {
-          const active = value === o.id
-          return (
-            <button
-              key={o.id}
-              type="button"
-              onClick={() => onPick(o.id)}
-              className={cn(
-                'rounded-card border p-3.5 text-left transition-colors',
-                active ? 'border-coral/50 bg-coral/[0.07]' : 'border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.04]',
-              )}
-            >
-              <o.icon className={cn('h-4 w-4', active ? 'text-coral' : 'text-stone')} />
-              <div className={cn('mt-2 text-sm font-semibold', active ? 'text-cream' : 'text-sand')}>{o.label}</div>
-              <div className="mt-0.5 text-[11px] leading-snug text-stone">{o.note}</div>
-            </button>
-          )
-        })}
-      </div>
+    <div role="radiogroup" aria-label={label} className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      {options.map((o) => {
+        const active = value === o.id
+        return (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onPick(o.id)}
+            className={cn('flex min-h-11 flex-col gap-1 rounded-[12px] border px-[14px] py-3 text-left font-[inherit]', active ? 'border-coral bg-[rgba(255,91,123,0.08)]' : 'border-white/[0.08] bg-ink')}
+          >
+            <span className="flex items-center gap-2 text-[14px] font-semibold text-cream"><o.icon className={cn('h-4 w-4', active ? 'text-coral' : 'text-label')} />{o.label}</span>
+            <span className="text-[13px] text-label">{o.note}</span>
+          </button>
+        )
+      })}
     </div>
   )
 }
