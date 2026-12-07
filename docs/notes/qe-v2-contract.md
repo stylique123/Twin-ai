@@ -83,15 +83,12 @@ This already works the same in product, reference and idea modes.
 
 ## 6b. Update request ("what changed?")
 
-An update request (what is new with X) where Twin does not know what changed ends as a
-409 stop with next steps (fixture `update_stop`). It uses **the same shape as the card
-stop**: `retry_asks: true`, `final_writer: true`, and the question in `next_steps` as
-`{kind: 'question', field: 'mn:fo:update:what_changed', suggestion: 'What changed? …'}`,
-with `stop_reason: 'update_unknown'` and `missing: ['What changed since last time']`.
-The app shows it as a question with "Try again" and sends the answer as
-`readiness_answers['mn:fo:update:what_changed']`. It is never a dead end.
-**Pending backend:** the key `mn:fo:update:what_changed` and `stop_reason: 'update_unknown'`
-are proposed here. If the backend uses other names, it changes this file first.
+An update request (what is new with X) with nothing new on file ends as a 409 stop with
+next steps (fixture `update_stop`), in the same shape as the card stop:
+`stop_reason: 'no_material'`, `retry_asks: true`, `final_writer: true`, and the question
+in `next_steps` as `{kind: 'question', field: 'mn:fo:request:<request slug>:what_changed',
+suggestion: 'What changed? …'}`. The app shows it as a question with "Try again" and
+sends the answer as `readiness_answers[field]`. It is never a dead end.
 
 ## 7. Loading
 
@@ -108,4 +105,3 @@ are proposed here. If the backend uses other names, it changes this file first.
 3. A backend test that matches its responses to `qe-response-shapes.json`.
 4. Keep reading `fo_asked`. If it is renamed to `asked_so_far` on the request side, change this note first.
 5. Rename the worker payload's `final_note` (request note string) to `request_note`.
-6. The update-request stop (§6b): `retry_asks: true` with the 'what changed' question as a `kind: 'question'` step with its `field`.
