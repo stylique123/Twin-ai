@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Wand2, Eye, Heart, Play, Search, ChevronRight, X, ExternalLink } from 'lucide-react'
 import { cardReasons, compareByFit, rankSignals, resolveCapabilities, type GalleryFacts, type NicheRelation, type ReferenceRequirements } from '../lib/api'
-import { Aurora } from '../components/Aurora'
+import '../styles/onboarding.css'
 import { Reveal, Stagger, RevealItem } from '../components/motion'
 import { Tilt } from '../components/Tilt'
 import { useAuth } from '../context/AuthContext'
@@ -787,20 +787,14 @@ export default function Gallery() {
   }
 
   return (
-    <main className="relative min-h-screen overflow-clip">
-      <Aurora className="opacity-70" />
-      <div className="relative">
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-coral/8 via-transparent to-transparent" />
-        <div className="relative mx-auto max-w-6xl px-5 pb-10 pt-14 lg:pt-20">
-          <Reveal>
-            <p className="eyebrow mb-3">Inspiration Gallery</p>
-            <h1 className="font-display text-4xl leading-tight tracking-tight sm:text-5xl lg:text-6xl">
-              Find what's working. <span className="gradient-text">Make it yours.</span>
-            </h1>
-          </Reveal>
-        </div>
+    <main className="page-glow relative min-h-screen overflow-clip leading-[normal] text-cream">
+      <div className="relative mx-auto max-w-[1136px] px-5 pb-6 pt-8 md:px-14 md:pt-12">
+        <Reveal>
+          <h1 className="m-0 text-[30px] font-bold tracking-[-0.03em] md:text-[36px]">Gallery</h1>
+          <p className="mt-2 text-[15px] text-sand-muted">Videos doing well in your niche. Pick one and Twin writes your own version.</p>
+        </Reveal>
       </div>
-      <div className="relative mx-auto max-w-6xl px-5 pb-16">
+      <div className="relative mx-auto max-w-[1136px] px-5 pb-16 md:px-14">
         <Reveal delay={0.04}>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
@@ -821,7 +815,7 @@ export default function Gallery() {
             <div className="flex items-center gap-2">
               <div className="relative sm:w-56">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone" />
-                <input className="field pl-9" placeholder="Search a niche or topic…" value={q} onChange={(e) => setQ(e.target.value)} />
+                <input className="field min-h-11 rounded-[12px] pl-9 text-[16px] md:text-[14px]" placeholder="Search a niche or topic…" value={q} onChange={(e) => setQ(e.target.value)} />
               </div>
             </div>
           </div>
@@ -833,7 +827,7 @@ export default function Gallery() {
             every card rather than a stuck, unclearable choice. */}
         <Reveal delay={0.06}>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-stone">Kind of video:</span>
+            <span className="text-[13px] text-stone">Kind of video:</span>
             {GALLERY_FORMATS.map((f) => (
               <button
                 key={f}
@@ -841,8 +835,8 @@ export default function Gallery() {
                 aria-pressed={formatFilter === f}
                 onClick={() => { touched.current = true; setShowAll(false); setFormatFilter((cur) => (cur === f ? null : f)) }}
                 className={cn(
-                  'rounded-full border px-3 py-1 text-xs transition',
-                  formatFilter === f ? 'border-coral bg-coral/15 text-cream' : 'border-white/15 text-sand hover:bg-white/5',
+                  'min-h-11 rounded-full border px-4 py-2 text-[14px] font-semibold transition md:min-h-0',
+                  formatFilter === f ? 'border-cream bg-cream text-black' : 'border-white/[0.1] text-sand',
                 )}
               >
                 {FORMAT_LABEL[f]}
@@ -878,7 +872,7 @@ export default function Gallery() {
               : 'Nothing here for that yet. Try another niche, or paste a video you love in the Studio.'}
           </div>
         ) : (
-          <Stagger immediate className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4" gap={0.05}>
+          <Stagger immediate className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" gap={0.05}>
             {visible.map((c) => {
               const thumb = thumbnails[c.id]
               const glowClass = ACCENT_GLOW[c.accent] ?? 'hover:border-white/20'
@@ -888,7 +882,7 @@ export default function Gallery() {
                     {/* Reel-shaped (9:16) tile — the gallery now browses like a
                         feed of vertical videos. The WHOLE tile opens the detail
                         modal; Play opens the original; Remix deep-links the Studio. */}
-                    <div onClick={() => openDetail(c)} className={cn('group relative flex aspect-[9/16] cursor-pointer flex-col justify-end overflow-hidden rounded-card border border-white/8 transition-all duration-300 hover:-translate-y-0.5', glowClass)}>
+                    <div onClick={() => openDetail(c)} className={cn('group relative flex aspect-[9/16] cursor-pointer flex-col justify-end overflow-hidden rounded-[14px] border border-white/[0.06] transition-all duration-300', glowClass)}>
                       {/* Backdrop: gradient skin, a soft shimmer while the thumb
                           loads (so an empty tile reads as "loading", not broken),
                           then the real cover frame fades in. */}
@@ -899,7 +893,7 @@ export default function Gallery() {
 
                       {/* Top badge — platform only (the opportunity score still drives
                           the feed's RANKING, it's just not shown as a number). */}
-                      <span className="absolute left-2.5 top-2.5 rounded-full border border-white/15 bg-ink/75 px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest text-cream backdrop-blur-sm">{c.platform}</span>
+                      <span className="absolute left-2.5 top-2.5 rounded-full bg-black/60 px-2 py-[3px] text-[12px] font-bold text-cream backdrop-blur-sm">▶ {c.reach}</span>
 
                       {/* Play (original) — surfaces on hover, centred over the reel. */}
                       <div className="absolute inset-0 grid place-items-center">
@@ -911,8 +905,8 @@ export default function Gallery() {
                       {/* Bottom overlay: stats, hook, creator, and the remix CTA. */}
                       <div className="relative z-10 flex flex-col gap-2 p-3.5">
                         <div className="flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-ink/65 px-1.5 py-0.5 text-[10px] font-medium text-cream/90 backdrop-blur-sm"><Eye className="h-2.5 w-2.5 opacity-70" /> {c.reach}</span>
-                          <span className="inline-flex items-center gap-1 rounded-full bg-ink/65 px-1.5 py-0.5 text-[10px] font-medium text-cream/90 backdrop-blur-sm"><Heart className="h-2.5 w-2.5 opacity-70" /> {c.loves}</span>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-ink/65 px-1.5 py-0.5 text-[12px] font-medium text-cream/90 backdrop-blur-sm"><Eye className="h-2.5 w-2.5 opacity-70" /> {c.reach}</span>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-ink/65 px-1.5 py-0.5 text-[12px] font-medium text-cream/90 backdrop-blur-sm"><Heart className="h-2.5 w-2.5 opacity-70" /> {c.loves}</span>
                         </div>
                         {/* ⚖️ A FACT ABOUT THIS VIDEO, NOT ADVICE ABOUT IT.
                             "Tutorial · 7 beats" is what the assessor read; it
@@ -924,21 +918,21 @@ export default function Gallery() {
                           const sh = shapesByCardId.get(c.id)
                           if (!sh?.container) return null
                           return (
-                            <span className="inline-flex w-fit items-center gap-1 rounded-full bg-ink/65 px-1.5 py-0.5 text-[10px] font-medium text-cream/80 backdrop-blur-sm">
+                            <span className="inline-flex w-fit items-center gap-1 rounded-full bg-ink/65 px-1.5 py-0.5 text-[12px] font-medium text-cream/80 backdrop-blur-sm">
                               {shapeLabel(sh.container)}
                               {sh.beatCount > 0 && <span className="opacity-70">· {sh.beatCount} beats</span>}
                             </span>
                           )
                         })()}
-                        <span className={cn('truncate text-[10px] font-bold uppercase tracking-wider', c.accent)}>{c.label}</span>
-                        <p className="font-heading text-sm leading-snug text-cream line-clamp-2">{c.hook}</p>
-                        <p className="text-[11px]"><span className={cn('font-semibold', c.accent)}>@{c.creator}</span></p>
+                        <span className={cn('truncate text-[12px] font-bold uppercase tracking-wider', c.accent)}>{c.label}</span>
+                        <p className="line-clamp-2 text-[14.5px] font-bold leading-snug text-cream">{c.hook}</p>
+                        <p className="text-[12px]"><span className={cn('font-semibold', c.accent)}>@{c.creator}</span></p>
                         {/* §1.2: show the reason, not the score. Only signals
                             that were actually established appear — a card with
                             nothing established shows nothing rather than
                             filler, and there is no number to read as a rating. */}
                         {(cardReasons(signalsById.get(c.id) ?? []) [0]) && (
-                          <p className="text-[10px] leading-snug text-stone">
+                          <p className="text-[12px] leading-snug text-stone">
                             {cardReasons(signalsById.get(c.id) ?? [])[0]}
                           </p>
                         )}
@@ -954,7 +948,7 @@ export default function Gallery() {
                             "0 of 0" there would be a confident negative about
                             a video nobody has read. */}
                         {decisions.byId.get(c.id)?.readiness && (
-                          <p className="text-[10px] font-semibold leading-snug text-teal">
+                          <p className="text-[12px] font-semibold leading-snug text-teal">
                             {decisions.byId.get(c.id)!.readiness}
                           </p>
                         )}
@@ -973,11 +967,11 @@ export default function Gallery() {
                         {(() => {
                           const canRemix = remixOffer(c.platform)
                           return canRemix.kind === 'offer' ? (
-                            <button onClick={(e) => { e.stopPropagation(); remix(c) }} className="btn-gradient mt-0.5 flex w-full items-center justify-center gap-1.5 !py-2 text-xs">
+                            <button onClick={(e) => { e.stopPropagation(); remix(c) }} className="mt-0.5 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[10px] bg-cream py-2 text-[13.5px] font-bold text-black md:min-h-9">
                               <Wand2 className="h-3.5 w-3.5 shrink-0" /> Remix in my voice
                             </button>
                           ) : (
-                            <p className="mt-0.5 text-[10px] font-semibold leading-snug text-stone">{canRemix.because}</p>
+                            <p className="mt-0.5 text-[12px] font-semibold leading-snug text-stone">{canRemix.because}</p>
                           )
                         })()}
                       </div>
@@ -996,7 +990,7 @@ export default function Gallery() {
           </div>
         )}
         <div className="mt-10 flex flex-col items-center gap-3 text-center">
-          <p className="text-[11px] text-stone">Featured counts are real public TikTok figures captured at curation time.</p>
+          <p className="text-[12px] text-stone">Featured counts are real public TikTok figures captured at curation time.</p>
           <button onClick={() => navigate('/app')} className="text-sm text-stone transition-colors hover:text-cream">Got a format you love? Remix it into your voice →</button>
         </div>
       </div>
@@ -1009,9 +1003,9 @@ export default function Gallery() {
             <div className="glass relative max-h-[88vh] w-full max-w-lg overflow-y-auto p-6 sm:p-7" onClick={(e) => e.stopPropagation()}>
               <button aria-label="Close" onClick={() => setDetail(null)} className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-lg text-stone hover:bg-white/5 hover:text-cream"><X className="h-4 w-4" /></button>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full border border-white/15 bg-ink/75 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-cream">{detail.platform}</span>
+                <span className="rounded-full border border-white/15 bg-ink/75 px-2.5 py-0.5 text-[12px] font-bold uppercase tracking-widest text-cream">{detail.platform}</span>
               </div>
-              <p className={cn('mt-3 text-[11px] font-bold uppercase tracking-wider', detail.accent)}>{detail.label}</p>
+              <p className={cn('mt-3 text-[12px] font-bold uppercase tracking-wider', detail.accent)}>{detail.label}</p>
               <h3 className="mt-1 font-heading text-lg leading-snug text-cream">{detail.hook}</h3>
               <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-stone">
                 <span className="inline-flex items-center gap-1"><Eye className="h-3.5 w-3.5" /> {detail.reach}</span>
@@ -1019,7 +1013,7 @@ export default function Gallery() {
                 <span className={cn('font-semibold', detail.accent)}>@{detail.creator}</span>
               </div>
               <div className="mt-4 rounded-card border border-white/8 bg-white/[0.02] p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-stone">Why it works</p>
+                <p className="text-[12px] font-semibold uppercase tracking-wider text-stone">Why it works</p>
                 <p className="mt-1.5 text-sm leading-relaxed text-sand">{detail.why}</p>
               </div>
               <div className="mt-5 flex flex-col gap-2 sm:flex-row">
