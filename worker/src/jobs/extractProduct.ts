@@ -12,7 +12,7 @@
 // has just read persuasive copy is the worst available judge of whether that
 // copy is persuasive, and asking it to self-assess would make the whole split
 // decorative.
-import { safeFetch } from '../safeFetch.js'
+import { safeFetch, readTextCapped } from '../safeFetch.js'
 import { brandIsHers, IDENTITY_FIELDS } from './imageBrandCheck.js'
 import { subpagesByRole, wantsSubpages } from '../productSubpages.js'
 import { ldFaqLines } from '../ldFaq.js'
@@ -39,6 +39,7 @@ import { ldPriceLines } from '../ldProductPrices.js'
 import { ldReviews, type CustomerReviews } from '../ldProductReviews.js'
 import { SCHEMA, SYSTEM } from './extractPrompt.js'
 import { withoutSiteButtons, labelUnlabeledPrices } from '../pageFactHygiene.js'
+import { isOwnedStoragePath } from '../generated/storagePath.js'
 import { readExtractedFact, EXTRACTED_FIELDS, EXTRACTION_SOURCES, imageFactAllowed,
   type ExtractedFact, type ExtractedField, type ExtractionSource }
   from './productExtractionContract.js'
@@ -145,7 +146,7 @@ async function fetchPageText(url: string): Promise<string | null> {
     if (!res.ok) return null
     const ct = res.headers.get('content-type') ?? ''
     if (!ct.includes('html') && !ct.includes('text')) return null
-    const html = await res.text()
+    const html = await readTextCapped(res)
 
     // ⚠️ HEAD FIRST, AND BEFORE ANY STRIPPING. See `harvestHead`.
     const head = harvestHead(html)
@@ -466,7 +467,7 @@ async function extractProduct(job: Job): Promise<Record<string, unknown>> {
   // photo, not the whole extraction they are waiting on.
   const images: InlineImage[] = []
   for (const path of imagePaths.slice(0, MAX_IMAGES)) {
-    if (!path.startsWith(`${ownerId}/`)) {
+    if (!isOwnedStoragePath(ownerId, path)) {
       console.warn('extract_product: refusing a path outside the owner folder')
       continue
     }

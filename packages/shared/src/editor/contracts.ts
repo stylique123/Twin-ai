@@ -161,6 +161,15 @@ export function editFinishedWithoutVideo(
   return !!project && project.status === 'completed' && !project.output_asset_id
 }
 
+// Whether the creator may start an edit (again): no edit yet, or the last one
+// ended without a video — failed, cancelled, or completed with no output. The
+// no-output case used to hide the button and leave her stuck (editor report 18 Nov).
+export function editCanStartAgain(
+  project: Pick<EditProject, 'status' | 'output_asset_id'> | null | undefined,
+): boolean {
+  return !project || project.status === 'failed' || project.status === 'cancelled' || editFinishedWithoutVideo(project)
+}
+
 // Stable rejection codes start-editor-v2 returns BEFORE any project/job exists.
 // `editor_not_available` (503) is the fail-closed launch gate: the server-side
 // EDITOR_V2_START_ENABLED switch is off (missing = off). Production stays

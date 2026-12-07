@@ -72,6 +72,22 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0307_a_running_scan_is_not_stuck':
+    'Security audit #17: reap_stuck_scrape_dna fails a running scrape_dna job only after the 40-minute lease, and reap_stuck_dna_builds skips voices with a live scrape_dna job. Function bodies only; the editor matrix never runs DNA scans or these crons; NOT yet applied (file only, owner applies by hand).',
+  '0306_a_post_points_only_at_her_own_video':
+    'Security audit #14: posts insert/update policies also require media_path in the owner\'s folder and generation/edit project/output asset visible to the caller. The editor matrix never writes posts as a user; NOT yet applied (file only, owner applies by hand).',
+  '0305_only_twin_changes_a_voice_status':
+    'Security audit #13: BEFORE UPDATE trigger on brand_voices lets a signed-in user change status only from building to ready (the manual voice form); service role unaffected. Staging has no brand_voices fixture path that writes status as a user and the editor never does; NOT yet applied (file only, owner applies by hand).',
+  '0304_a_job_that_kills_the_worker_stops':
+    'Security audit #8: claim_job fails a stale running job that used all its attempts and only re-picks one with attempts left. The matrix does not apply 0004/0066 (staging\'s claim_job comes from its fixture), so this body change is not applied there either; NOT yet applied (file only, owner applies by hand).',
+  '0303_one_rate_check_at_a_time':
+    'Security audit #6: check_rate_limit takes a per-(user, action) advisory lock so simultaneous calls cannot all pass. Function-body change only; the editor matrix never calls check_rate_limit and 0003 is not in its list. NOT yet applied (file only, owner applies by hand).',
+  '0302_a_profile_is_read_by_who_can_see_the_video':
+    'Security audit #4: replaces the `using (true)` read policy on reference_content_profiles with "caller can see the URL in gallery_items, scraped_posts, generations or her ingest jobs". Staging has no gallery or scraped_posts tables and the editor never reads reference profiles as a user; NOT yet applied (file only, owner applies by hand).',
+  '0301_an_invite_asks_and_a_teammate_can_leave':
+    'Security audit #1: plan checks on create/accept_workspace_invite and a member-leave policy on workspace_members. Staging has no workspace or profiles tables (0049 is not applied there) and the editor never reads them; NOT yet applied (file only, owner applies by hand).',
+  '0300_a_reference_row_is_written_by_the_server':
+    'Security audit #7: drops the "gallery own insert" policy and revokes insert on gallery_items from anon/authenticated, guarded on to_regclass. Staging has no gallery_items table and the editor never reads it; NOT yet applied (file only, owner applies by hand).',
   '0299_question_asks_qe_v2':
     'Six additive nullable columns on question_asks (where each question came from, and the saved answer it led to) and an index on (owner_id, request_key), for the Question Engine v2 final path (FACTS_ONLY_WRITER, default off, panel and test accounts only); NOT yet applied (file only, Eashah applies it before merge; rollback in supabase/rollbacks/). The editor never reads them.',
   '0298_facts_only_ledger':
