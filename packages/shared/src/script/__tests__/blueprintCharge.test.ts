@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import {
   requestFingerprint, isRegenerate, sameRequestPrior, overlapWinner, deliveryCharge, SAME_REQUEST_WINDOW_MS,
-  REFUND_UNDER_BAR, REFUND_THIN_STOP,
+  REFUND_UNDER_BAR, REFUND_THIN_STOP, lookupFailure,
 } from '../blueprintCharge'
 import { finalScriptThin } from '../finalWriter'
 
@@ -252,7 +252,7 @@ describe('the edge follows the same order', () => {
     expect(EDGE).toContain('const requestFp = finalNow() ? requestFingerprint(body as Record<string, unknown>) : null')
     expect(EDGE).toContain('if (requestFp && !regenerateAsked && !isPanel && !isShadowRun) {')
     // Scoped to the creator: another creator's script can never come back.
-    const q = EDGE.slice(at("const { data: recent } = await admin"), at("event: 'same_request_replay'"))
+    const q = EDGE.slice(at("const { data: recent, error: lookupErr } = await admin"), at("event: 'same_request_replay'"))
     expect(q).toContain(".eq('user_id', user.id)")
     expect(EDGE).toContain(".gt('credits_spent', 0)")
     expect(EDGE).toContain("...(requestFp ? { request_fp: requestFp } : {}),")
@@ -415,5 +415,19 @@ describe('a realistic captured body', () => {
     const known = ['mentioned_product_id', 'reference_url', 'reference_note', 'fidelity', 'tone', 'target_seconds', 'goal', 'focus', 'outcome', 'reference_use', 'door', 'angle', 'kind', 'gist', 'offered', 'readiness_answers', 'skip_questions', 'mn_answers', 'idempotency_key', 'regenerate', 'exclude_knowledge_ids', 'use_knowledge_ids', 'excluded_by_her_ids', 'on_by_her_ids', 'transcript_id', 'selected_product_id']
     for (const f of new Set(sent)) expect(known, `new field "${f}": check whether it changes per click`).toContain(f)
     expect(call).not.toMatch(/Date\.now|new Date|randomUUID|Math\.random|performance\.now/)
+  })
+})
+
+describe('a same-request lookup that errors is logged, not silent (behaviour unchanged)', () => {
+  it('builds the log line and the ops_events warn row, and the edge writes both for either lookup', () => {
+    const f = lookupFailure('overlap', { message: 'statement timeout' }, 'user-1')
+    expect(f.log).toEqual({ event: 'same_request_lookup_failed', lookup: 'overlap', error: 'statement timeout' })
+    expect(f.ops).toMatchObject({ kind: 'same_request_lookup_failed', severity: 'warn', user_id: 'user-1',
+      detail: { fn: 'generate-blueprint', lookup: 'overlap', error: 'statement timeout' } })
+    expect(lookupFailure('replay', null, 'u').log.error).toBe('unknown')
+    // Both lookups: a returned error is thrown into the catch, which logs and goes on.
+    expect(EDGE.match(/if \(lookupErr\) throw lookupErr/g)?.length).toBe(2)
+    expect(EDGE).toMatch(/lookupFailure\('replay', e, user\.id\)[\s\S]{0,200}ops_events'\)\.insert\(f\.ops\)/)
+    expect(EDGE).toMatch(/lookupFailure\('overlap', e, user\.id\)[\s\S]{0,200}ops_events'\)\.insert\(f\.ops\)[\s\S]{0,80}return null/)
   })
 })

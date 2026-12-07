@@ -167,7 +167,7 @@ import {
 import { placeFacts } from '../_shared/factPlacement.ts'
 import { serviceKeyFrom } from '../_shared/serviceKey.ts'
 import { applyMaterialFloor, materialFloorOn } from '../_shared/materialFloor.ts'
-import { requestFingerprint, isRegenerate, sameRequestPrior, overlapWinner, deliveryCharge, SAME_REQUEST_WINDOW_MS } from '../_shared/blueprintCharge.ts'
+import { requestFingerprint, isRegenerate, sameRequestPrior, overlapWinner, deliveryCharge, lookupFailure, SAME_REQUEST_WINDOW_MS } from '../_shared/blueprintCharge.ts'
 
 // Internal credits per recreation. Adjustable via the RECREATION_COST secret so we
 // can quietly change the credit<->video rate later WITHOUT a code change and
@@ -9078,7 +9078,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   if (requestFp && !regenerateAsked && !isPanel && !isShadowRun) {
     try {
       const since = new Date(Date.now() - SAME_REQUEST_WINDOW_MS).toISOString()
-      const { data: recent } = await admin
+      const { data: recent, error: lookupErr } = await admin
         .from('generations')
         .select('*, request_fp:blueprint->>request_fp')
         .eq('user_id', user.id)
@@ -9087,13 +9087,18 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         .eq('blueprint->>request_fp', requestFp)
         .order('created_at', { ascending: false })
         .limit(3)
+      if (lookupErr) throw lookupErr
       const same = sameRequestPrior((recent ?? []) as Array<Record<string, unknown>>, requestFp, Date.now())
       if (same) {
         console.log(JSON.stringify({ event: 'same_request_replay', generation_id: same.id ?? null }))
         const { request_fp: _fp, ...row } = same
         return json(row)
       }
-    } catch { /* a failed lookup never blocks a build; the key replay above still holds */ }
+    } catch (e) { // a failed lookup never blocks a build; it is logged, not silent
+      const f = lookupFailure('replay', e, user.id)
+      console.warn(JSON.stringify(f.log))
+      void admin.from('ops_events').insert(f.ops).then(() => {}, () => {})
+    }
   }
   // ⚖️ THE OVERLAP (billing rule 5, owner review): a second submit with a NEW key
   // while the first is still writing passes both lookups above. Just before this
@@ -9102,7 +9107,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   const overlapRow = async (): Promise<Record<string, unknown> | null> => {
     if (!requestFp || regenerateAsked || isPanel || isShadowRun) return null
     try {
-      const { data: rows } = await admin
+      const { data: rows, error: lookupErr } = await admin
         .from('generations')
         .select('*, request_fp:blueprint->>request_fp')
         .eq('user_id', user.id)
@@ -9111,11 +9116,17 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         .eq('blueprint->>request_fp', requestFp)
         .order('created_at', { ascending: true })
         .limit(3)
+      if (lookupErr) throw lookupErr
       const won = overlapWinner((rows ?? []) as Array<Record<string, unknown>>, requestFp, reqStartedAt)
       if (!won) return null
       const { request_fp: _fp, ...row } = won
       return row
-    } catch { return null } // a failed lookup saves as before
+    } catch (e) { // a failed lookup saves as before; logged, not silent
+      const f = lookupFailure('overlap', e, user.id)
+      console.warn(JSON.stringify(f.log))
+      void admin.from('ops_events').insert(f.ops).then(() => {}, () => {})
+      return null
+    }
   }
 
   // ── A SECOND SCRIPT FOR THE SAME REFERENCE IS A REFUSAL ──────────────────

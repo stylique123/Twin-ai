@@ -137,3 +137,20 @@ export function deliveryCharge(i: { thin: { thin: boolean; words: number }; notB
   if (i.thin.thin) return { keep: false, refund: REFUND_UNDER_BAR, why: 'under_thin_bar' }
   return { keep: true, refund: null, why: 'delivered' }
 }
+
+export type SameRequestLookup = 'replay' | 'overlap'
+
+/**
+ * A same-request lookup that errors (a returned error or a throw) changes
+ * nothing: the build goes on and charges as before. It must not be silent:
+ * this is the log line and the ops_events warning row the edge writes.
+ * The error message only; never the request body or the script.
+ */
+export function lookupFailure(which: SameRequestLookup, err: unknown, userId: string) {
+  const message = String((err as { message?: unknown } | null)?.message ?? err ?? 'unknown').slice(0, 300)
+  return {
+    log: { event: 'same_request_lookup_failed', lookup: which, error: message },
+    ops: { kind: 'same_request_lookup_failed', severity: 'warn', user_id: userId,
+      detail: { fn: 'generate-blueprint', lookup: which, error: message } },
+  }
+}
