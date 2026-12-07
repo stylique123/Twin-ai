@@ -4,7 +4,8 @@ import { Wand2, Clapperboard, Loader2, Play, Video, Plus, Eye, CalendarDays, Tra
 import { listGenerations, signEditUrls, listPosts, resolveFinishedOutputsResult, generationLifecycle, deleteGeneration } from '../lib/api'
 import type { FinishedOutput } from '../lib/types'
 import type { Generation } from '../lib/types'
-import { Aurora } from '../components/Aurora'
+import '../styles/onboarding.css'
+import { draftTitle } from '@twinai/shared'
 import { Reveal, Stagger, RevealItem } from '../components/motion'
 import { cn } from '../lib/cn'
 
@@ -185,17 +186,16 @@ export default function History() {
   ]
 
   return (
-    <main className="relative min-h-screen overflow-clip">
-      <Aurora className="opacity-60" />
-      <div className="relative mx-auto max-w-5xl px-5 py-10 lg:py-16">
+    <main className="page-glow relative min-h-screen overflow-clip leading-[normal] text-cream">
+      <div className="relative mx-auto max-w-[1080px] px-5 py-8 md:px-10 md:py-12">
         <Reveal>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h1 className="font-display text-4xl tracking-tight sm:text-5xl">My remixes</h1>
-              <p className="mt-2 text-sm text-stone">Every remix you've made — drafts, ready to post, and published — in one place.</p>
+              <h1 className="m-0 text-[30px] font-bold tracking-[-0.03em] md:text-[36px]">Scripts</h1>
+              <p className="mt-2 text-[15px] text-sand-muted">Every script you've made — drafts, ready to post, and posted — in one place.</p>
             </div>
-            <Link to="/app" className="btn-gradient">
-              <Plus className="h-4 w-4" /> New video
+            <Link to="/app" className="ob-lift inline-flex min-h-11 items-center gap-2 rounded-[10px] bg-cream px-[18px] py-[11px] text-[14px] font-semibold text-ink no-underline">
+              <Plus className="h-4 w-4" /> New script
             </Link>
           </div>
         </Reveal>
@@ -208,8 +208,8 @@ export default function History() {
                 key={key}
                 onClick={() => setFilter(key)}
                 className={cn(
-                  'rounded-full border px-4 py-2 text-sm font-medium transition-colors',
-                  filter === key ? 'border-coral/60 bg-coral/10 text-cream' : 'border-white/10 bg-white/[0.03] text-stone hover:text-cream',
+                  'min-h-11 rounded-full border px-4 py-2 text-[14px] font-medium transition-colors md:min-h-0',
+                  filter === key ? 'border-[rgba(255,91,123,0.6)] bg-[rgba(255,91,123,0.12)] text-cream' : 'border-white/10 bg-transparent text-sand-muted',
                 )}
               >
                 {label}
@@ -224,7 +224,7 @@ export default function History() {
           </div>
         ) : error ? (
           <Reveal delay={0.1}>
-            <div className="glass mt-10 grid place-items-center p-12 text-center">
+            <div className="mt-10 grid place-items-center rounded-[20px] border border-white/[0.08] bg-[#131318] p-12 text-center">
               <span className="grid h-14 w-14 place-items-center rounded-2xl bg-coral/15">
                 <Video className="h-6 w-6 text-coral" />
               </span>
@@ -235,7 +235,7 @@ export default function History() {
           </Reveal>
         ) : items.length === 0 ? (
           <Reveal delay={0.1}>
-            <div className="glass mt-10 grid place-items-center p-12 text-center">
+            <div className="mt-10 grid place-items-center rounded-[20px] border border-white/[0.08] bg-[#131318] p-12 text-center">
               <span className="grid h-14 w-14 place-items-center rounded-2xl bg-signature-soft">
                 <Wand2 className="h-6 w-6 text-cream" />
               </span>
@@ -245,24 +245,24 @@ export default function History() {
             </div>
           </Reveal>
         ) : displayed.length === 0 ? (
-          <div className="glass mt-10 grid place-items-center p-12 text-center text-sand">
+          <div className="mt-10 grid place-items-center rounded-[20px] border border-white/[0.08] bg-[#131318] p-12 text-center text-sand">
             Nothing here yet — switch to “All” to see everything.
           </div>
         ) : (
           <div className="mt-8 space-y-8">
             {groups.map((group) => (
               <section key={group.label}>
-                <h2 className="text-sm font-semibold text-stone">{group.label}</h2>
+                <h2 className="m-0 text-[13px] font-bold tracking-[.12em] text-label">{group.label.toUpperCase()}</h2>
                 <Stagger immediate className="mt-3 space-y-3" gap={0.04}>
                   {group.items.map((g) => {
                     const status = statusOf(g)
                     const skin = STATUS_SKIN[status]
                     const cover = (g.thumb_path && urls[g.thumb_path]) || (g.ai_thumb_path && urls[g.ai_thumb_path]) || undefined
-                    const title = g.selected_hook || g.blueprint?.hook_options?.[0] || 'Untitled video'
+                    const title = g.selected_hook || g.blueprint?.hook_options?.[0] || draftTitle(g.blueprint) || 'Untitled video'
                     const when = new Date(g.created_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
                     return (
                       <RevealItem key={g.id}>
-                        <div className="glass glass-hover flex gap-4 p-3.5 sm:p-4">
+                        <div className="ob-lift flex gap-4 rounded-[14px] border border-white/[0.07] bg-[#111115] p-3.5 sm:p-4">
                           {/* Thumbnail */}
                           <Link to={`/result/${g.id}`} className="relative block h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-coral/20 via-ink2 to-ink sm:h-28 sm:w-44">
                             {cover ? (
@@ -285,11 +285,11 @@ export default function History() {
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <Link to={`/result/${g.id}`} className="min-w-0">
-                                <h3 className="line-clamp-2 font-heading text-base leading-snug sm:text-lg">{title}</h3>
+                                <h3 className="m-0 line-clamp-2 text-[15.5px] font-semibold leading-[1.35] text-cream sm:text-[17px]">{title}</h3>
                               </Link>
-                              <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold', skin.cls)}>{skin.label}</span>
+                              <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-[12px] font-bold', skin.cls)}>{skin.label}</span>
                             </div>
-                            <p className="mt-1 flex items-center gap-1.5 text-xs text-stone">
+                            <p className="mt-1 flex items-center gap-1.5 text-[13px] text-label">
                               <CalendarDays className="h-3 w-3" /> {when}
                             </p>
                             {/* ONE action per row — everything opens the same Result
@@ -298,12 +298,12 @@ export default function History() {
                                 title/thumbnail already open the script). */}
                             <div className="mt-3 flex flex-wrap gap-2">
                               {status === 'draft' ? (
-                                <Link to={`/record/${g.id}`} className="btn-gradient !rounded-xl !px-3.5 !py-1.5 text-xs">
-                                  <Video className="h-3 w-3" /> Record
+                                <Link to={`/record/${g.id}`} className="inline-flex min-h-11 items-center gap-[6px] rounded-[10px] px-2 text-[13.5px] font-semibold text-coral-soft no-underline md:min-h-0">
+                                  <span className="h-[7px] w-[7px] rounded-full bg-coral" /> Record
                                 </Link>
                               ) : (
-                                <Link to={`/result/${g.id}`} className="btn-gradient !rounded-xl !px-3.5 !py-1.5 text-xs">
-                                  <Eye className="h-3 w-3" /> View
+                                <Link to={`/result/${g.id}`} className="inline-flex min-h-11 items-center gap-[6px] rounded-[10px] px-2 text-[13.5px] font-semibold text-cream no-underline md:min-h-0">
+                                  <Eye className="h-4 w-4" /> View
                                 </Link>
                               )}
                               {/* DELETE, behind an in-place confirm rather than a
@@ -312,7 +312,7 @@ export default function History() {
                                   to a question the creator has not been asked.
                                   The recording is the part they cannot get back. */}
                               {confirmingDelete === g.id ? (
-                                <span className="inline-flex items-center gap-2 rounded-xl border border-coral/40 bg-coral/5 px-2.5 py-1.5 text-xs">
+                                <span className="inline-flex items-center gap-2 rounded-[10px] border border-coral/40 bg-coral/5 px-3 py-2 text-[13.5px]">
                                   <span className="text-sand">Delete this video and its recording?</span>
                                   <button
                                     onClick={() => onDelete(g.id)}
@@ -329,7 +329,7 @@ export default function History() {
                                 <button
                                   onClick={() => { setConfirmingDelete(g.id); setDeleteError(null) }}
                                   aria-label={`Delete ${title}`}
-                                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-2.5 py-1.5 text-xs text-stone transition-colors hover:border-coral/40 hover:text-coral"
+                                  className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border-0 bg-transparent px-2 text-[13.5px] text-label md:min-h-0"
                                 >
                                   <Trash2 className="h-3 w-3" /> Delete
                                 </button>
@@ -341,7 +341,7 @@ export default function History() {
                                 library — the one that failed and every one that
                                 was never touched. */}
                             {deleteError?.id === g.id && (
-                              <p className="mt-2 text-xs text-coral">{deleteError.message}</p>
+                              <p className="mt-2 text-[13px] text-coral">{deleteError.message}</p>
                             )}
                           </div>
                         </div>
