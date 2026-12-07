@@ -17,13 +17,14 @@ const UPLOAD_URLS: Record<string, string> = {
 }
 import { ScriptIntentAsk } from '../components/ScriptIntentAsk'
 import { FocusTeleprompter } from '../components/FocusTeleprompter'
+import { FinalNoteCard } from '../components/FinalNoteCard'
 import { NeedsAnswerCard, ScriptWithGaps, gateStatusFor, recordBlocked, hasPlaceholder } from '../components/NeedsAnswerGate'
 import { CheckThisLine } from '../components/CheckThisLine'
 import { UsingList } from '../components/UsingList'
 import { GeneralVersionBanner } from '../components/GeneralVersionBanner'
 import { generateBlueprint } from '../lib/api'
 import { recordScriptIntent } from '../lib/api'
-import { getGeneration, markPosted, updateGenerationChoice, setGenerationApproved, createReviewLink, logEvent, signEditUrls, signTakeUrl, listPosts, getReadySourceAsset, getPendingSourceAsset, pollSourceAssetReady, getLatestEditProject, cancelEditProject, startEditorV2, newIdempotencyKey, EDIT_PROJECT_ACTIVE_STATUSES, editProducedVideo, editFinishedWithoutVideo, getOutputBundle, resolveFinishedOutputsResult, loadCapabilities, approvalState, approvalBlockReason } from '../lib/api'
+import { getGeneration, markPosted, updateGenerationChoice, setGenerationApproved, createReviewLink, logEvent, signEditUrls, signTakeUrl, listPosts, getReadySourceAsset, getPendingSourceAsset, pollSourceAssetReady, getLatestEditProject, cancelEditProject, startEditorV2, newIdempotencyKey, EDIT_PROJECT_ACTIVE_STATUSES, editProducedVideo, editFinishedWithoutVideo, editCanStartAgain, getOutputBundle, resolveFinishedOutputsResult, loadCapabilities, approvalState, approvalBlockReason } from '../lib/api'
 import { explainFailure } from '../lib/api'
 import { creatorPick, defaultCapture, freeformEntry } from '../lib/api'
 import { withSelectedHook, establishDurableRecordingScriptLive } from '../lib/api'
@@ -374,6 +375,9 @@ export default function Result() {
   // free. Stops polling the instant the status leaves the active set.
   const [editProject, setEditProject] = useState<EditProject | null>(null)
   const [editCancelling, setEditCancelling] = useState(false)
+  // Keyed on this so starting an edit wakes the poll: on a page with no edit the
+  // first tick stops the timer, and edit 993aa2cc then sat on "Queued…" after it failed.
+  const editActive = editProject != null && EDIT_PROJECT_ACTIVE_STATUSES.includes(editProject.status)
   useEffect(() => {
     if (!id) return
     let live = true
@@ -390,7 +394,7 @@ export default function Result() {
     tick()
     timer = setInterval(tick, 4000)
     return () => { live = false; if (timer) clearInterval(timer) }
-  }, [id])
+  }, [id, editActive])
 
   // The finished file — fetched ONLY once the project says `completed` with a
   // real output asset. A completed project with no asset is the scaffold
@@ -1181,7 +1185,7 @@ export default function Result() {
                       here would only ever produce `source_not_ready`. Hidden once
                       an edit exists unless that edit ended without a video, which
                       is the one case where trying again is the right move. */}
-                  {(!editProject || editProject.status === 'failed' || editProject.status === 'cancelled') && (
+                  {editCanStartAgain(editProject) && (
                     <>
                       {/* ⚠️ SHOWN WITHOUT A READY ASSET TOO, DISABLED AND SAYING
                           WHY. The old rule — render nothing until
@@ -1573,6 +1577,7 @@ export default function Result() {
 
               <UnfilledContainers generationId={gen.id} blueprint={b} hook={chosenHook} script={liveScript} />
               <CountPromise blueprint={b} />
+              <FinalNoteCard blueprint={raw} />
               {generalBanner}
               {gateCard}
               {checkLineCard}
@@ -1958,6 +1963,7 @@ export default function Result() {
                 
                 <UnfilledContainers generationId={gen.id} blueprint={b} hook={chosenHook} script={liveScript} />
               <CountPromise blueprint={b} />
+                <FinalNoteCard blueprint={raw} />
                 {generalBanner}
                 {gateCard}
                 {checkLineCard}

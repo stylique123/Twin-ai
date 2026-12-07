@@ -812,6 +812,8 @@ export function cleanHerText(text: string): string {
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''
 }
 const hasVerb = /\b(?:is|are|was|were|has|have|had|comes?|rinses?|takes?|makes?|gets?|costs?|ships?|sorts?|keeps?|holds?|lasts?|fits?|works?|does|do|can|will)\b/i
+const SIZE_VERB = /\b(?:covers|serves|feeds|fills|treats|yields|coats|makes|lasts|fits|holds)\b/i
+const SIZE_VERB_FIRST = new RegExp(`^${SIZE_VERB.source}`, 'i')
 const FACT_VERB = /^(?:holds|comes|fits|ships|lasts|takes|makes|costs|works|sorts|rinses|turns|keeps|gets|has|is|includes|weighs|measures|runs|uses|lets|gives|saves|drafts|helps|cleans|removes|melts|dries)\b/i
 /** A product fact as a line that can be said: a bare value ("$28 for a 50 ml jar") gets its product and a verb. */
 export function sayableProductFact(value: string, productName: string, field?: string | null): string {
@@ -828,11 +830,16 @@ export function sayableProductFact(value: string, productName: string, field?: s
   if (/^(?:every|each|all|people|most|some|many|you|we|i|it|they|there|this|that|no|nobody|buyers|customers)\b/i.test(v) && wc(v) >= 5 && VERBISH.test(v)) return end(v.charAt(0).toUpperCase() + v.slice(1))
   // A value that already opens on its verb ("holds about 20 oz", "sorts your inbox") only needs its subject.
   if (FACT_VERB.test(v)) return end(`${name} ${low}`)
+  // A step is said as she gave it ("Rub on a clean chain…"), never "Quiet Chain Wax is rub on…" (baseline 6 Dec).
+  if (f === 'process_step') return end(v.charAt(0).toUpperCase() + v.slice(1))
   if (/^[$€£]\s?\d/.test(v)) return end(`${name} is ${v}`)
   if (/^(?:launch |intro(?:ductory)? |special |sale )?price\b/i.test(v)) return end(`${name} has a ${low}`)
   // Something the product has, not something it is ("14-day free trial", "saved replies for…").
   if (/^(?:(?:a|an)\s+)?\d/i.test(v) && /\b(?:trial|guarantee|warranty|returns?|refund)\b/i.test(v)) return end(`${name} has a ${v.replace(/^(?:a|an)\s+/i, '')}`)
   if (/^[a-z-]+ed\s+[a-z]+s\b/i.test(v) && !/^[a-z-]+ed\s+(?:in|by|from|with|on|at|for|to|and)\b/i.test(v)) return end(`${name} has ${low}`)
+  // A size that is already a sentence or a verb is not a container: "comes in a one tin covers about ten chains" (baseline 6 Dec).
+  if (f === 'size' && SIZE_VERB_FIRST.test(v)) return end(`${name} ${low}`)
+  if (f === 'size' && SIZE_VERB.test(v)) return end(v.charAt(0).toUpperCase() + v.slice(1))
   if (f === 'size') return end(/^(?:about|around|roughly|approximately)\b/i.test(v) || /\b(?:long|wide|tall|high|deep)\b/i.test(v) ? `${name} is ${low}` : `${name} comes in a ${low.replace(/^(?:a|an)\s+/i, '')}`)
   if (/^(?:a|an|the)\s/i.test(v) || /^[a-z-]+(?:ed|en)\b/i.test(v) || !hasVerb.test(v)) return end(`${name} is ${low}`)
   // A whole sentence of its own is said as it is. No colon is ever added.
