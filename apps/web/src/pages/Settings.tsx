@@ -17,7 +17,7 @@ import { readProfileAnswers } from '../lib/profileAnswersRead'
 import { CreatorQuestionCard } from '../components/CreatorQuestionCard'
 import { VoiceCardPanel } from '../components/VoiceCardPanel'
 import type { CreatorDNA, Platform, VoiceProfile, BrandKit } from '../lib/types'
-import { Aurora } from '../components/Aurora'
+import '../styles/onboarding.css'
 import { Reveal } from '../components/motion'
 import { cn } from '../lib/cn'
 
@@ -434,12 +434,11 @@ export default function Settings() {
     setDna((d) => ({ ...d, platforms: d.platforms.includes(p) ? d.platforms.filter((x) => x !== p) : [...d.platforms, p] }))
 
   return (
-    <main className="relative min-h-screen overflow-clip">
-      <Aurora className="opacity-60" />
-      <div className="relative mx-auto max-w-5xl px-5 py-12 lg:py-16">
+    <main className="page-glow relative min-h-screen overflow-clip leading-[normal] text-cream">
+      <div className="relative mx-auto max-w-5xl px-5 py-8 md:px-14 md:py-12">
         <Reveal>
-          <p className="eyebrow">Account</p>
-          <h1 className="mt-3 font-display text-4xl tracking-tight sm:text-5xl">Settings</h1>
+          <h1 className="m-0 text-[30px] font-bold tracking-[-0.03em] md:text-[36px]">Settings</h1>
+          <p className="mt-2 text-[15px] text-sand-muted">Your account, connected apps and plan. How you sound lives in <a href="/brain" className="text-coral-soft no-underline">My Twin</a>.</p>
         </Reveal>
 
         {err && (
@@ -485,9 +484,9 @@ export default function Settings() {
             setup collapses to a sentence rather than a bar. */}
         {tab === 'twin' && (
         <Reveal delay={0.03}>
-          <section className="glass mt-6 p-5 sm:p-6">
+          <section className="mt-6 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="eyebrow !text-sand">Your Twin setup</p>
+              <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">Your Twin setup</p>
               <p className="font-heading text-cream">{summary.headline}</p>
             </div>
             {/* ⚠️⚠️ THE STRENGTH CARD IS NOT RENDERED HERE, AND THAT IS A REVERSAL
@@ -520,7 +519,7 @@ export default function Settings() {
             )}
             {summary.next ? (
               <div className="mt-5 rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                <p className="eyebrow !text-stone">Next step</p>
+                <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">Next step</p>
                 <p className="mt-1.5 font-heading text-cream">{summary.next.title}</p>
                 <p className="mt-1 text-sm leading-relaxed text-sand">{summary.next.detail}</p>
                 <button
@@ -586,7 +585,7 @@ export default function Settings() {
             questionnaire is the wall of forms this rebuild exists to remove. */}
         {profileOpen && (
           <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-5" role="dialog" aria-modal>
-            <div className="glass max-h-[85vh] w-full max-w-lg overflow-y-auto p-5">
+            <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-[20px] border border-white/[0.08] bg-[#131318] p-5">
               <p className="font-heading text-cream">What Twin writes from</p>
               <p className="mt-1 text-sm leading-relaxed text-sand">
                 These two change your scripts more than anything else here.
@@ -713,7 +712,7 @@ export default function Settings() {
                         >Not quite</button>
                       </div>
                     )}
-                    <p className="mt-2 text-[11px] text-stone/70">Read from your own posts.</p>
+                    <p className="mt-2 text-[12px] text-stone/70">Read from your own posts.</p>
                   </div>
                 )
               })}
@@ -755,7 +754,7 @@ export default function Settings() {
                 })}
               </div>
               {sellsAnswerWithLibrary(profileAnswers?.commercialTies ?? null, library).reason && (
-                <p className="mt-1.5 text-[11px] text-stone">
+                <p className="mt-1.5 text-[12px] text-stone">
                   {sellsAnswerWithLibrary(profileAnswers?.commercialTies ?? null, library).reason}
                 </p>
               )}
@@ -794,8 +793,8 @@ export default function Settings() {
             named is the same broken promise as no link at all. */}
         {tab === 'twin' && (
         <Reveal delay={0.03}>
-          <section id="my-twin" className="glass mt-5 p-5 sm:p-6 scroll-mt-24">
-            <p className="eyebrow !text-sand">My Twin</p>
+          <section id="my-twin" className="mt-5 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5 scroll-mt-24">
+            <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">My Twin</p>
             <p className="mt-1.5 mb-4 text-xs text-stone">
               One question at a time. Only you can answer these — your videos cannot.
             </p>
@@ -821,7 +820,7 @@ export default function Settings() {
 
         {learnedOpen && (
           <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-5" role="dialog" aria-modal>
-            <div className="glass max-h-[80vh] w-full max-w-lg overflow-y-auto p-5">
+            <div className="max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-[20px] border border-white/[0.08] bg-[#131318] p-5">
               <p className="font-heading text-cream">What Twin learned about you</p>
               {(() => {
                 const facts = whatTwinLearned(voiceProfile)
@@ -914,10 +913,10 @@ export default function Settings() {
         {/* Account */}
         {tab === 'account' && (
         <Reveal delay={0.05}>
-          <section className="glass mt-8 p-5 sm:p-6">
+          <section className="mt-8 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
             <div className="flex items-center gap-2.5">
               <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/5"><User className="h-4 w-4 text-amber" /></span>
-              <p className="eyebrow !text-sand">Profile</p>
+              <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">Profile</p>
             </div>
             <div className="mt-5 space-y-4">
               <div>
@@ -931,7 +930,7 @@ export default function Settings() {
                   value={activeVoice?.handle ? `@${activeVoice.handle}${activeVoice.platform ? ` · ${activeVoice.platform}` : ''}` : 'Not set yet'}
                   disabled
                 />
-                <p className="mt-1.5 text-[11px] text-stone">The account your voice was built from. Change it by scanning a new handle in “Refresh voice &amp; stats” below.</p>
+                <p className="mt-1.5 text-[12px] text-stone">The account your voice was built from. Change it by scanning a new handle in “Refresh voice &amp; stats” below.</p>
               </div>
             </div>
           </section>
@@ -949,13 +948,13 @@ export default function Settings() {
         {/* Plan */}
         {tab === 'plan' && (
         <Reveal delay={0.1}>
-          <section className="glass mt-5 p-5 sm:p-6">
+          <section className="mt-5 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
             <div className="flex items-center gap-2.5">
               <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/5"><Sparkles className="h-4 w-4 text-teal" /></span>
-              <p className="eyebrow !text-sand">Plan</p>
+              <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">Plan</p>
             </div>
             <div className="mt-5">
-              <div className="font-display text-2xl text-cream">{plan.name}</div>
+              <div className="text-[20px] font-bold text-cream">{plan.name}</div>
               <div className="mt-1 text-sm text-stone">{plan.price ? `$${plan.price}/mo` : 'Free'} · {left} remix{left === 1 ? '' : 'es'} left</div>
             </div>
             <ul className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -997,10 +996,10 @@ export default function Settings() {
             without changing tier. */}
         {tab === 'plan' && (
         <Reveal delay={0.12}>
-          <section className="glass mt-5 p-5 sm:p-6">
+          <section className="mt-5 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
             <div className="flex items-center gap-2.5">
               <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/5"><Plus className="h-4 w-4 text-amber" /></span>
-              <p className="eyebrow !text-sand">Add-ons</p>
+              <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">Add-ons</p>
             </div>
             <p className="mt-2 text-sm text-stone">Top up your plan as you grow — no need to switch tiers.</p>
             <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
@@ -1010,7 +1009,7 @@ export default function Settings() {
                   <div className="mt-0.5 text-lg font-bold text-cream">${a.price}<span className="text-xs font-normal text-stone"> {a.unit}</span></div>
                   <p className="mt-1 flex-1 text-xs text-stone">{a.desc}</p>
                   {!PAYMENTS_LIVE ? (
-                    <div className="mt-3 rounded-lg border border-amber/20 bg-amber/10 py-1.5 text-center text-[11px] font-medium text-amber">Coming soon</div>
+                    <div className="mt-3 rounded-lg border border-amber/20 bg-amber/10 py-1.5 text-center text-[12px] font-medium text-amber">Coming soon</div>
                   ) : (
                     <button onClick={() => buyAddon(a.id)} disabled={addonBusy !== null} className="btn-ghost mt-3 text-xs disabled:opacity-60">
                       {addonBusy === a.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} Add
@@ -1029,11 +1028,11 @@ export default function Settings() {
             suggestions today; the rebuilt editor will consume the kit for renders. */}
         {tab === 'brand' && (
         <Reveal delay={0.13}>
-          <section className="glass mt-5 p-5 sm:p-6">
+          <section className="mt-5 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
                 <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/5"><Sparkles className="h-4 w-4 text-coral" /></span>
-                <p className="eyebrow !text-sand">Brand kit</p>
+                <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">Brand kit</p>
               </div>
               {kitSaved && <span className="inline-flex items-center gap-1 text-xs text-teal"><Check className="h-3.5 w-3.5" /> Saved</span>}
               {kitErr && <span className="text-xs text-coral">Couldn’t save — change it again to retry.</span>}
@@ -1093,7 +1092,7 @@ export default function Settings() {
                       // don't have". Unset renders an empty "＋ Set" chip instead.
                       const set = brandKit.palette?.[key]
                       return (
-                        <div key={key} className="flex flex-col items-center gap-1.5 text-[11px] text-stone">
+                        <div key={key} className="flex flex-col items-center gap-1.5 text-[12px] text-stone">
                           {set ? (
                             <label className="cursor-pointer">
                               <input
@@ -1117,13 +1116,13 @@ export default function Settings() {
                           )}
                           {label}
                           {set && paletteStanding(brandKit).state === 'unconfirmed' && (
-                            <span className="text-[10px] text-amber">unconfirmed</span>
+                            <span className="text-[12px] text-amber">unconfirmed</span>
                           )}
                         </div>
                       )
                     })}
                   </div>
-                  <p className="mt-1.5 text-[11px] text-stone">Not set yet? Tap ＋ to add a colour, or hit “Refresh voice &amp; stats” to read them from your posts. Primary/secondary steer background &amp; wardrobe suggestions in your blueprints.</p>
+                  <p className="mt-1.5 text-[12px] text-stone">Not set yet? Tap ＋ to add a colour, or hit “Refresh voice &amp; stats” to read them from your posts. Primary/secondary steer background &amp; wardrobe suggestions in your blueprints.</p>
                 </div>
                 <div>
                   <label className="eyebrow mb-2 block">Logo <span className="font-normal normal-case text-stone">— part of your brand kit</span></label>
@@ -1140,7 +1139,7 @@ export default function Settings() {
                       </>
                     )}
                   </div>
-                  <p className="mt-1 text-[11px] text-stone">PNG with transparency works best. Max 3MB.</p>
+                  <p className="mt-1 text-[12px] text-stone">PNG with transparency works best. Max 3MB.</p>
                 </div>
                 <p className="text-xs text-stone">Saved with your brand — the rebuilt AI editor will apply your kit to every video automatically.</p>
               </div>
@@ -1160,7 +1159,7 @@ export default function Settings() {
             checks: does this sound like me? */}
         {tab === 'twin' && (
         <Reveal delay={0.15}>
-          <section className="glass mt-5 p-5 sm:p-6">
+          <section className="mt-5 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
             {/* ⚠️⚠️ THE "YOUR VOICE" TEASER IS DELETED. It carried the same
                 label, the same count and the SAME DESTINATION as the "Your
                 voice" setup card above it — "What Twin learned" on both, both
@@ -1188,7 +1187,7 @@ export default function Settings() {
               <div className="flex items-center gap-2.5">
                 <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/5"><ShieldCheck className="h-4 w-4 text-coral" /></span>
                 <div>
-                  <p className="eyebrow !text-sand">Creator DNA</p>
+                  <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">Creator DNA</p>
                   {activeVoice?.handle && (
                     <p className="mt-0.5 text-xs text-stone">Active brand: <span className="text-sand">@{activeVoice.handle}</span>{activeVoice.platform ? ` · ${activeVoice.platform}` : ''}</p>
                   )}
@@ -1317,7 +1316,7 @@ export default function Settings() {
           routes the chosen one to checkout. */}
       {upgradeOpen && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-ink/85 p-4 backdrop-blur-sm" onClick={() => setUpgradeOpen(false)}>
-          <div className="glass relative max-h-[88vh] w-full max-w-6xl overflow-y-auto p-6 sm:p-8" onClick={(e) => e.stopPropagation()}>
+          <div className="relative max-h-[88vh] w-full max-w-6xl overflow-y-auto rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 sm:p-8" onClick={(e) => e.stopPropagation()}>
             <button aria-label="Close" onClick={() => setUpgradeOpen(false)} className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-lg text-stone hover:bg-white/5 hover:text-cream"><X className="h-4 w-4" /></button>
             <h2 className="font-display text-2xl tracking-tight sm:text-3xl">Choose your plan</h2>
             <p className="mt-1 text-sm text-stone">Upgrade, downgrade, or switch any time. You keep credits you've already been granted.</p>
@@ -1327,7 +1326,7 @@ export default function Settings() {
                 const isUp = p.price > plan.price
                 return (
                   <div key={p.id} className={cn('flex flex-col rounded-card border p-5', current ? 'border-teal/50 bg-teal/[0.05]' : p.id === 'professional' ? 'border-amber/40 bg-amber/[0.04]' : 'border-white/10 bg-white/[0.02]')}>
-                    {p.id === 'professional' && !current && <span className="mb-2 inline-block w-fit rounded-full bg-amber/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber">Most popular</span>}
+                    {p.id === 'professional' && !current && <span className="mb-2 inline-block w-fit rounded-full bg-amber/15 px-2 py-0.5 text-[12px] font-bold uppercase tracking-wider text-amber">Most popular</span>}
                     <div className="font-display text-xl text-cream">{p.name}</div>
                     <div className="mt-1 text-3xl font-bold text-cream">{p.price ? `$${p.price}` : 'Free'}<span className="text-sm font-normal text-stone">{p.price ? '/mo' : ''}</span></div>
                     <p className="mt-1 text-xs text-stone">{p.blurb}</p>
@@ -1363,7 +1362,7 @@ export default function Settings() {
           the on-chain payment is confirmed (admin/webhook). No bank or LLC needed. */}
       {cryptoPay && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-ink/85 p-4 backdrop-blur-sm" onClick={() => setCryptoPay(null)}>
-          <div className="glass relative w-full max-w-md p-6 sm:p-7" onClick={(e) => e.stopPropagation()}>
+          <div className="relative w-full max-w-md rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 sm:p-7" onClick={(e) => e.stopPropagation()}>
             <button aria-label="Close" onClick={() => setCryptoPay(null)} className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-lg text-stone hover:bg-white/5 hover:text-cream"><X className="h-4 w-4" /></button>
             <h2 className="font-display text-2xl tracking-tight">Pay with crypto</h2>
             <p className="mt-1 text-sm text-stone">Send the exact amount to the address below. Your plan activates once the payment is confirmed (usually within the hour).</p>
@@ -1435,10 +1434,10 @@ function TeamSeats() {
   // (Shown regardless of the teammate's own plan; it's just informational.)
   if (ws?.memberOf) {
     return (
-      <section className="glass mt-5 p-5 sm:p-6">
+      <section className="mt-5 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
         <div className="flex items-center gap-2.5">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/5"><Users className="h-4 w-4 text-amber" /></span>
-          <p className="eyebrow !text-sand">Team</p>
+          <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">Team</p>
         </div>
         <p className="mt-4 text-sm text-sand">You're a teammate in a shared workspace. You can create and edit in the workspace's brand voices — billing stays with the workspace owner.</p>
         <button onClick={leave} className="btn-ghost mt-4">Leave workspace</button>
@@ -1454,11 +1453,11 @@ function TeamSeats() {
   const atCap = used >= SEAT_LIMIT
 
   return (
-    <section className="glass mt-5 p-5 sm:p-6">
+    <section className="mt-5 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/5"><Users className="h-4 w-4 text-amber" /></span>
-          <p className="eyebrow !text-sand">Team</p>
+          <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">Team</p>
         </div>
         <span className="text-xs text-stone">{used} / {SEAT_LIMIT} seat{SEAT_LIMIT === 1 ? '' : 's'} used</span>
       </div>
@@ -1470,7 +1469,7 @@ function TeamSeats() {
         <div className="mt-4 space-y-2">
           {ws!.members.map((m) => (
             <div key={m.member_id} className="flex items-center justify-between rounded-xl border border-white/8 bg-white/[0.02] px-3 py-2.5">
-              <span className="inline-flex items-center gap-2 text-sm text-sand"><span className="grid h-6 w-6 place-items-center rounded-full bg-teal/15 text-[10px] font-bold text-teal">{m.member_id.slice(0, 2).toUpperCase()}</span> Teammate</span>
+              <span className="inline-flex items-center gap-2 text-sm text-sand"><span className="grid h-6 w-6 place-items-center rounded-full bg-teal/15 text-[12px] font-bold text-teal">{m.member_id.slice(0, 2).toUpperCase()}</span> Teammate</span>
               <button onClick={() => remove(m.member_id)} className="text-xs text-stone transition-colors hover:text-coral">Remove</button>
             </div>
           ))}
@@ -1577,7 +1576,7 @@ function ProfileStatus({
     if (ctaOpen) setCtaDraft(ctaText || ctaSuggestion?.text || '')
   }
   return (
-    <section className="glass mt-8 p-5 sm:p-6">
+    <section className="mt-8 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
       {/* ⚠️⚠️ THE 50% METER AND ITS FOUR ROWS ARE DELETED, NOT REWIRED. An hour
           before this commit I gave those rows working destinations, and the
           owner's ruling is better: the panel listed four things that were
@@ -1680,7 +1679,7 @@ function ProfileStatus({
 
       {ctaOpen && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-5" role="dialog" aria-modal>
-          <div className="glass w-full max-w-md p-5">
+          <div className="w-full max-w-md rounded-[20px] border border-white/[0.08] bg-[#131318] p-5">
             <p className="font-heading text-cream">Your usual ending</p>
             <p className="mt-1 text-sm leading-relaxed text-sand">
               What should Twin usually ask viewers to do? You can change it for any
@@ -1761,7 +1760,7 @@ function StateChip({ state, pending }: { state: SetupState; pending?: number }) 
   // pending and keeps its own words, because there is no number to give her.
   if (state === 'needs_review' && typeof pending === 'number' && pending > 0) {
     return (
-      <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-400">
+      <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[12px] font-medium text-amber-400">
         {pending} to confirm
       </span>
     )
@@ -1774,7 +1773,7 @@ function StateChip({ state, pending }: { state: SetupState; pending?: number }) 
     not_needed: { label: 'Not needed', cls: 'bg-white/8 text-stone' },
   }
   const { label, cls } = map[state]
-  return <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${cls}`}>{label}</span>
+  return <span className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-medium ${cls}`}>{label}</span>
 }
 
 /** ⚠️ `StatusLine` IS DELETED WITH ITS LAST TWO USES. It rendered "Products you
