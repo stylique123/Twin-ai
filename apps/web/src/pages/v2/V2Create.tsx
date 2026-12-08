@@ -28,6 +28,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { IdeasForYou, type IdeaRow } from '../../components/IdeasForYou'
+import { AddProductDialog, EditKnowsDrawer } from '../../components/CreateProductDialogs'
 import { Link2, Lightbulb, Package, Compass } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { listGenerations, loadProductEntities, loadBrands, listGalleryItems, BRAND_CHOICE_PREFIX } from '../../lib/api'
@@ -197,7 +198,7 @@ function initialInput(ref: string | null): string {
 
 export default function V2Create() {
   const nav = useNavigate()
-  const { profile } = useAuth()
+  const { profile, session } = useAuth()
   const [params] = useSearchParams()
   const [input, setInput] = useState(() => initialInput(params.get('ref')))
   // ── "SOMETHING I SELL" MUST BE A CHOICE, NOT A REDIRECT ──────────────────
@@ -266,6 +267,8 @@ export default function V2Create() {
   const [mention, setMention] = useState<string | null>(null)
   const [fromGallery, setFromGallery] = useState(false)
   const [gallery, setGallery] = useState<GalleryItem[] | null>(null)
+  const [addOpen, setAddOpen] = useState(false)
+  const [drawerFor, setDrawerFor] = useState<ProductEntityRecord | null>(null)
   // The Gallery tab's grid: real public Gallery rows, loaded once it is opened.
   const galleryOpen = picked === 'browse'
   useEffect(() => {
@@ -548,13 +551,19 @@ export default function V2Create() {
 
   // The product list: the business on top, then what it sells, then what she
   // promotes. In Product mode it is the subject; elsewhere it is a mention.
+  // "Edit what Twin knows" opens the side panel for the product she picked;
+  // with nothing (or the whole business) picked, the Library is where it lives.
+  const openKnows = () => {
+    const p = (myProducts ?? []).find((x) => x.id === selectedId)
+    if (p) setDrawerFor(p); else nav('/products')
+  }
   const productSection = (n: number) => (
     <div className="flex flex-col gap-3">
       <Head
         n={n}
         title={isProd ? 'What’s it about?' : 'About a product?'}
         optional={isProd ? undefined : 'Optional · a mention, not a sales pitch'}
-        right={<button type="button" onClick={() => nav('/products')} className="min-h-11 border-0 bg-transparent p-0 font-[inherit] text-[13.5px] font-medium text-label max-md:basis-full max-md:text-left md:min-h-0">Edit what Twin knows</button>}
+        right={<button type="button" onClick={openKnows} className="min-h-11 border-0 bg-transparent p-0 font-[inherit] text-[13.5px] font-medium text-label max-md:basis-full max-md:text-left md:min-h-0">Edit what Twin knows</button>}
       />
       {/* ⚠️ THREE STATES, AND NOT KNOWING IS ONE OF THEM. A failed
           read must never render as "you have no products". */}
@@ -619,7 +628,7 @@ export default function V2Create() {
             <Radio on={mention === 'none'} />No product, just me talking
           </button>
         )}
-        <button type="button" onClick={() => nav('/products?add=1')} className="min-h-11 rounded-[12px] border border-dashed border-white/20 bg-transparent px-4 py-2 font-[inherit] text-[14px] font-semibold text-sand-soft [touch-action:manipulation]">+ Add a product</button>
+        <button type="button" onClick={() => setAddOpen(true)} className="min-h-11 rounded-[12px] border border-dashed border-white/20 bg-transparent px-4 py-2 font-[inherit] text-[14px] font-semibold text-sand-soft [touch-action:manipulation]">+ Add a product</button>
       </div>
     </div>
   )
@@ -674,6 +683,29 @@ export default function V2Create() {
         </div>
       )}
 
+      {addOpen && (
+        <AddProductDialog
+          ownerId={session?.user?.id ?? null}
+          brandId={myBrands.length === 1 ? myBrands[0].id : null}
+          onClose={() => setAddOpen(false)}
+          onAdded={(p) => {
+            setAddOpen(false)
+            setMyProducts((prev) => [...(prev ?? []), p])
+            if (isProd) pickSubject(p); else setMention(p.id)
+          }}
+        />
+      )}
+      {drawerFor && (
+        <EditKnowsDrawer
+          product={drawerFor}
+          onClose={() => setDrawerFor(null)}
+          onSaved={(p) => {
+            setDrawerFor(null)
+            setMyProducts((prev) => (prev ?? []).map((x) => (x.id === p.id ? p : x)))
+            if (chosenProduct?.id === p.id) setChosenProduct(p)
+          }}
+        />
+      )}
       <div className="page-glow relative min-h-[100dvh] overflow-clip leading-[normal] text-cream">
         <div className="relative mx-auto flex w-full max-w-[964px] flex-col gap-[26px] px-4 pb-[calc(env(safe-area-inset-bottom)+200px)] pt-6 md:px-8 md:pb-16 md:pt-12">
           <div className="flex flex-col gap-2">

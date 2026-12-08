@@ -2694,20 +2694,70 @@ export default function V2Building() {
   }
   // ⚖️ THE ANGLE IS EVERY MODE'S (owner, 2026-10-04): idea, product,
   // reference and brand all offer the same pick before the build.
+  // ── 2 · ANGLES (v4 board) ─────────────────────────────────────────────────
+  // ⚖️ THE CARD SHOWS ONLY WHAT THE SERVER SENT. An angle arrives as
+  // { kind, label, gist }; the board's type names and "Feels:" lines are a fixed
+  // design table keyed on kind, never generated. Opening line, Uses and Needs
+  // are not on the wire yet, so they are not drawn rather than invented.
+  const ANGLE_TYPE: Record<string, [string, string]> = {
+    feeling_story: ['TELL THE MOMENT', 'personal and warm'],
+    contrarian_claim: ['BUST A MYTH', 'confident, a little surprising'],
+    result_first: ['SHOW IT WORKING', 'hands-on, proof'],
+    problem_question: ['ANSWER THE QUESTION', 'helpful and direct'],
+  }
+  const recapProduct = (products ?? []).find((p) => p.id === state.selected_product_id)?.name?.trim() ?? ''
+  const recapGoalRaw = answersRef.current.video_goal ?? ''
+  const recapGoal = (VIDEO_GOALS as readonly string[]).includes(recapGoalRaw)
+    ? goalDisplayLabel(recapGoalRaw as VideoGoal, { isProductSubject }) : ''
+  const recap = [recapProduct, recapGoal, state.target_seconds ? `${state.target_seconds}s` : ''].filter(Boolean)
   const renderAngles = () => (
     <>
         {ideaAngles.length >= 2 && (
-        <div className="mt-4" data-testid="idea-angles">
-          <span className="text-sm text-cream">Which way should this video go?</span>
-          <div className="mt-2 space-y-2">
-            {ideaAngles.map((a) => (
-              <button key={a.kind} type="button" aria-pressed={pickedAngle === a.kind} onClick={() => setPickedAngle(a.kind)}
-                className={cn('block w-full rounded-[14px] border px-4 py-3 text-left transition-colors',
-                  pickedAngle === a.kind ? 'border-coral/50 bg-coral/[0.08]' : 'border-white/12 hover:border-white/25')}>
-                <span className="block text-[12px] text-stone">{a.label}</span>
-                <span className="block text-[13px] text-cream">{a.gist}</span>
-              </button>
-            ))}
+        <div className="mt-4 flex flex-col gap-6" data-testid="idea-angles">
+          {recap.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] border border-white/[0.07] bg-row px-4 py-3 text-[14px]">
+              {recap.map((t, i) => (
+                <span key={t} className="flex items-center gap-3">{i > 0 && <span className="text-stone-dim">·</span>}<span className="font-semibold text-cream">{t}</span></span>
+              ))}
+              <span className="flex-grow" />
+              <span className="flex flex-wrap items-center gap-[14px] text-[13px] text-stone-dim">Change:
+                {(['Product', 'What it’s for', 'Length'] as const).map((c) => (
+                  <button key={c} type="button" onClick={() => nav('/v2')} className="min-h-11 border-0 bg-transparent p-0 font-[inherit] text-[13px] font-semibold text-coral-soft md:min-h-0">{c}</button>
+                ))}
+              </span>
+            </div>
+          )}
+          <div className="flex flex-wrap items-end gap-[10px]">
+            <div className="flex flex-grow flex-col gap-[6px]">
+              <h2 className="m-0 text-[28px] font-bold tracking-[-0.03em] text-cream md:text-[34px]">Pick a direction</h2>
+              <span className="text-[15px] text-sand-muted">Three different ways to tell it. Tap one to see what Twin needs.</span>
+            </div>
+            <button type="button" onClick={() => setPickedAngle(ideaAngles[0].kind)} className="min-h-11 rounded-[12px] border border-white/[0.12] bg-transparent px-4 py-[11px] font-[inherit] text-[14px] font-semibold text-sand-soft">Let Twin pick</button>
+          </div>
+          {ideaAngles.length < 3 && (
+            <span className="text-[14px] text-amber-soft">You haven’t told Twin much about this yet. These need no personal story.</span>
+          )}
+          <div role="radiogroup" aria-label="Pick a direction" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {ideaAngles.map((a) => {
+              const sel = pickedAngle === a.kind
+              const [type, feel] = ANGLE_TYPE[a.kind] ?? [a.label.toUpperCase(), '']
+              return (
+                <button key={a.kind} type="button" role="radio" aria-checked={sel} onClick={() => setPickedAngle(a.kind)}
+                  className={cn('relative flex flex-col gap-[14px] rounded-[20px] border-[1.5px] p-[22px] text-left font-[inherit] text-cream transition-[opacity,border-color] duration-[250ms] [touch-action:manipulation]',
+                    sel ? 'border-coral bg-[rgba(255,91,123,0.07)]' : 'border-white/[0.09] bg-card',
+                    pickedAngle && !sel && 'opacity-[0.55]')}>
+                  <span className="flex min-h-6 items-center gap-2">
+                    <span className="text-[12px] font-extrabold tracking-[.14em] text-amber">{type}</span>
+                    <span className="flex-grow" />
+                    {sel && <span className="flex h-6 w-6 items-center justify-center rounded-full bg-coral text-[13px] font-black text-ink">✓</span>}
+                  </span>
+                  <span className="flex flex-col gap-[5px]">
+                    <span className="text-[19px] font-bold leading-[1.25]">{a.gist}</span>
+                    {feel && <span className="text-[13.5px] text-sand-muted">Feels: {feel}</span>}
+                  </span>
+                </button>
+              )
+            })}
           </div>
         </div>
       )}
