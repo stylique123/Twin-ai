@@ -54,7 +54,8 @@ import { READINESS_INCOMPLETE_CODE, NEEDS_STORY_CODE, SELL_WITHOUT_TARGET_CODE, 
 import type { ReadinessQuestion } from '../../lib/api'
 import { isSupportedReference, platformFromUrl, platformIsUnreadable, isSingleVideoUrl } from '@twinai/shared'
 import { useAuth } from '../../context/AuthContext'
-import { Aurora } from '../../components/Aurora'
+import '../../styles/onboarding.css'
+import '../../styles/app.css'
 import { cn } from '../../lib/cn'
 import { VideoPlanCard } from '../../components/VideoPlanCard'
 import type { VideoPlanInput } from '@twinai/shared'
@@ -2630,14 +2631,14 @@ export default function V2Building() {
       <div className="mt-3 block" data-testid={`followup-${field}`}>
         <label className="block">
           <span className="block text-[13px] text-cream">{fu}</span>
-          {required && <span className="mt-0.5 block text-[11px] text-stone">{WHY_ASK_WHAT_HAPPENED}</span>}
+          {required && <span className="mt-0.5 block text-[12px] text-stone">{WHY_ASK_WHAT_HAPPENED}</span>}
           <textarea
             value={askAnswers[key] ?? ''}
             onChange={(e) => answer(key, e.target.value.slice(0, 600))}
             rows={2}
             disabled={none}
             placeholder={required ? 'What really happened, in your own words' : 'In your own words — optional'}
-            className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-[13px] text-cream placeholder:text-stone focus:border-coral/40 focus:outline-none disabled:opacity-40"
+            className="ob-inp mt-1.5 w-full rounded-[12px] border border-white/10 bg-ink px-4 py-3 text-[16px] text-cream outline-none placeholder:text-label disabled:opacity-40 md:text-[15px]"
           />
         </label>
         {required && (
@@ -2664,12 +2665,12 @@ export default function V2Building() {
           </div>
         ) : (
           <>
-            <span className="text-sm leading-relaxed text-cream">{q.purposeGuessed ? 'What is this video for?' : q.question}</span>
+            <span className="text-[15px] font-semibold leading-[1.4] text-cream">{q.purposeGuessed ? 'What is this video for?' : q.question}</span>
             <div className="mt-2.5 flex flex-wrap gap-2">
               {IDEA_PURPOSES.map((p) => (
                 <button key={p.value} type="button" aria-pressed={value === p.value}
                   onClick={() => { answer('video_goal', p.value); rememberPick(buildKey(state), state.reference_note || '', p.value); setChangingPurpose(false) }}
-                  className={cn('rounded-full border px-3 py-1.5 text-[13px] transition-colors',
+                  className={cn('min-h-11 rounded-full border px-[14px] py-2 text-[14px] transition-colors md:min-h-0',
                     value === p.value ? 'border-coral/50 bg-coral/[0.08] text-cream' : 'border-white/12 text-sand hover:border-white/25')}
                 >{p.label}</button>
               ))}
@@ -2690,7 +2691,7 @@ export default function V2Building() {
           <div className="mt-2 space-y-2">
             {ideaAngles.map((a) => (
               <button key={a.kind} type="button" aria-pressed={pickedAngle === a.kind} onClick={() => setPickedAngle(a.kind)}
-                className={cn('block w-full rounded-xl border px-3 py-2 text-left transition-colors',
+                className={cn('block w-full rounded-[14px] border px-4 py-3 text-left transition-colors',
                   pickedAngle === a.kind ? 'border-coral/50 bg-coral/[0.08]' : 'border-white/12 hover:border-white/25')}>
                 <span className="block text-[12px] text-stone">{a.label}</span>
                 <span className="block text-[13px] text-cream">{a.gist}</span>
@@ -2705,7 +2706,7 @@ export default function V2Building() {
   const renderAsk = (q: AskItem) => q.purpose ? renderPurpose(q) : renderAskInner(q)
   const renderAskInner = (q: AskItem) => (
             <div key={q.field} className="block">
-              <span className="text-sm leading-relaxed text-cream">
+              <span className="text-[15px] font-semibold leading-[1.4] text-cream">
                 {q.field === 'claims' ? (liveClaimsQuestion ?? q.question) : q.question}
               </span>
               {q.field === PRODUCT_CHOICE_FIELD && isChip(q) ? (
@@ -2735,7 +2736,7 @@ export default function V2Building() {
                         {kinds.map((k) => (
                           <button key={k} type="button" aria-pressed={active === k}
                             onClick={() => setPickKind(k)}
-                            className={cn('rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                            className={cn('min-h-11 rounded-full border px-[14px] py-2 text-[14px] font-medium transition-colors md:min-h-0',
                               active === k ? 'border-coral/50 bg-coral/[0.1] text-cream' : 'border-white/12 text-sand hover:border-white/25')}
                           >{PICK_KIND_LABEL[k]}</button>
                         ))}
@@ -2870,7 +2871,7 @@ export default function V2Building() {
                       >
                         <span className="block leading-tight">{o.label}</span>
                         {implied && (
-                          <span className="mt-0.5 block text-[11px] leading-snug text-coral/70">
+                          <span className="mt-0.5 block text-[12px] leading-snug text-coral/70">
                             {focusForGoal({
                               goal: asOneOf(VIDEO_GOALS, askAnswers.video_goal), focus: null,
                             }).because}
@@ -2879,7 +2880,7 @@ export default function V2Building() {
                         {/* ⚖️ THE HINT IS THE DISAMBIGUATION, so it only
                             appears where two labels could be confused. */}
                         {o.hint && (
-                          <span className="mt-0.5 block text-[11px] leading-snug text-stone">{o.hint}</span>
+                          <span className="mt-0.5 block text-[12px] leading-snug text-stone">{o.hint}</span>
                         )}
                       </button>
                     )
@@ -2946,7 +2947,7 @@ export default function V2Building() {
                         {/* ⚖️ WHAT TWIN KNOWS ABOUT IT, SO THE CHOICE IS
                             INFORMED. A creator with two products picks better
                             knowing one has been read and the other has not. */}
-                        <span className="mt-0.5 block text-[11px] leading-snug text-stone">
+                        <span className="mt-0.5 block text-[12px] leading-snug text-stone">
                           {pr.knowledge === null
                             ? 'Twin has not read this one yet'
                             : pr.knowledge.length === 0
@@ -2966,7 +2967,7 @@ export default function V2Building() {
                   autoComplete="off"
                   value={askAnswers[q.field] ?? ''}
                   onChange={(ev) => answer(q.field, ev.target.value)}
-                  className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-cream outline-none placeholder:text-stone/60 focus:border-signature"
+                  className="ob-inp mt-2 w-full rounded-[12px] border border-white/10 bg-ink px-4 py-3 text-[16px] text-cream outline-none placeholder:text-label md:text-[15px]"
                   placeholder="Or type something else"
                 />
                 </>
@@ -3028,7 +3029,7 @@ export default function V2Building() {
                       const on = (askAnswers[q.field] ?? '') === c
                       return (
                         <button key={c} type="button" aria-pressed={on} onClick={() => answer(q.field, on ? '' : c)}
-                          className={cn('rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                          className={cn('min-h-11 rounded-full border px-[14px] py-2 text-[14px] font-medium transition-colors md:min-h-0',
                             on ? 'border-coral/50 bg-coral/[0.1] text-cream' : 'border-white/12 text-sand hover:border-white/25')}
                         >{c}</button>
                       )
@@ -3044,7 +3045,7 @@ export default function V2Building() {
                   // reclaimed with no warning and no unload. `answer` is what
                   // makes that true for every control at once.
                   onChange={(ev) => answer(q.field, ev.target.value)}
-                  className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-cream outline-none placeholder:text-stone/60 focus:border-signature"
+                  className="ob-inp mt-2 w-full rounded-[12px] border border-white/10 bg-ink px-4 py-3 text-[16px] text-cream outline-none placeholder:text-label md:text-[15px]"
                   placeholder="Your answer"
                 />
                 </>
@@ -3087,18 +3088,13 @@ export default function V2Building() {
     // bar + tab bar, ~8rem on phone) so the card sits clean and the nav/tab bar stay
     // reachable — the creator can leave to any tab while it builds. Desktop centers
     // full-height beside the sidebar.
-    <div className="relative grid min-h-[calc(100dvh-8rem)] w-full place-items-center overflow-clip bg-ink px-5 py-8 text-cream lg:min-h-[100dvh] lg:py-10">
-      <Aurora className="opacity-70" />
-      <div className="pointer-events-none absolute inset-0" aria-hidden>
-        <div className="absolute left-1/2 top-1/3 h-[26rem] w-[26rem] -translate-x-1/2 rounded-full bg-coral/10 blur-[150px]" />
-        <div className="absolute right-1/4 bottom-1/4 h-[18rem] w-[18rem] rounded-full bg-teal/10 blur-[130px]" />
-      </div>
+    <div className="page-glow relative min-h-[100dvh] w-full overflow-clip px-5 pb-16 pt-6 leading-[normal] text-cream md:px-8 md:pt-12">
 
       {/* ⚖️ THE CARD WIDENS ONLY WHEN THERE ARE TWO COLUMNS TO PUT IN IT. Every
           other state here — building, refused, errored — is a single narrow
           column, and stretching it to three inches of whitespace on a desktop
           to keep one class name simple would make every one of them worse. */}
-      <div className={cn('relative w-full max-w-md', hasTwoBlocks && 'lg:max-w-3xl')}>
+      <div className={cn('relative mx-auto w-full max-w-[900px]', hasTwoBlocks && 'lg:max-w-3xl', hasTwoBlocks && 'lg:!max-w-[900px]')}>
         {/* ⚠️ THE PLAN SITS AHEAD OF THE QUESTION CARD IN THIS CHAIN AND CAN
             NEVER COLLIDE WITH IT: it is only ever set once `askQuestions` came
             back empty, which is the one path that reaches it. Ordered this way
@@ -3132,17 +3128,16 @@ export default function V2Building() {
           // creator: nothing was charged. Twin declined to write a script it
           // would have had to fill with questions, and is asking the few things
           // that turn it into a real one.
-          <div className="glass gradient-border p-7">
-            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-signature-soft"><LogoMark size={22} /></span>
-            <h2 className="mt-4 text-center font-display text-2xl">
+          <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[30px]">
+            <h2 className="m-0 text-[28px] font-bold tracking-[-0.03em] md:text-[34px]">
               {isProductSubject && askQuestions.some(isChip) ? 'What is this video for?' : 'Before I write this'}
             </h2>
             {(isProductSubject || pickedSubjectName) && (
-              <p className="mt-1 text-center text-xs text-stone" data-testid="subject-line">
+              <p className="mt-2 text-[14px] text-label" data-testid="subject-line">
                 About: <span className="text-cream">{pickedSubjectName ?? 'no product or business'}</span>
               </p>
             )}
-            <p className="mt-2 text-center text-sm leading-relaxed text-stone">
+            <p className="mt-2 text-[15px] leading-[1.5] text-sand-muted">
               {askQuestions.some(isChip)
                 // ⚖️ THE CARD IS NO LONGER ONLY A REFUSAL. Three of these are
                 // asked for every video, so leading with "no remix has been
@@ -3176,7 +3171,7 @@ export default function V2Building() {
             <div className={cn('mt-6', hasTwoBlocks && 'lg:grid lg:grid-cols-2 lg:gap-8')}>
               <div className="space-y-4">
                 {hasTwoBlocks && (
-                  <span className="block text-[11px] uppercase tracking-wide text-stone/70">What this video is for</span>
+                  <span className="block text-[12px] uppercase tracking-wide text-stone/70">What this video is for</span>
                 )}
                 {/* ⚠️ ONE FACT, ONE OWNER, DISPLAYED WITH A WAY TO CHANGE IT.
                     The creator told Twin what their content is for during
@@ -3189,14 +3184,14 @@ export default function V2Building() {
                 {onAnswerStep && (() => {
                   const g = asOneOf(VIDEO_GOALS, askAnswers.video_goal)
                   return g ? (
-                    <span data-testid="objective-question-step" className="block text-[11px] uppercase tracking-wide text-stone/70">
+                    <span data-testid="objective-question-step" className="block text-[12px] uppercase tracking-wide text-stone/70">
                       {goalDisplayLabel(g, { isProductSubject })}
                     </span>
                   ) : null
                 })()}
                 {!onAnswerStep && displayedGoal && !changingGoal && (
                   <div className="block">
-                    <span className="text-sm leading-relaxed text-cream">This video is for</span>
+                    <span className="text-[15px] font-semibold leading-[1.4] text-cream">This video is for</span>
                     <div className="mt-2.5 flex flex-wrap items-center gap-2">
                       <span className="rounded-full border border-coral/50 bg-coral/[0.08] px-3.5 py-2 text-[13px] text-cream">
                         {goalDisplayLabel(displayedGoal, { isProductSubject })}
@@ -3210,7 +3205,7 @@ export default function V2Building() {
                     {/* ⚖️ SAYING WHERE IT CAME FROM IS WHAT MAKES IT A DISPLAY
                         RATHER THAN A GUESS. A prefilled value with no
                         provenance is indistinguishable from Twin deciding. */}
-                    <span className="mt-1.5 block text-[11px] leading-snug text-stone/70">
+                    <span className="mt-1.5 block text-[12px] leading-snug text-stone/70">
                       {isProductSubject
                         ? 'What this video needs to do for the product. Changing it here only affects this video.'
                         : 'From what you told us your content is for. Changing it here only affects this video.'}
@@ -3233,13 +3228,13 @@ export default function V2Building() {
                 )}
                 {ideaAsk.map((q) => (
                   <label key={q.field} className="block" data-testid={`idea-question-${q.field}`}>
-                    <span className="text-sm leading-relaxed text-cream">{q.question}</span>
+                    <span className="text-[15px] font-semibold leading-[1.4] text-cream">{q.question}</span>
                     <textarea
                       value={askAnswers[q.field] ?? ''}
                       onChange={(e) => answer(q.field, e.target.value.slice(0, 600))}
                       rows={2}
                       placeholder="In your own words — optional"
-                      className="mt-2 w-full rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-[13px] text-cream placeholder:text-stone focus:border-coral/40 focus:outline-none"
+                      className="ob-inp mt-2 w-full rounded-[12px] border border-white/10 bg-ink px-4 py-3 text-[16px] text-cream outline-none placeholder:text-label md:text-[15px]"
                     />
                   </label>
                 ))}
@@ -3251,7 +3246,7 @@ export default function V2Building() {
                       boxes fire from an INFERRED offer and the button does not
                       wait for them. A creator who cannot answer one must be able
                       to see that without discovering it by clicking. */}
-                  <span className="block text-[11px] uppercase tracking-wide text-stone/70">
+                  <span className="block text-[12px] uppercase tracking-wide text-stone/70">
                     About what you sell <span className="normal-case tracking-normal text-stone/50">— optional</span>
                   </span>
                   {commercial.map(renderAsk)}
@@ -3351,22 +3346,22 @@ export default function V2Building() {
                 setPct(6)
                 setRetryNonce((n) => n + 1)
               }}
-              className="btn-gradient mt-6 w-full disabled:opacity-40"
+              className="ob-cta ob-gbtn mt-6 min-h-11 w-full rounded-[12px] border-0 py-[14px] font-[inherit] text-[15.5px] font-bold text-ink disabled:opacity-40 md:w-auto md:px-[30px]"
             >
               {splitObjectiveStep && askStep === 'choose' ? 'Next' : 'Write it'}
             </button>
             {onAnswerStep && (
-              <button type="button" onClick={() => setAskStep('choose')} className="btn-ghost mt-3 w-full">Back</button>
+              <button type="button" onClick={() => setAskStep('choose')} className="btn-board-ghost mt-3 w-full">Back</button>
             )}
             {canSkipAsk && (
-              <button type="button" data-testid="skip-and-write" onClick={skipAndWrite} className="btn-ghost mt-3 w-full">{skipLabel}</button>
+              <button type="button" data-testid="skip-and-write" onClick={skipAndWrite} className="btn-board-ghost mt-3 w-full">{skipLabel}</button>
             )}
-            <button onClick={() => nav('/v2', { replace: true })} className="btn-ghost mt-3 w-full">Start over</button>
+            <button onClick={() => nav('/v2', { replace: true })} className="btn-board-ghost mt-3 w-full">Start over</button>
           </div>
         ) : thinStop ? (
-          <div className="glass gradient-border p-7 text-center" data-testid="thin-next-steps">
-            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-signature-soft"><LogoMark size={22} /></span>
-            <h2 className="mt-4 font-display text-2xl">One more thing from you</h2>
+          <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[30px] text-center" data-testid="thin-next-steps">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-[14px] bg-[rgba(255,179,71,0.12)]"><LogoMark size={22} /></span>
+            <h2 className="mt-4 text-[26px] font-bold tracking-[-0.03em] md:text-[30px]">One more thing from you</h2>
             <p className="mt-2 text-sm leading-relaxed text-stone">{thinStop.message}</p>
             {(thinStop.missing ?? []).length > 0 && (
               <div className="mt-4 text-left" data-testid="qe-missing">
@@ -3390,7 +3385,7 @@ export default function V2Building() {
               <div className="mt-5 space-y-4 text-left" data-testid="qe-retry-questions">
                 {(thinStop.retryQuestions ?? []).map((q) => (
                   <label key={q.field} className="block">
-                    <span className="text-sm leading-relaxed text-cream">{q.question}</span>
+                    <span className="text-[15px] font-semibold leading-[1.4] text-cream">{q.question}</span>
                     {(q.quick ?? []).length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-2">
                         {(q.quick ?? []).map((c) => {
@@ -3398,7 +3393,7 @@ export default function V2Building() {
                           return (
                             <button key={c} type="button" aria-pressed={on}
                               onClick={() => setStopAnswers((a) => ({ ...a, [q.field]: on ? '' : c }))}
-                              className={cn('rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                              className={cn('min-h-11 rounded-full border px-[14px] py-2 text-[14px] font-medium transition-colors md:min-h-0',
                                 on ? 'border-coral/50 bg-coral/[0.1] text-cream' : 'border-white/12 text-sand hover:border-white/25')}
                             >{c}</button>
                           )
@@ -3407,7 +3402,7 @@ export default function V2Building() {
                     )}
                     <input type="text" autoComplete="off" value={stopAnswers[q.field] ?? ''}
                       onChange={(ev) => setStopAnswers((a) => ({ ...a, [q.field]: ev.target.value }))}
-                      className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-cream outline-none placeholder:text-stone/60 focus:border-signature"
+                      className="ob-inp mt-2 w-full rounded-[12px] border border-white/10 bg-ink px-4 py-3 text-[16px] text-cream outline-none placeholder:text-label md:text-[15px]"
                       placeholder="Your answer" />
                   </label>
                 ))}
@@ -3435,9 +3430,9 @@ export default function V2Building() {
           // it reached the writer as two opposing instructions in one prompt and
           // the model picked one, so the creator paid for a script that either
           // pitched nothing or sold something they had never told us about.
-          <div className="glass gradient-border p-7 text-center">
-            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-signature-soft"><LogoMark size={22} /></span>
-            <h2 className="mt-4 font-display text-2xl">Nothing to sell yet</h2>
+          <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[30px] text-center">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-[14px] bg-[rgba(255,179,71,0.12)]"><LogoMark size={22} /></span>
+            <h2 className="mt-4 text-[26px] font-bold tracking-[-0.03em] md:text-[30px]">Nothing to sell yet</h2>
             <p className="mt-2 text-sm leading-relaxed text-stone">{contradiction.message}</p>
             {contradiction.remedies.length > 0 && (
               <ul className="mt-4 space-y-1.5 text-left text-sm text-sand">
@@ -3446,7 +3441,7 @@ export default function V2Building() {
             )}
             <p className="mt-3 text-xs leading-relaxed text-stone/80">No remix was used.</p>
             <button onClick={() => nav('/products')} className="btn-gradient mt-6 w-full">Open my Product Library</button>
-            <button onClick={() => nav('/v2', { replace: true })} className="btn-ghost mt-3 w-full">Start over</button>
+            <button onClick={() => nav('/v2', { replace: true })} className="btn-board-ghost mt-3 w-full">Start over</button>
           </div>
         ) : gateWarn ? (
           // ⚠️ IT REPLACES THE PROGRESS BAR RATHER THAN SITTING BESIDE IT. The
@@ -3462,9 +3457,9 @@ export default function V2Building() {
           // NOT "We hit a snag" — nothing went wrong and nothing was charged. The
           // reference was read, measured, and judged the wrong shape to copy.
           // Saying so plainly is what stops a creator paying to find out.
-          <div className="glass gradient-border p-7 text-center">
-            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-signature-soft"><LogoMark size={22} /></span>
-            <h2 className="mt-4 font-display text-2xl">We can’t follow that reference</h2>
+          <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[30px] text-center">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-[14px] bg-[rgba(255,179,71,0.12)]"><LogoMark size={22} /></span>
+            <h2 className="mt-4 text-[26px] font-bold tracking-[-0.03em] md:text-[30px]">We can’t follow that reference</h2>
             <p className="mt-2 text-sm leading-relaxed text-stone">{unusableRef}</p>
             {/* The two ways out are the same whichever check refused, so they
                 live here rather than in the per-cause sentence above. "Shorter"
@@ -3480,7 +3475,7 @@ export default function V2Building() {
               <>
                 <p className="mt-3 text-xs leading-relaxed text-stone/80">No remix has been used yet.</p>
                 <button onClick={() => lowSpeechResolve.current?.('used_anyway')} className="btn-gradient mt-6 w-full">Use it anyway</button>
-                <button onClick={() => lowSpeechResolve.current?.('picked_another')} className="btn-ghost mt-3 w-full">Pick another video</button>
+                <button onClick={() => lowSpeechResolve.current?.('picked_another')} className="btn-board-ghost mt-3 w-full">Pick another video</button>
               </>
             ) : unreadCause === 'read_unavailable' ? (
               <>
@@ -3515,9 +3510,9 @@ export default function V2Building() {
              2026-09-13, zero profiles are on a paid plan and no billing webhook
              has ever fired, so "buy now" would be a claim this screen cannot
              support. It takes her to the page that can. */
-          <div className="glass gradient-border p-7 text-center">
+          <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[30px] text-center">
             <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-coral/15"><LogoMark size={22} /></span>
-            <h2 className="mt-4 font-display text-2xl">You are out of remixes</h2>
+            <h2 className="mt-4 text-[26px] font-bold tracking-[-0.03em] md:text-[30px]">You are out of remixes</h2>
             <p className="mt-2 text-sm leading-relaxed text-stone">{outOfRemixes}</p>
             <p className="mt-3 text-xs leading-relaxed text-stone/80">
               No remix was used for this one, and nothing is still building.
@@ -3532,14 +3527,14 @@ export default function V2Building() {
             >Back to dashboard</button>
           </div>
         ) : error ? (
-          <div className="glass gradient-border p-7 text-center">
+          <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[30px] text-center">
             <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-coral/15"><LogoMark size={22} /></span>
-            <h2 className="mt-4 font-display text-2xl">We hit a snag</h2>
+            <h2 className="mt-4 text-[26px] font-bold tracking-[-0.03em] md:text-[30px]">We hit a snag</h2>
             <p className="mt-2 text-sm leading-relaxed text-stone">{error}</p>
             {isVoiceIssue ? (
               <>
                 <button onClick={() => nav('/brands')} className="btn-gradient mt-6 w-full">Set up your brand voice</button>
-                <button onClick={() => nav('/v2', { replace: true })} className="btn-ghost mt-3 w-full">Try a different reference</button>
+                <button onClick={() => nav('/v2', { replace: true })} className="btn-board-ghost mt-3 w-full">Try a different reference</button>
               </>
             ) : (
               <>
@@ -3549,115 +3544,103 @@ export default function V2Building() {
                   onClick={() => { started.current = false; setError(null); setActive(0); setPct(6); setRetryNonce((n) => n + 1) }}
                   className="btn-gradient mt-6 w-full"
                 >Try again</button>
-                <button onClick={() => nav('/v2', { replace: true })} className="btn-ghost mt-3 w-full">Start over</button>
+                <button onClick={() => nav('/v2', { replace: true })} className="btn-board-ghost mt-3 w-full">Start over</button>
               </>
             )}
           </div>
         ) : (
-          <div className="glass gradient-border p-5 sm:p-8">
-            {/* Signature icon + gentle pulse */}
-            <div className="relative mx-auto h-14 w-14">
-              <span className="absolute inset-0 animate-ping rounded-2xl bg-signature opacity-30" />
-              <span className="relative grid h-14 w-14 place-items-center rounded-2xl bg-signature shadow-glow">
-                <LogoMark size={26} />
-              </span>
-            </div>
-
-            <h1 className="mt-5 text-center font-display text-2xl tracking-tight">
-              {rescuing ? 'Checking whether your script finished' : 'Building your video plan'}
-            </h1>
-            {/* ⚖️ THE LENGTH IS A DECISION, SO IT IS STATED — but not during the
-                rescue loop, where the only honest claim is that we are asking
-                the server what happened. Announcing a target for a build we are
-                not sure still exists is the same defect as the climbing bar. */}
-            {!rescuing && (
-              <p className="mt-1 text-center text-xs text-stone">
-                Aiming for about {spokenTime(targetSec)}.
-              </p>
-            )}
-            <p className="mt-1 text-center text-sm text-stone">
-              {/* ⚠️ THE SCREEN USED TO KEEP SAYING "Building" AND KEEP THE BAR
-                  MOVING for the full ninety seconds of the rescue loop, when the
-                  request had already died and nothing was being built. The
-                  server often HAS finished — that is the whole reason the loop
-                  exists — so the honest sentence is that we are looking, not
-                  that it failed and not that it is still writing. */}
-              {rescuing
-                ? 'We lost touch with the server. Checking whether your script finished — one moment.'
-                : echo}
-            </p>
-
-            {/* ⚖️ RECOGNITION BEFORE THE SCRIPT — and only ever things they
-                actually said. `recognitionLines` returns nothing for an answer
-                that was never given, which is what makes the citation below
-                safe to print. Hidden during the rescue loop: that screen is
-                about whether their script survived, and nothing else. */}
-            {!rescuing && statedLines.length > 0 && (
-              <div className="mt-6 rounded-card border border-white/8 bg-white/[0.02] px-4 py-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-amber">
-                  {RECOGNITION_CITATION}
+          // Wait 2 · Making (Create board): ring with the real percent, the step
+          // in progress, and the step list. Progress is local and honest: it
+          // eases toward the next step and stops when the request is gone.
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-col items-center gap-5 rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 text-center md:flex-row md:p-[30px] md:text-left">
+              <div className={`relative h-[130px] w-[130px] shrink-0 ${rescuing ? 'hidden' : ''}`} aria-hidden="true">
+                <svg viewBox="0 0 130 130" className="h-full w-full -rotate-90">
+                  <defs><linearGradient id="bld-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#65E5D8" /><stop offset="0.5" stopColor="#FF5B7B" /><stop offset="1" stopColor="#FFB347" /></linearGradient></defs>
+                  <circle cx="65" cy="65" r="60" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="3" />
+                  <circle cx="65" cy="65" r="60" fill="none" stroke="url(#bld-ring)" strokeWidth="3" strokeLinecap="round"
+                    strokeDasharray={`${(shownPct / 100) * 377} 377`} className="transition-[stroke-dasharray] duration-200 ease-out" />
+                </svg>
+                <span className="absolute inset-0 flex flex-col items-center justify-center gap-1">
+                  <LogoMark size={22} />
+                  <span className="font-mono text-[26px] font-bold tabular-nums text-cream">{shownPct}%</span>
+                </span>
+              </div>
+              <div className="flex min-w-0 flex-grow flex-col gap-2">
+                <h1 className="m-0 flex items-center justify-center gap-2 text-[17px] font-semibold text-cream md:justify-start">
+                  {!rescuing && <span className="ob-dots" aria-hidden="true"><span /> <span /> <span /></span>}
+                  {rescuing ? 'Checking whether your script finished' : 'Building your video plan'}
+                </h1>
+                {/* ⚖️ THE LENGTH IS A DECISION, SO IT IS STATED — but not during
+                    the rescue loop, where the only honest claim is that we are
+                    asking the server what happened. */}
+                {!rescuing && (
+                  <p className="m-0 text-[13px] text-label">
+                    Aiming for about {spokenTime(targetSec)}.
+                  </p>
+                )}
+                <p className="m-0 text-[14px] text-sand-muted">
+                  {/* ⚠️ During the rescue loop the honest sentence is that we are
+                      looking, not that it failed and not that it is still writing. */}
+                  {rescuing
+                    ? 'We lost touch with the server. Checking whether your script finished — one moment.'
+                    : echo}
                 </p>
-                <ul className="mt-2 space-y-1">
-                  {statedLines.map((l) => (
-                    <li key={l.text} className="text-sm leading-relaxed text-cream">{l.text}</li>
-                  ))}
-                </ul>
               </div>
-            )}
-
-            {/* Live progress — hidden once there is no request left to make
-                progress. A frozen bar reads as a stall; an absent one matches
-                what is actually true. */}
-            <div className={`mt-6 flex items-center gap-3 ${rescuing ? 'hidden' : ''}`}>
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10">
-                <div className="h-full rounded-full bg-gradient-to-r from-amber via-coral to-teal transition-[width] duration-200 ease-out" style={{ width: `${shownPct}%` }} />
-              </div>
-              <span className="w-10 text-right text-sm font-semibold tabular-nums text-cream">{shownPct}%</span>
             </div>
 
-            {/* Steps — done / active / pending */}
-            <ul className={`mt-6 space-y-3.5 ${rescuing ? 'hidden' : ''}`}>
-              {STEPS.map((s, i) => {
-                const done = i < active
-                const isActive = i === active
-                return (
-                  <li key={i} className="flex items-center gap-3">
-                    {done ? (
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-coral"><Check className="h-4 w-4 text-white" /></span>
-                    ) : isActive ? (
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-coral"><Loader2 className="h-3.5 w-3.5 animate-spin text-coral" /></span>
-                    ) : (
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-dashed border-white/15 text-[11px] font-bold text-stone">{i + 1}</span>
-                    )}
-                    {/* min-w-0 flex-1 + a non-shrinking status: on a 360px phone
-                        the longest label ("Using your reference as a guide") and
-                        the status badge were both shrinkable, so the badge wrapped
-                        mid-word and the rows stopped lining up with each other.
-                        The label is the only thing allowed to wrap; the badge
-                        keeps its own line and the right edge stays straight. */}
-                    <span className={cn('min-w-0 flex-1 text-sm', done ? 'text-sand' : isActive ? 'font-medium text-cream' : 'text-stone')}>{stepLabel(i, s.label)}</span>
-                    {isActive && <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-amber">Working…</span>}
-                    {done && <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-coral">Done</span>}
-                  </li>
-                )
-              })}
-            </ul>
+            <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+              <div className="flex min-w-0 flex-grow flex-col gap-4 rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[22px]">
+                {/* Steps — done / active / pending */}
+                <ul className={`m-0 flex list-none flex-col gap-[18px] p-0 ${rescuing ? 'hidden' : ''}`}>
+                  {STEPS.map((s, i) => {
+                    const done = i < active
+                    const isActive = i === active
+                    return (
+                      <li key={i} className="flex items-start gap-3">
+                        {done ? (
+                          <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-teal"><Check className="h-[14px] w-[14px] text-ink" /></span>
+                        ) : isActive ? (
+                          <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[rgba(255,91,123,0.15)]"><Loader2 className="h-[18px] w-[18px] animate-spin text-coral" /></span>
+                        ) : (
+                          <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-white/[0.05] text-[12px] text-label">·</span>
+                        )}
+                        <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
+                          <span className={cn('text-[15px]', done ? 'text-sand' : isActive ? 'font-semibold text-cream' : 'font-semibold text-label')}>{stepLabel(i, s.label)}</span>
+                          {isActive && <span className="text-[13px] text-label">Working…</span>}
+                          {done && <span className="text-[13px] text-teal-soft">Done</span>}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <p className="m-0 text-[13px] leading-[1.5] text-label">
+                  {/* ROUND 4, 3.8: the wait is about WRITING, never the video's length,
+                      and past 90 seconds she gets the honest state and a place to look. */}
+                  {slow
+                    ? <>Writing is taking longer than usual (over 90 seconds). Keep this page open; if it has not finished in a few minutes, check your <a href="/history" className="text-coral-soft underline underline-offset-2">Library</a> before trying again.</>
+                    : 'Writing your script usually takes 30–60 seconds. Please keep this page open.'}
+                </p>
+                <button type="button" onClick={() => { cancelled.current = true; try { sessionStorage.removeItem(LAST_BUILD_SLOT) } catch { /* fine */ } nav('/v2', { replace: true }) }} className="btn-board-ghost self-start">
+                  Cancel
+                </button>
+              </div>
 
-            {/* The "we are building from your idea instead" notice lived here. It
-                is gone because the thing it excused is gone: an unusable
-                reference now STOPS before the spend and says so on its own
-                screen, rather than being announced at 94% on a build the
-                creator has already paid for. */}
-            <p className="mt-6 rounded-card border border-white/8 bg-white/[0.02] px-4 py-3 text-center text-xs leading-relaxed text-stone">
-              {/* ROUND 4, 3.8: the wait is about WRITING, never the video's length,
-                  and past 90 seconds she gets the honest state and a place to look. */}
-              {slow
-                ? <>Writing is taking longer than usual (over 90 seconds). Keep this page open; if it has not finished in a few minutes, check your <a href="/history" className="underline underline-offset-2 hover:text-cream">Library</a> before trying again.</>
-                : 'Writing your script usually takes 30–60 seconds. Please keep this page open.'}
-            </p>
-            <button onClick={() => { cancelled.current = true; try { sessionStorage.removeItem(LAST_BUILD_SLOT) } catch { /* fine */ } nav('/v2', { replace: true }) }} className="mt-3 block w-full text-center text-sm text-stone transition-colors hover:text-cream">
-              Cancel
-            </button>
+              {/* ⚖️ RECOGNITION BEFORE THE SCRIPT — and only ever things they
+                  actually said. Hidden during the rescue loop. */}
+              {!rescuing && statedLines.length > 0 && (
+                <div className="flex shrink-0 flex-col gap-3 rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[22px] lg:w-[420px]">
+                  <p className="m-0 text-[12px] font-bold tracking-[.12em] text-amber">
+                    {RECOGNITION_CITATION}
+                  </p>
+                  <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                    {statedLines.map((l) => (
+                      <li key={l.text} className="text-[14px] leading-[1.5] text-cream">{l.text}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

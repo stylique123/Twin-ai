@@ -89,10 +89,13 @@ describe('each card shows what comes out, not a second description of the mode',
     }
   })
 
-  it('and the outcome is rendered, not merely declared', () => {
+  it('and every field is read on screen, not merely declared', () => {
     // ⚠️ THE DEFECT CLASS THIS REPO KEEPS FINDING: a field written and never
-    // read on the surface that needs it. Four of them this week.
-    expect(codeOnly).toMatch(/\{d\.outcome\}/)
+    // read on the surface that needs it. ⚖️ PART 4 (Create board): the doors are
+    // the board's compact tabs, so the sentence is each tab's accessible name
+    // and the blurb its tooltip; the outcome is said by the next step instead.
+    expect(codeOnly).toMatch(/aria-label=\{d\.label\}/)
+    expect(codeOnly).toMatch(/title=\{d\.blurb\}/)
   })
 })
 
@@ -119,11 +122,11 @@ describe('the picker on screen', () => {
     expect(within(lengths).getByRole('radio', { checked: true }).textContent).toMatch(/60 seconds/)
   })
 
-  it('shows the sentence and its outcome together', async () => {
+  it('names each door by its sentence, with the board short tab text', async () => {
     render(<MemoryRouter><ScreenUnderTest /></MemoryRouter>)
-    expect(await screen.findByText('I saw a video I liked')).toBeTruthy()
-    expect(await screen.findByText(/Same build, your story inside it/)).toBeTruthy()
-    expect(await screen.findByText("I don't know what to post")).toBeTruthy()
+    const doors = await screen.findByRole('radiogroup', { name: 'What are you starting from?' })
+    expect(within(doors).getByRole('radio', { name: 'I saw a video I liked' }).textContent).toMatch(/A video I liked/)
+    expect(within(doors).getByRole('radio', { name: "I don't know what to post" }).textContent).toMatch(/Pick from Gallery/)
   })
 })
 

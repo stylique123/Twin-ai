@@ -1,22 +1,9 @@
 // THE STUDIO WAS DESIGNED AT PHONE WIDTH AND NEVER GIVEN A DESKTOP LAYOUT.
 //
-// ⚠️ ONE PART OF THE REPORT DID NOT REPRODUCE, and it is recorded here so nobody
-// re-fixes it: "four cards stacked vertically" was never true on main. The doors
-// have been `grid-cols-2` with no breakpoint since at least 2026-09-06, so they
-// were a 2×2 at EVERY width — including phone, which is the actual defect in the
-// other direction.
-//
-// ⚖️ WHAT DID REPRODUCE, AND IS MEASURABLE IN THE SOURCE:
-//
-//   the whole column      max-w-2xl  (672px) on a 1440px screen
-//   the four doors        max-w-md   (448px)
-//   the idea input        max-w-md   (448px)   ← the same number as the doors
-//
-// The last line is the one worth naming. The doors are a CHOOSER and the input
-// is where she WRITES; sizing them identically is what makes the page read as
-// five big boxes. The owner put it exactly this way: "the boxes for choosing a
-// mode should be small; the box for writing your idea should be big. Those are
-// opposite sizing rules and right now both are large."
+// ⚖️ PART 4 (Create board). The owner's rule held: "the boxes for choosing a
+// mode should be small; the box for writing your idea should be big." The
+// board settles both: the modes are one compact tab row, and the writing box
+// is full width inside a capped column.
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -32,47 +19,25 @@ const classesAround = (marker: string): string => {
   return CREATE.slice(start, CREATE.indexOf('"', start + 11))
 }
 
-describe('the column stops being phone-width on a desktop', () => {
-  it('caps wider on large screens, and still caps', () => {
-    const col = classesAround('relative mx-auto w-full max-w-2xl text-center')
-    expect(col).toContain('lg:max-w-4xl')
-    // ⚖️ A CAP, NOT A FILL. A line of text 1400px wide is unreadable, so this
-    // must never become `w-full` with no maximum.
-    expect(col).not.toMatch(/lg:max-w-none|lg:max-w-full/)
+describe('the column stops being phone-width on a desktop, and still caps', () => {
+  it('is the board width (900px content), never a fill', () => {
+    const col = classesAround('relative mx-auto flex w-full max-w-[964px]')
+    expect(col).not.toMatch(/max-w-none|max-w-full/)
   })
 })
 
-describe('the doors are a chooser, so they stack on a phone', () => {
-  it('one column on a phone, two from sm', () => {
-    // ⚠️ THIS IS THE PART THE REPORT GOT BACKWARDS. `grid-cols-2` with no
-    // breakpoint meant two columns on a 375px phone — two cramped cards, not
-    // four stacked ones.
-    const doors = classesAround('grid max-w-md grid-cols-1')
-    expect(doors).toContain('grid-cols-1')
-    expect(doors).toContain('sm:grid-cols-2')
-  })
-
-  it('and they get room on desktop without becoming the widest thing', () => {
-    const doors = classesAround('grid max-w-md grid-cols-1')
-    expect(doors).toContain('sm:max-w-xl')
-    expect(doors).toContain('lg:max-w-2xl')
+describe('the doors are a chooser, so they stay small', () => {
+  it('one row of four tabs from 768px, a scrolling chip row on a phone', () => {
+    const doors = classesAround('-mx-5 flex gap-1 overflow-x-auto')
+    expect(doors).toContain('md:grid-cols-4')
+    expect(doors).toContain('overflow-x-auto')
   })
 })
 
-describe('the two things sized oppositely are no longer sized the same', () => {
-  it('the input grows on desktop', () => {
-    const input = classesAround('glass gradient-border mx-auto mt-5 max-w-md rounded-2xl')
-    expect(input).toContain('lg:max-w-2xl')
-  })
-
-  it('the doors and the input no longer share one width at every size', () => {
-    // ⚠️⚠️ THE LOAD-BEARING ASSERTION, and the whole complaint in one line. Both
-    // were `max-w-md` with no breakpoint. They may share the phone width — a
-    // phone has one column and everything is that column — but they must not
-    // share it all the way up.
-    const doors = classesAround('grid max-w-md grid-cols-1')
-    const input = classesAround('glass gradient-border mx-auto mt-5 max-w-md rounded-2xl')
-    const widths = (c: string) => c.split(/\s+/).filter((t) => /(^|:)max-w-/.test(t)).sort().join(' ')
-    expect(widths(doors)).not.toBe(widths(input))
+describe('the writing box is the big thing', () => {
+  it('the idea box spans the column and is tall', () => {
+    const input = classesAround('block max-h-[40vh] min-h-[110px] w-full')
+    expect(input).toContain('w-full')
+    expect(input).toContain('resize-y')
   })
 })
