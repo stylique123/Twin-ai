@@ -30,3 +30,5 @@
 }
 @keyframes sb-drift1 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(80px,40px) scale(1.15); } }
 @keyframes sb-drift2 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-70px,-50px) scale(1.1); } }
+/* Calendar board: small controls reach 44px on touch screens (rule C). */
+@media (pointer: coarse) { .cal-btn { min-height: 44px; min-width: 44px; } }
