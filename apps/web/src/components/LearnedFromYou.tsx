@@ -55,8 +55,7 @@ export function LearnedFromYou({ onLoaded }: { onLoaded?: (shown: number) => voi
   const on = shown.filter((l) => l.active).length
   useEffect(() => { if (rows !== null) onLoaded?.(shown.length) }, [rows, shown.length, onLoaded])
 
-  // Nothing learned yet: the board has no empty state for this section, so it is not drawn.
-  if (rows === null || shown.length === 0) return null
+  if (rows === null) return null
   return (
     <MyTwinSection
       id="twin-learned" n={1} tone="about" testId="learned-from-you"
@@ -65,7 +64,12 @@ export function LearnedFromYou({ onLoaded }: { onLoaded?: (shown: number) => voi
       mobileSub={['From your ratings, test viewers and opening picks.', 'Every rule that’s on goes into every new script.']}
       uses="Every rule that’s on goes into every new script."
     >
-      <div className="grid gap-3 md:grid-cols-2">
+      {shown.length === 0 && (
+        <p className="m-0 rounded-[14px] border border-white/[0.07] bg-card px-[14px] py-3 text-[13px] leading-[1.45] text-label md:rounded-[16px] md:px-[18px] md:py-[14px]">
+          Nothing yet. Rate a script and say what you would change; Twin learns from it within a few minutes.
+        </p>
+      )}
+      <div className={cn('grid gap-3 md:grid-cols-2', shown.length === 0 && 'hidden')}>
         {groups.map(({ group, items }) => (
           <div key={group} data-testid={`lesson-group-${group}`} className="flex flex-col gap-[10px] rounded-[14px] border border-white/[0.07] bg-card p-[14px] md:gap-[14px] md:rounded-[16px] md:px-5 md:py-[18px]">
             <h3 className="m-0 flex items-center gap-2 text-[14px] font-bold md:gap-[9px] md:text-[15px]">
@@ -100,7 +104,7 @@ export function LearnedFromYou({ onLoaded }: { onLoaded?: (shown: number) => voi
       <div className="hidden items-center gap-3 rounded-[12px] bg-white/[0.025] px-4 py-3 text-[13px] text-sand-muted md:flex">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8D8475" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4" /></svg>
         <span className="flex-1"><b className="text-cream">Twin’s own rules</b> — never invent a detail, a number or a quote you did not give — always apply and are not listed here.</span>
-        <span className="shrink-0 font-semibold text-teal-soft">{on} of {shown.length} on</span>
+        {shown.length > 0 && <span className="shrink-0 font-semibold text-teal-soft">{on} of {shown.length} on</span>}
       </div>
     </MyTwinSection>
   )

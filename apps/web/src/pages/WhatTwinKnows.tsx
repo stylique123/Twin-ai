@@ -6,7 +6,7 @@
 // her. Everything here is already what her scripts are built from, so the page
 // is an honest window, not a separate feature. RLS decides what she can see.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { listBrandVoices, nicheBucket, isPrivate } from '@twinai/shared'
 import { supabase } from '../lib/supabase'
 import { LearnedFromYou } from '../components/LearnedFromYou'
@@ -21,6 +21,7 @@ interface Note {
 interface Moment { name?: string; when?: string | null; angle?: string | null }
 interface Topic { text: string; times_seen: number; covered: boolean }
 interface OpenQuestion { id: string; kind: string; text: string; times_asked: number; likes: number; post_url: string | null }
+interface MyProduct { id: string; name: string | null }
 interface Mention { id: string; kind: string; title: string; outlet: string; url: string }
 interface Shift { id: string; summary: string; earlier_text: string; later_text: string; earlier_at: string; later_at: string }
 
@@ -105,7 +106,9 @@ function useHeldDecisions() {
 }
 
 export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche' }) {
-  const nav = useNavigate()
+  const [products, setProducts] = useState<MyProduct[]>([])
+  const [drafts, setDrafts] = useState<Record<string, { answer: string; product: string }>>({})
+  const [openQ, setOpenQ] = useState<string | null>(null)
   const [bucket, setBucket] = useState<string | null>(null)
   const [subNiche, setSubNiche] = useState<string | null>(null)
   const [mine, setMine] = useState<Note[]>([])
@@ -169,6 +172,10 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
         setMoments(Array.isArray(m?.moments) ? m!.moments : [])
         setTopics(topicMap((know.data ?? []) as Array<{ kind: string; text: string; times_seen: number | null }>))
         setAsked((qs.data ?? []) as OpenQuestion[])
+        if ((qs.data ?? []).length) {
+          const { data: ps } = await supabase.from('product_entities').select('id, name').is('archived_at', null).limit(40)
+          if (alive) setProducts(((ps ?? []) as MyProduct[]).filter((p) => p.name))
+        }
         setMentions((men.data ?? []) as Mention[])
         setShifts((sh.data ?? []) as Shift[])
       } catch { /* an empty map is an honest answer */ }
@@ -186,16 +193,15 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
   const decide = (id: string, isMe: boolean) =>
     pick(`m:${id}`, isMe ? 'y' : 'n', () => { void supabase.rpc('decide_mention', { p_id: id, p_is_me: isMe }) })
 
-  // She decides; only a "use it" is ever filed. "Answer it" files it and opens
-  // a new script with the question in it; "Skip" files a no.
-  const sendComment = (id: string, use: boolean) =>
-    supabase.rpc('decide_comment', { p_id: id, p_use: use, p_product: null, p_answer: null })
-  const answerComment = (q: OpenQuestion) => {
-    void sendComment(q.id, true)
-    setAsked((m) => m.filter((x) => x.id !== q.id))
-    nav(`/v2?ref=${encodeURIComponent(q.text)}`)
+  // She decides; only a "use it" is ever filed, with her answer and product if given.
+  // "Answer it" opens her answer box under the question; "Skip" files a no.
+  const decideComment = async (id: string, use: boolean) => {
+    const d = drafts[id] ?? { answer: '', product: '' }
+    setAsked((m) => m.filter((x) => x.id !== id))
+    setOpenQ(null)
+    await supabase.rpc('decide_comment', { p_id: id, p_use: use, p_product: d.product || null, p_answer: d.answer.trim() || null })
   }
-  const skipComment = (id: string) => pick(`q:${id}`, 'n', () => { void sendComment(id, false) })
+  const skipComment = (id: string) => { setOpenQ(null); pick(`q:${id}`, 'n', () => { void supabase.rpc('decide_comment', { p_id: id, p_use: false, p_product: null, p_answer: null }) }) }
 
   const decideShift = (id: string, isReal: boolean) =>
     pick(`s:${id}`, isReal ? 'y' : 'n', () => { void supabase.rpc('decide_shift', { p_id: id, p_is_real: isReal }) })
@@ -234,7 +240,7 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
   const around = moments.length > 0 || nichePats.length > 0
 
   const index: Array<[string, string, string, boolean]> = [
-    ['1', 'What Twin learned', 'twin-learned', (lessons ?? 0) > 0],
+    ['1', 'What Twin learned', 'twin-learned', lessons !== null],
     ['2', 'What you talk about', 'twin-topics', topics.length > 0],
     ['3', 'Asked, not answered', 'twin-asked', asked.length > 0],
     ['4', 'Did your view change?', 'twin-views', shifts.length > 0],
@@ -244,7 +250,7 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
     ['8', 'What works for others', 'twin-others', nichePats.length > 0],
   ]
   const ready = loaded && lessons !== null
-  const empty = ready && index.every((x) => !x[3])
+  const empty = ready && (lessons ?? 0) === 0 && index.slice(1).every((x) => !x[3])
 
   return (
     <div className="relative min-h-[100dvh] w-full overflow-clip leading-[normal] text-cream">
@@ -366,12 +372,32 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
                               <span className="flex items-center gap-[10px] text-[12px] text-stone-dim md:hidden">
                                 <span className="flex-1">{meta}{post}</span>
                                 <button type="button" onClick={() => skipComment(q.id)} aria-label="Not this one" className={cn(UNDO, 'text-label')}>Skip</button>
-                                <button type="button" onClick={() => answerComment(q)} className={cn(UNDO, 'text-[12.5px] font-semibold text-cream')}>Answer it →</button>
+                                <button type="button" aria-expanded={openQ === q.id} onClick={() => setOpenQ(openQ === q.id ? null : q.id)} className={cn(UNDO, 'text-[12.5px] font-semibold text-cream')}>Answer it →</button>
                               </span>
-                              <button type="button" onClick={() => answerComment(q)} className="hidden shrink-0 cursor-pointer touch-manipulation rounded-[9px] border-0 bg-white/[0.06] px-[11px] py-[7px] font-[inherit] text-[12.5px] font-semibold text-cream md:inline-block">Answer it</button>
+                              <button type="button" aria-expanded={openQ === q.id} onClick={() => setOpenQ(openQ === q.id ? null : q.id)} className="hidden shrink-0 cursor-pointer touch-manipulation rounded-[9px] border-0 bg-white/[0.06] px-[11px] py-[7px] font-[inherit] text-[12.5px] font-semibold text-cream md:inline-block">Answer it</button>
                               <button type="button" onClick={() => skipComment(q.id)} aria-label="Not this one" className="hidden shrink-0 cursor-pointer touch-manipulation border-0 bg-transparent px-1 py-[7px] font-[inherit] text-[12.5px] text-stone-dim md:inline-block">Skip</button>
                             </div>
                           )}
+                          {!picks[key] && openQ === q.id && (() => {
+                            const d = drafts[q.id] ?? { answer: '', product: '' }
+                            const set = (patch: Partial<typeof d>) => setDrafts((m) => ({ ...m, [q.id]: { ...d, ...patch } }))
+                            return (
+                              <div className="ob-pop mt-[10px] flex flex-col gap-2">
+                                <input value={d.answer} maxLength={240} onChange={(e) => set({ answer: e.target.value })} autoFocus
+                                  placeholder="Your answer (optional)" aria-label="Your answer" className="ob-fld ob-inp w-full" />
+                                {products.length > 0 && (
+                                  <select value={d.product} onChange={(e) => set({ product: e.target.value })} aria-label="Which product is this about?" className="ob-fld w-full">
+                                    <option value="">Not about one product</option>
+                                    {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                                  </select>
+                                )}
+                                <span className="flex gap-2">
+                                  <button type="button" onClick={() => void decideComment(q.id, true)} className={cn(BTN_LIGHT, 'px-3 py-2')}>Use it</button>
+                                  <button type="button" onClick={() => setOpenQ(null)} className={cn(BTN_GHOST, 'px-3 py-2')}>Cancel</button>
+                                </span>
+                              </div>
+                            )
+                          })()}
                         </div>
                       )
                     })}
