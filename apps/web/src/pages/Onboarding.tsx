@@ -10,7 +10,7 @@ import type { Platform, Profile, VoiceProfile } from '../lib/types'
 import { asksForbiddenClaims, BRIEF_GOALS, type BriefWorkKind, type BriefGoal } from '../lib/api'
 import {
   profileQuestionsFor, asksScreenCapability, asksProductCapability,
-  ONBOARDING_SELLS_ANSWERS, sellsAnswerOf, SELLS_ANSWER_TO_TIES, handleShapeError,
+  ONBOARDING_SELLS_ANSWERS, sellsAnswerOf, SELLS_ANSWER_TO_TIES, handleShapeError, NOT_A_HANDLE,
   type OnboardingSellsAnswer,
   AUDIENCE_SEGMENTS, AUDIENCE_KNOWLEDGE, goalFromCtas, goalConfirmationLine,
   scannedAudienceFacts, audienceFactConfirmed,
@@ -536,7 +536,7 @@ function HandleStep({
     setErr(null)
     if (!handle.trim()) return setErr('Paste your handle or profile link first.')
     // Same rule the server applies, so the sentence arrives before the round trip.
-    const shape = handleShapeError(handle)
+    const shape = boardShapeError(handleShapeError(handle))
     if (shape) return setErr(shape)
     setBusy(true)
     try {
@@ -571,7 +571,7 @@ function HandleStep({
   }
 
   const name = handleName(handle)
-  const liveErr = handle.trim() ? handleShapeError(handle) : null
+  const liveErr = handle.trim() ? boardShapeError(handleShapeError(handle)) : null
   const shownErr = err ?? liveErr
   const ok = !!handle.trim() && !shownErr && !failure
   const pick = (p: Platform) => { setPlatform(p); setErr(null); onClearFailure?.() }
@@ -687,6 +687,12 @@ function HandleStep({
       </aside>
     </div>
   )
+}
+
+/** Connect board wording for a handle that is not handle-shaped. The shared
+ *  rule (mirrored on the server) decides WHEN; only the sentence differs. */
+function boardShapeError(e: string | null): string | null {
+  return e === NOT_A_HANDLE ? 'That doesn’t look like a handle. Use letters, numbers, dots or underscores.' : e
 }
 
 /** The account name a handle or profile link points at (Connect board's parser). */
@@ -1091,8 +1097,10 @@ function BuildingStep({
       {!asking && !canHandOver && (
         <div className="ob-pop flex flex-grow flex-col items-center justify-center gap-[14px] text-center" aria-live="polite">
           <span className="ob-dots inline-flex gap-[5px]" aria-hidden="true"><span /><span /><span /></span>
-          <h2 className="m-0 text-[24px] font-bold">Thanks. Finishing the scan…</h2>
-          <p className="m-0 max-w-[380px] text-[14.5px] leading-[1.5] text-sand-muted">Then three things only you know, and your voice.</p>
+          <h2 className={cn('m-0 font-bold', wide ? 'text-[24px]' : 'text-[22px]')}>Thanks. Finishing the scan…</h2>
+          {wide
+            ? <p className="m-0 max-w-[380px] text-[14.5px] leading-[1.5] text-sand-muted">Then three things only you know, and your voice.</p>
+            : <p className="m-0 text-[14px] leading-[1.5] text-sand-muted">Then we’ll show you your voice.</p>}
         </div>
       )}
       {canHandOver && (
@@ -1849,7 +1857,7 @@ export function ConfirmStep({
                   <button type="button" onClick={() => setProdConfirmed(true)} className={cn('btn-board-light', smallBtn)}>Yes, that’s mine</button>
                   {pieces.length >= 2 && (
                     <button type="button" onClick={() => setSplitItems(pieces)} className={cn('btn-board-ghost', smallBtn)}>
-                      {pieces.some((p) => p.kind !== 'product') ? 'These are separate things' : 'These are separate products'}
+                      These are separate products
                     </button>
                   )}
                   <button type="button" onClick={() => setOwnsEntity(false)} className={cn('btn-board-ghost', smallBtn)}>That’s not right, I don’t own one</button>
@@ -2149,9 +2157,9 @@ const CLAIM_RESTRICTIONS: readonly string[] = [
   'No guaranteed outcomes',
   'No medical or health claims',
   'No income or earnings claims',
-  'Never the word "cure"',
+  'Never the word “cure”',
   'No before-and-after comparisons',
-  'Must say "consult a professional"',
+  'Must say “consult a professional”',
   'No naming competitors',
 ]
 
