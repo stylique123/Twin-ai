@@ -887,7 +887,7 @@ export default function Gallery() {
               const title = titleOf(c)
               const handle = handleOf(c)
               const views = viewsOf(c)
-              const canRemix = remixOffer(c.platform).kind === 'offer'
+              const canRemix = remixOffer(c.platform)
               const cover = (
                 <>
                   {thumb
@@ -901,8 +901,8 @@ export default function Gallery() {
                   {/* Phone (MGallery): the whole tile is the pick. */}
                   <button
                     type="button"
-                    onClick={() => (canRemix ? remix(c) : openDetail(c))}
-                    aria-label={canRemix ? `Make mine: ${title || 'this video'}` : `About ${title || 'this video'}`}
+                    onClick={() => (canRemix.kind === 'offer' ? remix(c) : openDetail(c))}
+                    aria-label={canRemix.kind === 'offer' ? `Make mine: ${title || 'this video'}` : `About ${title || 'this video'}`}
                     className="relative block aspect-[9/14] w-full touch-manipulation overflow-hidden rounded-[14px] bg-[#121216] text-left text-cream md:hidden"
                   >
                     {cover}
@@ -911,7 +911,7 @@ export default function Gallery() {
                       {title && <span className="line-clamp-3 text-[13px] font-bold leading-[1.25]">{title}</span>}
                       <span className="flex items-center justify-between gap-1 text-[12px] text-sand">
                         <span className="truncate">{handle ? `@${handle}` : ''}</span>
-                        {canRemix && <span className="shrink-0 rounded-[7px] bg-cream px-2 py-[3px] font-bold text-ink">Make mine</span>}
+                        {canRemix.kind === 'offer' && <span className="shrink-0 rounded-[7px] bg-cream px-2 py-[3px] font-bold text-ink">Make mine</span>}
                       </span>
                     </div>
                   </button>
@@ -930,9 +930,10 @@ export default function Gallery() {
                     </button>
                     <div className="flex items-center justify-between gap-2 px-3 pb-3 pt-[10px]">
                       <span className="truncate text-[12.5px] text-label">{handle ? `@${handle}` : ''}</span>
-                      {canRemix && (
+                      {canRemix.kind === 'offer' && (
                         <button
                           type="button"
+                          title="Remix in my voice"
                           onClick={() => remix(c)}
                           className="app-hit shrink-0 rounded-[8px] bg-cream px-[11px] py-[6px] text-[12.5px] font-bold text-ink"
                         >
@@ -984,7 +985,7 @@ export default function Gallery() {
               </div>
               <div className="mt-5 flex flex-col gap-2 sm:flex-row">
                 {canRemix.kind === 'offer' ? (
-                  <button type="button" onClick={() => { remix(c); setDetail(null) }} className="btn-board-light min-h-11 flex-1"><Wand2 className="h-4 w-4" /> Make mine</button>
+                  <button type="button" title="Remix in my voice" onClick={() => { remix(c); setDetail(null) }} className="btn-board-light min-h-11 flex-1"><Wand2 className="h-4 w-4" /> Make mine</button>
                 ) : (
                   /* ⚖️ Same sentence as the studio. One limit explained two
                      ways reads as two different problems. */
