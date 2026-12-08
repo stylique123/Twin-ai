@@ -28,9 +28,9 @@ describe('the shot card never renders the raw field', () => {
   // ⚠️ BOTH SITES. The file renders the shot list twice, and a fix applied to
   // one of them leaves the other showing "2" — the exact half-fix this repo
   // keeps finding.
-  it('routes every heading through it, at both render sites', () => {
+  it('routes every heading through it', () => {
     const routed = SRC.split('shotLabel(s.shot, s.shot_type, s.framing, i)').length - 1
-    expect(routed, 'expected both shot-list headings to use shotLabel').toBe(2)
+    expect(routed, 'expected the shot-list heading to use shotLabel').toBe(1)
   })
 
   it('leaves no raw {s.shot} heading behind', () => {

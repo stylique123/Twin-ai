@@ -124,16 +124,17 @@ describe('it is mounted where a creator actually is', () => {
 
   // Task 8: it must render once the whole script has been read, never mid-scene,
   // and always before the shot list starts.
-  it('renders no more than once per layout (desktop, mobile)', () => {
+  // The Script board (2026 redesign) renders ONE responsive layout, so each surface is mounted once.
+  it('renders exactly once (one responsive layout)', () => {
     const count = (RESULT.match(/<TwinKnowledgeLink /g) ?? []).length
-    expect(count).toBe(2) // one for the desktop column, one for the mobile script tab
+    expect(count).toBe(1)
   })
 
-  it('sits after the script editor and before the shot list, in both layouts', () => {
+  it('sits after the script editor and before the shot list', () => {
     // ⚠️ THIS USED TO PASS ON AN EMPTY LIST. A `for` over zero matches asserts
     // nothing, so a rename that removed every mount would have left this green.
     const mounts = allIndexesOf(RESULT, '<TwinKnowledgeLink ')
-    expect(mounts).toHaveLength(2)
+    expect(mounts).toHaveLength(1)
     for (const cardIndex of mounts) {
       const before = RESULT.slice(0, cardIndex)
       const after = RESULT.slice(cardIndex)

@@ -21,3 +21,22 @@
   .app-chip { transition: transform .18s ease, border-color .18s ease; }
   .app-chip:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.28) !important; }
 }
+/* Script board (/result/:id), values verbatim; prefixed sb-. */
+.sb-aur1 { background: radial-gradient(circle, rgba(255,91,123,0.15), rgba(255,91,123,0) 65%); animation: sb-drift1 16s ease-in-out infinite; }
+.sb-aur2 { background: radial-gradient(circle, rgba(101,229,216,0.09), rgba(101,229,216,0) 65%); animation: sb-drift2 20s ease-in-out infinite; }
+.sb-pop { animation: ob-popin .5s cubic-bezier(.22,1,.36,1) both; }
+.sb-lift { transition: transform .25s cubic-bezier(.22,1,.36,1), box-shadow .25s ease, border-color .25s ease, background .2s ease; }
+.sb button:focus-visible, .sb a:focus-visible, .sb input:focus-visible { outline: 2px solid #FF5B7B; outline-offset: 2px; }
+.sb-planrow { transition: background .2s ease; }
+@media (hover: hover) {
+  .sb-lift:hover { transform: translateY(-4px); box-shadow: 0 18px 40px -18px rgba(0,0,0,.9); border-color: rgba(255,255,255,.18) !important; }
+  .sb-planrow:hover { background: rgba(255,255,255,.04); }
+}
+/* Phone: Start recording is a sticky bar above the tab bar (MScript). */
+@media (max-width: 767px) {
+  .sb-filmbar { position: sticky; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 5; margin: 0 -16px -18px; padding: 12px 16px 18px; background: linear-gradient(180deg, rgba(11,11,14,0), #0B0B0E 30%); }
+}
+@keyframes sb-drift1 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(80px,40px) scale(1.15); } }
+@keyframes sb-drift2 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-70px,-50px) scale(1.1); } }
+/* Calendar board: small controls reach 44px on touch screens (rule C). */
+@media (pointer: coarse) { .cal-btn { min-height: 44px; min-width: 44px; } }
