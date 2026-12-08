@@ -1421,7 +1421,7 @@ export default function Result() {
                         {b.production_sprint.map((p, i) => (
                           <span key={`p${i}`}><b className="text-amber">{p.minute}</b> {p.task}</span>
                         ))}
-                        {b.edit_checklist.map((c, i) => <span key={`c${i}`}>✓ {c}</span>)}
+                        {b.edit_checklist.map((c, i) => <span key={`c${i}`}>• {c}</span>)}
                         {cap.caption_style && <span><span className="text-stone-dim">Captions</span> {cap.caption_style}</span>}
                         {cap.pacing && <span><span className="text-stone-dim">Speed</span> {cap.pacing}</span>}
                         {cap.emphasis && <span><span className="text-stone-dim">Highlights</span> {cap.emphasis}</span>}
