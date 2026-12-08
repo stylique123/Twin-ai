@@ -46,23 +46,23 @@ export function LearnedFromYou() {
   if (rows === null) return null
   return (
     <section className="mt-8" data-testid="learned-from-you">
-      <h2 className="font-display text-2xl tracking-tight">What Twin learned from you</h2>
-      <p className="mt-1 text-sm text-stone">
+      <h2 className="m-0 text-[22px] font-bold tracking-[-0.02em]">What Twin learned from you</h2>
+      <p className="mt-1 text-[14px] leading-[1.5] text-sand-muted">
         From your ratings, your test viewers and the hooks you pick. Every new script is written with the ones that are on.
       </p>
       {rows.length === 0 ? (
-        <p className="mt-3 text-sm text-stone">Nothing yet. Rate a script and say what you would change; Twin learns from it within a few minutes.</p>
+        <p className="mt-3 rounded-[14px] border border-white/[0.07] bg-[#111115] p-4 text-[14px] text-sand-muted">Nothing yet. Rate a script and say what you would change; Twin learns from it within a few minutes.</p>
       ) : (
-        <div className="mt-3 space-y-5">
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
           {groupLessons(rows).map(({ group, items }) => (
-            <div key={group} data-testid={`lesson-group-${group}`}>
-              <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-stone">{GROUP_TITLE[group]}</h3>
-              <ul className="mt-2 space-y-2">
+            <div key={group} data-testid={`lesson-group-${group}`} className="rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
+              <h3 className="m-0 text-[15px] font-bold text-cream">{GROUP_TITLE[group]}</h3>
+              <ul className="mt-3 flex flex-col">
                 {items.slice(0, group === 'openings' ? 6 : 12).map((l) => (
-                  <li key={l.id} className={cn('rounded-lg border px-3 py-2 text-sm', l.active ? 'border-white/12 text-cream' : 'border-white/5 text-stone')}>
+                  <li key={l.id} className={cn('border-t border-white/[0.06] py-3 text-[14.5px] leading-[1.5] first:border-t-0 first:pt-0', l.active ? 'text-cream' : 'text-stone')}>
                     <div className="flex items-start justify-between gap-3">
                       <span className={cn(!l.active && 'line-through')}>{l.shown}</span>
-                      <button type="button" onClick={() => void toggle(l)} className="shrink-0 text-xs text-stone underline underline-offset-2 hover:text-cream">
+                      <button type="button" onClick={() => void toggle(l)} className="min-h-11 shrink-0 text-[13px] font-semibold text-cream underline underline-offset-2 md:min-h-0">
                         {l.active ? 'Turn off' : 'Turn on'}
                       </button>
                     </div>
@@ -71,7 +71,7 @@ export function LearnedFromYou() {
                         You had to correct this again {misses[l.id] === 1 ? 'once' : `${misses[l.id]} times`} after Twin learned it, so it now counts for more in every script, and the miss is flagged for review.
                       </span>
                     )}
-                    <span className="mt-0.5 block text-[11px] text-stone">
+                    <span className="mt-0.5 block text-[12px] text-stone">
                       From {FROM[l.source] ?? 'you'}{l.heard > 1 ? ` · heard ${l.heard}×` : ''}{l.times_used > 0 ? ` · used in ${l.times_used} script${l.times_used === 1 ? '' : 's'}` : ''}
                     </span>
                   </li>
@@ -79,7 +79,7 @@ export function LearnedFromYou() {
               </ul>
             </div>
           ))}
-          <p className="text-[11px] text-stone">Twin's own rules — never invent a detail, a number or a quote you did not give — always apply and are not listed here.</p>
+          <p className="text-[12px] text-stone">Twin's own rules — never invent a detail, a number or a quote you did not give — always apply and are not listed here.</p>
         </div>
       )}
     </section>

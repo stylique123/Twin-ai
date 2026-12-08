@@ -38,6 +38,7 @@ const SOURCES = [
   // ⚖️ THE SOURCE IS TYPESCRIPT AND THAT IS FINE. The copy is `@ts-nocheck`ed
   // like every other generated file, and the module has no imports to rewrite.
   ['packages/shared/src/script/hookContract.ts', 'supabase/functions/_shared/hookContract.ts'],
+  ['packages/shared/src/script/blueprintCharge.ts', 'supabase/functions/_shared/blueprintCharge.ts'],
   ['packages/shared/src/script/craftBeats.ts', 'supabase/functions/_shared/craftBeats.ts'],
   // The beat writer (plan §33 item 6) and the beat budgets the QC shares.
   ['packages/shared/src/script/beatBudgets.ts', 'supabase/functions/_shared/beatBudgets.ts'],
@@ -113,6 +114,11 @@ const SOURCES = [
   ['packages/shared/src/socialStats.ts', 'supabase/functions/_shared/socialStats.ts'],
   ['packages/shared/src/postQuestions.ts', 'supabase/functions/_shared/postQuestions.ts'],
   ['packages/shared/src/outstand.ts', 'supabase/functions/_shared/outstand.ts'],
+  // Owner-folder check for service-role storage reads (security audit #2/#3: `../` escaped the prefix check).
+  ['packages/shared/src/storagePath.ts', 'supabase/functions/_shared/storagePath.ts'],
+  ['packages/shared/src/storagePath.ts', 'worker/src/generated/storagePath.ts'],
+  // Credit refill rule for billing-webhook (security audit #5).
+  ['packages/shared/src/billingRefill.ts', 'supabase/functions/_shared/billingRefill.ts'],
   ['packages/shared/src/script/actionPacing.ts', 'supabase/functions/_shared/actionPacing.ts'],
   ['packages/shared/src/customerReviews.ts', 'supabase/functions/_shared/customerReviews.ts'],
   ['packages/shared/src/script/voiceGate.ts', 'supabase/functions/_shared/voiceGate.ts'],

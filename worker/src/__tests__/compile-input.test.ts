@@ -300,6 +300,20 @@ describe('THE CENTISECOND HAZARD — selections index the component', () => {
     expect(codeOf(() => assertNoCentisecondLeak(wrong, d))).toBe('edit_plan_divergent')
   })
 
+  it('a faster-whisper transcript (every word time on 10 ms) is not refused', () => {
+    // faster-whisper rounds word times to 2 decimals, so a real take's spans
+    // ALL sit on 10 ms. Production edit 993aa2cc was refused exactly like this.
+    const s = speech() as { words: Array<{ startMs: number; endMs: number }>; candidates: Array<{ startMs: number; endMs: number }> }
+    for (const x of [...s.words, ...s.candidates]) {
+      x.startMs = Math.round(x.startMs / 10) * 10
+      x.endMs = Math.round(x.endMs / 10) * 10
+    }
+    const d = decision()
+    const input = buildCompileInput({ identity: IDENTITY, source: SOURCE, speech: s, visual: visual(), audio: audio(), decision: d })
+    expect(input.evidence.candidates[0].startMs).toBe(1730)
+    expect(() => assertNoCentisecondLeak(input, d)).not.toThrow()
+  })
+
   it('a span that GENUINELY lands on a centisecond is not a false alarm', () => {
     // One-way check: startCs*10 == startMs is allowed, because some spans really
     // do start on a 10ms boundary. Only the systematic case is refused.

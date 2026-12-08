@@ -144,12 +144,20 @@ describe('4. broken sentences', () => {
     expect(sayableProductFact('14-day free trial with no card needed', 'FlowDesk')).toBe('FlowDesk has a 14-day free trial with no card needed.')
     expect(sayableProductFact('Saved replies for the questions your shop gets every week', 'FlowDesk')).toBe('FlowDesk has saved replies for the questions your shop gets every week.')
   })
+  it('a step is said as given and a sentence-shaped size is not a container (baseline 6 Dec, Quiet Chain Wax)', () => {
+    expect(sayableProductFact('Rub on a clean chain and leave it overnight', 'Quiet Chain Wax', 'process_step')).toBe('Rub on a clean chain and leave it overnight.')
+    expect(sayableProductFact('One tin covers about ten chains', 'Quiet Chain Wax', 'size')).toBe('One tin covers about ten chains.')
+    expect(sayableProductFact('Serves 4', 'Harbor Blend', 'size')).toBe('Harbor Blend serves 4.')
+    // Unchanged: a container size and a step that names its product.
+    expect(sayableProductFact('50 ml glass jar', 'Calm Cream', 'size')).toBe('Calm Cream comes in a 50 ml glass jar.')
+    expect(sayableProductFact('Harbor Blend beans are roasted on Tuesdays', 'Harbor Blend', 'process_step')).toBe('Harbor Blend beans are roasted on Tuesdays.')
+  })
   it('every fact line of every product in the fixture is grammatical', () => {
     for (const c of panel.creators) for (const p of (c.products ?? []) as Array<{ key: string; name: string }>) {
       const w = world(c.key, p.key, p.name)
       for (const b of w.plan.beats.filter((x) => x.role === 'product')) {
         expect(brokenSentence(b.text), b.text).toBeNull()
-        expect(b.text, b.text).not.toMatch(/\bis (?:a )?\d+-day\b|\bis saved replies\b|\bcomes in a (?:holds|is|comes)\b/i)
+        expect(b.text, b.text).not.toMatch(/\bis (?:a )?\d+-day\b|\bis saved replies\b|\bcomes in a (?:holds|is|comes|one|each)\b|\bcomes in a \w+ \w+ (?:covers|serves|feeds)\b|\bis (?:rub|apply|leave|grind|pour|wash|spray|wipe)\b/i)
       }
     }
   })

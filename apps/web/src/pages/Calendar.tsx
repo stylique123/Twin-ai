@@ -11,7 +11,7 @@ import {
   type Post, type PlatformConnection,
 } from '../lib/api'
 import type { Generation, Platform, FinishedOutput } from '../lib/types'
-import { Aurora } from '../components/Aurora'
+import '../styles/onboarding.css'
 import { PostInsightsPanel } from '../components/PostInsights'
 import { Reveal } from '../components/motion'
 import { POSTING_LIVE } from '../lib/brand'
@@ -118,6 +118,7 @@ export default function Calendar() {
         no_account: 'no account of that type was found on that login.',
         unconfigured: 'this platform is not set up yet.',
         save_failed: 'the account was approved but could not be saved. Please try again.',
+        taken: 'that account is already connected to a different Twin login.',
         connect_failed: 'something went wrong on our side. Please try again.',
       }
       setConnMsg(`Couldn't connect: ${why[err] ?? err}`)
@@ -205,19 +206,17 @@ export default function Calendar() {
   const refresh = () => { POSTS_CACHE = null; load() }
 
   return (
-    <main className="relative min-h-screen overflow-clip">
-      <Aurora className="opacity-60" />
-      <div className="relative mx-auto max-w-5xl px-5 py-12 lg:py-16">
+    <main className="page-glow relative min-h-screen overflow-clip leading-[normal] text-cream">
+      <div className="relative mx-auto max-w-[1176px] px-5 py-8 md:px-14 md:py-12">
         <Reveal>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="eyebrow">Publishing</p>
-              <h1 className="mt-3 font-display text-4xl tracking-tight sm:text-5xl">Content calendar</h1>
-              <p className="mt-2 max-w-md text-sm text-stone">
-                Schedule your finished videos across platforms, see your week and month at a glance, and never miss a posting day.
+              <h1 className="m-0 text-[30px] font-bold tracking-[-0.03em] md:text-[36px]">Calendar</h1>
+              <p className="mt-2 max-w-xl text-[15px] text-sand-muted">
+                When each finished video goes out, and where.
               </p>
             </div>
-            <button onClick={() => setComposeFor(new Date())} className="btn-gradient">
+            <button onClick={() => setComposeFor(new Date())} className="btn-gradient min-h-11 rounded-[12px] px-[18px] text-[14px] font-bold">
               <Plus className="h-4 w-4" /> Schedule a post
             </button>
           </div>
@@ -226,26 +225,26 @@ export default function Calendar() {
         {/* Connected accounts — one-click posting. While posting isn't live we show
             a clean "Coming soon" (no dev-key details, no stuck spinners). */}
         <Reveal delay={0.05}>
-          <section className="glass mt-8 p-5">
+          <section className="mt-8 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
             <div className="flex items-center justify-between gap-3">
               <p className="eyebrow !text-sand">Connected accounts</p>
-              <span className="text-[11px] text-stone">{POSTING_LIVE ? 'Connect an account to post in one click.' : 'One-click posting is coming soon.'}</span>
+              <span className="text-[12px] text-stone">{POSTING_LIVE ? 'Connect an account to post in one click.' : 'One-click posting is coming soon.'}</span>
             </div>
             <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               {ALL_PLATFORMS.map((p) => {
                 const c = connOf(p)
                 const busy = connBusy === p
                 return (
-                  <div key={p} className={cn('flex items-center justify-between gap-2 rounded-card border px-3.5 py-3', c ? 'border-teal/30 bg-teal/[0.05]' : 'border-white/10 bg-white/[0.02]')}>
+                  <div key={p} className={cn('flex items-center justify-between gap-2 rounded-[14px] border px-4 py-3', c ? 'border-teal/30 bg-teal/[0.05]' : 'border-white/[0.07] bg-[#0E0E12]')}>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 text-sm font-medium text-cream">
                         <span className={cn('h-2 w-2 shrink-0 rounded-full', c ? 'bg-teal' : 'bg-white/25')} />
                         {cap(p)}
                       </div>
-                      <div className="mt-0.5 truncate text-[11px] text-stone">{c ? (c.account_label ?? 'Connected') : POSTING_LIVE ? 'Not connected' : 'Coming soon'}</div>
+                      <div className="mt-0.5 truncate text-[12px] text-stone">{c ? (c.account_label ?? 'Connected') : POSTING_LIVE ? 'Not connected' : 'Coming soon'}</div>
                     </div>
                     {!POSTING_LIVE ? (
-                      <span className="shrink-0 rounded-full border border-amber/20 bg-amber/10 px-2.5 py-1 text-[10px] font-medium text-amber">Soon</span>
+                      <span className="shrink-0 rounded-full border border-amber/20 bg-amber/10 px-2.5 py-1 text-[12px] font-medium text-amber">Soon</span>
                     ) : c ? (
                       <button onClick={() => disconnect(p)} disabled={busy} className="shrink-0 text-xs text-stone hover:text-coral disabled:opacity-50">
                         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Disconnect'}
@@ -265,18 +264,18 @@ export default function Calendar() {
 
         {/* Month calendar */}
         <Reveal delay={0.1}>
-          <section className="glass mt-5 p-5">
+          <section className="mt-5 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
             <div className="flex items-center justify-between">
-              <h2 className="font-heading text-lg text-cream">{monthLabel}</h2>
+              <h2 className="m-0 text-[22px] font-bold tracking-[-0.02em] text-cream">{monthLabel}</h2>
               <div className="flex items-center gap-1">
-                <button aria-label="Previous month" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))} className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-stone hover:text-cream"><ChevronLeft className="h-4 w-4" /></button>
-                <button onClick={() => { const d = new Date(); setCursor(new Date(d.getFullYear(), d.getMonth(), 1)) }} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-sand hover:text-cream">Today</button>
-                <button aria-label="Next month" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))} className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-stone hover:text-cream"><ChevronRight className="h-4 w-4" /></button>
+                <button aria-label="Previous month" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))} className="grid h-11 w-11 place-items-center rounded-[10px] border border-white/10 text-sand hover:text-cream md:h-9 md:w-9"><ChevronLeft className="h-4 w-4" /></button>
+                <button onClick={() => { const d = new Date(); setCursor(new Date(d.getFullYear(), d.getMonth(), 1)) }} className="min-h-11 rounded-[10px] border border-white/10 px-3 text-[14px] text-cream md:min-h-9">Today</button>
+                <button aria-label="Next month" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))} className="grid h-11 w-11 place-items-center rounded-[10px] border border-white/10 text-sand hover:text-cream md:h-9 md:w-9"><ChevronRight className="h-4 w-4" /></button>
               </div>
             </div>
             <div className="mt-4 grid grid-cols-7 gap-1.5">
-              {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
-                <div key={i} className="pb-1 text-center text-[10px] font-semibold uppercase tracking-wider text-stone">{d}</div>
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => (
+                <div key={i} className="pb-1 text-center text-[12px] font-bold uppercase tracking-[.1em] text-stone">{d}</div>
               ))}
               {cells.map((d, i) => {
                 if (!d) return <div key={i} />
@@ -288,19 +287,19 @@ export default function Calendar() {
                     key={i}
                     onClick={() => setComposeFor(d)}
                     className={cn(
-                      'group flex min-h-[68px] flex-col rounded-lg border p-1.5 text-left transition-colors sm:min-h-[84px]',
-                      isToday ? 'border-amber/40 bg-amber/[0.04]' : 'border-white/8 bg-white/[0.01] hover:border-white/16 hover:bg-white/[0.03]',
+                      'group flex min-h-[72px] flex-col rounded-[10px] border p-2 text-left transition-colors sm:min-h-[118px]',
+                      isToday ? 'border-amber/50 bg-amber/[0.06]' : 'border-white/[0.06] bg-[#0E0E12] hover:border-white/16',
                       isPast && 'opacity-55',
                     )}
                   >
-                    <span className={cn('text-[11px] font-semibold', isToday ? 'text-amber' : 'text-sand')}>{d.getDate()}</span>
+                    <span className={cn('flex items-center justify-between text-[13px] font-semibold', isToday ? 'text-amber' : 'text-sand')}>{d.getDate()}{isToday && <span className="hidden text-[12px] font-bold uppercase tracking-[.08em] sm:inline">Today</span>}</span>
                     <div className="mt-1 space-y-1">
                       {dayPosts.slice(0, 2).map((p) => (
-                        <span key={p.id} className={cn('block truncate rounded px-1 py-0.5 text-[9px] font-medium', PLATFORM_SKIN[p.platform] ?? 'bg-white/10 text-sand')}>
-                          {p.status === 'posted' ? '✓ ' : ''}{cap(p.platform)}
+                        <span key={p.id} className={cn('block truncate rounded-[6px] border-l-[3px] px-[6px] py-[3px] text-[12px] font-medium', p.status === 'posted' ? 'border-teal bg-teal/[0.08] text-teal' : 'border-coral bg-coral/[0.08] text-cream')}>
+                          {p.status === 'posted' ? '✓ ' : ''}{(p.scheduled_for ?? p.posted_at) ? new Date((p.scheduled_for ?? p.posted_at)!).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) + ' · ' : ''}{cap(p.platform)}
                         </span>
                       ))}
-                      {dayPosts.length > 2 && <span className="block px-1 text-[9px] text-stone">+{dayPosts.length - 2} more</span>}
+                      {dayPosts.length > 2 && <span className="block px-1 text-[12px] text-stone">+{dayPosts.length - 2} more</span>}
                     </div>
                     <Plus className="mt-auto h-3 w-3 self-end text-stone opacity-0 transition-opacity group-hover:opacity-100" />
                   </button>
@@ -313,17 +312,17 @@ export default function Calendar() {
         {/* Upcoming list */}
         <Reveal delay={0.15}>
           <section className="mt-5">
-            <h2 className="font-heading text-lg text-cream">Upcoming</h2>
+            <h2 className="m-0 text-[18px] font-bold text-cream">Upcoming</h2>
             {loading ? (
               <div className="mt-4 inline-flex items-center gap-2 text-sand"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
             ) : loadError ? (
-              <div className="glass mt-4 grid place-items-center p-10 text-center">
+              <div className="mt-4 grid place-items-center rounded-[18px] border border-white/[0.08] bg-[#131318] p-10 text-center">
                 <p className="font-heading">Couldn't load your schedule.</p>
                 <p className="mt-1 text-sm text-stone">Check your connection and try again.</p>
                 <button onClick={load} className="btn-gradient mt-5">Retry</button>
               </div>
             ) : upcoming.length === 0 ? (
-              <div className="glass mt-4 grid place-items-center p-10 text-center">
+              <div className="mt-4 grid place-items-center rounded-[18px] border border-white/[0.08] bg-[#131318] p-10 text-center">
                 <span className="grid h-12 w-12 place-items-center rounded-2xl bg-signature-soft"><CalendarDays className="h-5 w-5 text-cream" /></span>
                 <p className="mt-3 font-heading">Nothing scheduled yet.</p>
                 <p className="mt-1 text-sm text-stone">Pick a day above, or schedule your first post from a finished video.</p>
@@ -334,14 +333,14 @@ export default function Calendar() {
                 {upcoming.map((p) => {
                   const g = gens.find((x) => x.id === p.generation_id)
                   return (
-                    <div key={p.id} className="glass flex items-center gap-3 p-3.5">
+                    <div key={p.id} className="flex items-center gap-3 rounded-[14px] border border-white/[0.07] bg-[#111115] p-3.5">
                       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/5">
                         <OutputIcon known={!!g && finished.has(g.id)} certain={finishedComplete} className="h-5 w-5" />
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-medium text-cream">{g ? genTitle(g) : (p.caption ?? 'Scheduled post')}</div>
                         <div className="mt-0.5 flex items-center gap-2 text-xs text-stone">
-                          <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold', PLATFORM_SKIN[p.platform] ?? 'bg-white/10 text-sand')}>{cap(p.platform)}</span>
+                          <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-semibold', PLATFORM_SKIN[p.platform] ?? 'bg-white/10 text-sand')}>{cap(p.platform)}</span>
                           <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {new Date(p.scheduled_for!).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
                           {p.status === 'outstand_queued' && <span className="text-teal">Queued with {cap(p.platform)}</span>}
                         </div>
@@ -365,8 +364,8 @@ export default function Calendar() {
                 <p className="eyebrow !text-sand">Published</p>
                 <div className="mt-2.5 space-y-2">
                   {published.map((p) => (
-                    <button key={p.id} onClick={() => setInspect(p)} className="glass flex w-full items-center gap-3 p-3 text-left hover:bg-white/[0.03]">
-                      <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold', PLATFORM_SKIN[p.platform] ?? 'bg-white/10 text-sand')}>{cap(p.platform)}</span>
+                    <button key={p.id} onClick={() => setInspect(p)} className="flex w-full items-center gap-3 rounded-[14px] border border-white/[0.07] bg-[#111115] p-3 text-left">
+                      <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-semibold', PLATFORM_SKIN[p.platform] ?? 'bg-white/10 text-sand')}>{cap(p.platform)}</span>
                       <span className="min-w-0 flex-1 truncate text-sm text-cream">{p.title || p.caption || 'Post'}</span>
                       <span className="text-xs text-stone">{typeof p.views === 'number' ? `${p.views.toLocaleString()} views` : ''}</span>
                       <BarChart3 className="h-4 w-4 text-stone" />
@@ -389,7 +388,7 @@ export default function Calendar() {
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm font-medium text-cream">{g ? genTitle(g) : (p.caption ?? 'Post')}</div>
                           <div className="mt-0.5 flex items-center gap-2 text-xs">
-                            <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold', PLATFORM_SKIN[p.platform] ?? 'bg-white/10 text-sand')}>{cap(p.platform)}</span>
+                            <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-semibold', PLATFORM_SKIN[p.platform] ?? 'bg-white/10 text-sand')}>{cap(p.platform)}</span>
                             <span className="truncate text-coral/90">{p.error || 'Publishing failed.'}</span>
                           </div>
                         </div>
@@ -398,7 +397,7 @@ export default function Calendar() {
                             {publishingId === p.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Retry
                           </button>
                         ) : (
-                          <span className="text-[11px] text-stone">Reconnect {cap(p.platform)} to retry</span>
+                          <span className="text-[12px] text-stone">Reconnect {cap(p.platform)} to retry</span>
                         )}
                         <button onClick={async () => { await deletePost(p.id); refresh() }} title="Remove" className="grid h-8 w-8 place-items-center rounded-lg text-stone hover:bg-white/5 hover:text-coral"><Trash2 className="h-4 w-4" /></button>
                       </div>
@@ -512,7 +511,7 @@ function ScheduleModal({ day, gens, finished, finishedComplete, platforms, conne
                     onClick={() => setGenId(g.id)}
                     className={cn('flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors', g.id === genId ? 'bg-white/[0.07]' : 'hover:bg-white/[0.03]')}
                   >
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-white/5 text-[11px] font-bold text-stone">{i + 1}</span>
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-white/5 text-[12px] font-bold text-stone">{i + 1}</span>
                     <OutputIcon known={finished.has(g.id)} certain={finishedComplete} className="h-4 w-4 shrink-0" />
                     <span className="min-w-0 flex-1 truncate text-sm text-cream">{genTitle(g)}</span>
                     {g.id === genId && <Check className="h-4 w-4 shrink-0 text-teal" />}
@@ -543,7 +542,7 @@ function ScheduleModal({ day, gens, finished, finishedComplete, platforms, conne
               ))}
             </div>
             {chosen.some((p) => !connected.includes(p)) && (
-              <p className="mt-1.5 text-[11px] text-stone">Not connected yet: it goes on your calendar, and posts automatically once you connect.</p>
+              <p className="mt-1.5 text-[12px] text-stone">Not connected yet: it goes on your calendar, and posts automatically once you connect.</p>
             )}
           </div>
 

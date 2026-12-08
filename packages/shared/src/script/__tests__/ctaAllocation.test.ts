@@ -40,6 +40,17 @@ describe('batch part-14: a CTA about one subject never closes a video about anot
     expect(ctaFitsTopic(HERS[0]!, 'anything at all')).toBe(true)
     expect(pickHerCta('followers', { recurring: HERS, topic: 'my morning routine at the roastery' })).toBeNull()
   })
+  it('a typed sign-off with no ask in it closes only a video about what it names (test account, 6 Dec)', () => {
+    const signOff = 'Go clean your machine, okay?'
+    const craftFair = 'I bring these 5 craft fair essentials to every single market. A prepared booth gives you an easy, profitable day.'
+    // Its "?" reads as a comment ask, so a comment-goal video took it as the close.
+    expect(pickHerCta('conversations', { typed: signOff, topic: craftFair })).toBeNull()
+    expect(pickHerCta('conversations', { typed: signOff, recurring: [signOff], topic: craftFair })).toBeNull()
+    expect(pickHerCta('conversations', { typed: signOff, topic: 'descaling my espresso machine every Sunday' })?.text).toBe(signOff)
+    expect(pickHerCta('sell', { typed: 'Try Twin free', topic: 'how Twin writes my scripts' })?.text).toBe('Try Twin free')
+    // A real ask is not topic-checked: "Book a call" stays on any leads video.
+    expect(pickHerCta('leads', { typed: 'Book a planning call from my bio', topic: craftFair })?.text).toBe('Book a planning call from my bio')
+  })
 })
 
 describe('closing-ask fixes (owner 2026-10-05, blind set 2)', () => {

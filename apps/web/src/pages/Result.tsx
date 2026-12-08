@@ -17,13 +17,14 @@ const UPLOAD_URLS: Record<string, string> = {
 }
 import { ScriptIntentAsk } from '../components/ScriptIntentAsk'
 import { FocusTeleprompter } from '../components/FocusTeleprompter'
+import { FinalNoteCard } from '../components/FinalNoteCard'
 import { NeedsAnswerCard, ScriptWithGaps, gateStatusFor, recordBlocked, hasPlaceholder } from '../components/NeedsAnswerGate'
 import { CheckThisLine } from '../components/CheckThisLine'
 import { UsingList } from '../components/UsingList'
 import { GeneralVersionBanner } from '../components/GeneralVersionBanner'
 import { generateBlueprint } from '../lib/api'
 import { recordScriptIntent } from '../lib/api'
-import { getGeneration, markPosted, updateGenerationChoice, setGenerationApproved, createReviewLink, logEvent, signEditUrls, signTakeUrl, listPosts, getReadySourceAsset, getPendingSourceAsset, pollSourceAssetReady, getLatestEditProject, cancelEditProject, startEditorV2, newIdempotencyKey, EDIT_PROJECT_ACTIVE_STATUSES, editProducedVideo, editFinishedWithoutVideo, getOutputBundle, resolveFinishedOutputsResult, loadCapabilities, approvalState, approvalBlockReason } from '../lib/api'
+import { getGeneration, markPosted, updateGenerationChoice, setGenerationApproved, createReviewLink, logEvent, signEditUrls, signTakeUrl, listPosts, getReadySourceAsset, getPendingSourceAsset, pollSourceAssetReady, getLatestEditProject, cancelEditProject, startEditorV2, newIdempotencyKey, EDIT_PROJECT_ACTIVE_STATUSES, editProducedVideo, editFinishedWithoutVideo, editCanStartAgain, getOutputBundle, resolveFinishedOutputsResult, loadCapabilities, approvalState, approvalBlockReason } from '../lib/api'
 import { explainFailure } from '../lib/api'
 import { creatorPick, defaultCapture, freeformEntry } from '../lib/api'
 import { withSelectedHook, establishDurableRecordingScriptLive } from '../lib/api'
@@ -99,7 +100,8 @@ import { RateThisScript } from '../components/RateThisScript'
 import { CanaryFeedback } from '../components/CanaryFeedback'
 import { TestViewers, useAudienceTest, hookVerdicts, HOOKS_SHOWN } from '../components/TestViewers'
 import type { Generation } from '../lib/types'
-import { Aurora } from '../components/Aurora'
+import '../styles/onboarding.css'
+import '../styles/app.css'
 import { EASE } from '../components/motion'
 import { cn } from '../lib/cn'
 
@@ -374,6 +376,9 @@ export default function Result() {
   // free. Stops polling the instant the status leaves the active set.
   const [editProject, setEditProject] = useState<EditProject | null>(null)
   const [editCancelling, setEditCancelling] = useState(false)
+  // Keyed on this so starting an edit wakes the poll: on a page with no edit the
+  // first tick stops the timer, and edit 993aa2cc then sat on "Queued…" after it failed.
+  const editActive = editProject != null && EDIT_PROJECT_ACTIVE_STATUSES.includes(editProject.status)
   useEffect(() => {
     if (!id) return
     let live = true
@@ -390,7 +395,7 @@ export default function Result() {
     tick()
     timer = setInterval(tick, 4000)
     return () => { live = false; if (timer) clearInterval(timer) }
-  }, [id])
+  }, [id, editActive])
 
   // The finished file — fetched ONLY once the project says `completed` with a
   // real output asset. A completed project with no asset is the scaffold
@@ -994,16 +999,14 @@ export default function Result() {
   // Before the viewers have scored them, still never more than four to choose from.
   if (!verdict && hookList.length > HOOKS_SHOWN) hookList.length = HOOKS_SHOWN
   return (
-    <main className="relative min-h-screen overflow-clip bg-ink text-sand pb-20">
-      {/* Aurora Glow */}
-      <Aurora className="opacity-45 pointer-events-none" />
+    <main className="page-glow relative min-h-screen overflow-clip pb-20 leading-[normal] text-sand">
 
       {/* Hero Header */}
-      <section className="relative border-b border-white/5 bg-ink2/30 backdrop-blur-sm">
-        <div className="relative mx-auto max-w-7xl px-6 pb-10 pt-12">
+      <section className="relative">
+        <div className="relative mx-auto max-w-[1136px] px-5 pb-8 pt-8 md:px-14 md:pt-12">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <Link to="/history" className="inline-flex items-center gap-1.5 text-xs text-stone hover:text-cream transition-colors">
-              <ArrowLeft className="h-4 w-4" /> Library
+            <Link to="/history" className="inline-flex min-h-11 items-center gap-1.5 text-[13.5px] text-label transition-colors">
+              <ArrowLeft className="h-4 w-4" /> Scripts
             </Link>
             
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
@@ -1086,7 +1089,7 @@ export default function Result() {
             {/* ⚠️ AUDIT 2026-09-30: the title was the internal format label
                 ("Direct Q and A Confessional"). It is her hook — what the video
                 opens on — and the label only stands in when there is none. */}
-            <h1 className="mt-3 max-w-4xl font-display text-2xl leading-tight tracking-tight text-cream sm:text-3xl">
+            <h1 className="m-0 max-w-4xl text-[28px] font-bold leading-[1.15] tracking-[-0.03em] text-cream md:text-[34px]">
               {(chosenHook || b.hook_options[0] || '').trim() || b.reference_read.format_label}
             </h1>
             <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -1168,7 +1171,7 @@ export default function Result() {
                 <div className="w-full max-w-[280px] rounded-card border border-coral/25 bg-ink2/70 p-3 backdrop-blur-sm">
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-sm font-semibold text-cream"><span className="h-2 w-2 rounded-full bg-coral" /> Your recording</div>
-                    <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-stone">Raw take</span>
+                    <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[12px] font-semibold uppercase tracking-wide text-stone">Raw take</span>
                   </div>
                   <div className="flex aspect-[9/16] w-full items-center justify-center overflow-hidden rounded-2xl bg-black">
                     {rawTakeUrl
@@ -1181,7 +1184,7 @@ export default function Result() {
                       here would only ever produce `source_not_ready`. Hidden once
                       an edit exists unless that edit ended without a video, which
                       is the one case where trying again is the right move. */}
-                  {(!editProject || editProject.status === 'failed' || editProject.status === 'cancelled') && (
+                  {editCanStartAgain(editProject) && (
                     <>
                       {/* ⚠️ SHOWN WITHOUT A READY ASSET TOO, DISABLED AND SAYING
                           WHY. The old rule — render nothing until
@@ -1214,19 +1217,19 @@ export default function Result() {
                           on either sentence at the wrong moment loses the take.
                           So each state says only what is true of it. */}
                       {!serverSourceAssetId && !editStarting && pendingTake === 'uploading' && (
-                        <p className="mt-2 text-center text-[11px] leading-relaxed text-stone">
+                        <p className="mt-2 text-center text-[12px] leading-relaxed text-stone">
                           Twin is still receiving this take. Keep this page open until it
                           finishes — the edit opens straight after.
                         </p>
                       )}
                       {!serverSourceAssetId && !editStarting && pendingTake === 'validating' && (
-                        <p className="mt-2 text-center text-[11px] leading-relaxed text-stone">
+                        <p className="mt-2 text-center text-[12px] leading-relaxed text-stone">
                           Twin has your take and is checking it. The edit opens here on its
                           own — you can leave this page, this part keeps going.
                         </p>
                       )}
                       {!serverSourceAssetId && !editStarting && pendingTake === null && (
-                        <p className="mt-2 text-center text-[11px] leading-relaxed text-stone">
+                        <p className="mt-2 text-center text-[12px] leading-relaxed text-stone">
                           The edit opens once Twin has a finished recording for this script.
                         </p>
                       )}
@@ -1274,7 +1277,7 @@ export default function Result() {
                         // creator spends believing it is still loading.
                         <div className="text-center">
                           <p className="px-4 text-xs text-coral">Couldn’t load the video.</p>
-                          <p className="mt-1 px-5 text-[11px] leading-relaxed text-stone">
+                          <p className="mt-1 px-5 text-[12px] leading-relaxed text-stone">
                             The video is there — we just couldn’t reach it this time.
                           </p>
                           <button onClick={() => setEditOutputAttempt((n) => n + 1)} className="mt-2 text-xs text-stone underline hover:text-cream">Retry</button>
@@ -1298,7 +1301,7 @@ export default function Result() {
                           <div className="px-5 text-center">
                             <p className="text-xs leading-relaxed text-cream">{why.message}</p>
                             {why.footageRetained && (
-                              <p className="mt-2 text-[11px] text-stone">Your recording is still saved.</p>
+                              <p className="mt-2 text-[12px] text-stone">Your recording is still saved.</p>
                             )}
                             {/* RETRY IS OFFERED ONLY WHERE IT CAN PLAUSIBLY WORK.
                                 Telling someone to retry a failure that can never
@@ -1313,7 +1316,7 @@ export default function Result() {
                             {/* The code stays, small: it is what a support
                                 conversation needs, and hiding it helps nobody. */}
                             {editProject.failure_code && (
-                              <p className="mt-3 text-[10px] text-stone/60">{editProject.failure_code}</p>
+                              <p className="mt-3 text-[12px] text-stone/60">{editProject.failure_code}</p>
                             )}
                           </div>
                         )
@@ -1326,7 +1329,7 @@ export default function Result() {
                       // wait for a step that only they can take.
                       <div className="px-5 text-center">
                         <p className="text-xs text-cream">{EDIT_STATUS_LABEL[editProject.status]}</p>
-                        <p className="mt-1 text-[11px] text-stone">Edit the words, then we make the video.</p>
+                        <p className="mt-1 text-[12px] text-stone">Edit the words, then we make the video.</p>
                         <Link
                           to={`/edit/${editProject.id}/review`}
                           className="btn-gradient mt-3 block w-full text-center text-xs"
@@ -1395,7 +1398,7 @@ export default function Result() {
           {b.concept?.premise && (
             <div className="mt-6">
               <div className="flex flex-col rounded-card border border-teal/25 bg-teal/[0.06] p-4">
-                <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-teal">Your video idea</div>
+                <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-teal">Your video idea</div>
                 <p className="text-sm font-semibold leading-snug text-cream">{b.concept.premise}</p>
                 {hasReference && b.concept.your_scale && <p className="mt-1.5 text-xs leading-snug text-sand/85"><span className="text-stone">Film it solo: </span>{b.concept.your_scale}</p>}
                 {/* ⚖️ ITEM 26: a round-up/comparison reference built for ONE product says so. */}
@@ -1423,7 +1426,7 @@ export default function Result() {
                     key={tab}
                     onClick={() => setMobileTab(tab)}
                     className={cn(
-                      'rounded-lg py-2.5 text-center text-[10px] sm:text-xs font-semibold uppercase tracking-normal sm:tracking-wider transition-all duration-200',
+                      'rounded-lg py-2.5 text-center text-[12px] sm:text-xs font-semibold uppercase tracking-normal sm:tracking-wider transition-all duration-200',
                       active
                         ? 'bg-ink2 text-cream shadow border border-white/5'
                         : 'text-stone hover:text-sand'
@@ -1448,12 +1451,12 @@ export default function Result() {
           {/* Left Column: Script Workspace (7 cols) */}
           <div className="col-span-7 space-y-10">
             {/* Hook Selector */}
-            <div className="rounded-card border border-white/5 bg-ink2/85 p-6 space-y-4 shadow-glass backdrop-blur-md">
+            <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 space-y-4">
               <div className="flex items-center gap-2">
                 <Quote className="h-4.5 w-4.5 text-amber" />
-                <span className="font-heading text-xs font-semibold text-cream tracking-wide uppercase">Pick your opening line</span>
+                <span className="flex flex-col gap-1"><span className="text-[12px] font-bold tracking-[.12em] text-coral-soft">STEP 1 OF 4</span><span className="text-[22px] font-bold tracking-[-0.02em] text-cream">Choose how you open</span></span>
               </div>
-              <p className="text-xs text-stone">Pick an opening line — it updates your script below.</p>
+              <p className="text-[15px] leading-[1.5] text-sand-muted">Pick an opening line — it updates your script below.</p>
               {/* ⚖️ FIVE OPTIONS THAT OPEN THE SAME WAY ARE NOT FIVE OPTIONS.
                   Reports the collision only — the opening may be exactly how
                   this creator talks, and Twin does not overrule that. */}
@@ -1462,7 +1465,7 @@ export default function Result() {
               )}
               {visualHook && (
                 <div className="mt-1 rounded-lg border border-white/5 bg-ink/40 p-3 space-y-1">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-amber">Before you say a word</div>
+                  <div className="text-[12px] font-semibold uppercase tracking-wider text-amber">Before you say a word</div>
                   <p className="text-xs text-cream">{visualHook.openingFrame}</p>
                   <p className="text-xs text-stone">{visualHook.whyItInterrupts}</p>
                 </div>
@@ -1476,20 +1479,20 @@ export default function Result() {
                       key={i}
                       onClick={() => pickHook(h)}
                       className={cn(
-                        'relative w-full text-left flex items-start gap-4 rounded-card p-5 text-sm sm:text-base font-medium transition-all duration-300 hover:-translate-y-0.5 shadow-sm',
+                        'relative flex min-h-11 w-full items-center gap-4 rounded-[14px] border px-4 py-[14px] text-left text-[15.5px] font-semibold transition-colors',
                         isChosen
-                          ? 'bg-ink3 text-cream shadow-glow'
-                          : 'bg-ink3/45 border border-white/5 text-sand hover:border-white/10 hover:bg-ink3/75'
+                          ? 'border-coral bg-[rgba(255,91,123,0.06)] text-cream'
+                          : 'border-white/[0.08] bg-ink text-sand'
                       )}
                     >
-                      {isChosen && <div className="absolute inset-0 rounded-card gradient-border pointer-events-none" />}
-                      <span className={cn('mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-full border transition-colors', isChosen ? 'border-coral bg-coral text-ink' : 'border-white/20')}>
-                        {isChosen && <Check className="h-3 w-3 text-ink stroke-[3]" />}
+                      
+                      <span className={cn('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2', isChosen ? 'border-coral' : 'border-white/25')}>
+                        {isChosen && <span className="h-2 w-2 rounded-full bg-coral" />}
                       </span>
                       <div className="flex-1 min-w-0 leading-relaxed">
-                        {verdict?.best === h && <span className="mr-2 inline-block rounded-full bg-amber/10 border border-amber/20 px-2 py-0.5 text-[9px] font-bold text-amber uppercase tracking-widest">Recommended</span>}
-                        {verdict && <span className="mr-2 text-[11px] font-semibold not-italic text-sand">{verdict.stopped.get(h) ?? 0} of {verdict.n} would stop ·</span>}
-                        <span className="italic font-semibold text-cream">“{h}”</span>
+                        {verdict?.best === h && <span className="mr-2 inline-block rounded-full bg-amber/10 border border-amber/20 px-2 py-0.5 text-[12px] font-bold text-amber">Best</span>}
+                        {verdict && <span className="mr-2 text-[13px] font-normal text-label">Stopped {verdict.stopped.get(h) ?? 0} of {verdict.n} ·</span>}
+                        <span className="font-semibold text-cream">{h}</span>
                       </div>
                     </button>
                   )
@@ -1573,6 +1576,7 @@ export default function Result() {
 
               <UnfilledContainers generationId={gen.id} blueprint={b} hook={chosenHook} script={liveScript} />
               <CountPromise blueprint={b} />
+              <FinalNoteCard blueprint={raw} />
               {generalBanner}
               {gateCard}
               {checkLineCard}
@@ -1633,7 +1637,7 @@ export default function Result() {
                         {/* Title & Framing Badge */}
                         <div className="space-y-1.5">
                           <span className="font-heading text-cream text-sm font-semibold block">{shotLabel(s.shot, s.shot_type, s.framing, i)}</span>
-                          <span className="inline-block rounded bg-ink3 border border-white/10 px-2 py-0.5 text-[10px] text-sand font-mono leading-snug">
+                          <span className="inline-block rounded bg-ink3 border border-white/10 px-2 py-0.5 text-[12px] text-sand font-mono leading-snug">
                             {s.framing}
                           </span>
                         </div>
@@ -1642,7 +1646,7 @@ export default function Result() {
                         <div className="flex flex-wrap gap-1.5 pt-0.5">
                           {s.shot_type && (
                             <span className={cn(
-                              "rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 border",
+                              "rounded-full px-2 py-0.5 text-[12px] font-bold uppercase tracking-wider flex items-center gap-1 border",
                               isBroll
                                 ? "border-coral/20 bg-coral/5 text-coral"
                                 : isTalkingHead
@@ -1667,7 +1671,7 @@ export default function Result() {
 
                           {isBroll && s.b_roll_type && (
                             <span className={cn(
-                              "rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider border",
+                              "rounded-full px-2 py-0.5 text-[12px] font-bold uppercase tracking-wider border",
                               isReplicate
                                 ? "border-amber/20 bg-amber/5 text-amber"
                                 : "border-stone/20 bg-stone/5 text-stone"
@@ -1683,7 +1687,7 @@ export default function Result() {
                         {/* B-Roll Visual Description */}
                         {isBroll && s.b_roll_visual && (
                           <div className="bg-ink3/30 border border-white/5 rounded-lg p-2.5 mt-2">
-                            <span className="text-[9px] font-bold text-cream uppercase tracking-wider block mb-0.5">On-screen text & graphics</span>
+                            <span className="text-[12px] font-bold text-cream uppercase tracking-wider block mb-0.5">On-screen text & graphics</span>
                             <span className="text-xs text-sand/85 leading-relaxed">{s.b_roll_visual}</span>
                           </div>
                         )}
@@ -1737,7 +1741,7 @@ export default function Result() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.25 }}
-                  className="rounded-card border border-white/5 bg-ink2/85 p-6 space-y-6 shadow-glass backdrop-blur-md"
+                  className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 space-y-6"
                 >
                   <TestViewers generationId={gen.id} />
                   <button type="button" onClick={() => setFocusOpen(true)} data-testid="focus-mode-open" disabled={gateBlocksRecord}
@@ -1745,7 +1749,7 @@ export default function Result() {
                     Read it in focus mode
                   </button>
                   <details className="space-y-6">
-                    <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-stone">How the script is built</summary>
+                    <summary className="cursor-pointer text-[12px] font-semibold uppercase tracking-wider text-stone">How the script is built</summary>
                   <div className="space-y-4">
                     <div className="flex items-center gap-2">
                       <TrendingUp className="h-4 w-4 text-stone" />
@@ -1773,7 +1777,7 @@ export default function Result() {
                           <div className="text-xs font-heading text-cream transition-colors duration-200 group-hover:text-coral">{r.beat}</div>
                           <div className="text-xs text-sand leading-relaxed mt-1">{r.goal}</div>
                           {r.tactic && (
-                            <div className="mt-1 text-[10px] text-teal font-semibold uppercase tracking-wide">↳ {r.tactic}</div>
+                            <div className="mt-1 text-[12px] text-teal font-semibold uppercase tracking-wide">↳ {r.tactic}</div>
                           )}
                         </div>
                       ))}
@@ -1795,7 +1799,7 @@ export default function Result() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.25 }}
-                  className="rounded-card border border-white/5 bg-ink2/85 p-6 space-y-6 shadow-glass backdrop-blur-md"
+                  className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 space-y-6"
                 >
                   <div className="space-y-4">
                     <div className="flex items-center gap-2">
@@ -1817,11 +1821,11 @@ export default function Result() {
                       </h4>
                       <div className="grid gap-2.5 grid-cols-2">
                         <div className="bg-ink3/40 border border-white/5 rounded-xl p-3 flex flex-col justify-between">
-                          <span className="text-[10px] text-stone font-heading uppercase tracking-wider">Extra clips in their video</span>
+                          <span className="text-[12px] text-stone font-heading uppercase tracking-wider">Extra clips in their video</span>
                           <span className="text-xl font-bold font-heading text-sand mt-1">{b.b_roll_stats.original_b_roll_count}</span>
                         </div>
                         <div className="bg-ink3/40 border border-white/5 rounded-xl p-3 flex flex-col justify-between">
-                          <span className="text-[10px] text-stone font-heading uppercase tracking-wider">Extra clips to film yourself</span>
+                          <span className="text-[12px] text-stone font-heading uppercase tracking-wider">Extra clips to film yourself</span>
                           <span className="text-xl font-bold font-heading text-teal mt-1">{b.b_roll_stats.suggested_b_roll_count}</span>
                         </div>
                       </div>
@@ -1848,7 +1852,7 @@ export default function Result() {
                         <div key={i} className="relative group">
                           <span className="absolute left-[-23px] top-1.5 h-3.5 w-3.5 rounded-full border-2 border-ink bg-amber shadow-glow transition-transform duration-300 group-hover:scale-125" />
                           <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-mono font-bold text-amber bg-amber/10 border border-amber/20 px-2 py-0.5 rounded-md uppercase tracking-wider">{p.minute}</span>
+                            <span className="text-[12px] font-mono font-bold text-amber bg-amber/10 border border-amber/20 px-2 py-0.5 rounded-md uppercase tracking-wider">{p.minute}</span>
                             <span className="text-xs font-semibold text-cream leading-relaxed">{p.task}</span>
                           </div>
                         </div>
@@ -1865,7 +1869,7 @@ export default function Result() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.25 }}
-                  className="rounded-card border border-white/5 bg-ink2/85 p-6 space-y-4 shadow-glass backdrop-blur-md"
+                  className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 space-y-4"
                 >
                   <div className="flex items-center gap-2">
                     <Send className="h-4 w-4 text-stone" />
@@ -1890,12 +1894,12 @@ export default function Result() {
           {mobileTab === 'script' && (
             <div className="space-y-6">
               {/* Hook Selector */}
-              <div className="rounded-card border border-white/5 bg-ink2/85 p-5 space-y-4 shadow-glass backdrop-blur-md">
+              <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 space-y-4">
                 <div className="flex items-center gap-2">
                   <Quote className="h-4.5 w-4.5 text-amber" />
-                  <span className="font-heading text-xs font-semibold text-cream tracking-wide uppercase">Pick your opening line</span>
+                  <span className="flex flex-col gap-1"><span className="text-[12px] font-bold tracking-[.12em] text-coral-soft">STEP 1 OF 4</span><span className="text-[22px] font-bold tracking-[-0.02em] text-cream">Choose how you open</span></span>
                 </div>
-                <p className="text-xs text-stone">Pick an opening line — it updates your script below.</p>
+                <p className="text-[15px] leading-[1.5] text-sand-muted">Pick an opening line — it updates your script below.</p>
                 {/* ⚖️ FIVE OPTIONS THAT OPEN THE SAME WAY ARE NOT FIVE OPTIONS.
                     Reports the collision only — the opening may be exactly how
                     this creator talks, and Twin does not overrule that. */}
@@ -1904,7 +1908,7 @@ export default function Result() {
                 )}
                 {visualHook && (
                   <div className="mt-1 rounded-lg border border-white/5 bg-ink/40 p-3 space-y-1">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-amber">Before you say a word</div>
+                    <div className="text-[12px] font-semibold uppercase tracking-wider text-amber">Before you say a word</div>
                     <p className="text-xs text-cream">{visualHook.openingFrame}</p>
                     <p className="text-xs text-stone">{visualHook.whyItInterrupts}</p>
                   </div>
@@ -1918,20 +1922,20 @@ export default function Result() {
                         key={i}
                         onClick={() => pickHook(h)}
                         className={cn(
-                          'relative w-full text-left flex items-start gap-4 rounded-card p-5 text-sm sm:text-base font-medium transition-all duration-300 shadow-sm',
+                          'relative flex min-h-11 w-full items-center gap-4 rounded-[14px] border px-4 py-[14px] text-left text-[15.5px] font-semibold transition-colors',
                           isChosen
-                            ? 'bg-ink3 text-cream shadow-glow'
-                            : 'bg-ink3/40 border border-white/5 text-sand hover:border-white/10 hover:bg-ink3/70'
+                            ? 'border-coral bg-[rgba(255,91,123,0.06)] text-cream'
+                            : 'border-white/[0.08] bg-ink text-sand'
                         )}
                       >
-                        {isChosen && <div className="absolute inset-0 rounded-card gradient-border pointer-events-none" />}
-                        <span className={cn('mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-full border transition-colors', isChosen ? 'border-coral bg-coral text-ink' : 'border-white/20')}>
-                          {isChosen && <Check className="h-3 w-3 text-ink stroke-[3]" />}
+                        
+                        <span className={cn('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2', isChosen ? 'border-coral' : 'border-white/25')}>
+                          {isChosen && <span className="h-2 w-2 rounded-full bg-coral" />}
                         </span>
                         <div className="flex-1 min-w-0 leading-relaxed">
-                          {verdict?.best === h && <span className="mr-2 inline-block rounded-full bg-amber/10 border border-amber/20 px-2 py-0.5 text-[9px] font-bold text-amber uppercase tracking-widest">Recommended</span>}
-                        {verdict && <span className="mr-2 text-[11px] font-semibold not-italic text-sand">{verdict.stopped.get(h) ?? 0} of {verdict.n} would stop ·</span>}
-                          <span className="italic font-semibold text-cream">“{h}”</span>
+                          {verdict?.best === h && <span className="mr-2 inline-block rounded-full bg-amber/10 border border-amber/20 px-2 py-0.5 text-[12px] font-bold text-amber">Best</span>}
+                        {verdict && <span className="mr-2 text-[13px] font-normal text-label">Stopped {verdict.stopped.get(h) ?? 0} of {verdict.n} ·</span>}
+                          <span className="font-semibold text-cream">{h}</span>
                         </div>
                       </button>
                     )
@@ -1958,6 +1962,7 @@ export default function Result() {
                 
                 <UnfilledContainers generationId={gen.id} blueprint={b} hook={chosenHook} script={liveScript} />
               <CountPromise blueprint={b} />
+                <FinalNoteCard blueprint={raw} />
                 {generalBanner}
                 {gateCard}
                 {checkLineCard}
@@ -2013,7 +2018,7 @@ export default function Result() {
                         <div className="space-y-2">
                           <div className="space-y-1.5">
                             <span className="font-heading text-cream text-sm font-semibold block">{shotLabel(s.shot, s.shot_type, s.framing, i)}</span>
-                            <span className="inline-block rounded bg-ink3 border border-white/10 px-2 py-0.5 text-[10px] text-sand font-mono leading-snug">
+                            <span className="inline-block rounded bg-ink3 border border-white/10 px-2 py-0.5 text-[12px] text-sand font-mono leading-snug">
                               {s.framing}
                             </span>
                           </div>
@@ -2021,7 +2026,7 @@ export default function Result() {
                           <div className="flex flex-wrap gap-1.5 pt-0.5">
                             {s.shot_type && (
                               <span className={cn(
-                                "rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 border",
+                                "rounded-full px-2 py-0.5 text-[12px] font-bold uppercase tracking-wider flex items-center gap-1 border",
                                 isBroll
                                   ? "border-coral/20 bg-coral/5 text-coral"
                                   : isTalkingHead
@@ -2046,7 +2051,7 @@ export default function Result() {
 
                             {isBroll && s.b_roll_type && (
                               <span className={cn(
-                                "rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider border",
+                                "rounded-full px-2 py-0.5 text-[12px] font-bold uppercase tracking-wider border",
                                 isReplicate
                                   ? "border-amber/20 bg-amber/5 text-amber"
                                   : "border-stone/20 bg-stone/5 text-stone"
@@ -2060,7 +2065,7 @@ export default function Result() {
 
                           {isBroll && s.b_roll_visual && (
                             <div className="bg-ink3/30 border border-white/5 rounded-lg p-2.5 mt-2">
-                              <span className="text-[9px] font-bold text-cream uppercase tracking-wider block mb-0.5">On-screen text & graphics</span>
+                              <span className="text-[12px] font-bold text-cream uppercase tracking-wider block mb-0.5">On-screen text & graphics</span>
                               <span className="text-xs text-sand/85 leading-relaxed">{s.b_roll_visual}</span>
                             </div>
                           )}
@@ -2082,14 +2087,14 @@ export default function Result() {
           )}
 
           {mobileTab === 'strategy' && (
-            <div className="rounded-card border border-white/5 bg-ink2/85 p-5 space-y-6 shadow-glass backdrop-blur-md">
+            <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 space-y-6">
               <TestViewers generationId={gen.id} />
                   <button type="button" onClick={() => setFocusOpen(true)} data-testid="focus-mode-open" disabled={gateBlocksRecord}
                     className="w-full rounded-full border border-teal/30 bg-teal/10 px-4 py-2 text-xs font-semibold text-teal hover:bg-teal/20">
                     Read it in focus mode
                   </button>
                   <details className="space-y-6">
-                    <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-stone">How the script is built</summary>
+                    <summary className="cursor-pointer text-[12px] font-semibold uppercase tracking-wider text-stone">How the script is built</summary>
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
                   <TrendingUp className="h-4 w-4 text-stone" />
@@ -2114,7 +2119,7 @@ export default function Result() {
                       <div className="text-xs font-heading text-cream">{r.beat}</div>
                       <div className="text-xs text-sand leading-relaxed mt-0.5">{r.goal}</div>
                       {r.tactic && (
-                        <div className="mt-1 text-[10px] text-teal font-semibold uppercase tracking-wide">↳ {r.tactic}</div>
+                        <div className="mt-1 text-[12px] text-teal font-semibold uppercase tracking-wide">↳ {r.tactic}</div>
                       )}
                     </div>
                   ))}
@@ -2130,7 +2135,7 @@ export default function Result() {
           )}
 
           {mobileTab === 'spec' && (
-            <div className="rounded-card border border-white/5 bg-ink2/85 p-5 space-y-6 shadow-glass backdrop-blur-md">
+            <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 space-y-6">
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
                   <SlidersHorizontal className="h-4 w-4 text-stone" />
@@ -2163,7 +2168,7 @@ export default function Result() {
                     <div key={i} className="relative group">
                       <span className="absolute -left-[23px] top-1 h-3.5 w-3.5 rounded-full border-2 border-ink bg-amber shadow-glow" />
                       <div className="flex items-center gap-2">
-                        <span className="chip shrink-0 font-mono text-[10px] py-0.5 px-2 bg-ink3 border-white/10">{p.minute}</span>
+                        <span className="chip shrink-0 font-mono text-[12px] py-0.5 px-2 bg-ink3 border-white/10">{p.minute}</span>
                         <span className="text-xs font-semibold text-cream leading-relaxed">{p.task}</span>
                       </div>
                     </div>
@@ -2176,7 +2181,7 @@ export default function Result() {
           {mobileTab === 'publish' && (
             <div className="space-y-6">
               {/* Publishing Plan Card */}
-              <div className="rounded-card border border-white/5 bg-ink2/85 p-5 space-y-4 shadow-glass backdrop-blur-md">
+              <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 space-y-4">
                 <div className="flex items-center gap-2">
                   <Send className="h-4 w-4 text-stone" />
                   <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-cream">Where to post</h3>
@@ -2238,7 +2243,7 @@ function CaptionLength({ platform, length }: { platform: string; length: number 
   if (limit === undefined) return null
   const over = length > limit
   return (
-    <p className={cn('mt-1.5 text-[11px]', over ? 'text-amber' : 'text-stone')}>
+    <p className={cn('mt-1.5 text-[12px]', over ? 'text-amber' : 'text-stone')}>
       {length.toLocaleString()} / {limit.toLocaleString()} characters
       {over && ' — the end will be cut off on this platform.'}
     </p>
@@ -2353,14 +2358,14 @@ function PublishRow({
         </button>
       </div>
       {copyFailed && (
-        <p className="mt-2 text-[11px] text-coral">Couldn’t copy automatically — select the caption above and copy it manually.</p>
+        <p className="mt-2 text-[12px] text-coral">Couldn’t copy automatically — select the caption above and copy it manually.</p>
       )}
       {postErr && (
-        <p className="mt-2 text-[11px] text-coral">Couldn’t log that post — tap “Mark as posted” to try again.</p>
+        <p className="mt-2 text-[12px] text-coral">Couldn’t log that post — tap “Mark as posted” to try again.</p>
       )}
       {/* Guide them back: opening the uploader is a dead-end without this. */}
       {opened && !posted && (
-        <p className="mt-2 text-[11px] text-amber">Posted it on {platform}? Hit “Mark as posted” so your streak and library stay in sync.</p>
+        <p className="mt-2 text-[12px] text-amber">Posted it on {platform}? Hit “Mark as posted” so your streak and library stay in sync.</p>
       )}
       {scheduling && (
         <SchedulePostDialog
@@ -2376,18 +2381,18 @@ function PublishRow({
         />
       )}
       {scheduled && (
-        <p className="mt-2 text-[11px] text-teal">
+        <p className="mt-2 text-[12px] text-teal">
           On your calendar. <Link to="/calendar" className="font-semibold underline-offset-2 hover:underline">See it →</Link>
         </p>
       )}
       {/* Close the loop — the highest-intent moment to start the next video. */}
       {posted && (
-        <p className="mt-2 text-[11px] text-teal">
+        <p className="mt-2 text-[12px] text-teal">
           Logged. <Link to="/gallery" className="font-semibold underline-offset-2 hover:underline">Remix your next one →</Link>
         </p>
       )}
       {uploadUrl && (
-        <p className="mt-2 text-[11px] text-stone">
+        <p className="mt-2 text-[12px] text-stone">
           We copy your caption to the clipboard and open the {platform} uploader — paste it there, post, then mark it here.
         </p>
       )}
@@ -2459,12 +2464,12 @@ function BlueprintScriptCards(
                        : isCta ? 'border-teal/20 bg-teal/5 text-teal'
                        : 'border-white/5 bg-ink2/40 text-sand'
         return (
-          <div key={i} className="rounded-card border border-white/5 bg-ink2/85 p-6 space-y-5 shadow-glass backdrop-blur-md">
+          <div key={i} className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 space-y-5">
             <div className="flex items-center justify-between gap-2">
-              <span className={cn('rounded-full border px-3 py-1 text-[11px] font-semibold tracking-wide', tagColor)}>
+              <span className={cn('rounded-full border px-3 py-1 text-[12px] font-semibold tracking-wide', tagColor)}>
                 {plainSection(s.section, i)}
               </span>
-              <span className="text-[11px] font-medium text-stone">Scene {i + 1}</span>
+              <span className="text-[12px] font-medium text-stone">Scene {i + 1}</span>
             </div>
             {/* ⚖️ WHAT THE CREATOR DOES IN FRONT OF THE CAMERA. Withheld
                 entirely when the writer's note asks for footage this product
@@ -2514,7 +2519,7 @@ function BlueprintScriptCards(
             )}
             {s.ask && s.ask.trim() !== '' && (
               <div className="rounded-2xl border border-amber/25 bg-amber/[0.06] p-4">
-                <span className="block text-[11px] font-semibold uppercase tracking-wider text-amber mb-1">
+                <span className="block text-[12px] font-semibold uppercase tracking-wider text-amber mb-1">
                   Only you know this one
                 </span>
                 <p className="font-display text-base leading-relaxed text-cream">{s.ask}</p>
@@ -2524,21 +2529,21 @@ function BlueprintScriptCards(
               <div className="flex items-start gap-3">
                 <Video className="h-4 w-4 text-amber shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <span className="mb-0.5 block text-[11px] font-medium text-stone">Where to film</span>
+                  <span className="mb-0.5 block text-[12px] font-medium text-stone">Where to film</span>
                   <span className="text-sm leading-relaxed text-sand">{s.background || 'Visual context matching scene.'}</span>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <User className="h-4 w-4 text-coral shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <span className="mb-0.5 block text-[11px] font-medium text-stone">How to stand &amp; move</span>
+                  <span className="mb-0.5 block text-[12px] font-medium text-stone">How to stand &amp; move</span>
                   <span className="text-sm leading-relaxed text-sand">{s.action_posing || s.direction || 'Camera-facing presence.'}</span>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <SlidersHorizontal className="h-4 w-4 text-teal shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <span className="mb-0.5 block text-[11px] font-medium text-stone">Camera moves &amp; cuts</span>
+                  <span className="mb-0.5 block text-[12px] font-medium text-stone">Camera moves &amp; cuts</span>
                   <span className="text-sm leading-relaxed text-sand">{s.cuts_info || 'Cut pacing instructions.'}</span>
                 </div>
               </div>
