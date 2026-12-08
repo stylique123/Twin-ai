@@ -324,9 +324,9 @@ export default function V2Create() {
         // HER EXPLICIT PICK. Rides the request so the server never has to guess
         // which of the three she chose — and `asTarget` refuses anything else.
         target_seconds: target,
-        ...(goalFor() ? { goal: goalFor() } : {}),
-        ...(mention && mention !== 'none' && !mention.startsWith(BRAND_CHOICE_PREFIX) ? { idea_product_id: mention } : {}),
         idempotency_key: crypto.randomUUID(),
+        goal: goalFor(),
+        idea_product_id: mention && mention !== 'none' && !mention.startsWith(BRAND_CHOICE_PREFIX) ? mention : undefined,
         ...(opts.regenerate ? { regenerate: true } : {}),
         // ⚠️ THE LIBRARY WAS A LIST, NOT A SELECTOR. It showed a creator every
         // product they own and offered no way to make a video about one — so
@@ -888,7 +888,7 @@ export default function V2Create() {
                   aria-disabled={!ready || checking}
                   className={cn('ob-cta ob-gbtn min-h-11 shrink-0 rounded-[13px] border-0 px-[30px] py-[15px] font-[inherit] text-[15.5px] font-bold text-ink [touch-action:manipulation]', (!ready || checking) && 'cursor-not-allowed opacity-40')}
                 >
-                  {checking ? 'Checking…' : 'Continue'} →
+                  {checking ? 'Checking…' : door === 'product' ? (chosenProduct ? 'Make this video' : 'Pick a product') : 'Continue'} →
                 </button>
               </div>
               <span className="text-[13px] text-stone-dim">Nothing is used until you pick a direction.</span>
