@@ -469,7 +469,7 @@ export default function Settings() {
           {([
             ['twin', 'Your Twin setup'],
             ['brand', 'Logo & colours'],
-            ['plan', 'Plan details & add-ons'],
+            ['plan', 'Plan'],
             ['account', 'Team & privacy'],
           ] as const).map(([k, label]) => (
             <button
