@@ -36,11 +36,11 @@ describe('my twin left the script', () => {
     expect(RESULT).not.toContain("from '../components/CreatorQuestionCard'")
   })
 
-  it('both script surfaces carry the link — desktop column and mobile tab', () => {
+  it('the script surface carries the link (one responsive layout)', () => {
     // ⚠️ THE MOBILE TAB WAS SILENTLY MISSING THIS CARD ONCE BEFORE. Counting
     // both call sites is how that stays fixed through a move.
     const mounts = RESULT.match(/<TwinKnowledgeLink /g) ?? []
-    expect(mounts).toHaveLength(2)
+    expect(mounts).toHaveLength(1)
   })
 
   it('the question is asked on Settings, not nowhere', () => {

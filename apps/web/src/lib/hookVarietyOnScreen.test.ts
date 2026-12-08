@@ -19,14 +19,15 @@ describe('the collision note reaches the hook picker', () => {
   })
 
   // ⚠️ BOTH SURFACES. The page renders the picker twice; one is not a fix.
-  it('renders at both hook pickers', () => {
-    expect((SRC.match(/\{hookVarietyNote\(b\.hook_options\) && \(/g) ?? []).length).toBe(2)
+  // The Script board (2026 redesign) renders ONE responsive layout, so each surface is mounted once.
+  it('renders at the hook picker', () => {
+    expect((SRC.match(/\{hookVarietyNote\(b\.hook_options\) && \(/g) ?? []).length).toBe(1)
   })
 
   it('sits with the options it describes', () => {
     const pairs = SRC.match(
-      /Pick an opening line — it updates your script below\.<\/p>[\s\S]{0,400}?\{hookVarietyNote\(b\.hook_options\) && \(/g) ?? []
-    expect(pairs.length).toBe(2)
+      /The first line decides whether people keep watching\.[\s\S]{0,400}?\{hookVarietyNote\(b\.hook_options\) && \(/g) ?? []
+    expect(pairs.length).toBe(1)
   })
 
   // ⚖️ CONDITIONAL, so a varied menu shows nothing. 8 of 41 generations have a
