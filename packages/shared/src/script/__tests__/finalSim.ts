@@ -56,6 +56,10 @@ export interface SimResult {
   check: ReturnType<typeof checkAgainstPlan>['record'] | null
   refilled: number
   opening: string | null
+  /** planCheck: the first round's fill (plan words before and after her own fitting lines were added). */
+  fill?: { before: number; after: number; added: number } | null
+  /** planCheck: the reasons the plan was asked about before writing. */
+  plan_checks?: string[]
 }
 
 /** A fixture answer by the kind of the question (what a creator who knows the answer would type). */
@@ -82,7 +86,7 @@ export const fixtureAnswerer: Answerer = (q, c, r) => {
 export const skipAnswerer: Answerer = () => null
 
 /** One request, start to end. `voice` stands in for the writing call (default: her planned beats, as planned). */
-export function simRequest(c: SimCreator, r: SimRequest, state: SimState, o: { answer?: Answerer; skip?: boolean; voice?: (plan: BeatPlan) => Beat[]; modelHooks?: string[]; budget?: { words: number; min: number; max: number }; /** QE v2 on (design 2-5): the objective rule and the nag guard as given. */ qe?: { objectiveAskedHere?: boolean; nag?: boolean; referenceUrl?: string | null }; /** Owner, 8 Dec: the edge's after-check ask (off request, under the length floor, lead reused, a repeat). */ afterCheck?: { targetSeconds?: number } } = {}): SimResult {
+export function simRequest(c: SimCreator, r: SimRequest, state: SimState, o: { answer?: Answerer; skip?: boolean; voice?: (plan: BeatPlan) => Beat[]; modelHooks?: string[]; budget?: { words: number; min: number; max: number }; /** QE v2 on (design 2-5): the objective rule and the nag guard as given. */ qe?: { objectiveAskedHere?: boolean; nag?: boolean; referenceUrl?: string | null }; /** Owner, 8 Dec: the edge's after-check ask (off request, under the length floor, lead reused, a repeat). */ afterCheck?: { targetSeconds?: number }; /** Owner, 8 Dec (revisions): the edge's plan step: fill to the floor from her own lines, then check the PLAN before the writing call. */ planCheck?: { targetSeconds?: number } } = {}): SimResult {
   const answer = o.answer ?? fixtureAnswerer
   const products = c.products.map((p) => ({ id: p.key, name: p.name }))
   const product = r.product ? products.find((p) => p.id === r.product) ?? null : null
@@ -104,6 +108,8 @@ export function simRequest(c: SimCreator, r: SimRequest, state: SimState, o: { a
   let gs: GapStepResult | null = null
   let items: WriterItem[] = []
   let rounds = 0
+  let fill: SimResult['fill'] = null
+  const checks: string[] = []
   for (let pass = 0; ; pass++) {
   for (; rounds < 6; rounds++) {
     const ledger = buildLedger({ knowledge: rows, answers, note: r.note, products: c.products.map((p) => ({ id: p.key, name: p.name, offer: p.offer ?? '', knowledge: p.facts.map((f) => ({ field: f.field, value: f.value })) })), targetProductId: product?.id ?? null, offer: '', now: 0 } as never)
@@ -115,7 +121,10 @@ export function simRequest(c: SimCreator, r: SimRequest, state: SimState, o: { a
       closedKeys: [...state.history.filter((h) => ['answered', 'skipped', 'filler'].includes(h.outcome)).map((h) => h.slot_id), ...state.saved.map((s) => s.source_ref.replace(/^asked:/, ''))],
       ...(o.qe ? { qe: { request: { note: r.note, product, referenceUrl: o.qe.referenceUrl ?? null, angle: r.angle ?? null }, objectiveAskedHere: o.qe.objectiveAskedHere === true, nag: o.qe.nag === true, seen: state.history.map((h) => h.wording) } } : {}),
       skip: o.skip === true || skipped, answeredHere: real.length > 0, askedHere: Object.keys(answers).length, answerIds: real.map(([k]) => `answer:${k}`), recentLines, budget: o.budget,
+      ...(o.planCheck ? { floor: finalFloorWords(o.planCheck.targetSeconds ?? 60), usedLately: state.scripts.slice(0, 3).flatMap((s) => s.lines), leads3: recentLeadIds(state.scripts.map((x) => x.lead)) } : {}),
     })
+    if (fill === null && gs.fill) fill = gs.fill
+    if (gs.check) checks.push(gs.check)
     if (gs.plan.action !== 'ask') break
     for (const q of gs.plan.questions) {
       const a = o.skip ? null : answer(q, c, r)
@@ -124,7 +133,7 @@ export function simRequest(c: SimCreator, r: SimRequest, state: SimState, o: { a
       asked.push({ round: rounds, key: q.key, kind: q.kind, question: q.question, answered: !!a, quick: !!q.quick?.length, tier: gs.plan.qe_tier ?? null })
     }
   }
-  const base = { asked, rounds, gap: gs!.gap, allowRepeats: gs!.allowRepeats, items, planCuts: gs!.beatPlan.cuts ?? null }
+  const base = { fill, plan_checks: checks, asked, rounds, gap: gs!.gap, allowRepeats: gs!.allowRepeats, items, planCuts: gs!.beatPlan.cuts ?? null }
   // Her real answers are saved, linked to the question that asked them.
   const saveAnswers = () => { for (const [k, v] of Object.entries(answers)) if (!metaInstruction(v)) state.saved.push({ id: `${c.key}-a${state.saved.length}`, text: v, source_ref: `asked:${k}` }) }
   if (gs!.plan.action !== 'write') {

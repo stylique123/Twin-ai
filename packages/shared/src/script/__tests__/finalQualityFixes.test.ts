@@ -202,8 +202,8 @@ describe('7. reference format (C14) in the plan', () => {
   })
   it('edge: the format comes from the request and the reference structure, to the gap step and the plan', () => {
     expect(EDGE).toContain("fwFormat = requestFormat(reference_note, JSON.stringify((ref as { structure?: unknown } | null)?.structure ?? ''))")
-    expect(EDGE).toContain("noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat })")
-    expect(EDGE).toContain('buildBeatPlan(foItems, { format: fwFormat,')
+    expect(EDGE).toContain("noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3 })")
+    expect(EDGE).toContain('buildBeatPlan(foItems, { format: fwFormat, reference: fwReference,')
   })
 })
 

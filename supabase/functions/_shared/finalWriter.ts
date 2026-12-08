@@ -403,6 +403,15 @@ export interface GapStepInput {
   noOffer?: boolean
   /** QE v2 (final path, QUESTION_ENGINE_V2 not off): the request picture, the objective rule and the nag guard. Absent, nothing changes. */
   qe?: QeStepInput
+  /** Owner, 8 Dec: the length floor of the requested length (finalFloorWords). Given, the plan is FILLED from her own lines
+   *  before any question, and checked (off-request, reused story, too thin, under the floor) BEFORE the writing call. */
+  floor?: number
+  /** Spoken lines of her last 3 scripts: never used to fill. */
+  usedLately?: readonly string[]
+  /** Stories that led her last 3 scripts: never used to fill, and a plan led by one is asked about before writing. */
+  leads3?: ReadonlySet<string>
+  /** The reference read (beats, hook promise, format), loaded before the plan. */
+  reference?: PlanReference | null
 }
 export interface GapStepResult {
   sel: StorySelection; plan: FinalPlan; flow: FlowState
@@ -423,6 +432,10 @@ export interface GapStepResult {
   questionsLeft: number
   /** QE v2: the one picture of this request (design 5), for the outside picker and the writer. */
   picture?: RequestPicture
+  /** The fill step (floor given): plan words before and after her own fitting lines were added. */
+  fill?: { before: number; after: number; added: number }
+  /** The plan check (floor given): why the plan was asked about before writing, or null. */
+  check?: FinalAskReason | null
 }
 /** A second, clearer wording of the request's own question, asked once when her first answer did not answer it. */
 export function requestReask(req: FoRequest, need: RequestNeed): FoQuestion | null {
@@ -522,11 +535,19 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   const gap = need && !answered ? need : null
   // ── THE PLAN, ONCE: the same plan the writing call is given.
   const budget = i.budget ?? { words: 140, min: 119, max: 154 }
-  const build = (allowRepeats: boolean, anyTopic = false) => buildBeatPlan(i.items, { format: i.format ?? null, sel, storyOf, note, product: i.req.product ?? (anyTopic && (i.products ?? []).length === 1 ? i.products![0]! : null), products: i.products, goal: i.req.goal ?? null, recentLines: i.recentLines, answerIds: i.answerIds, budget, noOffer: i.noOffer, allowRepeats, anyTopic })
+  const build = (allowRepeats: boolean, anyTopic = false) => buildBeatPlan(i.items, { format: i.format ?? i.reference?.format ?? null, reference: i.reference ?? null, sel, storyOf, note, product: i.req.product ?? (anyTopic && (i.products ?? []).length === 1 ? i.products![0]! : null), products: i.products, goal: i.req.goal ?? null, recentLines: i.recentLines, answerIds: i.answerIds, budget, noOffer: i.noOffer, allowRepeats, anyTopic })
   // THE ONE COUNT: the plan as it will be said (after the finish step names the product once), so no later step can make it shorter.
   const countOf = (p: BeatPlan) => finalScriptThin(finishScript(scriptFromPlan(p), p, { productName: (i.products ?? []).find((x) => x.id === (p.product ?? i.req.product?.id))?.name ?? null, note, productNames: names }).beats)
+  // FILL BEFORE ASKING (owner, 8 Dec): under the floor, more of her own lines that fit the request go in first.
+  const fillTo = (p: BeatPlan) => (i.floor ? fillPlan(p, i.items, { note, floor: i.floor, usedLately: i.usedLately, leads3: i.leads3, products: i.products, format: i.format ?? i.reference?.format ?? null }) : { plan: p, added: 0 })
   let beatPlan = build(false)
+  const wordsBefore = i.floor ? countOf(beatPlan).words : 0
+  const filled0 = fillTo(beatPlan)
+  // The fill is kept only when the plan, as it will be said (after the finish step), is longer for it.
+  const filled = filled0.added && countOf(filled0.plan).words > wordsBefore ? filled0 : { plan: beatPlan, added: 0 }
+  beatPlan = filled.plan
   let count = countOf(beatPlan)
+  const fill = i.floor ? { before: wordsBefore, after: count.words, added: filled.added } : undefined
   const own = beatPlan.beats.filter((b) => b.role !== 'product' && b.role !== 'cta')
   const under = count.thin
   const thin = !under && count.words < FINAL_ENOUGH_WORDS
@@ -576,7 +597,7 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // on the first round only, never under the nag guard. Neither when the objective card was on screen.
   const qeTier = i.qe ? questionTier({ lead: !!lead, planWords: count.words }) : null
   const picture = i.qe ? requestPicture({ ...i.qe.request, lead, herTexts: [...i.items.filter((it) => !it.profile && it.id !== 'note' && it.origin !== 'product_fact' && it.origin !== 'offer').map((it) => it.text), ...savedAnswers] }) : undefined
-  const base = { sel, flow, storyOf, lead, gap, ...(picture ? { picture } : {}) }
+  const base = { sel, flow, storyOf, lead, gap, ...(picture ? { picture } : {}), ...(fill ? { fill } : {}) }
   if (i.qe && picture && left > 0) {
     const p = picture
     const seen = [...(i.qe.seen ?? []), ...qs.map((q) => q.question)]
@@ -594,15 +615,27 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
       if (i.qe.nag) askNow = false
     }
   }
-  if (i.qe?.objectiveAskedHere) askNow = false
+  // CHECK THE PLAN, NOT THE SCRIPT (owner, 8 Dec): the checks the after-check ran on the written script (off-request, a
+  // story one of her last 3 scripts led on, too thin, under the floor after the fill) run here, on the plan, before the
+  // writing call. A question asked here costs no paid call and no refund. The after-check stays only as a safety net.
+  let check: FinalAskReason | null = null
+  if (i.floor != null && !askNow && left > 0) {
+    check = finalAfterCheckAsk({ words: count.words, thin: count.thin, offRequest: !!beatPlan.unanswered, floor: i.floor, mayAsk: finalMayAsk({ skip: i.skip, askedHere }), leadReused: !!beatPlan.lead && !!i.leads3?.has(beatPlan.lead), repeats: scriptRepeatsRecent(scriptFromPlan(beatPlan), i.recentLines ?? []) })
+    const q = check ? finalAfterCheckQuestion(check, i.req, lead, { askedKeys: [...asked, ...askedAsks], picture: picture ?? null, items: i.items, productNames: names, seen: i.qe?.seen }) : null
+    if (q && !asked.has(q.key) && !sameAsk(q)) { qs.splice(0, qs.length, q); askNow = true; nAsk = 1 }
+    else check = null
+  }
+  if (i.qe?.objectiveAskedHere) { askNow = false; check = null }
   if (askNow) {
     const tier: 'deepen' | 'gaps' | 'first_story' = /^mn:fo:piece:/.test(qs[0]!.key) ? 'deepen' : /^mn:fo:(?:story|product):/.test(qs[0]!.key) && !gap ? 'first_story' : 'gaps'
-    return { ...base, plan: { action: 'ask', tier, story: lead?.id ?? null, questions: qs.slice(0, nAsk), ...(qeTier ? { qe_tier: qeTier } : {}) }, planWords: count.words, planSentences: count.sentences ?? 0, beatPlan, allowRepeats: false, questionsLeft: left - Math.min(nAsk, qs.length) }
+    return { ...base, ...(i.floor != null ? { check } : {}), plan: { action: 'ask', tier, story: lead?.id ?? null, questions: qs.slice(0, nAsk), ...(qeTier ? { qe_tier: qeTier } : {}) }, planWords: count.words, planSentences: count.sentences ?? 0, beatPlan, allowRepeats: false, questionsLeft: left - Math.min(nAsk, qs.length) }
   }
   // ── NO QUESTION LEFT: the repeat check gives way before anything is left short.
   let allowRepeats = false
   if (under) {
-    const relaxed = build(true)
+    const r0 = build(true)
+    const rf = fillTo(r0)
+    const relaxed = rf.added && countOf(rf.plan).words > countOf(r0).words ? rf.plan : r0
     const c2 = countOf(relaxed)
     if (c2.words > count.words) { beatPlan = relaxed; count = c2; allowRepeats = true }
   }
@@ -914,8 +947,8 @@ export function answerSentence(text: string, key: unknown = ''): string {
 
 // ── 5. THE BEAT PLAN ───────────────────────────────────────────────────────
 export type PlanRole = 'lead' | 'answer' | 'support' | 'fact' | 'opinion' | 'product' | 'cta'
-export interface PlanBeat { n: number; role: PlanRole; source: string; ref: string; origin: string; text: string; /** The story this beat belongs to (lead or support), if any. */ story?: string | null; /** Always in the script (lead story and her answers); the rest fill the length. */ must: boolean }
-export interface BeatPlan { /** What the cutting rules left out, counted at the plan (nothing cuts after it). */ cuts?: { repeat: number; off_topic: number; wrong_product: number; rejected_answer: number }; beats: PlanBeat[]; words: number; budget: { words: number; min: number; max: number }; lead: string | null; support: string | null; /** The product this script is about (its facts, its offer). */ product?: string | null; /** The request asks a question her material does not answer: the script says nothing about it. */ unanswered?: string | null }
+export interface PlanBeat { n: number; role: PlanRole; source: string; ref: string; origin: string; text: string; /** The story this beat belongs to (lead or support), if any. */ story?: string | null; /** Always in the script (lead story and her answers); the rest fill the length. */ must: boolean; /** A list-shaped plan (the reference is a list): this beat's place in the list, from 1. */ item?: number; /** Added by the fill step (her own line that fits the request, to reach the length floor). */ filled?: boolean }
+export interface BeatPlan { /** What the cutting rules left out, counted at the plan (nothing cuts after it). */ cuts?: { repeat: number; off_topic: number; wrong_product: number; rejected_answer: number }; beats: PlanBeat[]; words: number; budget: { words: number; min: number; max: number }; lead: string | null; support: string | null; /** The product this script is about (its facts, its offer). */ product?: string | null; /** The request asks a question her material does not answer: the script says nothing about it. */ unanswered?: string | null; /** Owner, 8 Dec: the shape the reference read gave the plan (a list reference: a list-shaped plan). */ shape?: 'list' | 'story' | null; /** The promise the reference's hook makes (from the reference read), for the writer. */ hookPromise?: string | null }
 const SENT = /(?<=[.!?])\s+/
 const wc = (t: string) => String(t ?? '').replace(/\bhttps?:\/\/\S+/g, ' ').split(/\s+/).filter(Boolean).length
 /** Her sentences as beats: a fragment under four words joins the sentence before it. */
@@ -954,6 +987,8 @@ export interface BeatPlanOpts {
   anyTopic?: boolean
   /** C14: the requested format (mistakes list, things I wish I knew, confession). Her lines that carry it come right after her story. */
   format?: FinalFormat | null
+  /** Owner, 8 Dec: the reference read (beats, hook promise, format), loaded BEFORE the plan, so the plan follows the reference's format. */
+  reference?: PlanReference | null
 }
 const TIC = /^(?:in my experience|honestly|mind you|to be fair),\s*/i
 /** Her steps for doing something ("To repot a root-bound plant: first …, then …", "When a client pays late: send …", "The first lesson plan: find middle C, …"). */
@@ -1099,7 +1134,7 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
     cuts.off_topic += factPool.filter((it) => fits(it) && stepsOut(it)).length
     cuts.off_topic += factPool.filter((it) => !fits(it)).length
     cuts.repeat += factPool.filter((it) => fits(it) && said(it.text)).length
-    const fmt = opts.format ?? null
+    const fmt = opts.format ?? opts.reference?.format ?? null
     const facts = factPool.filter((it) => fits(it) && !said(it.text) && !stepsOut(it))
       .sort((a, b) => Number(formatLine(b.text, fmt)) - Number(formatLine(a.text, fmt)) || overlap(b.text, note) - overlap(a.text, note) || a.id.localeCompare(b.id))
     // NO FACT DUMP: a fact that shares two or more of the request's words is about it. Of those that share only one, at most two are told.
@@ -1154,7 +1189,31 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
   // action. No line of her story is moved behind the product any more: a
   // story's last line said after the specs read as an orphan ("Slowly, it came
   // right." in compare-7 request 31), and a setup must come before what follows it.
-  const ordered = beats.map((b, i) => ({ b, i })).sort((x, y) => x.b.g - y.b.g || x.i - y.i).map(({ b }, i) => { const { g: _g, ...rest } = b; return { ...rest, n: i + 1 } as PlanBeat })
+  // A LIST REFERENCE (owner, 8 Dec: reference before plan): the plan is a list. Her lines that carry the list's own beat (a mistake,
+  // a lesson) are its items, said first and numbered in order; her story follows as the context of the list, then the product and the offer.
+  const shape = opts.reference?.shape ?? null
+  const fmtL = opts.format ?? opts.reference?.format ?? null
+  // Her own list line ("The mistakes I see in small shop inboxes. Answering from personal accounts. No saved replies.") is said as
+  // the list: its first sentence introduces it, each following sentence of hers is one item. Her words only, split at her full stops.
+  const LIST_INTRO = /\b(?:mistakes?|errors?|things|ways|reasons|tips|steps|signs|rules|lessons|myths|setups?|kinds|types)\b/i
+  const FORMAT_INTRO: Record<FinalFormat, RegExp> = { mistakes: /\b(?:mistakes?|errors?|wrong)\b/i, wish_knew: /\b(?:wish|lessons?|learn\w*|things)\b/i, confession: /\b(?:confess\w*|admit\w*|truth|never told)\b/i }
+  let listSplit = false
+  type B = PlanBeat & { g: G; intro?: boolean }
+  const split: B[] = []
+  for (const b of beats as B[]) {
+    const ss = b.text.split(SENT).map((x) => x.trim()).filter(Boolean)
+    if (!listSplit && shape === 'list' && (b.role === 'fact' || b.role === 'opinion') && ss.length >= 3 && LIST_INTRO.test(ss[0]!) && (!fmtL || FORMAT_INTRO[fmtL].test(ss[0]!)) && ss.slice(1).every((x) => wc(x) <= 12)) {
+      listSplit = true
+      split.push({ ...b, text: ss[0]!, intro: true })
+      for (const x of ss.slice(1)) split.push({ ...b, text: x, item: -1 })
+    } else split.push(b)
+  }
+  const isItem = (b: B) => shape === 'list' && b.role !== 'product' && b.role !== 'cta' && !b.intro && (b.item === -1 || formatLine(b.text, fmtL ?? 'mistakes') || listOrdinal(b.text) != null)
+  const listItems = shape === 'list' ? split.filter(isItem).length : 0
+  const gOf = (b: B) => (listItems >= 2 ? (b.intro || isItem(b) ? -1 : b.g) : b.g)
+  const src = listItems >= 2 ? split : (beats as B[])
+  const ordered = src.map((b, i) => ({ b, i })).sort((x, y) => gOf(x.b) - gOf(y.b) || x.i - y.i).map(({ b }, i) => { const { g: _g, intro: _in, item: _it, ...rest } = b; return { ...rest, n: i + 1 } as PlanBeat })
+  if (listItems >= 2) { let k = 0; src.map((b, i) => ({ b, i })).sort((x, y) => gOf(x.b) - gOf(y.b) || x.i - y.i).forEach(({ b }, i) => { if (isItem(b)) ordered[i]!.item = ++k }) }
   // A spoken aside ("mind you") is said once per script; a later one goes, and its commas close up properly.
   const ASIDE = /,\s*(mind you|you know|to be fair|as it does|as ever)\s*(,|(?=[.!?]$))/gi
   const asides = new Set<string>()
@@ -1171,7 +1230,7 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
   let tic = false
   for (const b of ordered) if (TIC.test(b.text)) { if (tic) { const rest = b.text.replace(TIC, ''); b.text = rest.charAt(0).toUpperCase() + rest.slice(1) } tic = true }
   const names = prods.map((p) => p.name)
-  return { cuts, beats: ordered, words: ordered.reduce((n, b) => n + wc(b.text), 0), budget: opts.budget, lead: lead?.id ?? null, support: sup?.id ?? null, product: targetId, unanswered: items.some((it) => usable(it) && it.origin === 'her_answer' && (storyOf(it.id) === thisRequest || it.id.includes(`mn:fo:${thisRequest}`))) ? null : requestUnanswered(note, items, names) ?? requestFormatGap(note, items)?.noun ?? null }
+  return { ...(opts.reference ? { shape: listItems >= 2 ? 'list' as const : shape === 'list' ? null : shape, hookPromise: opts.reference.hookPromise } : {}), cuts, beats: ordered, words: ordered.reduce((n, b) => n + wc(b.text), 0), budget: opts.budget, lead: lead?.id ?? null, support: sup?.id ?? null, product: targetId, unanswered: items.some((it) => usable(it) && it.origin === 'her_answer' && (storyOf(it.id) === thisRequest || it.id.includes(`mn:fo:${thisRequest}`))) ? null : requestUnanswered(note, items, names) ?? requestFormatGap(note, items)?.noun ?? null }
 }
 
 /** The plan, as the writer is told it. */
@@ -1181,7 +1240,9 @@ export function renderBeatPlan(plan: BeatPlan): string {
   const target = Math.max(plan.budget.min, Math.min(plan.budget.words, Math.round(plan.words * 1.15)))
   return [
     'BEAT PLAN. This is the content of the script, built from her own words, in order. You do not choose what is said; you make it sound like her, speaking.',
-    ...plan.beats.map((b) => `${b.n}. [${b.ref}] (${role[b.role]}) "${b.text}"`),
+    ...plan.beats.map((b) => `${b.n}. [${b.ref}] (${role[b.role]}${b.item ? `, item ${b.item}` : ''}) "${b.text}"`),
+    ...(plan.shape === 'list' ? [`FORMAT (from the reference): a list. Beats marked "item k" are the list's items, said in this order, each as its own beat.`] : []),
+    ...(plan.hookPromise ? [`THE REFERENCE'S HOOK PROMISE: ${plan.hookPromise}. The first beat keeps that promise with her own line.`] : []),
     'HOW TO WRITE IT:',
     '- One script beat per planned beat, in this order. You may join two short neighbours into one beat, and move a beat only when the story reads better for it.',
     '- Each beat says what its planned text says, in her spoken voice: turn a fragment into a full sentence, add connecting words, vary the rhythm. Keep every number, name, time and feeling exactly as planned.',
@@ -2741,4 +2802,93 @@ export function hookType(h: string): HookType {
   if (OUTCOME.test(t)) return 'outcome'
   if (CONTRAST.test(t)) return 'contrast'
   return 'curiosity'
+}
+
+// ── OWNER, 8 DEC (revisions to the quality fixes): reference before plan, fill before asking, check the plan ─────
+/** The reference read the plan follows: its beats, the promise its hook makes, its format, and whether it is a list. */
+export interface PlanReference { format: FinalFormat | null; shape: 'list' | 'story' | null; count: number | null; hookPromise: string | null; beats: string[] }
+const REF_NUM: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
+const REF_LIST = /\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\s+(?:\w+\s+)?(?:things|mistakes|ways|reasons|tips|steps|signs|rules|lessons|myths|errors)\b|\b(?:mistakes|tips|lessons|things i wish)\b[^.]*\blist\b|\blist(?:icle)?\b|\bcountdown\b|\btop \d+\b/i
+const REF_COUNT = /\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\s+(?:\w+\s+)?(?:things|mistakes|ways|reasons|tips|steps|signs|rules|lessons|myths|errors)\b/i
+const REF_ITEM = /^\s*(?:#?\d{1,2}[.):]|(?:mistake|tip|lesson|reason|step|sign|rule|number)\s*(?:#?\d{1,2}|one|two|three|four|five)\b|(?:first|second|third|fourth|fifth|next|last|final)(?:ly)?\b)/i
+/**
+ * THE REFERENCE READ, LOADED BEFORE THE PLAN. `structure` is the reference's analysed structure (transcripts.structure:
+ * format_label, beats, and a hook promise when the read carries one). Nothing here is a claim about her: only the shape
+ * of the video she is adapting. Null fields when the read does not say.
+ */
+export function referenceReadForPlan(structure: unknown, note: unknown = ''): PlanReference | null {
+  const st = structure && typeof structure === 'object' && !Array.isArray(structure) ? structure as Record<string, unknown> : null
+  const label = typeof st?.format_label === 'string' ? st.format_label.trim() : ''
+  const beats = Array.isArray(st?.beats) ? (st!.beats as unknown[]).map((b) => (b && typeof b === 'object' ? String((b as { beat?: unknown }).beat ?? '') : typeof b === 'string' ? b : '').trim()).filter(Boolean) : []
+  const mech = st?.mechanism && typeof st.mechanism === 'object' ? st.mechanism as Record<string, unknown> : null
+  const promise0 = [st?.hook_promise, mech?.hook_promise, st?.hook].find((x) => typeof x === 'string' && x.trim()) as string | undefined
+  const hookPromise = promise0?.trim() || beats[0] || null
+  const noteS = String(note ?? '')
+  if (!st && !noteS.trim()) return null
+  const text = [label, ...beats].join('. ')
+  const format = requestFormat(noteS, text)
+  const m = REF_LIST.exec(`${label} ${noteS} ${promise0 ?? ''}`)
+  const enumCount = mech?.enumeration && typeof mech.enumeration === 'object' ? Number((mech.enumeration as { count?: unknown }).count) : NaN
+  const cm = REF_COUNT.exec(`${label} ${promise0 ?? ''} ${noteS}`)
+  const count = Number.isInteger(enumCount) && enumCount >= 2 ? enumCount : cm?.[1] ? (REF_NUM[cm[1].toLowerCase()] ?? (Number(cm[1]) || null)) : null
+  const itemBeats = beats.filter((b) => REF_ITEM.test(b)).length
+  const list = !!m || itemBeats >= 2 || count != null
+  return { format, shape: list ? 'list' : beats.length ? 'story' : null, count, hookPromise, beats }
+}
+
+/**
+ * FILL BEFORE ASKING (owner, 8 Dec). A plan under the length floor first takes more of her OWN lines that fit the
+ * request: other stories, her answers, product facts, her views. Ranked by fit to the request; never a line one of her
+ * last 3 scripts said, never a story that led one of them, never another product's line. Nothing is written by a model.
+ */
+export function fillPlan(plan: BeatPlan, items: readonly WriterItem[], o: { note: string; floor: number; usedLately?: readonly string[]; leads3?: ReadonlySet<string>; products?: ReadonlyArray<{ id: string; name: string }>; format?: FinalFormat | null }): { plan: BeatPlan; added: number } {
+  if (plan.words >= o.floor || !plan.beats.some((b) => b.role !== 'cta')) return { plan, added: 0 }
+  const prods = o.products ?? []
+  const names = prods.map((p) => p.name)
+  const target = plan.product ?? null
+  const allowedIds = allowedProducts(target, o.note, prods)
+  const inPlan = new Set(plan.beats.map((b) => b.source))
+  const said = recentSaid(o.usedLately ?? [])
+  const planSents = plan.beats.flatMap((b) => b.text.split(SENT))
+  const thisRequest = foSlug(o.note)
+  const productLines = plan.beats.filter((b) => b.role === 'product').length
+  const story = (it: WriterItem) => it.origin === 'her_story'
+  const pool = items.filter((it) => {
+    if ((it.layer !== 'fact' && !it.opinion) || it.profile || it.id === 'note' || !it.text.trim() || inPlan.has(it.id) || metaInstruction(it.text)) return false
+    if (it.origin === 'offer' || it.origin === 'urgency') return false
+    if (it.origin === 'product_fact') return !!target && it.productId === target && productLines < FINAL_PRODUCT_LINES
+    if (!['her_story', 'her_fact', 'her_answer'].includes(String(it.origin)) && !it.opinion) return false
+    // An answer to another story's question, or to another request's own question, belongs there.
+    if (/(?:^|:)mn:fo:piece:/.test(it.id)) return false
+    const rq = /(?:^|:)mn:fo:request:([^:]+)/.exec(it.id)
+    if (rq && rq[1] !== thisRequest) return false
+    if (rq && !answerFitsRequest(o.note, it.text, names)) return false
+    if (!productAllowed(it, allowedIds, prods)) return false
+    if (o.leads3?.has(it.id) || said(it.text)) return false
+    if (planSents.some((s) => nearDuplicate(s, it.text)) || (story(it) && plan.beats.some((b) => (b.role === 'lead' || b.role === 'support') && overlap(it.text, b.text) >= 0.6))) return false
+    return fitsTopic(it.text, o.note, names) || formatLine(it.text, o.format) || (!!target && (it.productId === target || namedProducts(it.text, prods).includes(target)))
+  })
+  const fit = (it: WriterItem) => overlap(it.text, o.note) + (formatLine(it.text, o.format) ? 1 : 0) + (it.origin === 'product_fact' ? -0.5 : 0)
+  const ranked = [...pool].sort((a, b) => fit(b) - fit(a) || a.id.localeCompare(b.id))
+  const beats = plan.beats.map((b) => ({ ...b }))
+  let words = plan.words
+  let added = 0
+  let pl = productLines
+  const prodName = prods.find((p) => p.id === target)?.name ?? ''
+  for (const it of ranked) {
+    if (words >= o.floor) break
+    const isProd = it.origin === 'product_fact'
+    if (isProd && pl >= FINAL_PRODUCT_LINES) continue
+    const t0 = (isProd ? sayableProductFact(it.text, prodName, it.field) : cleanHerText(it.text)).trim()
+    const text = /[.!?]$/.test(t0) || !t0 ? t0 : `${t0}.`
+    if (!text.trim() || words + wc(text) > Math.max(plan.budget.max, o.floor + 20)) continue
+    const beat: PlanBeat = { n: 0, role: isProd ? 'product' : story(it) ? 'support' : it.opinion ? 'opinion' : 'fact', source: it.id, ref: it.ref, origin: String(it.origin ?? ''), text, story: story(it) ? it.id : null, must: false, filled: true }
+    // Her point goes before the product block; a product fact joins the product block; the call to action stays last.
+    const at = isProd ? beats.findIndex((b) => b.role === 'cta') : beats.findIndex((b) => b.role === 'product' || b.role === 'cta')
+    beats.splice(at < 0 ? beats.length : at, 0, beat)
+    words += wc(text); added++; if (isProd) pl++
+  }
+  if (!added) return { plan, added: 0 }
+  beats.forEach((b, k) => { b.n = k + 1 })
+  return { plan: { ...plan, beats, words }, added }
 }

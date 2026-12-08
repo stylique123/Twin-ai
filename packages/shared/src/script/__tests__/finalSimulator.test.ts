@@ -287,8 +287,8 @@ describe('Phase 2 on the edge: plan once, ask up to 3, never a dead end', () => 
   const EDGE = readFileSync(new URL('../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
   it('the plan counted at the question step is the plan that is written', () => {
     expect(EDGE).toContain('fwGapPlan = gs.beatPlan')
-    expect(EDGE).toContain('fwPlan = fwGapPlanOk ? fwGapPlan : buildBeatPlan(foItems, { format: fwFormat, allowRepeats: fwAllowRepeats, anyTopic: fwOffTopic, sel: fwSel,')
-    expect(EDGE).toContain("askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat })")
+    expect(EDGE).toContain('fwPlan = fwGapPlanOk ? fwGapPlan : buildBeatPlan(foItems, { format: fwFormat, reference: fwReference, allowRepeats: fwAllowRepeats, anyTopic: fwOffTopic, sel: fwSel,')
+    expect(EDGE).toContain("askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3 })")
   })
   it('a request is asked up to 3 questions over its rounds, and the count travels with the question', () => {
     expect(EDGE).toContain("fwAskedHere = Math.min(9, Math.max(foAnsHere.length, Number((body as { fo_asked?: unknown }).fo_asked) || 0))")
