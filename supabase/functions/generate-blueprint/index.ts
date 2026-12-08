@@ -114,7 +114,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { finalWriterOn, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { finalWriterOn, writerOldAllowed, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -7250,8 +7250,11 @@ async function handle(req: Request): Promise<Response> {
   // writer on one request, so both sides of a blind pack run without the owner
   // flipping the flag. It can only turn the new writers OFF, never on, and is
   // read only where the flags already apply (trialOn), so it does nothing for
-  // a real creator.
-  const writerOld = (): boolean => trialOn && (body as { writer?: unknown }).writer === 'old'
+  // a real creator — except while FINAL_WRITER=all, when a real creator may
+  // ask for it too (the rollback).
+  // FINAL_WRITER=all: the final writer (and QE v2 on its path) for every
+  // creator; trialOn is not changed, so no other trial-only feature turns on.
+  const writerOld = (): boolean => writerOldAllowed(Deno.env.get('FINAL_WRITER'), trialOn, (body as { writer?: unknown }).writer)
   const finalNow = (): boolean => finalWriterOn(Deno.env.get('FINAL_WRITER'), trialOn) && !writerOld()
   const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn) && !writerOld())
   // Final writer: the stories that led her recent scripts (rotation at the story choice).

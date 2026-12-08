@@ -30,10 +30,11 @@ describe('the visual hook survives the normaliser', () => {
 })
 
 describe('the card reaches the creator', () => {
-  it('renders at BOTH hook-picker surfaces, not one', () => {
-    expect((SRC.match(/\{visualHook && \(/g) ?? []).length).toBe(2)
-    expect((SRC.match(/\{visualHook\.openingFrame\}/g) ?? []).length).toBe(2)
-    expect((SRC.match(/\{visualHook\.whyItInterrupts\}/g) ?? []).length).toBe(2)
+  // The Script board (2026 redesign) renders ONE responsive layout, so each surface is mounted once.
+  it('renders at the hook picker', () => {
+    expect((SRC.match(/\{visualHook && \(/g) ?? []).length).toBe(1)
+    expect((SRC.match(/\{visualHook\.openingFrame\}/g) ?? []).length).toBe(1)
+    expect((SRC.match(/\{visualHook\.whyItInterrupts\}/g) ?? []).length).toBe(1)
   })
 
   // ⚖️ ABSENT IS NOT EMPTY. 37 of 41 generations predate the field, and those

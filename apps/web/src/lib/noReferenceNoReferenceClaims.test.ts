@@ -39,22 +39,23 @@ describe('the predicate asks the only field that distinguishes the two', () => {
 })
 
 describe('no reference, no claims about a reference', () => {
-  it('the fidelity chip is gated, not rendered on its own value', () => {
+  it('the reference line is gated, not rendered on fidelity', () => {
     // ⚠️ GATING ON `fidelity` WOULD HAVE FIXED NOTHING: it is defaulted to
     // 'close' on all four referenceless runs, so it is always truthy.
-    const chip = CODE.indexOf("'Close to the reference'")
+    // The Script board replaced the fidelity chip with "From a video you liked".
+    const chip = CODE.indexOf('From a video you liked')
     expect(chip).toBeGreaterThan(-1)
-    const gate = CODE.lastIndexOf('hasReference && (', chip)
+    const gate = CODE.lastIndexOf('hasReference && ', chip)
     expect(gate, 'the chip must sit inside a hasReference gate').toBeGreaterThan(-1)
   })
 
   it('every CreativeTransfer mount is gated', () => {
     const mounts = CODE.split('<CreativeTransfer').length - 1
-    expect(mounts, 'both mounts still exist').toBe(2)
+    expect(mounts, 'the mount still exists').toBe(1)
     const gated = CODE.split('{hasReference && <CreativeTransfer').length - 1
     // ⚠️ BOTH, NOT ONE. Two mounts, and gating either alone leaves the panel
     // reachable on the other tab.
-    expect(gated).toBe(2)
+    expect(gated).toBe(1)
   })
 
   it('hasReference comes from the shared predicate, not a local re-spelling', () => {

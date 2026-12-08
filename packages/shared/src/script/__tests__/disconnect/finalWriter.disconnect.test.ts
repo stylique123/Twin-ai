@@ -7,15 +7,15 @@
 //     writer's optional inputs (angle, supportId) are absent.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { finalWriterOn } from '../../finalWriter'
+import { finalWriterOn, writerOldAllowed } from '../../finalWriter'
 import { factsOnlyWriterOn, finalCheck, relevantItems, planAskFirst, renderFactsOnlyBlock, type WriterItem } from '../../factsOnly'
 import { renderWriterLoop } from '../../planner/writerLoop'
 const EDGE = readFileSync(new URL('../../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
 const WORKER = readFileSync(new URL('../../../../../../worker/src/jobs/inventionRecheck.ts', import.meta.url), 'utf8')
 
 describe('FINAL_WRITER: the old path is untouched when it is off', () => {
-  it('a real creator (not a test account) never gets it, whatever the env says', () => {
-    for (const flag of ['on', 'ON', 'true', '1', ' on ', undefined, null, '']) expect(finalWriterOn(flag, false)).toBe(false)
+  it('a real creator (not a test account) never gets it unless the env says exactly all', () => {
+    for (const flag of ['on', 'ON', 'true', '1', ' on ', 'ALL', 'All', 'everyone', undefined, null, '']) expect(finalWriterOn(flag, false)).toBe(false)
     // …and with it off, the facts-only switch is exactly what it was.
     expect(factsOnlyWriterOn('on', false)).toBe(false)
     expect(factsOnlyWriterOn(undefined, true)).toBe(false)
@@ -23,7 +23,10 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
   it('the edge reads the switch only through finalWriterOn, with trialOn', () => {
     expect(EDGE).toContain("const finalNow = (): boolean => finalWriterOn(Deno.env.get('FINAL_WRITER'), trialOn) && !writerOld()")
     expect(EDGE).toContain("const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn) && !writerOld())")
-    expect(EDGE.match(/Deno\.env\.get\('FINAL_WRITER'\)/g)).toHaveLength(1)
+    expect(EDGE).toContain("const writerOld = (): boolean => writerOldAllowed(Deno.env.get('FINAL_WRITER'), trialOn, (body as { writer?: unknown }).writer)")
+    // Read twice: the switch and the rollback. trialOn itself never reads it, so 'all' turns on no other trial-only feature.
+    expect(EDGE.match(/Deno\.env\.get\('FINAL_WRITER'\)/g)).toHaveLength(2)
+    expect(EDGE).not.toMatch(/trialOn\s*=[^=][^\n]*FINAL_WRITER/)
   })
   it('every final-writer branch on the edge is behind finalNow(): the full list', () => {
     const uses = [
@@ -123,9 +126,9 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(block).toContain('const ckS = checkAgainstPlan(approved.script as Array<Record<string, unknown>>, plan, items, ckOpts)')
     expect(block).not.toContain('JSON.parse(JSON.stringify(approved')
   })
-  it("the per-request writer setting: test accounts only, and it can only turn the new writers OFF", () => {
-    // Read only together with trialOn; a real creator's request body cannot change the writer.
-    expect(EDGE).toContain("const writerOld = (): boolean => trialOn && (body as { writer?: unknown }).writer === 'old'")
+  it("the per-request writer setting: test accounts (or anyone while FINAL_WRITER=all), and it can only turn the new writers OFF", () => {
+    // Read only through writerOldAllowed: trialOn, or the flag 'all'. Off/on keeps a real creator's body from changing the writer.
+    expect(EDGE).toContain("const writerOld = (): boolean => writerOldAllowed(Deno.env.get('FINAL_WRITER'), trialOn, (body as { writer?: unknown }).writer)")
     expect(EDGE.match(/\(body as \{ writer\?: unknown \}\)\.writer/g)).toHaveLength(1)
     // It appears only as `&& !writerOld()` on the two switches: it narrows them, never widens.
     expect(EDGE.match(/writerOld\(\)/g)).toHaveLength(2)

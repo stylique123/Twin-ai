@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
 import {
-  ArrowLeft, Copy, Check, Quote, FileText, Clapperboard,
+  ArrowLeft, Copy, Check,
   Wand2, Send, Loader2, Video, ExternalLink,
-  SlidersHorizontal, BadgeCheck, Link2, MessageSquare, Users,
-  TrendingUp, User, Download, CalendarClock,
+  SlidersHorizontal, BadgeCheck,
+  User, Download, CalendarClock,
 } from 'lucide-react'
 
 // Phase-0 guided publishing: deep-link straight into each platform's uploader.
@@ -46,7 +45,7 @@ import { readTakePointer, clearTakePointer, type SavedTake } from '../lib/savedT
 import WouldYouPostThis from '../components/WouldYouPostThis'
 import { DidYouFilmIt } from '../components/DidYouFilmIt'
 import type { Blueprint, EditProject, EditProjectStatus, EditorOutput, FinishedOutput, OutputBundle, RecordingScript } from '../lib/types'
-import { cameFromAReference, notBilledNotice, shootingNoteAt, hookVarietyNote, isSilentBeat, lengthSentence, measureScriptLength, readVisualHook, shotLabel, stockPhraseNote, stockPhrasesIn , advisoryNote, type AdvisoryFinding, parallelTriadsIn, parallelTriadNote, craftContractNotes, sentenceUniformityNote, compareRuntime, spokenTime, readBeatPlan,
+import { cameFromAReference, notBilledNotice, shootingNoteAt, hookVarietyNote, isSilentBeat, lengthSentence, measureScriptLength, readVisualHook, shotLabel, stockPhraseNote, stockPhrasesIn , advisoryNote, type AdvisoryFinding, parallelTriadsIn, parallelTriadNote, craftContractNotes, sentenceUniformityNote, compareRuntime, spokenTime, readBeatPlan, planSetups,
   // ⚠️ MERGED INTO THE EXISTING BLOCK, NOT ADDED AS A SECOND ONE. Six wiring
   // tests match the FIRST `@twinai/shared` import in this file to prove a card
   // reads a shared helper; a new import above them answered for all six at
@@ -96,13 +95,12 @@ const START_ERROR_TEXT: Record<string, string> = {
 // Library does). Keyed by generation id; module-scoped so it survives route changes.
 const GEN_CACHE: Record<string, Generation> = {}
 import { useAuth } from '../context/AuthContext'
-import { RateThisScript } from '../components/RateThisScript'
+import { supabase } from '../lib/supabase'
 import { CanaryFeedback } from '../components/CanaryFeedback'
 import { TestViewers, useAudienceTest, hookVerdicts, HOOKS_SHOWN } from '../components/TestViewers'
 import type { Generation } from '../lib/types'
 import '../styles/onboarding.css'
 import '../styles/app.css'
-import { EASE } from '../components/motion'
 import { cn } from '../lib/cn'
 
 const MOCK_BLUEPRINT = {
@@ -334,8 +332,14 @@ export default function Result() {
   // gate, see `publishAllowed`.
   const [finished, setFinished] = useState<FinishedOutput | null>(null)
   const [needsApproval, setNeedsApproval] = useState<boolean | null>(null)
-  const [mobileTab, setMobileTab] = useState<'script' | 'strategy' | 'spec' | 'publish'>('script')
-  const [activeTab, setActiveTab] = useState<'strategy' | 'spec' | 'publish'>('strategy')
+  // The Script board: one step open at a time (null = the default for this
+  // script's stage), and the board's own show/hide toggles.
+  const [stepPick, setStepPick] = useState<number | null>(null)
+  const [sceneOpen, setSceneOpen] = useState(-1)
+  const [showScenes, setShowScenes] = useState(false)
+  const [showSources, setShowSources] = useState(false)
+  const [showWhy, setShowWhy] = useState(false)
+  const [showPublish, setShowPublish] = useState(false)
   const [focusOpen, setFocusOpen] = useState(false)
   // On-demand AI thumbnail (parity with the V2 plan): signed URL + busy/error.
   const [thumbUrl, setThumbUrl] = useState<string | null>(null)
@@ -735,9 +739,9 @@ export default function Result() {
     // and left the stored script stale whenever it was not. The effect below
     // reconciles on BOTH the tap and the load, so the order stops mattering.
   }
-  // "Post now" → reveal the posting options (the "Where to post" tab on both layouts).
+  // "Schedule or post" → open step 4 and reveal the posting options.
   const goPost = () => {
-    setActiveTab('publish'); setMobileTab('publish')
+    setStepPick(3); setShowPublish(true)
     setTimeout(() => document.getElementById('post-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
   }
 
@@ -998,175 +1002,481 @@ export default function Result() {
   if (verdict) hookList.sort((x, y) => (verdict.stopped.get(y) ?? -1) - (verdict.stopped.get(x) ?? -1))
   // Before the viewers have scored them, still never more than four to choose from.
   if (!verdict && hookList.length > HOOKS_SHOWN) hookList.length = HOOKS_SHOWN
+  // ── THE SCRIPT BOARD: one step at a time ─────────────────────────────────
+  // Everything below is real data. Where the board shows something Twin has no
+  // field for (filming minutes per place, "hands" direction, what you'll need,
+  // the client's name, view counts) the piece is left out.
+  const filmed = !!(rawTakePath || gen.take_path || gen.edit_path || editProject || finished)
+  const step = stepPick ?? (filmed ? 3 : 0)
+  const goStep = (i: number) => { if (i === 3 && !filmed) return; setStepPick(i); setSceneOpen(-1) }
+  const plan = liveScript ? planSetups(liveScript.scenes) : null
+  const places = plan?.setups ?? []
+  const PLACE_COLOURS = ['#FFB347', '#65E5D8', '#FF8FA4', '#B7AE9F']
+  const placeColour = (setupId: string | null | undefined) => {
+    const i = places.findIndex((p) => p.id === setupId)
+    return i >= 0 ? PLACE_COLOURS[i % PLACE_COLOURS.length] : '#6E675C'
+  }
+  const runSec = liveScript?.total_duration_sec || measureScriptLength(updatedScript).spokenSec
+  const runLabel = runSec > 0 ? `${Math.round(runSec)}-second video` : null
+  const shownHooks = hookList.filter((h) => !(verdict?.hidden.has(h) && h !== chosenHook))
+  const NUM_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+  const numWord = (n: number) => NUM_WORDS[n] ?? String(n)
+  const bestStopped = verdict && audience.test ? Math.max(0, ...shownHooks.map((h) => verdict.stopped.get(h) ?? 0)) : 0
+  const scenes = liveScript?.scenes ?? []
+  const doneStep = [step > 0 || filmed, step > 1 || filmed, filmed, posted]
+  const planRows = [
+    { t: 'Choose how you open', sub: hookText || 'Pick your first line' },
+    { t: 'Read it out loud once', sub: sceneCount > 0 ? `${sceneCount} short scenes${runSec > 0 ? ` · about ${Math.round(runSec)} seconds` : ''}` : 'Your script' },
+    { t: 'Film it', sub: filmed ? 'Filmed' : places.length > 1 ? `${places.length} places` : places.length === 1 ? 'One place' : 'Record or upload a take' },
+    { t: 'Post it', sub: posted ? 'Posted' : finished ? 'Your video is ready to post' : 'Unlocks after you film' },
+  ]
+  const stepHeader = (i: number) => {
+    const d = doneStep[i]
+    const lock = i === 3 && !filmed
+    return (
+      <button type="button" onClick={() => goStep(i)} aria-expanded={false} disabled={lock}
+        className="flex min-h-11 w-full touch-manipulation items-center gap-3 border-0 bg-transparent px-4 py-[15px] text-left font-[inherit] text-cream disabled:cursor-default md:gap-[14px] md:px-[22px] md:py-[18px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-coral">
+        <span className={cn('flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[12px] font-extrabold md:h-[28px] md:w-[28px] md:text-[12.5px]',
+          d ? 'bg-[rgba(101,229,216,0.15)] text-teal' : 'bg-white/[0.06] text-label')}>{d ? '✓' : i + 1}</span>
+        <span className="flex min-w-0 flex-grow flex-col gap-[2px]">
+          <span className="text-[15px] font-[650] md:text-[15.5px]">{planRows[i].t}</span>
+          <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[12.5px] text-label md:text-[13px]">{planRows[i].sub}</span>
+        </span>
+        <span className="text-[12.5px] text-label md:text-[13px]">{lock ? 'Locked' : d ? 'Change' : 'Open'}</span>
+      </button>
+    )
+  }
+  const stepTitle = (i: number, title: string) => (
+    <>
+      <span className="text-[12px] font-bold tracking-[.1em] text-coral-soft">STEP {i + 1} OF 4</span>
+      <h2 className="m-0 mt-[-4px] text-[21px] font-bold tracking-[-0.02em] text-cream md:mt-0 md:text-[24px]">{title}</h2>
+    </>
+  )
+  const sectionCls = 'overflow-hidden rounded-[18px] border border-white/[0.07] bg-card md:rounded-[20px]'
+  const bodyCls = 'sb-pop flex flex-col gap-3 px-4 py-[18px] md:gap-[18px] md:p-6'
+  const recordActions = gateBlocksRecord ? (
+    <span data-testid="record-locked" className="inline-flex items-center gap-1.5 self-start rounded-full border border-amber/40 bg-amber/10 px-3.5 py-2 text-[12px] font-semibold text-amber">
+      <Video className="h-3.5 w-3.5" /> Answer Twin's question to record
+    </span>
+  ) : null
+
   return (
-    <main className="page-glow relative min-h-screen overflow-clip pb-20 leading-[normal] text-sand">
+    <main className="sb relative min-h-[100dvh] overflow-clip leading-[normal] text-cream">
+      <div aria-hidden="true" className="sb-aur1 pointer-events-none absolute left-[-120px] top-[-160px] hidden h-[560px] w-[560px] rounded-full md:block" />
+      <div aria-hidden="true" className="sb-aur2 pointer-events-none absolute right-[-140px] top-[300px] hidden h-[620px] w-[620px] rounded-full md:block" />
+      <div className="relative z-[1] mx-auto flex w-full max-w-[1080px] flex-col gap-0 md:gap-[22px] md:px-14 md:py-12 xl:box-content">
 
-      {/* Hero Header */}
-      <section className="relative">
-        <div className="relative mx-auto max-w-[1136px] px-5 pb-8 pt-8 md:px-14 md:pt-12">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <Link to="/history" className="inline-flex min-h-11 items-center gap-1.5 text-[13.5px] text-label transition-colors">
-              <ArrowLeft className="h-4 w-4" /> Scripts
-            </Link>
-            
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-              {/* ONE clear action per stage, never mixed:
-                  1. finished video → Post now (or the Posted chip). Nothing else.
-                  2. otherwise → Record Script / Upload Take. */}
-              {/* OUTPUT-1: `finished`, not `gen.edit_path`. This asked the
-                  legacy column, so a creator whose editor-v2 render had
-                  finished was offered "Record Script" for a video they had
-                  just watched further down the same page. */}
-              {finished ? (
-                posted ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-teal/40 bg-teal/10 px-3.5 py-2 text-xs font-semibold text-teal">
-                    <Check className="h-3.5 w-3.5" /> Posted
-                  </span>
-                ) : approvalBlock ? (
-                  // APPROVAL-1: the button is DISABLED rather than hidden, and
-                  // the reason is on the page rather than in a tooltip. A
-                  // vanished action reads as a bug; a disabled one with a
-                  // sentence reads as a step they have not taken yet.
-                  <span
-                    className="inline-flex items-center gap-1.5 rounded-full border border-amber/40 bg-amber/10 px-3.5 py-2 text-xs font-semibold text-amber"
-                    title={approvalBlock}
-                  >
-                    <BadgeCheck className="h-3.5 w-3.5" /> Needs approval
-                  </span>
-                ) : (
-                  <button onClick={goPost} className="btn-gradient py-2 text-xs font-semibold">
-                    <Send className="h-3.5 w-3.5" /> Post now
-                  </button>
-                )
-              ) : (
-                gateBlocksRecord ? (
-                  <span data-testid="record-locked" className="inline-flex items-center gap-1.5 rounded-full border border-amber/40 bg-amber/10 px-3.5 py-2 text-xs font-semibold text-amber">
-                    <Video className="h-3.5 w-3.5" /> Answer Twin's question to record
-                  </span>
-                ) : <>
-                  <Link to={`/record/${gen.id}`} className="btn-gradient py-2 text-xs font-semibold"><Video className="h-3.5 w-3.5" /> Record Script</Link>
-                  <Link to={`/record/${gen.id}?mode=upload`} className="btn-ghost py-2 text-xs font-medium"><Wand2 className="h-3.5 w-3.5" /> Upload Take</Link>
-                </>
-              )}
-            </div>
+        <header className="flex flex-col gap-2 px-5 pt-2 md:gap-[10px] md:px-0 md:pt-0">
+          <Link to="/history" className="inline-flex min-h-11 items-center self-start text-[13px] text-label no-underline md:min-h-0">← Scripts</Link>
+          {/* ⚠️ AUDIT 2026-09-30: the title was the internal format label
+              ("Direct Q and A Confessional"). It is her hook — what the video
+              opens on — and the label only stands in when there is none. */}
+          <h1 className="m-0 text-[25px] font-bold leading-[1.15] tracking-[-0.025em] text-cream md:text-[34px] md:tracking-[-0.03em]">
+            {(chosenHook || b.hook_options[0] || '').trim() || b.reference_read.format_label}
+          </h1>
+          <span className="flex flex-wrap items-center gap-x-[10px] gap-y-1 text-[12.5px] text-label md:text-[13.5px]">
+            {runLabel && <span>{runLabel}</span>}
+            {/* ⚠️⚠️ NEVER WITHOUT A REFERENCE. Measured 2026-09-07: all FOUR
+                referenceless generations carry fidelity='close'. */}
+            {hasReference && <>{runLabel && <span className="text-[#3A3A44]">·</span>}<span>From a video you liked</span></>}
+            {isAgency && (
+              <button
+                onClick={toggleApproved}
+                className={cn(
+                  'inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-semibold',
+                  approval === 'current' ? 'border-teal/50 bg-teal/5 text-teal'
+                    : approval === 'none' ? 'border-white/10 text-label'
+                    // Amber, not teal: a stale or unverifiable approval is
+                    // not a green tick.
+                    : 'border-amber/50 bg-amber/5 text-amber'
+                )}
+                title={approval === 'superseded'
+                  ? 'This video changed after it was approved'
+                  : approval === 'unbound'
+                    ? 'Approved before we recorded which version'
+                    : 'Mark approved'}
+              >
+                <BadgeCheck className={cn('h-3.5 w-3.5', approved ? 'text-teal' : 'text-stone')} />
+                {/* THE LABEL CARRIES THE STATE (APPROVAL-1). */}
+                {approval === 'superseded'
+                  ? 'Approved · changed since'
+                  : approval === 'unbound'
+                    ? 'Approved · version unknown'
+                    : approved ? 'Approved' : 'Mark Approved'}
+              </button>
+            )}
+          </span>
+          {/* Phone: the plan as four bars (MScript). */}
+          <div className="mt-[6px] flex gap-[5px] md:hidden">
+            {planRows.map((p, i) => (
+              <button key={i} type="button" onClick={() => goStep(i)} aria-label={p.t}
+                className={cn('h-[5px] flex-1 rounded-[9px] border-0 p-0', doneStep[i] ? 'bg-teal' : i === step ? 'bg-cream' : 'bg-white/[0.07]')} />
+            ))}
           </div>
+        </header>
 
-          {/* ⚠️ ASKED ONLY WHERE THERE IS SOMETHING TO ANSWER ABOUT. A creator
-              still deciding whether to film has not seen the video and cannot
-              say whether they would post it; asking then collects a guess and
-              teaches them to dismiss us. `finished` is the same condition the
-              Post button reads, so the question appears exactly when posting
-              becomes a real choice. */}
-          {finished && <WouldYouPostThis generationId={gen.id} />}
+        {isAgency && <div className="px-5 pt-[14px] md:px-0 md:pt-0"><ClientApprovalCard gen={gen} /></div>}
 
-          {/* ⚠️ A DIFFERENT QUESTION AT A DIFFERENT MOMENT, AND THE PAIR IS THE
-              POINT. `WouldYouPostThis` asks what she INTENDS the moment the
-              script is finished; this asks what she DID, and only once enough
-              time has passed that an answer is possible. Asking "did you film
-              it" at the end of the build would record "not yet" as "declined"
-              and manufacture the negative signal it exists to measure.
+        {/* ⚠️ WE DID NOT CHARGE YOU, AND NOBODY EVER SAID SO. `credits_spent: 0`
+            had zero readers in this app; it is shown on the screen a creator
+            lands on after the wait. */}
+        {notBilledNotice(b ? { credits_spent: gen.credits_spent, script: b.script } : null) && (
+          <div className="mx-5 mt-[14px] rounded-[16px] border border-amber/30 bg-[rgba(255,179,71,0.07)] px-[18px] py-[14px] md:mx-0 md:mt-0">
+            <p className="text-[13.5px] text-cream">
+              {notBilledNotice({ credits_spent: gen.credits_spent, script: b.script })}
+            </p>
+          </div>
+        )}
 
-              ⚖️ IT GATES ITSELF. `filmedAsk` renders nothing when there is no
-              outcome row (every generation older than 0191) or when it is too
-              soon, so no condition is duplicated here where it could drift. */}
-          {/* One-tap rating a few seconds after the script appears; feeds the niche brain. */}
-          {/* 🐤 Canary scripts (server-set blueprint.canary) get the full verdict panel
-              instead of the stars pop-up: one prompt, never two. */}
-          {(gen.blueprint as { canary?: unknown } | null)?.canary === true ? (
+        {/* One-tap rating feeds the niche brain. 🐤 Canary scripts (server-set
+            blueprint.canary) get the full verdict panel instead: one prompt, never two. */}
+        {(gen.blueprint as { canary?: unknown } | null)?.canary === true && (
+          <div className="px-5 pt-[14px] md:px-0 md:pt-0">
             <CanaryFeedback generationId={gen.id} ownerId={profile?.id ?? null}
               shippedScript={(((gen.blueprint as { script?: unknown }).script ?? []) as Array<{ line?: unknown }>)
                 .map((b) => (typeof b?.line === 'string' ? b.line : '')).filter(Boolean).join('\n')} />
-          ) : (
-            <RateThisScript generationId={gen.id} ownerId={profile?.id ?? null} />
-          )}
+          </div>
+        )}
 
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, ease: EASE }}
-            className="mt-8"
-          >
-            {/* ⚠️ AUDIT 2026-09-30: the title was the internal format label
-                ("Direct Q and A Confessional"). It is her hook — what the video
-                opens on — and the label only stands in when there is none. */}
-            <h1 className="m-0 max-w-4xl text-[28px] font-bold leading-[1.15] tracking-[-0.03em] text-cream md:text-[34px]">
-              {(chosenHook || b.hook_options[0] || '').trim() || b.reference_read.format_label}
-            </h1>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              {/* ⚠️⚠️ NEITHER CHIP MAY APPEAR WITHOUT A REFERENCE, and both used to.
-                  Measured 2026-09-07: all FOUR referenceless generations carry
-                  fidelity='close', so the creator read "Close to the reference"
-                  on a video with no reference, beside a platform chip naming a
-                  reference nobody supplied. Fidelity is defaulted, not absent —
-                  which is why the chip cannot be gated on its own value. */}
-              {hasReference && (
-                <>
-                  <span className="chip text-xs">
-                    <ExternalLink className="h-3.5 w-3.5 text-stone" /> {b.reference_read.platform}
-                  </span>
-                  <span className="chip text-xs">{gen.fidelity === 'close' ? 'Close to the reference' : gen.fidelity === 'loose' ? 'Loosely inspired' : 'Balanced remix'}</span>
-                </>
-              )}
-              {isAgency && (
-                <button
-                  onClick={toggleApproved}
-                  className={cn(
-                    'chip text-xs transition-colors',
-                    approval === 'current' ? 'border-teal/50 bg-teal/5 text-teal'
-                      : approval === 'none' ? 'hover:border-white/10 hover:text-cream'
-                      // Amber, not teal: a stale or unverifiable approval is
-                      // not a green tick, and colouring it as one is how the
-                      // distinction gets lost at a glance.
-                      : 'border-amber/50 bg-amber/5 text-amber'
+        <div className="flex items-start gap-10">
+          <div className="flex min-w-0 flex-1 flex-col gap-[10px] px-5 pb-6 pt-4 md:gap-3 md:p-0 xl:w-[720px] xl:flex-none">
+
+            {/* STEP 1 — Choose how you open */}
+            <section className={sectionCls}>
+              {step !== 0 ? stepHeader(0) : (
+                <div className={cn(bodyCls, 'md:gap-4 md:pb-[22px]')}>
+                  <div className="flex flex-col gap-[6px]">
+                    {stepTitle(0, 'Choose how you open')}
+                    <p className="m-0 text-[13.5px] leading-[1.5] text-sand-muted md:text-[14.5px]">
+                      The first line decides whether people keep watching.{verdict ? ` Twin wrote ${numWord(shownHooks.length)} and tested them on viewers like yours.` : ''}
+                    </p>
+                  </div>
+                  {/* ⚖️ FIVE OPTIONS THAT OPEN THE SAME WAY ARE NOT FIVE OPTIONS.
+                      Reports the collision only. */}
+                  {hookVarietyNote(b.hook_options) && (
+                    <p className="text-[12px] text-amber-soft">{hookVarietyNote(b.hook_options)}</p>
                   )}
-                  title={approval === 'superseded'
-                    ? 'This video changed after it was approved'
-                    : approval === 'unbound'
-                      ? 'Approved before we recorded which version'
-                      : 'Mark approved'}
-                >
-                  <BadgeCheck className={cn('h-3.5 w-3.5', approved ? 'text-teal' : 'text-stone')} />
-                  {/* THE LABEL CARRIES THE STATE. "Approved" over a video that
-                      was re-edited since is the exact sentence APPROVAL-1
-                      exists to stop: everyone believes it was checked, and the
-                      file that would go out has been seen by nobody. */}
-                  {approval === 'superseded'
-                    ? 'Approved · changed since'
-                    : approval === 'unbound'
-                      ? 'Approved · version unknown'
-                      : approved ? 'Approved' : 'Mark Approved'}
-                </button>
+                  {visualHook && (
+                    <div className="flex flex-col gap-1 rounded-[14px] bg-ink px-4 py-[14px]">
+                      <div className="text-[12px] font-bold tracking-[.1em] uppercase text-amber">Before you say a word</div>
+                      <p className="text-[13.5px] text-cream">{visualHook.openingFrame}</p>
+                      <p className="text-[13px] text-label">{visualHook.whyItInterrupts}</p>
+                    </div>
+                  )}
+                  <div role="radiogroup" aria-label="Choose how you open" className="flex flex-col gap-2">
+                    {shownHooks.map((h, i) => {
+                      const isChosen = h === chosenHook
+                      const stopped = verdict?.stopped.get(h) ?? 0
+                      const bar = verdict && verdict.n > 0 ? `${Math.round((stopped / verdict.n) * 100)}%` : '0%'
+                      return (
+                        <button
+                          key={i}
+                          type="button"
+                          role="radio"
+                          aria-checked={isChosen}
+                          onClick={() => pickHook(h)}
+                          className={cn(
+                            'sb-lift flex min-h-11 touch-manipulation flex-col items-stretch gap-2 rounded-[13px] border px-[14px] py-[13px] text-left font-[inherit] text-cream md:flex-row md:items-center md:gap-[14px] md:rounded-[14px] md:px-4 md:py-[14px]',
+                            isChosen ? 'border-[rgba(255,91,123,0.55)] bg-[rgba(255,91,123,0.06)]' : 'border-white/[0.07] bg-card',
+                          )}
+                        >
+                          <span className={cn('hidden h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 md:flex', isChosen ? 'border-coral' : 'border-white/25')}>
+                            <span className={cn('h-2 w-2 rounded-full', isChosen ? 'bg-coral' : 'bg-transparent')} />
+                          </span>
+                          <span className="flex-grow text-[14.5px] font-[550] leading-[1.4] md:text-[15.5px]">{h}</span>
+                          {verdict && (
+                            <span className="flex shrink-0 items-center gap-2 md:w-[120px] md:flex-col-reverse md:items-end md:gap-[5px]">
+                              <span className="block h-1 w-[60px] overflow-hidden rounded-[9px] bg-white/[0.07] md:w-full">
+                                <span className="block h-full bg-[linear-gradient(90deg,#FFB347,#FF5B7B)]" style={{ width: bar }} />
+                              </span>
+                              <span className="text-[12px] text-sand-muted">
+                                Stopped {stopped} of {verdict.n}{verdict.best === h && <> · <b className="text-amber">best</b></>}
+                              </span>
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {verdict && (
+                    <span className="hidden text-[12px] text-stone-dim md:block">
+                      “Stopped {bestStopped} of {verdict.n}” means {bestStopped} of {verdict.n} test viewers, people who watch accounts like yours, kept watching past this line.
+                    </span>
+                  )}
+                  <button type="button" onClick={() => goStep(1)} className="btn-board-light min-h-11 px-5 py-[14px] md:self-start md:py-[13px]">Use this opening →</button>
+                </div>
               )}
-            </div>
-          </motion.div>
+            </section>
 
-          {/* ⚠️ WE DID NOT CHARGE YOU, AND NOBODY EVER SAID SO. Measured on a
-              fresh signup 2026-09-01: five generations, five `-10 blueprint`
-              charges, five `+10 blueprint_refund_quality` refunds. The remix
-              counter dropped and returned every time, which reads as a broken
-              counter. It is not — 50% to 71% of every script's beats were
-              `needs_user`, so generate-blueprint declined to bill and wrote
-              `credits_spent: 0`.
-              ⚖️ THAT FIELD HAD ZERO READERS IN THIS APP. The one value stating
-              the charge was reversed was stored and never shown, which turned
-              honest behaviour into a bug report. It is shown here, above the
-              media row, because this is the screen a creator lands on after the
-              wait they just sat through. */}
-          {notBilledNotice(b ? { credits_spent: gen.credits_spent, script: b.script } : null) && (
-            <div className="mt-6 rounded-card border border-amber/25 bg-amber/[0.06] p-4">
-              <p className="text-sm text-cream">
-                {notBilledNotice({ credits_spent: gen.credits_spent, script: b.script })}
-              </p>
-            </div>
-          )}
+            {/* STEP 2 — Read it out loud once */}
+            <section className={sectionCls}>
+              {/* Always mounted: the editor reports the live script the rest of the page reads. */}
+              {step !== 1 && stepHeader(1)}
+                <div className={cn(bodyCls, step !== 1 && 'hidden')}>
+                  <div className="flex flex-col gap-[6px]">
+                    {stepTitle(1, 'Read it out loud once')}
+                    <p className="m-0 hidden text-[14.5px] leading-[1.5] text-sand-muted md:block">If a line doesn’t sound like you, click it and change it now. It’s much easier than after filming.</p>
+                    <p className="m-0 text-[13.5px] leading-[1.5] text-sand-muted md:hidden">Tap a line to change it. Easier now than after filming.</p>
+                  </div>
+                  {/* ⚠️ THE ONE QUESTION NOBODY WAS ASKED, placed where she has the
+                      script in front of her and has not yet decided to film it.
+                      ⚖️ BEFORE THE TELEPROMPTER AND NOT AFTER IT. */}
+                  {id && (
+                    <ScriptIntentAsk
+                      answered={gen?.script_intent != null}
+                      onAnswer={(intent, reason) => recordScriptIntent(id, intent, reason)}
+                      /* ⚖️ THE EDITOR IS ALREADY ON THIS PAGE, per beat. Sending
+                         them to it costs one scroll and makes the label true. */
+                      onWantsEdit={() => {
+                        document.getElementById('script-section')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                      }}
+                    />
+                  )}
+                  {/* ⚠️ AN ANCHOR, BECAUSE A BUTTON NAMED "I want to change something"
+                      HAD NOWHERE TO SEND ANYBODY. See `ScriptIntentAsk`. */}
+                  <div id="script-section" aria-label="Script teleprompter" className="flex scroll-mt-6 flex-col gap-3">
+                    <p className="text-[12.5px] text-label">{lengthLine}</p>
+                    {referenceCompareLine && <p className="text-[12.5px] text-label">{referenceCompareLine}</p>}
+                    {ceilingWarningLine && <p className="text-[12.5px] text-amber-soft">{ceilingWarningLine}</p>}
+                    {noStoryLine && <p className="text-[12.5px] text-sand-soft" data-testid="no-story-line">{noStoryLine}</p>}
+                    {droppedLine && <p className="text-[12.5px] text-sand-soft" data-testid="dropped-beats-line">{droppedLine}</p>}
+                    {shortfallLine && <p className="text-[12.5px] text-sand-soft" data-testid="shortfall-line">{shortfallLine}</p>}
+                    {unsourcedLine && <p className="text-[12.5px] text-amber-soft" data-testid="unsourced-figures">{unsourcedLine}</p>}
+                    {/* ⚖️ `ScriptOriginPanel` answers "which product is this
+                        script about" and states the claim rules. */}
+                    <ScriptOriginPanel generationId={gen.id} referenceUrl={gen.reference_url ?? null} />
+                    <UnfilledContainers generationId={gen.id} blueprint={b} hook={chosenHook} script={liveScript} />
+                    <CountPromise blueprint={b} />
+                    <FinalNoteCard blueprint={raw} />
+                    {generalBanner}
+                    {gateCard}
+                    {checkLineCard}
+                    {usingList}
+                    {gateShowsGaps ? <ScriptWithGaps script={(raw.script ?? []) as Array<{ line?: string }>} /> : (
+                    <ScriptEditor
+                      onScriptChange={onScriptChange}
+                      generationId={gen.id}
+                      blueprint={b}
+                      selectedHook={chosenHook}
+                      hasTake={serverSourceAssetId != null}
+                      beatAudit={gen.beat_audit}
+                      fallback={<BlueprintScriptCards script={updatedScript} beatPlan={b.beat_plan} advisoryFindings={readAdvisoryFindings(b)} />}
+                    />
+                    )}
+                    {/* BELOW the editor on purpose: the slots come FROM the script. */}
+                    <DeclaredClips generationId={gen.id} />
+                    {/* ⚠️ A LINE, NOT A TEXTAREA. See TwinKnowledgeLink. */}
+                    <TwinKnowledgeLink voiceId={gen.brand_voice_id ?? null} />
+                    {/* ⚠️ ONLY WHEN THIS EXACT SCRIPT WAS WRITTEN BLIND. */}
+                    <ProductCaptureCard shown={readProductCapturePrompt(b)} voiceId={gen.brand_voice_id ?? null} />
+                    {showSources && <div ref={(el) => { const d = el?.querySelector('details'); if (d) d.open = true }}><LineSources blueprint={raw} /></div>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/[0.06] pt-3 md:pt-4">
+                    {(gen.blueprint as { canary?: unknown } | null)?.canary !== true && (
+                      <InlineRating generationId={gen.id} ownerId={profile?.id ?? null} />
+                    )}
+                    <span className="hidden flex-grow md:block" />
+                    {hasLineSources(raw) && (
+                      <button type="button" onClick={() => setShowSources((v) => !v)}
+                        className="min-h-11 touch-manipulation border-0 bg-transparent p-0 text-[13px] text-label underline underline-offset-[3px] md:min-h-0">
+                        {showSources ? 'Hide where lines came from' : 'Show where each line came from'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-[10px]">
+                    <button type="button" onClick={() => setShowWhy((v) => !v)} aria-expanded={showWhy}
+                      className="min-h-11 touch-manipulation self-start border-0 bg-transparent p-0 text-[13.5px] font-semibold text-sand-soft md:min-h-0">
+                      {showWhy ? 'Hide' : 'Why this script works'} <span className="text-stone-dim">▾</span>
+                    </button>
+                    {showWhy && (
+                      <div className="sb-pop flex flex-col gap-2 rounded-[14px] bg-ink px-4 py-[14px] text-[14px] leading-[1.5] text-sand-soft">
+                        {b.concept?.premise && (
+                          <span><b className="text-teal">Your video idea.</b> {b.concept.premise}</span>
+                        )}
+                        {hasReference && b.concept?.your_scale && <span><b className="text-teal">Film it solo.</b> {b.concept.your_scale}</span>}
+                        {/* ⚖️ ITEM 26: a round-up/comparison reference built for ONE product says so. */}
+                        {typeof (raw as { reference_scope_note?: unknown }).reference_scope_note === 'string' && (
+                          <span>{(raw as { reference_scope_note: string }).reference_scope_note}</span>
+                        )}
+                        {hasReference && b.concept?.translations?.length ? b.concept.translations.map((t, i) => (
+                          <span key={`t${i}`} className="text-[13px]"><span className="text-label">{t.theirs}</span><span className="text-teal"> → </span><span className="text-cream">{t.yours}</span></span>
+                        )) : null}
+                        {whyItWorksFromTest(honestWhyItWorks(b.reference_read.why_it_works, countPromiseBroken, chosenHook), tested).map((w, i) => (
+                          <span key={i}><b style={{ color: ['#FFB347', '#FF8FA4', '#65E5D8'][i % 3] }}>✓</b> {w}</span>
+                        ))}
+                        {b.reference_read.retention_map.length > 0 && (
+                          <span className="mt-1 text-[12px] font-bold tracking-[.1em] text-label">WHERE PEOPLE KEEP WATCHING</span>
+                        )}
+                        {b.reference_read.retention_map.map((r, i) => (
+                          <span key={`r${i}`}><b className="text-cream">{r.beat}.</b> {r.goal}{r.tactic ? <span className="text-teal"> ↳ {r.tactic}</span> : null}</span>
+                        ))}
+                        <TestViewers generationId={gen.id} />
+                        {hasReference && <CreativeTransfer generationId={gen.id} blueprint={b} referenceAnalysis={gen.reference_analysis} />}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
+                    <button type="button" onClick={() => goStep(2)} className="btn-board-light min-h-11 px-5 py-[14px] md:py-[13px]">It sounds like me →</button>
+                    <button type="button" onClick={() => setFocusOpen(true)} data-testid="focus-mode-open" disabled={gateBlocksRecord}
+                      className="btn-board-ghost min-h-11 disabled:opacity-40">
+                      Read it in focus mode
+                    </button>
+                  </div>
+                </div>
+            </section>
 
-          {/* MEDIA ROW — the finished video and its AI cover image, side by side, each
-              hugging its own frame. The cover lives HERE (not inside the Title card) so
-              generating one never balloons the concept/title cards. */}
-          {(gen.edit_path || rawTakePath || b.packaging?.thumbnail || editProject) && (
-            <div className="mt-8 flex flex-wrap items-start gap-4">
-              {/* A recorded raw take — shown right here so the recording is never
-                  invisible. AI editing is being rebuilt and will pick this up. */}
+            {/* STEP 3 — Film it */}
+            <section className={sectionCls}>
+              {step !== 2 ? stepHeader(2) : (
+                <div className={bodyCls}>
+                  <div className="flex flex-col gap-[6px]">
+                    {stepTitle(2, places.length > 1 ? `Film it in ${numWord(places.length)} places` : places.length === 1 ? 'Film it in one place' : 'Film it')}
+                    <p className="m-0 hidden text-[14.5px] leading-[1.5] text-sand-muted md:block">
+                      {places.length > 1 ? 'Film everything in one place, then move. ' : ''}The teleprompter shows one scene at a time and tells you what to do.
+                    </p>
+                    <p className="m-0 text-[13.5px] leading-[1.5] text-sand-muted md:hidden">The teleprompter shows one scene at a time.</p>
+                  </div>
+                  {places.length > 0 && (
+                    <div className="grid grid-cols-1 gap-[10px] md:grid-cols-2">
+                      {places.map((p, i) => {
+                        const c = PLACE_COLOURS[i % PLACE_COLOURS.length]
+                        const which = `Scene${p.sceneNumbers.length > 1 ? 's' : ''} ${p.sceneNumbers.join(', ')}`
+                        return (
+                          <div key={p.id} className="flex flex-col gap-1 rounded-[13px] bg-ink px-[14px] py-[13px] md:gap-2 md:rounded-[16px] md:border md:border-white/[0.06] md:p-4">
+                            <span className="flex items-center gap-2 text-[12px] font-bold tracking-[.06em]" style={{ color: c }}>
+                              <span className="hidden h-5 w-5 items-center justify-center rounded-full text-[12px] font-black text-ink md:flex" style={{ background: c }}>{i + 1}</span>
+                              PLACE {i + 1}
+                            </span>
+                            <b className="text-[15px] md:text-[16px]">{p.background || p.framing}</b>
+                            {p.background && p.framing && <span className="text-[12.5px] leading-[1.45] text-label md:text-[13.5px] md:text-sand-muted">{p.framing}<span className="md:hidden"> {which}.</span></span>}
+                            <span className="hidden text-[12.5px] text-stone-dim md:block">{which}</span>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                  {scenes.length > 0 && (
+                    <button type="button" onClick={() => { setShowScenes((v) => !v); setSceneOpen(-1) }} aria-expanded={showScenes}
+                      className="min-h-11 touch-manipulation self-start border-0 bg-transparent p-0 text-[13px] font-semibold text-sand-soft md:min-h-0 md:text-[13.5px]">
+                      {showScenes ? 'Hide the scenes' : 'See every scene before you film'} <span className="text-stone-dim">▾</span>
+                    </button>
+                  )}
+                  {showScenes && (
+                    <div className="sb-pop flex flex-col overflow-hidden md:rounded-[14px] md:border md:border-white/[0.06]">
+                      {scenes.map((x, i) => {
+                        const talk = typeof x.dialogue === 'string' && x.dialogue.trim() !== ''
+                        const line = talk ? String(x.dialogue) : `No talking · ${(x.shows || x.caption_text || x.purpose || '').toLowerCase()}`
+                        const open = sceneOpen === i
+                        return (
+                          <div key={x.scene_number} className="border-b border-white/[0.05]">
+                            <button type="button" onClick={() => setSceneOpen(open ? -1 : i)} aria-expanded={open}
+                              className="flex min-h-11 w-full touch-manipulation items-center gap-[10px] border-0 bg-transparent px-0 py-[10px] text-left font-[inherit] text-cream md:gap-3 md:px-[14px] md:py-3">
+                              <span className="hidden w-[22px] shrink-0 text-[12.5px] font-bold text-stone-dim md:block">{x.scene_number}</span>
+                              <span className="h-[7px] w-[7px] shrink-0 rounded-[9px] md:h-2 md:w-2" style={{ background: placeColour(plan?.setupIdOf[x.scene_number]) }} />
+                              <span className="flex-grow text-[14px] font-semibold md:hidden">{x.scene_number} · {x.purpose || `Scene ${x.scene_number}`}</span>
+                              <span className="hidden w-[140px] shrink-0 overflow-hidden text-ellipsis whitespace-nowrap text-[14px] font-semibold md:block">{x.purpose || `Scene ${x.scene_number}`}</span>
+                              <span className="hidden min-w-0 flex-grow overflow-hidden text-ellipsis whitespace-nowrap text-[13.5px] text-label md:block">{line}</span>
+                              <span className="text-[12px] text-stone-dim md:text-[12.5px]">{Math.round(x.duration_sec)}s<span className="md:hidden"> {open ? '−' : '+'}</span></span>
+                              <span className="hidden w-[14px] text-label md:block">{open ? '−' : '+'}</span>
+                            </button>
+                            {open && (
+                              <div className="sb-pop grid grid-cols-1 gap-1 pb-[10px] pl-[17px] text-[12.5px] leading-[1.5] text-sand-muted md:grid-cols-3 md:gap-3 md:pb-[14px] md:pl-[70px] md:pr-[14px] md:text-[13px] md:leading-[1.45] md:text-cream">
+                                <span className="md:hidden">{line}</span>
+                                {x.camera_framing && <span className="flex flex-col gap-[2px]"><span className="text-stone-dim">Camera</span>{x.camera_framing}</span>}
+                                {x.movement && <span className="flex flex-col gap-[2px]"><span className="text-stone-dim">How to say it</span>{x.movement}</span>}
+                                {x.background && <span className="flex flex-col gap-[2px]"><span className="text-stone-dim">Where</span>{x.background}</span>}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                  {/* Extra clips (b-roll) — only the clips that are not her talking. */}
+                  {extraClips.length > 0 && (
+                    <div className="flex flex-col gap-2">
+                      <span className="text-[12px] font-bold tracking-[.1em] uppercase text-label">Extra clips</span>
+                      {extraClips.map((s, i) => {
+                        const isBroll = s.shot_type === 'b_roll'
+                        const isReplicate = s.b_roll_type === 'replicate'
+                        return (
+                          <div key={i} className="flex flex-col gap-1 rounded-[13px] bg-ink px-[14px] py-[13px]">
+                            <span className="flex flex-wrap items-center gap-2">
+                              <b className="text-[14px]">{shotLabel(s.shot, s.shot_type, s.framing, i)}</b>
+                              {isBroll && s.b_roll_type && <span className="rounded-full bg-white/[0.06] px-2 py-[2px] text-[12px] text-label">{isReplicate ? 'Copy theirs' : 'Stock clip'}</span>}
+                            </span>
+                            {s.framing && <span className="text-[13px] text-sand-muted">{s.framing}</span>}
+                            {s.notes && <span className="text-[13px] text-label">{s.notes}</span>}
+                            {isBroll && s.b_roll_visual && <span className="text-[13px] text-sand-soft">On screen: {s.b_roll_visual}</span>}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                  {(b.production_sprint.length > 0 || b.edit_checklist.length > 0 || cap.caption_style) && (
+                    <details className="text-[13px] text-sand-muted">
+                      <summary className="min-h-11 cursor-pointer touch-manipulation py-3 font-semibold text-sand-soft md:min-h-0 md:py-0">Filming and editing notes</summary>
+                      <div className="mt-3 flex flex-col gap-2">
+                        {b.production_sprint.map((p, i) => (
+                          <span key={`p${i}`}><b className="text-amber">{p.minute}</b> {p.task}</span>
+                        ))}
+                        {b.edit_checklist.map((c, i) => <span key={`c${i}`}>• {c}</span>)}
+                        {cap.caption_style && <span><span className="text-stone-dim">Captions</span> {cap.caption_style}</span>}
+                        {cap.pacing && <span><span className="text-stone-dim">Speed</span> {cap.pacing}</span>}
+                        {cap.emphasis && <span><span className="text-stone-dim">Highlights</span> {cap.emphasis}</span>}
+                        {cap.export && <span><span className="text-stone-dim">Save</span> {cap.export}</span>}
+                      </div>
+                    </details>
+                  )}
+                  {recordActions ?? (
+                    <div className="sb-filmbar flex items-center gap-2 md:static md:gap-3">
+                      <Link to={`/record/${gen.id}?mode=upload`} className="btn-board-ghost min-h-11 order-1 px-[14px] py-[15px] text-[13.5px] md:order-2 md:px-4 md:py-3 md:text-[14px]">
+                        <span className="md:hidden">Upload</span><span className="hidden md:inline">Upload a take instead</span>
+                      </Link>
+                      <Link to={`/record/${gen.id}`} className="ob-cta ob-gbtn order-2 inline-flex min-h-11 flex-grow touch-manipulation items-center justify-center gap-[10px] rounded-[14px] px-[15px] py-[15px] text-[16px] font-bold text-ink no-underline md:order-1 md:flex-grow-0 md:rounded-[13px] md:px-[22px] md:py-[14px] md:text-[15px]">
+                        <span className="app-recdot h-[9px] w-[9px] rounded-full bg-ink" />Start recording
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* STEP 4 — Post it */}
+            <section id="post-section" className={cn(sectionCls, 'scroll-mt-6')}>
+              {step !== 3 ? stepHeader(3) : (
+                <div className={cn(bodyCls, 'gap-[10px] md:gap-4')}>
+                  <div className="flex flex-col gap-[6px]">{stepTitle(3, 'Post it')}</div>
+                  {!filmed && <span className="text-[14.5px] text-label">This opens after you film. Twin edits your take, then you schedule it here.</span>}
+                  {posted ? (
+                    <div className="flex flex-col gap-[10px]">
+                      <span className="text-[14px] font-semibold text-teal-soft md:text-[15px]">✓ Posted</span>
+                      <Link to="/history" className="btn-board-light min-h-11 self-start">See how it did →</Link>
+                    </div>
+                  ) : finished ? (
+                    <div className="flex items-center gap-[18px]">
+                      <div className="relative hidden h-[170px] w-[96px] shrink-0 overflow-hidden rounded-[14px] bg-[radial-gradient(120%_80%_at_0%_30%,rgba(255,196,128,.32),rgba(255,196,128,0)_55%),#1B1519] bg-cover bg-center md:block"
+                        style={(editOutput?.coverUrl || thumbUrl) ? { backgroundImage: `url(${editOutput?.coverUrl || thumbUrl})` } : undefined} />
+                      <div className="flex flex-col gap-[10px]">
+                        <b className="text-[17px]">Your video is ready</b>
+                        {approvalBlock && <span className="text-[12.5px] text-amber-soft">{approvalBlock}</span>}
+                        <span className="flex flex-wrap gap-[10px]">
+                          <button type="button" onClick={goPost} disabled={!!approvalBlock}
+                            className="ob-cta ob-gbtn min-h-11 touch-manipulation rounded-[12px] border-0 px-5 py-3 text-[14.5px] font-bold text-ink disabled:opacity-40">
+                            Schedule or post →
+                          </button>
+                          <a href="#your-video" className="btn-board-ghost min-h-11">Watch the edit</a>
+                        </span>
+                      </div>
+                    </div>
+                  ) : null}
+                  {/* ⚠️ ASKED ONLY WHERE THERE IS SOMETHING TO ANSWER ABOUT:
+                      `finished` is the same condition the Post button reads. */}
+                  {finished && <WouldYouPostThis generationId={gen.id} />}
+                  {/* MEDIA ROW — the recording, the AI edit and the finished video. */}
+                  {(gen.edit_path || rawTakePath || editProject) && (
+                    <div id="your-video" className="flex scroll-mt-24 flex-wrap items-start gap-4">
               {rawTakePath && (
                 <div className="w-full max-w-[280px] rounded-card border border-coral/25 bg-ink2/70 p-3 backdrop-blur-sm">
                   <div className="mb-3 flex items-center justify-between gap-3">
@@ -1361,7 +1671,7 @@ export default function Result() {
                 </div>
               )}
               {gen.edit_path && (
-                <div id="your-video" className="w-full max-w-[280px] scroll-mt-24 rounded-card border border-teal/25 bg-ink2/70 p-3 backdrop-blur-sm">
+                <div className="w-full max-w-[280px] rounded-card border border-teal/25 bg-ink2/70 p-3 backdrop-blur-sm">
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-sm font-semibold text-cream"><span className="h-2 w-2 rounded-full bg-teal" /> Your video</div>
                     <div className="flex items-center gap-2">
@@ -1389,814 +1699,43 @@ export default function Result() {
                   </div>
                 </div>
               )}
-            </div>
-          )}
-
-          {/* Your video idea. The old "Title & cover image" card (suggested titles +
-              a shot-by-shot cover-photo brief) was removed — the app generates the
-              actual cover thumbnail now, so those manual instructions were redundant. */}
-          {b.concept?.premise && (
-            <div className="mt-6">
-              <div className="flex flex-col rounded-card border border-teal/25 bg-teal/[0.06] p-4">
-                <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-teal">Your video idea</div>
-                <p className="text-sm font-semibold leading-snug text-cream">{b.concept.premise}</p>
-                {hasReference && b.concept.your_scale && <p className="mt-1.5 text-xs leading-snug text-sand/85"><span className="text-stone">Film it solo: </span>{b.concept.your_scale}</p>}
-                {/* ⚖️ ITEM 26: a round-up/comparison reference built for ONE product says so. */}
-                {typeof (raw as { reference_scope_note?: unknown }).reference_scope_note === 'string' && (
-                  <p className="mt-1.5 text-xs leading-snug text-sand/85">{(raw as { reference_scope_note: string }).reference_scope_note}</p>
-                )}
-                {hasReference && b.concept.translations?.length ? (
-                  <div className="mt-2 space-y-1">
-                    {b.concept.translations.map((t, i) => (
-                      <div key={i} className="text-xs leading-snug"><span className="text-stone">{t.theirs}</span><span className="text-teal"> → </span><span className="text-cream">{t.yours}</span></div>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          )}
-
-          {/* iOS-Style Segmented Control for Mobile Navigation */}
-          <div className="mt-8 block lg:hidden">
-            <div className="grid grid-cols-4 gap-1 rounded-xl bg-ink3 p-1 border border-white/5 shadow-inner">
-              {(['script', 'strategy', 'spec', 'publish'] as const).map((tab) => {
-                const active = mobileTab === tab
-                return (
-                  <button
-                    key={tab}
-                    onClick={() => setMobileTab(tab)}
-                    className={cn(
-                      'rounded-lg py-2.5 text-center text-[12px] sm:text-xs font-semibold uppercase tracking-normal sm:tracking-wider transition-all duration-200',
-                      active
-                        ? 'bg-ink2 text-cream shadow border border-white/5'
-                        : 'text-stone hover:text-sand'
-                    )}
-                  >
-                    {tab === 'script' ? 'Script' : tab === 'strategy' ? 'Why it works' : tab === 'spec' ? 'Film & edit' : 'Post it'}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-        </div>
-      </section>
-
-      <div className="mx-auto max-w-7xl px-6 py-10">
-        {isAgency && <div className="mb-8"><ClientApprovalCard gen={gen} /></div>}
-        
-        {/* Desktop Layout: Workspace on Left, Tabbed Inspector Panel on Right */}
-        <div className="hidden lg:grid grid-cols-12 gap-8 items-start">
-          
-          {/* Left Column: Script Workspace (7 cols) */}
-          <div className="col-span-7 space-y-10">
-            {/* Hook Selector */}
-            <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 space-y-4">
-              <div className="flex items-center gap-2">
-                <Quote className="h-4.5 w-4.5 text-amber" />
-                <span className="flex flex-col gap-1"><span className="text-[12px] font-bold tracking-[.12em] text-coral-soft">STEP 1 OF 4</span><span className="text-[22px] font-bold tracking-[-0.02em] text-cream">Choose how you open</span></span>
-              </div>
-              <p className="text-[15px] leading-[1.5] text-sand-muted">Pick an opening line — it updates your script below.</p>
-              {/* ⚖️ FIVE OPTIONS THAT OPEN THE SAME WAY ARE NOT FIVE OPTIONS.
-                  Reports the collision only — the opening may be exactly how
-                  this creator talks, and Twin does not overrule that. */}
-              {hookVarietyNote(b.hook_options) && (
-                <p className="text-xs text-amber/90">{hookVarietyNote(b.hook_options)}</p>
-              )}
-              {visualHook && (
-                <div className="mt-1 rounded-lg border border-white/5 bg-ink/40 p-3 space-y-1">
-                  <div className="text-[12px] font-semibold uppercase tracking-wider text-amber">Before you say a word</div>
-                  <p className="text-xs text-cream">{visualHook.openingFrame}</p>
-                  <p className="text-xs text-stone">{visualHook.whyItInterrupts}</p>
-                </div>
-              )}
-              <div className="grid grid-cols-1 gap-3">
-                {hookList.map((h, i) => {
-                  if (verdict?.hidden.has(h) && h !== chosenHook) return null
-                  const isChosen = h === chosenHook
-                  return (
-                    <button
-                      key={i}
-                      onClick={() => pickHook(h)}
-                      className={cn(
-                        'relative flex min-h-11 w-full items-center gap-4 rounded-[14px] border px-4 py-[14px] text-left text-[15.5px] font-semibold transition-colors',
-                        isChosen
-                          ? 'border-coral bg-[rgba(255,91,123,0.06)] text-cream'
-                          : 'border-white/[0.08] bg-ink text-sand'
-                      )}
-                    >
-                      
-                      <span className={cn('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2', isChosen ? 'border-coral' : 'border-white/25')}>
-                        {isChosen && <span className="h-2 w-2 rounded-full bg-coral" />}
-                      </span>
-                      <div className="flex-1 min-w-0 leading-relaxed">
-                        {verdict?.best === h && <span className="mr-2 inline-block rounded-full bg-amber/10 border border-amber/20 px-2 py-0.5 text-[12px] font-bold text-amber">Best</span>}
-                        {verdict && <span className="mr-2 text-[13px] font-normal text-label">Stopped {verdict.stopped.get(h) ?? 0} of {verdict.n} ·</span>}
-                        <span className="font-semibold text-cream">{h}</span>
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            {/* ⚠️ THE ONE QUESTION NOBODY WAS ASKED, placed where she has the
-                script in front of her and has not yet decided to film it.
-                Measured 2026-09-14: 134 scripts, 6 camera opens — 128 scripts
-                whose fate nothing recorded. `recordingFunnel.ts` calls this the
-                single most valuable event this product does not collect.
-
-                ⚖️ ABOVE THE TELEPROMPTER AND NOT AFTER IT. Asked after
-                recording it would only ever reach the 4% who recorded, which is
-                the population whose answer we least need. */}
-            {id && (
-              <ScriptIntentAsk
-                answered={gen?.script_intent != null}
-                onAnswer={(intent, reason) => recordScriptIntent(id, intent, reason)}
-                /* ⚠️⚠️ THE LABEL PROMISED AN ACTION THE BUTTON DID NOT PERFORM.
-                   "Maybe — I want to change something" recorded
-                   `would_edit_first` and the card vanished, with no way to
-                   change anything — which is why the owner reported it as
-                   having no observable behaviour. It was not broken; it was
-                   dishonest.
-
-                   ⚖️ THE EDITOR IS ALREADY ON THIS PAGE, per beat. Sending them
-                   to it costs one scroll and makes the label true. */
-                onWantsEdit={() => {
-                  document.getElementById('script-section')
-                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                }}
-              />
-            )}
-
-            {/* Script Teleprompter */}
-            {/* ⚠️ AN ANCHOR, BECAUSE A BUTTON NAMED "I want to change something"
-                HAD NOWHERE TO SEND ANYBODY. See `ScriptIntentAsk`. */}
-            <div id="script-section" className="space-y-4 scroll-mt-6">
-              <div className="flex items-center justify-between">
-                <h2 className="font-heading text-xs font-semibold tracking-wide uppercase text-stone flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-stone" /> Script teleprompter
-                </h2>
-                <span className="text-xs text-stone">{sceneCount} scenes</span>
-              </div>
-              <p className="text-xs text-stone/80">{lengthLine}</p>
-              {referenceCompareLine && <p className="text-xs text-stone/80">{referenceCompareLine}</p>}
-              {ceilingWarningLine && <p className="text-xs text-amber">{ceilingWarningLine}</p>}
-              {noStoryLine && <p className="text-xs text-sand" data-testid="no-story-line">{noStoryLine}</p>}
-              {droppedLine && <p className="text-xs text-sand" data-testid="dropped-beats-line">{droppedLine}</p>}
-              {shortfallLine && <p className="text-xs text-sand" data-testid="shortfall-line">{shortfallLine}</p>}
-              {unsourcedLine && <p className="text-xs text-amber" data-testid="unsourced-figures">{unsourcedLine}</p>}
-              <LineSources blueprint={raw} />
-              {/* WHAT A PERSON FORWARDING THIS SCRIPT NEEDS TO KNOW ABOUT IT.
-                  The agency's report: "I need to know which product each script
-                  used, or I'll send a client the wrong one."
-
-                  ⚠️⚠️ TWO SOLUTIONS TO ONE PROBLEM MET HERE. This branch built
-                  `useProductLine` ("This script is about <name>") while #774
-                  built `ScriptOriginPanel`, and both answer "which product is
-                  this script about". Rendering both would have put two product
-                  sentences on one screen — the two-derivations defect this repo
-                  keeps paying for, this time visible to the creator.
-
-                  ⚖️ `ScriptOriginPanel` WINS ON THE AXIS THAT MATTERS TO THIS PR.
-                  This branch exists to make a paid tie undeniable, and the panel
-                  states the claim RULES through `productChoiceConstraint` — the
-                  picker's own words — where `useProductLine` named the product
-                  and said nothing about what may be claimed about it. It also
-                  keeps those rules when the product has no name, where
-                  `useProductLine` returned null and took the disclosure notice
-                  away with the label.
-
-                  ⚠️ ONE THING IS LOST, RECORDED RATHER THAN DROPPED SILENTLY:
-                  "because you picked it for this video", shown when the creator
-                  has more than one product. That is a fact about the CHOICE, not
-                  about the script, and the picker already says it at the moment
-                  of choosing. */}
-              <ScriptOriginPanel generationId={gen.id} referenceUrl={gen.reference_url ?? null} />
-
-              <UnfilledContainers generationId={gen.id} blueprint={b} hook={chosenHook} script={liveScript} />
-              <CountPromise blueprint={b} />
-              <FinalNoteCard blueprint={raw} />
-              {generalBanner}
-              {gateCard}
-              {checkLineCard}
-              {usingList}
-              {gateShowsGaps ? <ScriptWithGaps script={(raw.script ?? []) as Array<{ line?: string }>} /> : (
-              <ScriptEditor
-                onScriptChange={onScriptChange}
-                generationId={gen.id}
-                blueprint={b}
-                selectedHook={chosenHook}
-                hasTake={serverSourceAssetId != null}
-                beatAudit={gen.beat_audit}
-                fallback={<BlueprintScriptCards script={updatedScript} beatPlan={b.beat_plan} advisoryFindings={readAdvisoryFindings(b)} />}
-              />
-              )}
-              {/* See the other call site: the script owns the list, so the
-                  editor that changes it stays above this. */}
-              <DeclaredClips generationId={gen.id} />
-              {/* ⚠️ A LINE, NOT A TEXTAREA. The question itself moved to
-                  Settings ("My Twin") — see TwinKnowledgeLink for why, and for
-                  the measured decision this overrules. What stays under the
-                  script is what Twin knows and one door to teach it. */}
-              <TwinKnowledgeLink voiceId={gen.brand_voice_id ?? null} />
-              {/* ⚠️ ONLY WHEN THIS EXACT SCRIPT WAS WRITTEN BLIND. `product_capture_prompt`
-                  is this generation's own `unrecordedProduct` decision, carried from
-                  the writer -- so the card appears exactly when the creator can feel
-                  the cost of the gap, not on every script regardless of whether it
-                  mattered here. */}
-              <ProductCaptureCard shown={readProductCapturePrompt(b)} voiceId={gen.brand_voice_id ?? null} />
-            </div>
-
-            {/* Shot List */}
-            <div className={extraClips.length === 0 ? "hidden" : "space-y-4"}>
-              <h2 className="font-heading text-xs font-semibold tracking-wide uppercase text-stone flex items-center gap-2">
-                <Clapperboard className="h-4 w-4 text-stone" /> Extra clips
-              </h2>
-              <div className="grid grid-cols-1 gap-4">
-                {extraClips.map((s, i) => {
-                  const isBroll = s.shot_type === 'b_roll'
-                  const isTalkingHead = s.shot_type === 'talking_head' || s.shot_type === 'close_up'
-                  const isReplicate = s.b_roll_type === 'replicate'
-
-                  return (
-                    <div
-                      key={i}
-                      className={cn(
-                        "relative isolate overflow-hidden rounded-card border p-5 space-y-3.5 shadow-glass backdrop-blur-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between",
-                        isReplicate
-                          ? "border-amber/35 bg-amber/[0.08]"
-                          : isBroll
-                            ? "border-coral/25 bg-ink2/85"
-                            : isTalkingHead
-                              ? "border-teal/25 bg-ink2/85"
-                              : "border-white/10 bg-ink2/85"
-                      )}
-                    >
-                      <div className="space-y-2">
-                        {/* Title & Framing Badge */}
-                        <div className="space-y-1.5">
-                          <span className="font-heading text-cream text-sm font-semibold block">{shotLabel(s.shot, s.shot_type, s.framing, i)}</span>
-                          <span className="inline-block rounded bg-ink3 border border-white/10 px-2 py-0.5 text-[12px] text-sand font-mono leading-snug">
-                            {s.framing}
-                          </span>
-                        </div>
-
-                        {/* Shot Type & B-Roll Type Badges */}
-                        <div className="flex flex-wrap gap-1.5 pt-0.5">
-                          {s.shot_type && (
-                            <span className={cn(
-                              "rounded-full px-2 py-0.5 text-[12px] font-bold uppercase tracking-wider flex items-center gap-1 border",
-                              isBroll
-                                ? "border-coral/20 bg-coral/5 text-coral"
-                                : isTalkingHead
-                                  ? "border-teal/20 bg-teal/5 text-teal"
-                                  : "border-stone/20 bg-stone/5 text-stone"
-                            )}>
-                              {isBroll ? (
-                                <>
-                                  <Video className="h-2.5 w-2.5" /> Extra clip
-                                </>
-                              ) : isTalkingHead ? (
-                                <>
-                                  <User className="h-2.5 w-2.5" /> You talking
-                                </>
-                              ) : (
-                                <>
-                                  <Quote className="h-2.5 w-2.5" /> Cover shot
-                                </>
-                              )}
-                            </span>
-                          )}
-
-                          {isBroll && s.b_roll_type && (
-                            <span className={cn(
-                              "rounded-full px-2 py-0.5 text-[12px] font-bold uppercase tracking-wider border",
-                              isReplicate
-                                ? "border-amber/20 bg-amber/5 text-amber"
-                                : "border-stone/20 bg-stone/5 text-stone"
-                            )}>
-                              {isReplicate ? 'Copy theirs' : 'Stock clip'}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Shot Notes / Description */}
-                        <p className="text-xs text-stone leading-relaxed pt-1">{s.notes}</p>
-
-                        {/* B-Roll Visual Description */}
-                        {isBroll && s.b_roll_visual && (
-                          <div className="bg-ink3/30 border border-white/5 rounded-lg p-2.5 mt-2">
-                            <span className="text-[12px] font-bold text-cream uppercase tracking-wider block mb-0.5">On-screen text & graphics</span>
-                            <span className="text-xs text-sand/85 leading-relaxed">{s.b_roll_visual}</span>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Spoken Dialog Overlay (if B-roll has spoken words, or if it's Talking Head) */}
-                      {/* ⚠️⚠️ TWIN'S QUESTION TO HER IS NOT A LINE SHE SAYS.
-                          Measured 2026-09-07: one stored shot carries the
-                          interview ask verbatim in `spoken_text` — "What's
-                          something you personally did... One sentence is
-                          enough." — under this exact heading. Nobody says "one
-                          sentence is enough" on camera. The ask still reaches
-                          her on the question card, where it is a question. */}
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-
-          </div>
-
-          {/* Right Column: Tabbed Inspector Panel (5 cols) */}
-          <div id="post-section" className="col-span-5 space-y-6 sticky top-6 scroll-mt-6">
-            
-            {/* Tab Swapper */}
-            <div className="rounded-xl bg-ink3 p-1 border border-white/5 shadow-inner flex">
-              {(['strategy', 'spec', 'publish'] as const).map((tab) => {
-                const active = activeTab === tab
-                return (
-                  <button
-                    key={tab}
-                    onClick={() => setActiveTab(tab)}
-                    className={cn(
-                      'flex-1 rounded-lg py-2 text-center text-xs font-semibold uppercase tracking-wider transition-all duration-200',
-                      active
-                        ? 'bg-ink2 text-cream shadow border border-white/5'
-                        : 'text-stone hover:text-sand'
-                    )}
-                  >
-                    {tab === 'strategy' ? 'Why it works' : tab === 'spec' ? 'Film & edit' : 'Post it'}
-                  </button>
-                )
-              })}
-            </div>
-
-            <AnimatePresence mode="wait">
-              {activeTab === 'strategy' && (
-                <motion.div
-                  key="strategy"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.25 }}
-                  className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 space-y-6"
-                >
-                  <TestViewers generationId={gen.id} />
-                  <button type="button" onClick={() => setFocusOpen(true)} data-testid="focus-mode-open" disabled={gateBlocksRecord}
-                    className="w-full rounded-full border border-teal/30 bg-teal/10 px-4 py-2 text-xs font-semibold text-teal hover:bg-teal/20">
-                    Read it in focus mode
-                  </button>
-                  <details className="space-y-6">
-                    <summary className="cursor-pointer text-[12px] font-semibold uppercase tracking-wider text-stone">How the script is built</summary>
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2">
-                      <TrendingUp className="h-4 w-4 text-stone" />
-                      <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-cream">Why it works</h3>
-                    </div>
-                    <ul className="space-y-3">
-                      {whyItWorksFromTest(honestWhyItWorks(b.reference_read.why_it_works, countPromiseBroken, chosenHook), tested).map((w, i) => (
-                        <li key={i} className="flex gap-2.5 text-xs text-sand leading-relaxed">
-                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-teal" /> {w}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  {/* Retention Map Visual Timeline */}
-                  <div className="border-t border-white/[0.04] pt-6 space-y-4">
-                    <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-cream">Where people keep watching</h3>
-                    <div className="relative pl-6 space-y-6">
-                      {/* Vertical line connecting steps */}
-                      <div className="absolute left-[9px] top-2 bottom-2 w-px border-l border-dashed border-white/10" />
-                      {b.reference_read.retention_map.map((r, i) => (
-                        <div key={i} className="relative group">
-                          {/* Indicator dot */}
-                          <span className="absolute left-[-23px] top-1.5 h-3.5 w-3.5 rounded-full border-2 border-ink bg-coral shadow-glow transition-transform duration-300 group-hover:scale-125" />
-                          <div className="text-xs font-heading text-cream transition-colors duration-200 group-hover:text-coral">{r.beat}</div>
-                          <div className="text-xs text-sand leading-relaxed mt-1">{r.goal}</div>
-                          {r.tactic && (
-                            <div className="mt-1 text-[12px] text-teal font-semibold uppercase tracking-wide">↳ {r.tactic}</div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  </details>
-                </motion.div>
-              )}
-
-              {activeTab === 'strategy' && (
-                <div className="mt-6">
-                  {hasReference && <CreativeTransfer generationId={gen.id} blueprint={b} referenceAnalysis={gen.reference_analysis} />}
-                </div>
-              )}
-              {activeTab === 'spec' && (
-                <motion.div
-                  key="spec"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.25 }}
-                  className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 space-y-6"
-                >
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2">
-                      <SlidersHorizontal className="h-4 w-4 text-stone" />
-                      <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-cream">Editing settings</h3>
-                    </div>
-                    <div className="grid gap-2.5 grid-cols-2">
-                      <Spec label="Captions" value={cap.caption_style} />
-                      <Spec label="Speed" value={cap.pacing} />
-                      <Spec label="Highlights" value={cap.emphasis} />
-                      <Spec label="Save" value={cap.export} />
-                    </div>
-                  </div>
-
-                  {b.b_roll_stats && (
-                    <div className="border-t border-white/[0.04] pt-6 space-y-3">
-                      <h4 className="text-xs text-stone font-heading uppercase tracking-wider flex items-center gap-1.5">
-                        <Video className="h-3.5 w-3.5" /> Extra clips
-                      </h4>
-                      <div className="grid gap-2.5 grid-cols-2">
-                        <div className="bg-ink3/40 border border-white/5 rounded-xl p-3 flex flex-col justify-between">
-                          <span className="text-[12px] text-stone font-heading uppercase tracking-wider">Extra clips in their video</span>
-                          <span className="text-xl font-bold font-heading text-sand mt-1">{b.b_roll_stats.original_b_roll_count}</span>
-                        </div>
-                        <div className="bg-ink3/40 border border-white/5 rounded-xl p-3 flex flex-col justify-between">
-                          <span className="text-[12px] text-stone font-heading uppercase tracking-wider">Extra clips to film yourself</span>
-                          <span className="text-xl font-bold font-heading text-teal mt-1">{b.b_roll_stats.suggested_b_roll_count}</span>
-                        </div>
-                      </div>
                     </div>
                   )}
-                  
-                  <div className="border-t border-white/[0.04] pt-6 space-y-3">
-                    <h4 className="text-xs text-stone font-heading uppercase tracking-wider">Editing Checklist</h4>
-                    <div className="space-y-3">
-                      {b.edit_checklist.map((c, i) => (
-                        <div key={i} className="flex gap-2.5 text-xs text-sand leading-relaxed">
-                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-teal" /> {c}
-                        </div>
+                  {showPublish && !approvalBlock && b.publish_plan.length > 0 && (
+                    <div className="sb-pop flex flex-col gap-4">
+                      <p className="text-[13px] text-label">Post it yourself — we open the app and copy your caption. Tap “Mark as posted” once it’s live to keep your library in sync.</p>
+                      {b.publish_plan.map((p, i) => (
+                        <PublishRow key={i} generationId={gen.id} platform={p.platform} caption={p.caption} hashtags={p.hashtags} bestTime={p.best_time} />
                       ))}
                     </div>
-                  </div>
-
-                  {/* Production Sprint Timeline */}
-                  <div className="border-t border-white/[0.04] pt-6 space-y-4">
-                    <h4 className="text-xs text-stone font-heading uppercase tracking-wider">Filming schedule</h4>
-                    <div className="relative pl-6 space-y-5">
-                      <div className="absolute left-[9px] top-2 bottom-2 w-px border-l border-dashed border-white/10" />
-                      {b.production_sprint.map((p, i) => (
-                        <div key={i} className="relative group">
-                          <span className="absolute left-[-23px] top-1.5 h-3.5 w-3.5 rounded-full border-2 border-ink bg-amber shadow-glow transition-transform duration-300 group-hover:scale-125" />
-                          <div className="flex items-center gap-2">
-                            <span className="text-[12px] font-mono font-bold text-amber bg-amber/10 border border-amber/20 px-2 py-0.5 rounded-md uppercase tracking-wider">{p.minute}</span>
-                            <span className="text-xs font-semibold text-cream leading-relaxed">{p.task}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </motion.div>
+                  )}
+                </div>
               )}
-
-              {activeTab === 'publish' && (
-                <motion.div
-                  key="publish"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.25 }}
-                  className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 space-y-4"
-                >
-                  <div className="flex items-center gap-2">
-                    <Send className="h-4 w-4 text-stone" />
-                    <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-cream">Where to post</h3>
-                  </div>
-                  <p className="text-xs text-stone">Post it yourself — we open the app and copy your caption. Tap “Mark as posted” once it’s live to keep your library in sync.</p>
-                  <div className="space-y-4">
-                    {b.publish_plan.map((p, i) => (
-                      <PublishRow key={i} generationId={gen.id} platform={p.platform} caption={p.caption} hashtags={p.hashtags} bestTime={p.best_time} />
-                    ))}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
+            </section>
           </div>
-          
-        </div>
 
-        {/* Mobile Tab-Based View (Single column) */}
-        <div className="block lg:hidden space-y-6">
-          {mobileTab === 'script' && (
-            <div className="space-y-6">
-              {/* Hook Selector */}
-              <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 space-y-4">
-                <div className="flex items-center gap-2">
-                  <Quote className="h-4.5 w-4.5 text-amber" />
-                  <span className="flex flex-col gap-1"><span className="text-[12px] font-bold tracking-[.12em] text-coral-soft">STEP 1 OF 4</span><span className="text-[22px] font-bold tracking-[-0.02em] text-cream">Choose how you open</span></span>
-                </div>
-                <p className="text-[15px] leading-[1.5] text-sand-muted">Pick an opening line — it updates your script below.</p>
-                {/* ⚖️ FIVE OPTIONS THAT OPEN THE SAME WAY ARE NOT FIVE OPTIONS.
-                    Reports the collision only — the opening may be exactly how
-                    this creator talks, and Twin does not overrule that. */}
-                {hookVarietyNote(b.hook_options) && (
-                  <p className="text-xs text-amber/90">{hookVarietyNote(b.hook_options)}</p>
-                )}
-                {visualHook && (
-                  <div className="mt-1 rounded-lg border border-white/5 bg-ink/40 p-3 space-y-1">
-                    <div className="text-[12px] font-semibold uppercase tracking-wider text-amber">Before you say a word</div>
-                    <p className="text-xs text-cream">{visualHook.openingFrame}</p>
-                    <p className="text-xs text-stone">{visualHook.whyItInterrupts}</p>
-                  </div>
-                )}
-                <div className="grid grid-cols-1 gap-3">
-                  {hookList.map((h, i) => {
-                  if (verdict?.hidden.has(h) && h !== chosenHook) return null
-                    const isChosen = h === chosenHook
-                    return (
-                      <button
-                        key={i}
-                        onClick={() => pickHook(h)}
-                        className={cn(
-                          'relative flex min-h-11 w-full items-center gap-4 rounded-[14px] border px-4 py-[14px] text-left text-[15.5px] font-semibold transition-colors',
-                          isChosen
-                            ? 'border-coral bg-[rgba(255,91,123,0.06)] text-cream'
-                            : 'border-white/[0.08] bg-ink text-sand'
-                        )}
-                      >
-                        
-                        <span className={cn('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2', isChosen ? 'border-coral' : 'border-white/25')}>
-                          {isChosen && <span className="h-2 w-2 rounded-full bg-coral" />}
-                        </span>
-                        <div className="flex-1 min-w-0 leading-relaxed">
-                          {verdict?.best === h && <span className="mr-2 inline-block rounded-full bg-amber/10 border border-amber/20 px-2 py-0.5 text-[12px] font-bold text-amber">Best</span>}
-                        {verdict && <span className="mr-2 text-[13px] font-normal text-label">Stopped {verdict.stopped.get(h) ?? 0} of {verdict.n} ·</span>}
-                          <span className="font-semibold text-cream">{h}</span>
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* Script Teleprompter */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-heading text-xs font-semibold tracking-wide uppercase text-stone flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-stone" /> Script teleprompter
-                  </h2>
-                  <span className="text-xs text-stone">{sceneCount} scenes</span>
-                </div>
-                <p className="text-xs text-stone/80">{lengthLine}</p>
-              {referenceCompareLine && <p className="text-xs text-stone/80">{referenceCompareLine}</p>}
-              {ceilingWarningLine && <p className="text-xs text-amber">{ceilingWarningLine}</p>}
-              {noStoryLine && <p className="text-xs text-sand" data-testid="no-story-line">{noStoryLine}</p>}
-              {droppedLine && <p className="text-xs text-sand" data-testid="dropped-beats-line">{droppedLine}</p>}
-              {shortfallLine && <p className="text-xs text-sand" data-testid="shortfall-line">{shortfallLine}</p>}
-              {unsourcedLine && <p className="text-xs text-amber" data-testid="unsourced-figures">{unsourcedLine}</p>}
-              <LineSources blueprint={raw} />
-                
-                <UnfilledContainers generationId={gen.id} blueprint={b} hook={chosenHook} script={liveScript} />
-              <CountPromise blueprint={b} />
-                <FinalNoteCard blueprint={raw} />
-                {generalBanner}
-                {gateCard}
-                {checkLineCard}
-                {usingList}
-                {gateShowsGaps ? <ScriptWithGaps script={(raw.script ?? []) as Array<{ line?: string }>} /> : (
-                <ScriptEditor
-                  onScriptChange={onScriptChange}
-                  generationId={gen.id}
-                  blueprint={b}
-                  selectedHook={chosenHook}
-                  hasTake={serverSourceAssetId != null}
-                  beatAudit={gen.beat_audit}
-                  fallback={<BlueprintScriptCards script={updatedScript} beatPlan={b.beat_plan} advisoryFindings={readAdvisoryFindings(b)} />}
-                />
-                )}
-                {/* BELOW the editor on purpose: the slots come FROM the script,
-                    so the thing that changes them sits above the thing that
-                    fills them. */}
-                <DeclaredClips generationId={gen.id} />
-                {/* ⚠️ SAME SPOT AS THE DESKTOP COLUMN: after the last beat,
-                    before the shot list — never mid-scene. Mirrors the
-                    desktop TwinKnowledgeLink/ProductCaptureCard placement
-                    below; this tab was silently missing both. */}
-                <TwinKnowledgeLink voiceId={gen.brand_voice_id ?? null} />
-                <ProductCaptureCard shown={readProductCapturePrompt(b)} voiceId={gen.brand_voice_id ?? null} />
-              </div>
-
-              {/* Shot List */}
-              <div className={extraClips.length === 0 ? "hidden" : "space-y-4"}>
-                <h2 className="font-heading text-xs font-semibold tracking-wide uppercase text-stone flex items-center gap-2">
-                  <Clapperboard className="h-4 w-4 text-stone" /> Extra clips
-                </h2>
-                <div className="grid grid-cols-1 gap-4">
-                  {extraClips.map((s, i) => {
-                    const isBroll = s.shot_type === 'b_roll'
-                    const isTalkingHead = s.shot_type === 'talking_head' || s.shot_type === 'close_up'
-                    const isReplicate = s.b_roll_type === 'replicate'
-
-                    return (
-                      <div
-                        key={i}
-                        className={cn(
-                          "relative isolate overflow-hidden rounded-card border p-5 space-y-3.5 shadow-glass backdrop-blur-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between",
-                          isReplicate
-                            ? "border-amber/35 bg-amber/[0.08]"
-                            : isBroll
-                              ? "border-coral/25 bg-ink2/85"
-                              : isTalkingHead
-                                ? "border-teal/25 bg-ink2/85"
-                                : "border-white/10 bg-ink2/85"
-                        )}
-                      >
-                        <div className="space-y-2">
-                          <div className="space-y-1.5">
-                            <span className="font-heading text-cream text-sm font-semibold block">{shotLabel(s.shot, s.shot_type, s.framing, i)}</span>
-                            <span className="inline-block rounded bg-ink3 border border-white/10 px-2 py-0.5 text-[12px] text-sand font-mono leading-snug">
-                              {s.framing}
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap gap-1.5 pt-0.5">
-                            {s.shot_type && (
-                              <span className={cn(
-                                "rounded-full px-2 py-0.5 text-[12px] font-bold uppercase tracking-wider flex items-center gap-1 border",
-                                isBroll
-                                  ? "border-coral/20 bg-coral/5 text-coral"
-                                  : isTalkingHead
-                                    ? "border-teal/20 bg-teal/5 text-teal"
-                                    : "border-stone/20 bg-stone/5 text-stone"
-                              )}>
-                                {isBroll ? (
-                                  <>
-                                    <Video className="h-2.5 w-2.5" /> Extra clip
-                                  </>
-                                ) : isTalkingHead ? (
-                                  <>
-                                    <User className="h-2.5 w-2.5" /> You talking
-                                  </>
-                                ) : (
-                                  <>
-                                    <Quote className="h-2.5 w-2.5" /> Cover shot
-                                  </>
-                                )}
-                              </span>
-                            )}
-
-                            {isBroll && s.b_roll_type && (
-                              <span className={cn(
-                                "rounded-full px-2 py-0.5 text-[12px] font-bold uppercase tracking-wider border",
-                                isReplicate
-                                  ? "border-amber/20 bg-amber/5 text-amber"
-                                  : "border-stone/20 bg-stone/5 text-stone"
-                              )}>
-                                {isReplicate ? 'Copy theirs' : 'Stock clip'}
-                              </span>
-                            )}
-                          </div>
-
-                          <p className="text-xs text-stone leading-relaxed pt-1">{s.notes}</p>
-
-                          {isBroll && s.b_roll_visual && (
-                            <div className="bg-ink3/30 border border-white/5 rounded-lg p-2.5 mt-2">
-                              <span className="text-[12px] font-bold text-cream uppercase tracking-wider block mb-0.5">On-screen text & graphics</span>
-                              <span className="text-xs text-sand/85 leading-relaxed">{s.b_roll_visual}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* ⚠️⚠️ TWIN'S QUESTION TO HER IS NOT A LINE SHE SAYS.
-                          Measured 2026-09-07: one stored shot carries the
-                          interview ask verbatim in `spoken_text` — "What's
-                          something you personally did... One sentence is
-                          enough." — under this exact heading. Nobody says "one
-                          sentence is enough" on camera. The ask still reaches
-                          her on the question card, where it is a question. */}
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {mobileTab === 'strategy' && (
-            <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 space-y-6">
-              <TestViewers generationId={gen.id} />
-                  <button type="button" onClick={() => setFocusOpen(true)} data-testid="focus-mode-open" disabled={gateBlocksRecord}
-                    className="w-full rounded-full border border-teal/30 bg-teal/10 px-4 py-2 text-xs font-semibold text-teal hover:bg-teal/20">
-                    Read it in focus mode
+          <aside className="sticky top-0 hidden w-[320px] shrink-0 flex-col gap-4 xl:flex">
+            <div className="flex flex-col rounded-[20px] border border-white/[0.07] bg-card p-5">
+              <span className="mb-3 text-[12px] font-bold tracking-[.1em] text-label">YOUR PLAN</span>
+              {planRows.map((p, i) => {
+                const d = doneStep[i]
+                const c = i === step
+                const lock = i === 3 && !filmed
+                return (
+                  <button key={i} type="button" onClick={() => goStep(i)} aria-current={c ? 'step' : undefined}
+                    className={cn('sb-planrow relative mx-[-10px] flex min-h-11 touch-manipulation gap-3 rounded-[12px] border-0 p-[10px] text-left font-[inherit] text-cream', c ? 'bg-white/[0.05]' : 'bg-transparent')}>
+                    <span className={cn('flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[12px] font-extrabold',
+                      d ? 'bg-teal text-ink' : c ? 'bg-cream text-ink' : 'bg-white/[0.07] text-label')}>{d ? '✓' : i + 1}</span>
+                    <span className="flex min-w-0 flex-col gap-[2px]">
+                      <span className={cn('text-[14.5px] font-semibold', c ? 'text-cream' : lock ? 'text-stone-dim' : 'text-sand-soft')}>{p.t}</span>
+                      <span className="max-w-[230px] overflow-hidden text-ellipsis whitespace-nowrap text-[12.5px] text-stone-dim">{p.sub}</span>
+                    </span>
                   </button>
-                  <details className="space-y-6">
-                    <summary className="cursor-pointer text-[12px] font-semibold uppercase tracking-wider text-stone">How the script is built</summary>
-              <div className="space-y-4">
-                <div className="flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-stone" />
-                  <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-cream">Why it works</h3>
-                </div>
-                <ul className="space-y-2.5">
-                  {whyItWorksFromTest(honestWhyItWorks(b.reference_read.why_it_works, countPromiseBroken, chosenHook), tested).map((w, i) => (
-                    <li key={i} className="flex gap-2 text-xs text-sand leading-relaxed">
-                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal" /> {w}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="border-t border-white/5 pt-4 space-y-3">
-                <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-cream">Where people keep watching</h3>
-                <div className="relative pl-6 space-y-5">
-                  <div className="absolute left-[9px] top-2 bottom-2 w-px border-l border-dashed border-white/10" />
-                  {b.reference_read.retention_map.map((r, i) => (
-                    <div key={i} className="relative group">
-                      <span className="absolute -left-[23px] top-1 h-3.5 w-3.5 rounded-full border-2 border-ink bg-coral shadow-glow" />
-                      <div className="text-xs font-heading text-cream">{r.beat}</div>
-                      <div className="text-xs text-sand leading-relaxed mt-0.5">{r.goal}</div>
-                      {r.tactic && (
-                        <div className="mt-1 text-[12px] text-teal font-semibold uppercase tracking-wide">↳ {r.tactic}</div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-              </details>
+                )
+              })}
             </div>
-          )}
-          {mobileTab === 'strategy' && (
-            <div className="mt-6">
-              {hasReference && <CreativeTransfer generationId={gen.id} blueprint={b} referenceAnalysis={gen.reference_analysis} />}
-            </div>
-          )}
-
-          {mobileTab === 'spec' && (
-            <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 space-y-6">
-              <div className="space-y-4">
-                <div className="flex items-center gap-2">
-                  <SlidersHorizontal className="h-4 w-4 text-stone" />
-                  <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-cream">Editing settings</h3>
-                </div>
-                <div className="grid gap-2.5 grid-cols-2">
-                  <Spec label="Captions" value={cap.caption_style} />
-                  <Spec label="Speed" value={cap.pacing} />
-                  <Spec label="Highlights" value={cap.emphasis} />
-                  <Spec label="Save" value={cap.export} />
-                </div>
-              </div>
-              
-              <div className="border-t border-white/5 pt-4 space-y-2.5">
-                <h4 className="text-xs text-stone font-heading uppercase tracking-wider">Editing Checklist</h4>
-                <div className="space-y-3">
-                  {b.edit_checklist.map((c, i) => (
-                    <div key={i} className="flex gap-2 text-xs text-sand leading-relaxed">
-                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal" /> {c}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="border-t border-white/5 pt-4 space-y-3">
-                <h4 className="text-xs text-stone font-heading uppercase tracking-wider">Filming schedule</h4>
-                <div className="relative pl-6 space-y-5">
-                  <div className="absolute left-[9px] top-2 bottom-2 w-px border-l border-dashed border-white/10" />
-                  {b.production_sprint.map((p, i) => (
-                    <div key={i} className="relative group">
-                      <span className="absolute -left-[23px] top-1 h-3.5 w-3.5 rounded-full border-2 border-ink bg-amber shadow-glow" />
-                      <div className="flex items-center gap-2">
-                        <span className="chip shrink-0 font-mono text-[12px] py-0.5 px-2 bg-ink3 border-white/10">{p.minute}</span>
-                        <span className="text-xs font-semibold text-cream leading-relaxed">{p.task}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {mobileTab === 'publish' && (
-            <div className="space-y-6">
-              {/* Publishing Plan Card */}
-              <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 space-y-4">
-                <div className="flex items-center gap-2">
-                  <Send className="h-4 w-4 text-stone" />
-                  <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-cream">Where to post</h3>
-                </div>
-                <p className="text-xs text-stone">Post it yourself — we open the app and copy your caption. Tap “Mark as posted” once it’s live to keep your library in sync.</p>
-                <div className="space-y-4">
-                  {b.publish_plan.map((p, i) => (
-                    <PublishRow key={i} generationId={gen.id} platform={p.platform} caption={p.caption} hashtags={p.hashtags} bestTime={p.best_time} />
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
+          </aside>
         </div>
-
       </div>
 
       {focusOpen && !gateBlocksRecord && (
@@ -2211,10 +1750,9 @@ export default function Result() {
       {/* ⚠️ AUDIT 2026-09-30: asked at the top, before she had recorded
           anything. It now sits after the script, and appears only once she
           has a take or comes back to a script some days old. */}
-      <div className="mx-auto mt-8 max-w-7xl px-4">
+      <div className="relative z-[1] mx-auto max-w-[1080px] px-5 pb-6 md:px-14">
         <DidYouFilmIt generationId={gen.id} generatedAt={gen.created_at ?? null} recorded={!!(gen.take_path || gen.edit_path || rawTakePath)} />
       </div>
-
     </main>
   )
 }
@@ -2568,15 +2106,6 @@ function plainSection(section: string | undefined, i: number): string {
   return section || `Part ${i + 1}`
 }
 
-function Spec({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-card border border-white/8 bg-white/[0.02] p-3.5">
-      <div className="text-xs uppercase tracking-wider text-stone">{label}</div>
-      <div className="mt-1 text-sm text-cream">{value || '·'}</div>
-    </div>
-  )
-}
-
 // Agency → client approval. Mints (idempotently) a login-free /review/:token link
 // the client opens to watch the finished reel and Approve / Request changes; the
 // decision flows back into review_status (and the internal `approved` flag).
@@ -2599,44 +2128,105 @@ function ClientApprovalCard({ gen }: { gen: Generation }) {
     } catch { /* clipboard blocked — link is shown to copy manually */ }
   }
 
-  const badge =
-    status === 'approved' ? { cls: 'border-teal/40 bg-teal/10 text-teal', icon: BadgeCheck, label: 'Client approved' }
-    : status === 'changes' ? { cls: 'border-amber/40 bg-amber/10 text-amber', icon: MessageSquare, label: 'Changes requested' }
-    : status === 'pending' ? { cls: 'border-white/15 bg-white/5 text-sand', icon: Loader2, label: 'Waiting on your client' }
-    : null
-
-  return (
-    <div className="rounded-card border border-white/10 bg-white/[0.02] p-5">
-      <div className="flex items-center justify-between gap-3">
-        <p className="inline-flex items-center gap-2 font-heading text-cream">
-          <Users className="h-4 w-4 text-amber" /> Client approval
-        </p>
-        {badge && (
-          <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold', badge.cls)}>
-            <badge.icon className="h-3.5 w-3.5" /> {badge.label}
-          </span>
-        )}
-      </div>
-      <p className="mt-1.5 text-sm text-stone">
-        Send your client a private link to watch this video and sign off — no account needed. Their decision shows up right here.
-      </p>
-
-      {status === 'changes' && gen.review_note && (
-        <p className="mt-3 rounded-lg bg-amber/10 px-3 py-2 text-sm text-sand">“{gen.review_note}”</p>
-      )}
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button onClick={make} className="btn-ghost py-2 text-sm" disabled={busy}>
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
-          {link ? 'Copy approval link' : status === 'none' ? 'Create approval link' : 'Copy approval link'}
+  // The Script board's three approval states. The client's name is not on
+  // the generation, so the copy says "your client".
+  if (status === 'approved') {
+    return (
+      <span className="sb-pop inline-flex self-start rounded-full bg-[rgba(101,229,216,0.1)] px-3 py-[7px] text-[13px] font-semibold text-teal-soft">
+        ✓ Approved by your client · ready to film
+      </span>
+    )
+  }
+  const extra = (
+    <>
+      {copied && <span className="text-[12px] text-teal-soft">Copied to clipboard</span>}
+      {link && <span className="break-all text-[12px] text-label">{link}</span>}
+    </>
+  )
+  if (status === 'pending') {
+    return (
+      <div className="sb-pop flex flex-col gap-2 rounded-[14px] border border-[rgba(255,179,71,0.3)] bg-[rgba(255,179,71,0.07)] px-[14px] py-3 md:flex-row md:items-center md:gap-[14px] md:rounded-[16px] md:px-[18px] md:py-[14px]">
+        <span className="ob-dots hidden gap-1 md:inline-flex" aria-hidden="true"><span /><span /><span /></span>
+        <span className="flex flex-grow flex-col gap-1 text-[13.5px] md:text-[14px]">Waiting for your client to approve.{extra}</span>
+        <button type="button" onClick={make} disabled={busy} className="btn-board-ghost min-h-11 px-4 py-[10px]">
+          {busy ? 'Making the link…' : 'Copy approval link'}
         </button>
-        {copied && <span className="inline-flex items-center gap-1 text-xs text-teal"><Check className="h-3.5 w-3.5" /> Copied to clipboard</span>}
       </div>
-      {link && (
-        <p className="mt-2 break-all rounded-lg border border-white/8 bg-ink/40 px-3 py-2 text-xs text-stone">{link}</p>
-      )}
+    )
+  }
+  return (
+    <div className="sb-pop flex flex-col gap-2 rounded-[14px] border border-[rgba(255,179,71,0.3)] bg-[rgba(255,179,71,0.07)] p-[14px] md:flex-row md:items-center md:gap-[14px] md:rounded-[16px] md:px-[18px]">
+      <span className="flex flex-grow flex-col gap-[2px]">
+        <b className="text-[14px] md:text-[14.5px]">{status === 'changes' ? 'Your client asked for changes' : 'Your client signs off before you film'}</b>
+        {status === 'changes' && gen.review_note
+          ? <span className="text-[13px] text-sand-muted">“{gen.review_note}”</span>
+          : <span className="hidden text-[13px] text-sand-muted md:block">Send it to your client. You can keep reading while you wait.</span>}
+        {extra}
+      </span>
+      <button type="button" onClick={make} disabled={busy} className="btn-board-light min-h-11 px-4 py-[10px]">
+        {busy ? 'Making the link…' : link ? 'Copy approval link' : 'Send for approval'}
+      </button>
     </div>
   )
 }
 
 
+
+// A board toggle shows only when there is something behind it.
+function hasLineSources(bp: unknown): boolean {
+  const x = (bp ?? {}) as { line_sources?: unknown; guardrail_report?: unknown }
+  return (Array.isArray(x.line_sources) && x.line_sources.length > 0)
+    || (Array.isArray(x.guardrail_report) && x.guardrail_report.length > 0)
+}
+
+// "Does it sound like you?" — the Script board's inline stars. Same table and
+// row shape as the old pop-up (`script_ratings`, one row per generation), so
+// the niche brain reads it exactly as before; a low score asks what felt off
+// and stores it as the change note.
+function InlineRating({ generationId, ownerId }: { generationId: string; ownerId: string | null }) {
+  const [rate, setRate] = useState(0)
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    let alive = true
+    void supabase.from('script_ratings').select('stars, change_note').eq('generation_id', generationId).maybeSingle()
+      .then(({ data }) => {
+        if (!alive || !data) return
+        const row = data as { stars?: number; change_note?: string | null }
+        if (row.stars) setRate(row.stars)
+        if (row.change_note) setNote(row.change_note)
+      }, () => {})
+    return () => { alive = false }
+  }, [generationId])
+  const save = (stars: number, changeNote: string) => {
+    if (!ownerId || stars === 0) return
+    void supabase.from('script_ratings').upsert({
+      generation_id: generationId, owner_id: ownerId, stars, tags: [],
+      change_note: changeNote.trim() ? changeNote.trim().slice(0, 1000) : null, updated_at: new Date().toISOString(),
+    }, { onConflict: 'generation_id' }).then(() => {}, () => {})
+  }
+  return (
+    <div className="flex w-full flex-col gap-2 md:w-auto">
+      <div className="flex items-center gap-[10px] md:gap-4">
+        <span className="text-[13px] text-sand-muted md:text-[14px]"><span className="md:hidden">Sounds like you?</span><span className="hidden md:inline">Does it sound like you?</span></span>
+        <span className="flex gap-[2px] md:gap-1" role="radiogroup" aria-label="Does it sound like you?">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button key={n} type="button" role="radio" aria-checked={rate === n} aria-label={`Rate ${n} of 5`}
+              onClick={() => { setRate(n); save(n, note) }}
+              className="min-h-11 min-w-[26px] touch-manipulation border-0 bg-transparent p-0 text-[22px] leading-none md:min-h-0"
+              style={{ color: n <= rate ? '#FFB347' : 'rgba(255,255,255,0.18)' }}>★</button>
+          ))}
+        </span>
+      </div>
+      {rate > 0 && (
+        <div className="sb-pop flex flex-col gap-2">
+          <span className="text-[12.5px] text-teal-soft md:text-[13px]">{rate >= 4 ? 'Thanks. Twin will write more like this.' : 'Thanks. Tell Twin what felt off and it learns for next time.'}</span>
+          {rate < 4 && (
+            <input value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => save(rate, note)} maxLength={1000}
+              placeholder="What felt off? e.g. too formal, I’d never say “roadmap”"
+              className="min-w-0 rounded-[11px] border border-white/10 bg-ink px-[14px] py-3 text-[16px] text-cream outline-none focus:border-[rgba(255,91,123,.6)] focus:shadow-[0_0_0_4px_rgba(255,91,123,.12)] md:text-[14px]" />
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -20,15 +20,17 @@ describe('the length reaches the screen', () => {
     expect(SRC).toMatch(/const lengthLine = lengthSentence\(measureScriptLength\(updatedScript\)\)/)
   })
 
-  it('is rendered at BOTH script surfaces, not one', () => {
+  // The Script board (2026 redesign) renders ONE responsive layout, so each surface is mounted once.
+  it('is rendered on the script surface', () => {
     const rendered = SRC.match(/\{lengthLine\}/g) ?? []
-    expect(rendered.length).toBe(2)
+    expect(rendered.length).toBe(1)
   })
 
   // ⚖️ EACH ONE SITS WITH ITS OWN SCENE COUNT. Two renders in the same layout
   // would satisfy the count above while leaving the other layout silent.
-  it('and each sits beside a scene count', () => {
-    const counts = SRC.match(/\{sceneCount\} scenes<\/span>\s*<\/div>\s*<p[^>]*>\{lengthLine\}<\/p>/g) ?? []
-    expect(counts.length).toBe(2)
+  // The scene count now sits in the step summary ("N short scenes").
+  it('and the scene count is on screen too', () => {
+    expect(SRC).toMatch(/\$\{sceneCount\} short scenes/)
+    expect(SRC).toMatch(/id="script-section"[\s\S]{0,200}\{lengthLine\}/)
   })
 })

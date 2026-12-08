@@ -26,9 +26,9 @@ describe('the card is actually handed the plan', () => {
   // closing `/>`, so adding ANY further prop broke it while `beatPlan` was still
   // passed at both sites — a false failure that says nothing about the defect
   // above. It now asserts what it means: every call site hands over the plan.
-  it('both fallback call sites pass beatPlan', () => {
+  it('the fallback call site passes beatPlan', () => {
     const sites = SRC.match(/<BlueprintScriptCards\b[^>]*>/g) ?? []
-    expect(sites.length).toBe(2)
+    expect(sites.length).toBe(1)
     expect(sites.every((t) => /beatPlan=\{b\.beat_plan\}/.test(t))).toBe(true)
   })
 
