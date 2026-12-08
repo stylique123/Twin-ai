@@ -12,3 +12,5 @@
 @keyframes app-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes app-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @keyframes app-recp { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.7); } 100% { box-shadow: 0 0 0 8px rgba(255,255,255,0); } }
+/* Calendar board: small controls reach 44px on touch screens (rule C). */
+@media (pointer: coarse) { .cal-btn { min-height: 44px; min-width: 44px; } }
