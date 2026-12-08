@@ -118,6 +118,11 @@ interface BuildState {
   target_seconds?: 30 | 60 | 90
   // What this video is for. Absent means an engagement CTA — see GenerateInput.
   goal?: VideoGoal
+  /** ⚖️ v4 CREATE: "What's it for?" picked on the Create screen in Product
+   *  mode — her own tap on the product objective, already resolved to the one
+   *  `VideoGoal` vocabulary. It answers the product objective question so she
+   *  is not asked twice; a standing goal still never does. */
+  objective?: VideoGoal
   // Minted by V2Create, one per click of "build". Carried in nav state so a
   // remount of THIS screen reuses it — see buildKey below.
   idempotency_key?: string
@@ -1310,6 +1315,12 @@ export default function V2Building() {
             // the directive she gave at onboarding.
             // ⚖️ THE IDEA CARD'S GOAL COMES FIRST. She clicked a card that said
             // what the video is for; her standing goal is the fallback only.
+            if (state.objective
+              && isProductSubject
+              && !(answersRef.current.video_goal ?? '').trim()
+              && !(askAnswers.video_goal ?? '').trim()) {
+              answer('video_goal', state.objective)
+            }
             if (state.goal
               && !isProductSubject
               && !(answersRef.current.video_goal ?? '').trim()
