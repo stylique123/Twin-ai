@@ -56,7 +56,7 @@ describe('the old writer gets the prompt it got before the final-writer fix roun
     for (const n of ['creatorDna', 'buildWriterBrief']) expect(sha(renderOff(init[n]!, { fwClean: true, fwOn: true })), n).not.toBe(MAIN[n])
   })
   it("writer: 'old' turns every final switch off: both are finalNow(), and finalNow() is false for it", () => {
-    expect(EDGE).toContain("const writerOld = (): boolean => trialOn && (body as { writer?: unknown }).writer === 'old'")
+    expect(EDGE).toContain("const writerOld = (): boolean => writerOldAllowed(Deno.env.get('FINAL_WRITER'), trialOn, (body as { writer?: unknown }).writer)")
     expect(EDGE).toContain("const finalNow = (): boolean => finalWriterOn(Deno.env.get('FINAL_WRITER'), trialOn) && !writerOld()")
     expect(EDGE).toContain('const fwClean = finalNow()')
     expect(EDGE).toContain("const oldBrief = (s: string): string => (fwClean ? '' : s)")
