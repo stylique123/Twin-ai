@@ -1235,7 +1235,7 @@ export default function Result() {
                   )}
                   {/* ⚠️ AN ANCHOR, BECAUSE A BUTTON NAMED "I want to change something"
                       HAD NOWHERE TO SEND ANYBODY. See `ScriptIntentAsk`. */}
-                  <div id="script-section" className="flex scroll-mt-6 flex-col gap-3">
+                  <div id="script-section" aria-label="Script teleprompter" className="flex scroll-mt-6 flex-col gap-3">
                     <p className="text-[12.5px] text-label">{lengthLine}</p>
                     {referenceCompareLine && <p className="text-[12.5px] text-label">{referenceCompareLine}</p>}
                     {ceilingWarningLine && <p className="text-[12.5px] text-amber-soft">{ceilingWarningLine}</p>}
