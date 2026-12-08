@@ -122,7 +122,7 @@ describe('panel account guards (wiring)', () => {
     expect(edge).toMatch(/const \{ error: spendErr \} = isPanel \? \{ error: null \} : await admin\.rpc\('spend_credits'/)
     expect(edge).toMatch(/let refunded = false\n[\s\S]{0,200}if \(isPanel\) refunded = true\n/)
     expect(edge).toMatch(/const unbillable = isPanel\s*\? 'panel_test_account'/)
-    expect(edge).toMatch(/credits_spent: unbillable \? 0 : BLUEPRINT_COST/)
+    expect(edge).toMatch(/credits_spent: unbillable \|\| fwUnderBarRefunded \? 0 : BLUEPRINT_COST/)
   })
   for (const [fn, why] of [['referral', 'create or redeem referrals'], ['billing', 'start checkout'], ['social', 'connect social accounts']] as const) {
     it(`${fn}: a panel account cannot ${why}`, () => {

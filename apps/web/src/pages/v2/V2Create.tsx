@@ -269,7 +269,10 @@ export default function V2Create() {
   // that cannot answer what they just said about themselves.
   const isHandoff = door === 'product' || door === 'browse'
 
-  const proceed = () => {
+  // `regenerate`: only "Make a new version". It tells the server this is a fresh
+  // script on purpose, so the same-request replay (billing rule 5) must not
+  // hand back the one she already has.
+  const proceed = (opts: { regenerate?: boolean } = {}) => {
     const t = input.trim()
     // ⚖️ RECORDED AT THE CLICK, NOT AT RENDER. An impression means "a creator
     // went through this door"; writing on render would count someone who opened
@@ -296,6 +299,7 @@ export default function V2Create() {
         // which of the three she chose — and `asTarget` refuses anything else.
         target_seconds: target,
         idempotency_key: crypto.randomUUID(),
+        ...(opts.regenerate ? { regenerate: true } : {}),
         // ⚠️ THE LIBRARY WAS A LIST, NOT A SELECTOR. It showed a creator every
         // product they own and offered no way to make a video about one — so
         // the way to start a video about a specific product was to start a
@@ -463,7 +467,7 @@ export default function V2Create() {
             </p>
             <div className="mt-6 flex flex-col gap-[10px]">
               <button type="button" onClick={() => nav(`/result/${dup.id}`)} className="ob-cta ob-gbtn w-full rounded-[12px] border-0 py-[13px] font-[inherit] text-[14.5px] font-bold text-ink">Open my remix</button>
-              <button type="button" onClick={() => { setDup(null); proceed() }} className="btn-board-ghost w-full">Make a new version</button>
+              <button type="button" onClick={() => { setDup(null); proceed({ regenerate: true }) }} className="btn-board-ghost w-full">Make a new version</button>
               <button type="button" onClick={() => setDup(null)} className="min-h-11 w-full border-0 bg-transparent text-[14px] text-label">Cancel</button>
             </div>
           </div>

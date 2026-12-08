@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom'
 import { listBrandVoices, nicheBucket, isPrivate } from '@twinai/shared'
 import { supabase } from '../lib/supabase'
 import { LearnedFromYou } from '../components/LearnedFromYou'
+import '../styles/onboarding.css'
 
 interface Note {
   id: string; kind: string; title: string; body: string | null; sub_niche: string | null; sources?: unknown
@@ -187,21 +188,21 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
 
   const section = (title: string, rows: Record<string, Note[]>, hers: boolean) => (
     <section className="mt-8">
-      <h2 className="font-display text-2xl tracking-tight">{title}</h2>
+      <h2 className="m-0 text-[22px] font-bold tracking-[-0.02em]">{title}</h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {KINDS.filter((k) => rows[k]?.length).map((k) => (
-          <div key={k} className="glass rounded-xl p-4">
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-stone">{KIND_LABEL[k]}</h3>
-            <ul className="mt-2 space-y-1.5 text-sm">
+          <div key={k} className="rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
+            <h3 className="m-0 text-[15px] font-bold text-cream">{KIND_LABEL[k]}</h3>
+            <ul className="mt-3 flex flex-col gap-3 text-[14.5px] leading-[1.5]">
               {rows[k].slice(0, 6).map((n) => (
                 <li key={n.id}>
                   {n.title}
-                  <span className="ml-1 text-xs text-stone">
+                  <span className="ml-1 text-[13px] text-stone">
                     ({[hers ? postsLabel(n) : n.times_seen > 1 ? `seen in ${n.times_seen} other creators' videos` : null, views(n.total_views)].filter(Boolean).join(', ')})
                   </span>
                   {hers && (() => {
                     const said = quoteFor[n.id]
-                    return said ? <span className="mt-0.5 block text-xs italic text-sand/80">You wrote: “{said.slice(0, 140)}”</span> : null
+                    return said ? <span className="mt-0.5 block text-[13px] text-sand/80">You wrote: “{said.slice(0, 140)}”</span> : null
                   })()}
                 </li>
               ))}
@@ -213,10 +214,10 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
   )
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8">
-      <p className="eyebrow">What Twin knows</p>
-      <h1 className="mt-2 font-display text-4xl tracking-tight">My Twin</h1>
-      <p className="mt-2 max-w-2xl text-sm text-stone">
+    <div className="page-glow mx-auto min-h-[100dvh] w-full max-w-[1136px] px-5 py-8 leading-[normal] text-cream md:px-14 md:py-12">
+      <p className="m-0 text-[12px] font-bold tracking-[.14em] text-stone">WHAT TWIN KNOWS</p>
+      <h1 className="mt-2 text-[34px] font-bold tracking-[-0.03em] md:text-[42px]">My Twin</h1>
+      <p className="mt-2 max-w-3xl text-[16px] leading-[1.55] text-sand-muted">
         First, what Twin learned from your own posts and answers — this is you. Then, further down, what is happening around you: ideas from other creators, never facts about you.
       </p>
       {!loaded && <p className="mt-8 text-sm text-stone">Loading…</p>}
@@ -233,13 +234,13 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
       <LearnedFromYou />
       {topics.length > 0 && (
         <section className="mt-8" data-testid="topic-map">
-          <h2 className="font-display text-2xl tracking-tight">What you talk about</h2>
-          <p className="mt-1 text-sm text-stone">From your own videos. The number is how many of them said it.</p>
+          <h2 className="m-0 text-[22px] font-bold tracking-[-0.02em]">What you talk about</h2>
+          <p className="mt-1 text-[14px] leading-[1.5] text-sand-muted">From your own videos. The number is how many of them said it.</p>
           <ul className="mt-3 flex flex-wrap gap-2 text-sm">
             {topics.map((t) => (
-              <li key={t.text} className="glass rounded-full px-3 py-1.5">
+              <li key={t.text} className="rounded-full border border-white/[0.1] bg-[#0E0E12] px-[14px] py-2">
                 {t.text}
-                <span className="ml-1.5 text-xs text-stone">
+                <span className="ml-1.5 text-[13px] text-stone">
                   {t.times_seen > 1 ? `${t.times_seen} videos` : '1 video'}{t.covered ? ' · already made' : ''}
                 </span>
               </li>
@@ -249,31 +250,31 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
       )}
       {asked.length > 0 && (
         <section className="mt-8" data-testid="open-questions">
-          <h2 className="font-display text-2xl tracking-tight">What your audience asks</h2>
-          <p className="mt-1 text-sm text-stone">Real comments under your posts. Nothing here is used until you say it is worth answering. Add your answer and Twin can build a video around it.</p>
+          <h2 className="m-0 text-[22px] font-bold tracking-[-0.02em]">What your audience asks</h2>
+          <p className="mt-1 text-[14px] leading-[1.5] text-sand-muted">Real comments under your posts. Nothing here is used until you say it is worth answering. Add your answer and Twin can build a video around it.</p>
           <ul className="mt-3 space-y-2 text-sm">
             {asked.map((q) => {
               const d = drafts[q.id] ?? { answer: '', product: '' }
               const set = (patch: Partial<typeof d>) => setDrafts((m) => ({ ...m, [q.id]: { ...d, ...patch } }))
               return (
-                <li key={q.id} className="glass rounded-xl p-3">
+                <li key={q.id} className="rounded-[14px] border border-white/[0.07] bg-[#111115] p-4">
                   <p className="text-cream">“{q.text}”</p>
-                  <p className="mt-0.5 text-xs text-stone">
+                  <p className="mt-1 text-[13px] text-stone">
                     {q.kind === 'request' ? 'A request' : 'A question'}{q.times_asked > 1 ? ` · asked ${q.times_asked} times` : ''}{q.likes > 0 ? ` · ${q.likes} likes` : ''}
                     {q.post_url ? <> · <a href={q.post_url} target="_blank" rel="noreferrer" className="underline">see post</a></> : null}
                   </p>
                   <input value={d.answer} maxLength={240} onChange={(e) => set({ answer: e.target.value })}
-                    placeholder="Your answer (optional)" className="mt-2 w-full rounded-lg border border-white/10 bg-transparent px-3 py-1.5" />
+                    placeholder="Your answer (optional)" className="ob-fld mt-2 w-full" />
                   {products.length > 0 && (
                     <select value={d.product} onChange={(e) => set({ product: e.target.value })} aria-label="Which product is this about?"
-                      className="mt-2 w-full rounded-lg border border-white/10 bg-transparent px-3 py-1.5">
+                      className="ob-fld mt-2 w-full">
                       <option value="">Not about one product</option>
                       {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                   )}
                   <span className="mt-2 flex gap-2">
-                    <button onClick={() => void decideComment(q.id, true)} className="rounded border px-3 py-1">Use it</button>
-                    <button onClick={() => void decideComment(q.id, false)} className="rounded px-3 py-1 text-stone">Not useful</button>
+                    <button onClick={() => void decideComment(q.id, true)} className="btn-board-light min-h-11 !px-[14px] !py-2 !text-[13.5px] md:min-h-0">Use it</button>
+                    <button onClick={() => void decideComment(q.id, false)} className="min-h-11 rounded-[10px] border border-white/[0.12] bg-transparent px-[14px] py-2 text-[13.5px] text-sand md:min-h-0">Not useful</button>
                   </span>
                 </li>
               )
@@ -283,17 +284,17 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
       )}
       {shifts.length > 0 && (
         <section className="mt-8" data-testid="changed-your-mind">
-          <h2 className="font-display text-2xl tracking-tight">Did your view change?</h2>
-          <p className="mt-1 text-sm text-stone">From your own videos, months apart. A real change of mind makes a great story — only a yes is ever used.</p>
+          <h2 className="m-0 text-[22px] font-bold tracking-[-0.02em]">Did your view change?</h2>
+          <p className="mt-1 text-[14px] leading-[1.5] text-sand-muted">From your own videos, months apart. A real change of mind makes a great story — only a yes is ever used.</p>
           <ul className="mt-3 space-y-2 text-sm">
             {shifts.map((x) => (
-              <li key={x.id} className="glass rounded-xl p-3">
+              <li key={x.id} className="rounded-[14px] border border-white/[0.07] bg-[#111115] p-4">
                 <p className="text-cream">{x.summary}</p>
-                <p className="mt-1 text-xs text-stone">{month(x.earlier_at)}: “{x.earlier_text}”</p>
-                <p className="text-xs text-stone">{month(x.later_at)}: “{x.later_text}”</p>
+                <p className="mt-1 text-[13px] text-stone">{month(x.earlier_at)}: “{x.earlier_text}”</p>
+                <p className="text-[13px] text-stone">{month(x.later_at)}: “{x.later_text}”</p>
                 <span className="mt-2 flex gap-2">
-                  <button onClick={() => void decideShift(x.id, true)} className="rounded border px-3 py-1">Yes, I changed my mind</button>
-                  <button onClick={() => void decideShift(x.id, false)} className="rounded px-3 py-1 text-stone">No</button>
+                  <button onClick={() => void decideShift(x.id, true)} className="btn-board-light min-h-11 !px-[14px] !py-2 !text-[13.5px] md:min-h-0">Yes, I changed my mind</button>
+                  <button onClick={() => void decideShift(x.id, false)} className="min-h-11 rounded-[10px] border border-white/[0.12] bg-transparent px-[14px] py-2 text-[13.5px] text-sand md:min-h-0">No</button>
                 </span>
               </li>
             ))}
@@ -302,19 +303,19 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
       )}
       {mentions.length > 0 && (
         <section className="mt-8" data-testid="found-you-elsewhere">
-          <h2 className="font-display text-2xl tracking-tight">Is this you?</h2>
-          <p className="mt-1 text-sm text-stone">Twin found these online. Nothing here is used until you say it is you.</p>
+          <h2 className="m-0 text-[22px] font-bold tracking-[-0.02em]">Is this you?</h2>
+          <p className="mt-1 text-[14px] leading-[1.5] text-sand-muted">Twin found these online. Nothing here is used until you say it is you.</p>
           <ul className="mt-3 space-y-2 text-sm">
             {mentions.map((m) => (
-              <li key={m.id} className="glass flex flex-wrap items-center justify-between gap-3 rounded-xl p-3">
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-white/[0.07] bg-[#111115] p-4">
                 <span>
                   <span className="text-xs uppercase tracking-wide text-stone">{m.kind}</span>{' '}
                   <a href={m.url} target="_blank" rel="noreferrer" className="underline">{m.title}</a>
                   <span className="text-stone"> · {m.outlet}</span>
                 </span>
                 <span className="flex gap-2">
-                  <button onClick={() => void decide(m.id, true)} className="rounded border px-3 py-1">Yes, that's me</button>
-                  <button onClick={() => void decide(m.id, false)} className="rounded px-3 py-1 text-stone">Not me</button>
+                  <button onClick={() => void decide(m.id, true)} className="btn-board-light min-h-11 !px-[14px] !py-2 !text-[13.5px] md:min-h-0">Yes, that's me</button>
+                  <button onClick={() => void decide(m.id, false)} className="min-h-11 rounded-[10px] border border-white/[0.12] bg-transparent px-[14px] py-2 text-[13.5px] text-sand md:min-h-0">Not me</button>
                 </span>
               </li>
             ))}
@@ -326,14 +327,15 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
       )}
       {(
         <>
-      <h2 id="around-you" className="mt-12 scroll-mt-6 border-t border-white/10 pt-8 font-display text-3xl tracking-tight">Around you</h2>
-      <p className="mt-1 text-sm text-stone">What other creators{subNiche ? <> in <b>{subNiche}</b></> : null} and the world are doing. Ideas for your scripts — never facts about you or your business.</p>
+      <p className="mt-16 border-t border-white/10 pt-8 text-[12px] font-bold tracking-[.14em] text-amber">PART 2 · AROUND YOU</p>
+      <h2 id="around-you" className="mt-2 scroll-mt-6 text-[30px] font-bold tracking-[-0.03em] md:text-[34px]">Around you</h2>
+      <p className="mt-2 max-w-3xl text-[15px] leading-[1.55] text-sand-muted">What other creators{subNiche ? <> in <b>{subNiche}</b></> : null} and the world are doing. Ideas for your scripts — never facts about you or your business.</p>
       {moments.length > 0 && (
         <section className="mt-8">
-          <h2 className="font-display text-2xl tracking-tight">Happening now{bucket ? ` in ${bucket.replace('_', ' & ')}` : ''}</h2>
+          <h2 className="m-0 text-[22px] font-bold tracking-[-0.02em]">Happening now{bucket ? ` in ${bucket.replace('_', ' & ')}` : ''}</h2>
           <ul className="mt-3 space-y-2 text-sm">
             {moments.slice(0, 6).map((m, i) => (
-              <li key={i} className="glass rounded-xl p-3">
+              <li key={i} className="rounded-[14px] border border-white/[0.07] bg-[#111115] p-4">
                 <b>{m.name}</b>{m.when ? <span className="text-stone"> · {m.when}</span> : null}
                 {m.angle && <p className="mt-1 text-stone">{m.angle}</p>}
               </li>
