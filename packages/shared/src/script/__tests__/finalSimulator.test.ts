@@ -287,8 +287,8 @@ describe('Phase 2 on the edge: plan once, ask up to 3, never a dead end', () => 
   const EDGE = readFileSync(new URL('../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
   it('the plan counted at the question step is the plan that is written', () => {
     expect(EDGE).toContain('fwGapPlan = gs.beatPlan')
-    expect(EDGE).toContain('fwPlan = fwGapPlanOk ? fwGapPlan : buildBeatPlan(foItems, { allowRepeats: fwAllowRepeats, anyTopic: fwOffTopic, sel: fwSel,')
-    expect(EDGE).toContain("askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only' })")
+    expect(EDGE).toContain('fwPlan = fwGapPlanOk ? fwGapPlan : buildBeatPlan(foItems, { format: fwFormat, allowRepeats: fwAllowRepeats, anyTopic: fwOffTopic, sel: fwSel,')
+    expect(EDGE).toContain("askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat })")
   })
   it('a request is asked up to 3 questions over its rounds, and the count travels with the question', () => {
     expect(EDGE).toContain("fwAskedHere = Math.min(9, Math.max(foAnsHere.length, Number((body as { fo_asked?: unknown }).fo_asked) || 0))")
@@ -296,7 +296,7 @@ describe('Phase 2 on the edge: plan once, ask up to 3, never a dead end', () => 
     expect(EDGE).not.toContain('finalThinStopAsks')
   })
   it('a script under the bar with no question left is delivered with a note, never stopped', () => {
-    expect(EDGE).toContain('if (thin.thin && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {')
+    expect(EDGE).toContain('if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {')
     expect(EDGE).toContain('bpo.final_note = { short: true, under_bar: thin.thin, missing: fwMissing,')
     expect(EDGE).toContain("event: 'final_short', where: 'after_check'")
   })
