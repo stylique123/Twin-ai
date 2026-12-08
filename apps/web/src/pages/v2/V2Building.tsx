@@ -776,6 +776,8 @@ export default function V2Building() {
   const [noDetail, setNoDetail] = useState(false)
   // compare-3: facts-only question step offers "Skip and write now".
   const [canSkipAsk, setCanSkipAsk] = useState(false)
+  // QE v2: the server's own lead for its question round (`error` on the 409).
+  const [qeLead, setQeLead] = useState('')
   const skipQuestionsRef = useRef(false)
   // QE v2: the server's skip label, and the count it sent, echoed back as
   // `fo_asked` so the cap of 3 holds and nothing is re-asked.
@@ -2040,6 +2042,7 @@ export default function V2Building() {
           if (needs.view === 'questions' && needs.canSkip) {
             if (needs.askedSoFar !== null) { askedSoFarRef.current = needs.askedSoFar; rememberAskedSoFar(key, needs.askedSoFar) }
             setSkipLabel(needs.skipLabel)
+            setQeLead(needs.lead)
             qeRenderedRef.current = false
             setCanSkipAsk(true); rememberAsk(key, needs.questions); setAskQuestions(needs.questions); setActive(0); return
           }
@@ -3097,6 +3100,18 @@ export default function V2Building() {
                     })}
                   </div>
                 )}
+                {canSkipAsk ? (
+                  // QE v2 round: board panel A's answer box — a few lines, since
+                  // the board invites long answers.
+                  <textarea
+                    rows={3}
+                    autoComplete="off"
+                    value={askAnswers[q.field] ?? ''}
+                    onChange={(ev) => answer(q.field, ev.target.value)}
+                    className="ob-inp mt-2 w-full resize-none rounded-[12px] border border-white/10 bg-ink px-4 py-3 text-[16px] leading-[1.5] text-cream outline-none placeholder:text-label md:text-[15px]"
+                    placeholder="Type your answer… long answers are fine"
+                  />
+                ) : (
                 <input
                   type="text"
                   autoComplete="off"
@@ -3109,6 +3124,7 @@ export default function V2Building() {
                   className="ob-inp mt-2 w-full rounded-[12px] border border-white/10 bg-ink px-4 py-3 text-[16px] text-cream outline-none placeholder:text-label md:text-[15px]"
                   placeholder="Your answer"
                 />
+                )}
                 </>
               )}
               {q.field === 'claims' && objectiveInline && !noDetail && answerConcreteness !== 'concrete' && (
@@ -3199,7 +3215,10 @@ export default function V2Building() {
               </p>
             )}
             <p className="mt-2 text-[15px] leading-[1.5] text-sand-muted">
-              {askQuestions.some(isChip)
+              {canSkipAsk && qeLead
+                // QE v2: the server says why it is asking (its lead line).
+                ? qeLead
+                : askQuestions.some(isChip)
                 // ⚖️ THE CARD IS NO LONGER ONLY A REFUSAL. Three of these are
                 // asked for every video, so leading with "no remix has been
                 // used" would read as an accusation on the happy path.
@@ -3307,9 +3326,16 @@ export default function V2Building() {
                       boxes fire from an INFERRED offer and the button does not
                       wait for them. A creator who cannot answer one must be able
                       to see that without discovering it by clicking. */}
+                  {canSkipAsk ? (
+                    // QE v2 round: board panel A's eyebrow, only when it is true.
+                    commercial.length === 1 && (
+                      <span className="block text-[12px] font-bold uppercase tracking-[0.14em] text-amber" data-testid="qe-eyebrow">One question</span>
+                    )
+                  ) : (
                   <span className="block text-[12px] uppercase tracking-wide text-stone/70">
                     About what you sell <span className="normal-case tracking-normal text-stone/50">— optional</span>
                   </span>
+                  )}
                   {commercial.map(renderAsk)}
                 </div>
               )}
@@ -3436,7 +3462,7 @@ export default function V2Building() {
               {thinStop.steps.map((x) => (
                 <li key={x.kind + x.suggestion}>
                   · {x.suggestion}{' '}
-                  <button onClick={() => nav(x.where.path)} className="underline">Open {x.where.label}</button>
+                  <button type="button" onClick={() => nav(x.where.path)} className="inline-flex min-h-11 items-center underline underline-offset-2 md:min-h-0">Open {x.where.label}</button>
                 </li>
               ))}
             </ul>
@@ -3461,10 +3487,10 @@ export default function V2Building() {
                         })}
                       </div>
                     )}
-                    <input type="text" autoComplete="off" value={stopAnswers[q.field] ?? ''}
+                    <textarea rows={3} autoComplete="off" value={stopAnswers[q.field] ?? ''}
                       onChange={(ev) => setStopAnswers((a) => ({ ...a, [q.field]: ev.target.value }))}
-                      className="ob-inp mt-2 w-full rounded-[12px] border border-white/10 bg-ink px-4 py-3 text-[16px] text-cream outline-none placeholder:text-label md:text-[15px]"
-                      placeholder="Your answer" />
+                      className="ob-inp mt-2 w-full resize-none rounded-[12px] border border-white/10 bg-ink px-4 py-3 text-[16px] leading-[1.5] text-cream outline-none placeholder:text-label md:text-[15px]"
+                      placeholder="Type your answer… long answers are fine" />
                   </label>
                 ))}
               </div>
