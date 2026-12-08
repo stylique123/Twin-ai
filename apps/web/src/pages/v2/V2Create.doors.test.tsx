@@ -116,10 +116,12 @@ describe('the picker on screen', () => {
     render(<MemoryRouter><ScreenUnderTest /></MemoryRouter>)
     const lengths = await screen.findByRole('radiogroup', { name: 'How long should the video be?' })
     expect(within(lengths).getAllByRole('radio')).toHaveLength(3)
-    // ⚖️ AND IT OPENS ON 60, NOT 30. The twelve measured runs fail by being
-    // THIN, so opening on the shortest option pushes the common case further in
-    // the direction it is already wrong.
-    expect(within(lengths).getByRole('radio', { checked: true }).textContent).toMatch(/60 seconds/)
+    // ⚖️ v4 CREATE SPEC, PART 0: "NOTHING IS PRE-SELECTED." The owner's v4
+    // board replaced the 60-second default with a required, empty choice, and
+    // Continue stays grey (with "Still needed: … a length") until she picks.
+    // This used to pin the 60 default; the design changed it on purpose.
+    expect(within(lengths).queryByRole('radio', { checked: true })).toBeNull()
+    expect(within(lengths).getByRole('radio', { name: '60 seconds' })).toBeTruthy()
   })
 
   it('names each door by its sentence, with the board short tab text', async () => {
