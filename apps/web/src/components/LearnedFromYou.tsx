@@ -1,10 +1,12 @@
 // WHAT TWIN LEARNED FROM YOU (0250). Every lesson the writer is given, with
 // where it came from, so she can see her ratings working and switch off one
 // that is wrong. Only the worker's learner writes lessons; she toggles them.
+// Drawn as section 1 of the My Twin board (MyTwin / MTwin).
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { cn } from '../lib/cn'
-import { groupLessons, GROUP_TITLE } from '../lib/lessonGroups'
+import { groupLessons, GROUP_TITLE, type LessonGroup } from '../lib/lessonGroups'
+import { MyTwinSection } from './MyTwinSection'
 
 interface Lesson {
   id: string; kind: string; text: string; phrase: string | null; source: string
@@ -14,8 +16,13 @@ interface Lesson {
 const FROM: Record<string, string> = {
   rating: 'your rating note', rating_tag: 'your rating tags', audience: 'your test viewers', hook_pick: 'a hook you picked', angle_pick: 'a direction you picked',
 }
+// The board's dot per group.
+const DOT: Record<LessonGroup, string> = { openings: 'bg-amber', voice: 'bg-coral', endings: 'bg-teal', leave_out: 'bg-sand-muted' }
 
-export function LearnedFromYou() {
+// A 44px tap area around a small text button, without moving the layout.
+const HIT = "relative after:absolute after:-inset-x-2 after:-inset-y-[14px] after:content-['']"
+
+export function LearnedFromYou({ onLoaded }: { onLoaded?: (shown: number) => void } = {}) {
   const [rows, setRows] = useState<Lesson[] | null>(null)
   // Lessons she had to correct AGAIN on a later script (0266): the writer had
   // the rule and did not follow it. Shown on the lesson, not buried.
@@ -43,45 +50,58 @@ export function LearnedFromYou() {
     if (error) setRows((rs) => rs?.map((r) => (r.id === l.id ? { ...r, active: l.active } : r)) ?? rs)
   }
 
-  if (rows === null) return null
+  const groups = rows ? groupLessons(rows).map(({ group, items }) => ({ group, items: items.slice(0, group === 'openings' ? 6 : 12) })) : []
+  const shown = groups.flatMap((g) => g.items)
+  const on = shown.filter((l) => l.active).length
+  useEffect(() => { if (rows !== null) onLoaded?.(shown.length) }, [rows, shown.length, onLoaded])
+
+  // Nothing learned yet: the board has no empty state for this section, so it is not drawn.
+  if (rows === null || shown.length === 0) return null
   return (
-    <section className="mt-8" data-testid="learned-from-you">
-      <h2 className="m-0 text-[22px] font-bold tracking-[-0.02em]">What Twin learned from you</h2>
-      <p className="mt-1 text-[14px] leading-[1.5] text-sand-muted">
-        From your ratings, your test viewers and the hooks you pick. Every new script is written with the ones that are on.
-      </p>
-      {rows.length === 0 ? (
-        <p className="mt-3 rounded-[14px] border border-white/[0.07] bg-[#111115] p-4 text-[14px] text-sand-muted">Nothing yet. Rate a script and say what you would change; Twin learns from it within a few minutes.</p>
-      ) : (
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          {groupLessons(rows).map(({ group, items }) => (
-            <div key={group} data-testid={`lesson-group-${group}`} className="rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
-              <h3 className="m-0 text-[15px] font-bold text-cream">{GROUP_TITLE[group]}</h3>
-              <ul className="mt-3 flex flex-col">
-                {items.slice(0, group === 'openings' ? 6 : 12).map((l) => (
-                  <li key={l.id} className={cn('border-t border-white/[0.06] py-3 text-[14.5px] leading-[1.5] first:border-t-0 first:pt-0', l.active ? 'text-cream' : 'text-stone')}>
-                    <div className="flex items-start justify-between gap-3">
-                      <span className={cn(!l.active && 'line-through')}>{l.shown}</span>
-                      <button type="button" onClick={() => void toggle(l)} className="min-h-11 shrink-0 text-[13px] font-semibold text-cream underline underline-offset-2 md:min-h-0">
-                        {l.active ? 'Turn off' : 'Turn on'}
-                      </button>
-                    </div>
-                    {(misses[l.id] ?? 0) > 0 && (
-                      <span className="mt-1 block text-[12px] text-coral" data-testid="lesson-missed">
-                        You had to correct this again {misses[l.id] === 1 ? 'once' : `${misses[l.id]} times`} after Twin learned it, so it now counts for more in every script, and the miss is flagged for review.
-                      </span>
-                    )}
-                    <span className="mt-0.5 block text-[12px] text-stone">
-                      From {FROM[l.source] ?? 'you'}{l.heard > 1 ? ` · heard ${l.heard}×` : ''}{l.times_used > 0 ? ` · used in ${l.times_used} script${l.times_used === 1 ? '' : 's'}` : ''}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-          <p className="text-[12px] text-stone">Twin's own rules — never invent a detail, a number or a quote you did not give — always apply and are not listed here.</p>
-        </div>
-      )}
-    </section>
+    <MyTwinSection
+      id="twin-learned" n={1} tone="about" testId="learned-from-you"
+      title="What Twin learned from you"
+      sub="From your script ratings (stars, tags and notes), your test viewers, and the hooks you pick over Twin’s."
+      mobileSub={['From your ratings, test viewers and opening picks.', 'Every rule that’s on goes into every new script.']}
+      uses="Every rule that’s on goes into every new script."
+    >
+      <div className="grid gap-3 md:grid-cols-2">
+        {groups.map(({ group, items }) => (
+          <div key={group} data-testid={`lesson-group-${group}`} className="flex flex-col gap-[10px] rounded-[14px] border border-white/[0.07] bg-card p-[14px] md:gap-[14px] md:rounded-[16px] md:px-5 md:py-[18px]">
+            <h3 className="m-0 flex items-center gap-2 text-[14px] font-bold md:gap-[9px] md:text-[15px]">
+              <span className={cn('h-[7px] w-[7px] rounded-[9px] md:h-2 md:w-2', DOT[group])} />{GROUP_TITLE[group]}
+            </h3>
+            {items.map((l) => (
+              <div key={l.id} className="flex flex-col gap-[5px] border-t border-white/[0.05] pt-[10px] md:gap-[6px] md:pt-3">
+                <span className={cn('text-[14px] leading-[1.45] transition-opacity duration-200 md:text-[14.5px] md:leading-[1.5]', !l.active && 'line-through opacity-[0.42]')}>{l.shown}</span>
+                {(misses[l.id] ?? 0) > 0 && (
+                  <span className="block text-[12px] text-coral" data-testid="lesson-missed">
+                    You had to correct this again {misses[l.id] === 1 ? 'once' : `${misses[l.id]} times`} after Twin learned it, so it now counts for more in every script, and the miss is flagged for review.
+                  </span>
+                )}
+                <span className="flex items-start gap-[10px] text-[12px] leading-[1.4] text-stone-dim md:items-center md:leading-normal">
+                  <span className="flex-1">
+                    From {FROM[l.source] ?? 'you'}{l.heard > 1 ? ` · heard ${l.heard}×` : ''}{l.times_used > 0 ? ` · used in ${l.times_used} script${l.times_used === 1 ? '' : 's'}` : ''}
+                  </span>
+                  {!l.active && <span className="hidden text-label md:inline">Off · left out of scripts</span>}
+                  <button type="button" onClick={() => void toggle(l)}
+                    className={cn(HIT, 'shrink-0 cursor-pointer touch-manipulation border-0 bg-transparent p-0 font-[inherit] text-[12.5px] font-semibold text-sand-soft underline underline-offset-[3px]')}>
+                    {l.active ? 'Turn off' : 'Turn on'}
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <span className="text-[12px] leading-[1.45] text-label md:hidden">
+        <b className="text-sand-soft">Twin’s own rules</b> — never invent a detail, a number or a quote you did not give — always apply and are not listed here.
+      </span>
+      <div className="hidden items-center gap-3 rounded-[12px] bg-white/[0.025] px-4 py-3 text-[13px] text-sand-muted md:flex">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8D8475" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4" /></svg>
+        <span className="flex-1"><b className="text-cream">Twin’s own rules</b> — never invent a detail, a number or a quote you did not give — always apply and are not listed here.</span>
+        <span className="shrink-0 font-semibold text-teal-soft">{on} of {shown.length} on</span>
+      </div>
+    </MyTwinSection>
   )
 }
