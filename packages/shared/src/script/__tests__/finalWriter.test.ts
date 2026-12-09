@@ -4,13 +4,14 @@
 // file), 16 (three questions with a fitting story), 28/29 (no story on file).
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { quietLoomWithoutStories } from './panelNoStory'
 import { writerItems, QUESTION_BANNED, type WriterItem } from '../factsOnly'
 import { buildLedger } from '../inventionGate'
 import { finalWriterOn, writerOldAllowed, finalGapStep, finalMayAsk, FINAL_MAX_QUESTIONS, FINAL_ENOUGH_WORDS, selectStories, storyRowsOf, storyLikeText, emphasise, renderRequestState, saidWithoutChosen, firstStoryQuestion, GENERIC_QUESTION } from '../finalWriter'
 import { STORY_KINDS } from '../storyRotation'
 import { gapOf } from './finalSim'
 
-const FIX = JSON.parse(readFileSync(new URL('../../../../../scripts/ops/fixtures/fictional-panel.json', import.meta.url), 'utf8')) as { creators: Array<{ key: string; stories: Array<{ kind: string; text: string }>; products: Array<{ key: string; name: string; offer?: string; facts: Array<{ field: string; value: string }> }>; answers: Record<string, string> }>; requests: Array<{ creator: string; note: string; product?: string; goal: string }> }
+const FIX = quietLoomWithoutStories(JSON.parse(readFileSync(new URL('../../../../../scripts/ops/fixtures/fictional-panel.json', import.meta.url), 'utf8'))) as { creators: Array<{ key: string; stories: Array<{ kind: string; text: string }>; products: Array<{ key: string; name: string; offer?: string; facts: Array<{ field: string; value: string }> }>; answers: Record<string, string> }>; requests: Array<{ creator: string; note: string; product?: string; goal: string }> }
 function setup(n: number, extraAnswers: Record<string, string> = {}) {
   const req = FIX.requests[n]!
   const c = FIX.creators.find((x) => x.key === req.creator)!

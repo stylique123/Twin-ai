@@ -111,7 +111,9 @@ for (const t of Object.keys(TEMPLATES)) assert.ok((byTemplate[t] ?? 0) >= MIN.pe
 for (const p of PROFILES) assert.ok((byProfile[p] ?? 0) >= MIN.perProfile, `${p}: ${byProfile[p] ?? 0} < ${MIN.perProfile}`)
 for (const g of GOALS) assert.ok((byGoal[g] ?? 0) >= MIN.perGoal, `goal ${g}`)
 for (const t of CREATOR_TYPES) assert.ok((byType[t] ?? 0) >= MIN.perCreatorType, `type ${t}`)
-assert.ok(reqs.some((r) => r.lacks.includes('creator_truth')), 'a no-creator-truth case')
+// Owner, T41: quiet-loom (the panel's only creator with no stories) was given stories so the 38 can show what richer
+// material does. No panel creator lacks stories now; the writer's no-material stop is covered by the shared unit tests.
+assert.ok(creators.get('quiet-loom').stories.length >= 8, 'quiet-loom has stories (owner, T41)')
 assert.ok(reqs.some((r) => r.template === 'T13' && r.lacks.includes('urgency')), 'T13 without urgency')
 assert.ok(reqs.some((r) => r.template === 'T13' && !r.lacks.includes('urgency')), 'T13 with urgency, as control')
 for (const t of ['T5', 'T10']) assert.ok(reqs.some((r) => r.template === t && r.lacks.includes('dated_item')), `${t} without a dated item`)

@@ -76,6 +76,8 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       // Owner, 8 Dec: the after-check ask (off request, under the length floor, lead reused, a repeat), final path only.
       'const fwAsk = finalNow() && !isShadowRun ? finalAfterCheckAsk({',
       'const fwThinQ = finalNow() && fwAsk ? finalAfterCheckQuestion(fwAsk, foReqT,',
+      'const fwNoAsk = finalNow() && !isShadowRun && !fwAsk ? finalNoAskStop({',
+      'if (finalNow() && fwNoAsk) {',
       "if (finalNow() && fwAsk) console.log(JSON.stringify({ event: 'final_after_check_ask',",
       'const fwThinSteps = finalNow() ? finalNextSteps(foReqT,',
       "if (finalNow()) console.log(JSON.stringify({ event: 'final_stop', where: 'after_check',",
