@@ -4,6 +4,7 @@
 // this change.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { quietLoomWithoutStories } from './panelNoStory'
 import { type WriterItem } from '../factsOnly'
 import {
   metaInstruction, tagProducts, namedProducts, buildBeatPlan, checkAgainstPlan, finishScript, selectStories, finalGapStep,
@@ -16,7 +17,7 @@ import { gapOf } from './finalSim'
 import { itemsFor } from './finalCheckCompare2.test'
 
 interface Creator { key: string; stories: Array<{ kind: string; text: string; lane_a?: boolean }>; products: Array<{ key: string; name: string; offer?: string; facts?: Array<{ field: string; value: string }> }> }
-const panel = JSON.parse(readFileSync(new URL('../../../../../scripts/ops/fixtures/fictional-panel.json', import.meta.url), 'utf8')) as { creators: Creator[]; requests: Array<{ id: string; creator: string; product?: string; note: string; goal: string }> }
+const panel = quietLoomWithoutStories(JSON.parse(readFileSync(new URL('../../../../../scripts/ops/fixtures/fictional-panel.json', import.meta.url), 'utf8'))) as { creators: Creator[]; requests: Array<{ id: string; creator: string; product?: string; note: string; goal: string }> }
 const EDGE = readFileSync(new URL('../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
 const creator = (k: string) => panel.creators.find((c) => c.key === k)!
 const beat = (line: string, source?: string) => ({ section: 'Body', line, ...(source ? { source_ids: [source] } : {}) })
