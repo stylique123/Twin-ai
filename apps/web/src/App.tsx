@@ -277,7 +277,7 @@ export default function App() {
               the project rests in `awaiting_review` until they submit. */}
           <Route
             path="/edit/:projectId/review"
-            element={<Protected><AppShell><Page><V2EditReview /></Page></AppShell></Protected>}
+            element={<Protected><AppShell mobileChrome={false}><Page><V2EditReview /></Page></AppShell></Protected>}
           />
           <Route
             path="/result/:id"
