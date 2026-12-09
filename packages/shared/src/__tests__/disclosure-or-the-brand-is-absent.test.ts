@@ -146,7 +146,7 @@ describe('the obligation is reachable, and it is checked', () => {
     // is picked on Create. Every live product that is not her own is listed
     // there with its tie named, so an affiliate or sponsored one is choosable.
     expect(EDGE).toMatch(/\.in\('relationship', \['OWN_PRODUCT', 'OWN_SERVICE', 'AFFILIATE', 'SPONSOR'\]\)/)
-    expect(CREATE).toMatch(/const others = \(myProducts \?\? \[\]\)\.filter\(\(p\) => !own\.includes\(p\)\)/)
+    expect(CREATE).toMatch(/const others = pickable\.filter\(\(p\) => !own\.includes\(p\)\)/)
     expect(CREATE).toMatch(/AFFILIATE: \['AFFILIATE'/)
     expect(CREATE).toMatch(/SPONSOR: \['SPONSORED'/)
     expect(CREATE).toMatch(/others\.map\(\(p\) => productCard\(/)

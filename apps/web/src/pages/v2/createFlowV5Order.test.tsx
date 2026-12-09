@@ -148,3 +148,15 @@ describe('a yes/no question', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 })
+
+describe('a server-sent "which of the two" question', () => {
+  it('renders like any other question, with its quick options', async () => {
+    ideaRead.mockResolvedValue({ questions: [], purpose: null, angles: [] })
+    gen.mockRejectedValueOnce(refusal({ ...NEEDS, questions: [{ field: 'mn:subject:which', kind: 'subject', question: 'Which of the two do you want to talk about?', quick: ['The coffee', 'The bakery'] }] }))
+    mount()
+    await screen.findByTestId('qe-questions')
+    expect(screen.getByText('Which of the two do you want to talk about?')).toBeTruthy()
+    expect(screen.getByText('The coffee')).toBeTruthy()
+    expect(screen.getByText('The bakery')).toBeTruthy()
+  })
+})
