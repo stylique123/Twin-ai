@@ -72,6 +72,8 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0308_drop_tmp_visual_baseline_pro':
+    'Drops the one-off scratch table tmp_visual_baseline_pro, which nothing reads or writes; the editor matrix never touches it. NOT yet applied (file only, owner applies by hand).',
   '0307_a_running_scan_is_not_stuck':
     'Security audit #17: reap_stuck_scrape_dna fails a running scrape_dna job only after the 40-minute lease, and reap_stuck_dna_builds skips voices with a live scrape_dna job. Function bodies only; the editor matrix never runs DNA scans or these crons; NOT yet applied (file only, owner applies by hand).',
   '0306_a_post_points_only_at_her_own_video':
