@@ -11,6 +11,8 @@ import { cn } from '../lib/cn'
 // it. localStorage stays as a same-session guard only, covering the moment
 // between opening the tour and the profile refetch landing.
 const TOUR_KEY = 'twinai_tour_v2'
+/** Settings → How it works dispatches this to replay the tour on demand. */
+export const REPLAY_TOUR_EVENT = 'twinai:replay-tour'
 
 type Step = {
   route: string
@@ -76,6 +78,15 @@ export function ProductTour() {
     setStep(0)
     void markTourSeen().catch(() => {})
   }, [session, profile?.onboarded, profile?.tour_seen_at])
+
+  // Replay on request (Settings → How it works). Never writes the seen flag:
+  // the tour was already seen, this is the creator asking for it again.
+  useEffect(() => {
+    if (!session) return
+    const replay = () => setStep(0)
+    window.addEventListener(REPLAY_TOUR_EVENT, replay)
+    return () => window.removeEventListener(REPLAY_TOUR_EVENT, replay)
+  }, [session])
 
   // Navigate to the step's route so they actually SEE the page being explained.
   useEffect(() => {
