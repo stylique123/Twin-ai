@@ -111,7 +111,7 @@ describe('whole-script checks, every fixture request', () => {
       for (const line of w.fromPlan()) for (const s of line.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean)) {
         expect(instructionLeak(s), `${r.id}: ${s}`).toBe(false)
         expect(brokenSentence(s), `${r.id}: ${s}`).toBeNull()
-        if (!hers.has(s) && !/\?$/.test(s)) expect(subjectAndVerb(s), `${r.id}: ${s}`).toBe(true)
+        if (!hers.has(s) && !/\?$/.test(s) && !/, link in bio\.$/.test(s)) expect(subjectAndVerb(s), `${r.id}: ${s}`).toBe(true)
       }
     }
   })

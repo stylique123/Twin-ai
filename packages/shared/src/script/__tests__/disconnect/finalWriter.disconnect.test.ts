@@ -73,7 +73,10 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'const foMetaHere = finalNow() && foAnsHere.some(',
       'const answeredHere = finalNow() ? foAnsHere.some(([, v]) => !metaInstruction(v)) : foAnsHere.length > 0',
       "const stopLog = finalNow() ? { event: 'final_stop', where: 'gap',",
-      'const fwThinQ = finalNow() && thin.thin && !fwShort && finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere }) ?',
+      // Owner, 8 Dec: the after-check ask (off request, under the length floor, lead reused, a repeat), final path only.
+      'const fwAsk = finalNow() && !isShadowRun ? finalAfterCheckAsk({',
+      'const fwThinQ = finalNow() && fwAsk ? finalAfterCheckQuestion(fwAsk, foReqT,',
+      "if (finalNow() && fwAsk) console.log(JSON.stringify({ event: 'final_after_check_ask',",
       'const fwThinSteps = finalNow() ? finalNextSteps(foReqT,',
       "if (finalNow()) console.log(JSON.stringify({ event: 'final_stop', where: 'after_check',",
       ': finalNow() ? finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }) : thinStopBody(thinNextSteps(foReqT), true), 409)',
@@ -88,7 +91,10 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       '...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {})',
       'const thin = offRequest && !(finalNow() && thin0.words > 0) ? { ...thin0, thin: true } : thin0',
       'if (finalNow() && offRequest && thin0.words > 0 && !fwMissing.length) {',
-      'if (thin.thin && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {',
+      'if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {',
+      // (its second use: the final path stops for an after-check question even when the script is over the thin bar)
+      '(thin.thin || (finalNow() && !!fwThinQ))',
+      ": finalNow() && fwAsk && fwAsk !== 'thin' ? fwAsk : offRequest ? 'request_unanswered' : 'thin_after_check'",
       "...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true } : {})",
       '      if (finalNow() && !isShadowRun) {\n        if (thin.thin && !fwShort) {',
       // The 12: her number never changes on the final path (the old path still renumbers).
@@ -99,7 +105,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(EDGE.match(/finalNow\(\)/g)).toHaveLength(uses.length)
     // The only state the final writer sets outside those branches is inert when off.
     expect(EDGE).toContain('        fwRegenerate = true\n')
-    for (const name of ['fwSel', 'fwFlow', 'fwFrom', 'fwRegenerate', 'fwPlan', 'fwRested', 'fwRecentLeads', 'fwGapWords', 'fwLead', 'fwRecentLines', 'fwSkip', 'fwAnsweredHere', 'fwAskedKeys', 'fwGapPlan', 'fwAllowRepeats', 'fwAskedHere', 'fwShort', 'fwMissing', 'fwOffTopic']) {
+    for (const name of ['fwSel', 'fwFlow', 'fwFrom', 'fwRegenerate', 'fwPlan', 'fwRested', 'fwRecentLeads', 'fwGapWords', 'fwLead', 'fwRecentLines', 'fwSkip', 'fwAnsweredHere', 'fwAskedKeys', 'fwGapPlan', 'fwAllowRepeats', 'fwAskedHere', 'fwShort', 'fwMissing', 'fwOffTopic', 'fwLeads3', 'fwFormat', 'fwAsk']) {
       for (const m of EDGE.matchAll(new RegExp(`^.*\\b${name}\\b.*$`, 'gm'))) {
         const line = m[0]
         const declared = /^\s*let fw/.test(line) || line.includes('fwRegenerate = true')
