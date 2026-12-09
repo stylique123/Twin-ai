@@ -13,12 +13,15 @@
 @keyframes app-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @keyframes app-recp { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.7); } 100% { box-shadow: 0 0 0 8px rgba(255,255,255,0); } }
 
-/* A board-sized control with a 44x44 tap area (rule C): the visible box keeps
-   the board's padding, the invisible ::before carries the touch target. */
+/* Shared by Settings and Gallery.
+   .app-hit: a board-sized control with a 44x44 tap area (rule C): the visible
+   box keeps the board's padding, the invisible ::before carries the touch target.
+   .app-chip: a pill that lifts on hover (pointer devices only). Focus rings come
+   from the global :focus-visible rule in index.css. */
 .app-hit { position: relative; touch-action: manipulation; }
 .app-hit::before { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+.app-chip { transition: transform .18s ease, background .18s ease, border-color .18s ease, color .18s ease; cursor: pointer; touch-action: manipulation; }
 @media (hover: hover) {
-  .app-chip { transition: transform .18s ease, border-color .18s ease; }
   .app-chip:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.28) !important; }
 }
 /* Script board (/result/:id), values verbatim; prefixed sb-. */
@@ -40,16 +43,10 @@
 @keyframes sb-drift2 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-70px,-50px) scale(1.1); } }
 /* Calendar board: small controls reach 44px on touch screens (rule C). */
 @media (pointer: coarse) { .cal-btn { min-height: 44px; min-width: 44px; } }
-/* Gallery board: tab chips, the slow pan on a cover frame, the cover's scene
-   shading, and a 44px hit area around small pills (rule C). */
-.app-chip { transition: transform .18s ease, background .18s ease, border-color .18s ease, color .18s ease; cursor: pointer; touch-action: manipulation; }
+/* Gallery board: the slow pan on a cover frame and the cover's scene shading.
+   (Its chips and 44px pills use the shared .app-chip / .app-hit above.) */
 .app-kb { animation: app-kb 26s ease-in-out infinite alternate; }
 .app-scene { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,0) 30%, rgba(0,0,0,0) 55%, rgba(0,0,0,.55)); pointer-events: none; }
-.app-hit { position: relative; touch-action: manipulation; }
-.app-hit::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
-@media (hover: hover) {
-  .app-chip:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.28) !important; }
-}
 @keyframes app-kb { 0% { transform: scale(1.02) translate(0,0); } 50% { transform: scale(1.07) translate(-1%,1%); } 100% { transform: scale(1.04) translate(1%,-.5%); } }
 
 /* ── Record board (/record/:id), prefixed rec-. Separate block: nothing above
