@@ -889,34 +889,6 @@ function creatorStateClaim(line: string): CreatorStateClaim | null {
   return null
 }
 
-/** What to do about a creator-state claim, given what is on record. */
-const CREATOR_STATE_RESOLUTIONS = ['grounded', 'rewrite', 'needs_user'] as const
-type CreatorStateResolution = (typeof CREATOR_STATE_RESOLUTIONS)[number]
-
-/**
- * Resolve one creator-state claim.
- *
- * ⚖️ REWRITE BEFORE ASKING. "My WHOOP tracks recovery" becomes "WHOOP tracks
- * recovery" — the personal claim is gone, the script survives, and the creator
- * is never interrupted. Only a claim whose whole point IS the personal
- * relationship earns a question. A guard that asks about everything gets
- * clicked through, and then it guards nothing.
- *
- * ⚖️ `evidenceForEntity` IS THREE-STATE. `true` means something on record
- * establishes this creator's relationship to this entity; `false` means we
- * checked and found none; `null` means we did not or could not check, which is
- * NOT permission. An unchecked claim is treated exactly like an unsupported
- * one, because the alternative is that a lookup failure silently licenses an
- * autobiography.
- */
-function resolveCreatorState(
-  claim: CreatorStateClaim,
-  evidenceForEntity: boolean | null,
-): CreatorStateResolution {
-  if (evidenceForEntity === true) return 'grounded'
-  return claim.rewritable ? 'rewrite' : 'needs_user'
-}
-
 /**
  * Strip the personal claim, leaving the sentence about the thing itself.
  *
@@ -1014,7 +986,7 @@ function namesSameThing(a: string, b: string): boolean {
 /**
  * Is there evidence that THIS creator has THIS relationship to THIS entity?
  *
- * Returns the three states `resolveCreatorState` expects:
+ * Returns three states:
  *   true   experience-level evidence, or a recorded owning relationship
  *   false  the entity is known but only at coverage/opinion level
  *   null   no entity to check, or nothing on record mentions it at all

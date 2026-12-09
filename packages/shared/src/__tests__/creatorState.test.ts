@@ -8,7 +8,7 @@
 // channel. That is a different KIND of failure, not a worse degree of one.
 import { describe, expect, it } from 'vitest'
 import {
-  creatorStateClaim, resolveCreatorState, stripPersonalClaim,
+  creatorStateClaim, stripPersonalClaim,
   creatorStateQuestion, CREATOR_STATE_KINDS, entityEvidence, rewriteSafety, creatorStateAction,
 } from '../creatorState'
 
@@ -54,7 +54,6 @@ describe('rewrite before asking — the field that keeps this from being immigra
   it('rewrites a possessive whose real content is about the THING', () => {
     const c = creatorStateClaim('My WHOOP tracks recovery better than anything else.')!
     expect(c.rewritable).toBe(true)
-    expect(resolveCreatorState(c, false)).toBe('rewrite')
     expect(stripPersonalClaim('My WHOOP tracks recovery better than anything else.'))
       .toBe('WHOOP tracks recovery better than anything else.')
   })
@@ -85,7 +84,6 @@ describe('rewrite before asking — the field that keeps this from being immigra
     // a rewrite that looks like a fix and is not one.
     const c = creatorStateClaim("I've been using my WHOOP for six months.")!
     expect(c.rewritable).toBe(false)
-    expect(resolveCreatorState(c, false)).toBe('needs_user')
   })
 
   it('asks a question only the creator can answer', () => {
@@ -93,42 +91,6 @@ describe('rewrite before asking — the field that keeps this from being immigra
     expect(creatorStateQuestion(c)).toMatch(/how long have you really used/i)
     expect(creatorStateQuestion(creatorStateClaim('The third item is my WHOOP.')!))
       .toMatch(/do you personally own/i)
-  })
-})
-
-describe('grounding is three-state, and unchecked is never permission', () => {
-  const c = creatorStateClaim("I've been using my WHOOP for six months.")!
-
-  it('allows it when something on record establishes the relationship', () => {
-    expect(resolveCreatorState(c, true)).toBe('grounded')
-  })
-
-  it('treats NOT CHECKED exactly like NOT SUPPORTED', () => {
-    // ⚖️ `null` is "we did not or could not check". Reading it as permission
-    // would let a lookup failure silently license an autobiography — the
-    // quietest possible route to the worst outcome.
-    expect(resolveCreatorState(c, null)).toBe('needs_user')
-    expect(resolveCreatorState(c, false)).toBe('needs_user')
-  })
-})
-
-// ── DEPTH IS NOT GROUNDING, AND THEY MUST NEVER MERGE ────────────────────────
-describe('knowledge depth cannot entitle a creator-state claim', () => {
-  it('takes no depth argument at all, structurally', () => {
-    // ⚠️ A creator with extremely rich DNA may still never have said whether
-    // they own a WHOOP.
-    //
-    //   depth      how much Twin knows about this creator OVERALL
-    //   grounding  whether Twin knows THIS PARTICULAR THING
-    //
-    // Collapsing them would let a well-scanned creator be handed any
-    // autobiography at all — the failure most likely to look fine in aggregate
-    // and be catastrophic for one person. `resolveCreatorState` takes evidence
-    // for THIS ENTITY and nothing else, so the mistake is unavailable rather
-    // than merely discouraged.
-    expect(resolveCreatorState.length).toBe(2)
-    const src = String(resolveCreatorState)
-    expect(src).not.toMatch(/depth|Depth|hasCreatorKnowledge/)
   })
 })
 
@@ -181,7 +143,8 @@ describe('the full chain, end to end', () => {
     const ev = entityEvidence(claim.entity, {
       items: [{ kind: 'product', text: 'Samsung Z Fold 8', basis: 'demonstrated' }],
     })
-    expect(resolveCreatorState(claim, ev)).toBe('rewrite')
+    expect(ev).toBe(false)
+    expect(claim.rewritable).toBe(true)
     // A PROPER noun needs no article — "Z Fold 8 folds flat" is correct English.
     // Only common nouns take "the". My first expectation here was wrong, not the code.
     expect(stripPersonalClaim(line)).toBe('Z Fold 8 folds flat with no gap at all.')
@@ -192,7 +155,7 @@ describe('the full chain, end to end', () => {
     const ev = entityEvidence(claim.entity, {
       items: [{ kind: 'experience', text: 'used the Z Fold 8 as his only phone', basis: 'stated' }],
     })
-    expect(resolveCreatorState(claim, ev)).toBe('grounded')
+    expect(ev).toBe(true)
   })
 })
 

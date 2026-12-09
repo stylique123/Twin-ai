@@ -73,14 +73,13 @@ Deno.serve(async (req: Request) => {
     if (action === 'overview') {
       const since7 = new Date(Date.now() - 7 * 864e5).toISOString()
       const since24 = new Date(Date.now() - 864e5).toISOString()
-      const [users, new7, gens, gens24, qd, failed, takes, posts] = await Promise.all([
+      const [users, new7, gens, gens24, qd, failed, posts] = await Promise.all([
         count('profiles'),
         count('profiles', (q) => q.gte('created_at', since7)),
         count('generations'),
         count('generations', (q) => q.gte('created_at', since24)),
         count('jobs', (q) => q.eq('status', 'queued')),
         count('jobs', (q) => q.eq('status', 'failed')),
-        count('jobs', (q) => q.eq('type', 'autoedit')),
         count('posts', (q) => q.eq('status', 'posted')),
       ])
       // MRR + paying customers from active subscriptions.
@@ -97,7 +96,6 @@ Deno.serve(async (req: Request) => {
         generations_24h: gens24,
         jobs_queued: qd,
         jobs_failed: failed,
-        edits: takes,
         posts,
         paying_customers: (subs ?? []).length,
         mrr_usd: mrrCents / 100,
