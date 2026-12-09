@@ -2,12 +2,13 @@
 // while reading the 10 shipped scripts and the 2 stops.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { quietLoomWithoutStories } from './panelNoStory'
 import { writerItems, type WriterItem } from '../factsOnly'
 import { buildLedger } from '../inventionGate'
 import { STORY_KINDS } from '../storyRotation'
 import { buildBeatPlan, checkAgainstPlan, cleanHerText, selectStories, storyRowsOf, finalGapStep, finalNextSteps, FINAL_ENOUGH_WORDS } from '../finalWriter'
 
-const FIX = JSON.parse(readFileSync(new URL('../../../../../scripts/ops/fixtures/fictional-panel.json', import.meta.url), 'utf8')) as { creators: Array<{ key: string; stories: Array<{ kind: string; text: string }>; products: Array<{ key: string; name: string; offer?: string; facts: Array<{ field: string; value: string }> }> }>; requests: Array<{ creator: string; note: string; product?: string; goal: string }> }
+const FIX = quietLoomWithoutStories(JSON.parse(readFileSync(new URL('../../../../../scripts/ops/fixtures/fictional-panel.json', import.meta.url), 'utf8'))) as { creators: Array<{ key: string; stories: Array<{ kind: string; text: string }>; products: Array<{ key: string; name: string; offer?: string; facts: Array<{ field: string; value: string }> }> }>; requests: Array<{ creator: string; note: string; product?: string; goal: string }> }
 const STANDARD = { words: 140, min: 119, max: 154 }
 function world(n: number, extraRows: Array<{ id: string; kind: string; text: string }> = []) {
   const req = FIX.requests[n]!

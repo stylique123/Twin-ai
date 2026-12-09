@@ -15,13 +15,14 @@
 // gap, no known fact asked again, never a dead end.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { quietLoomWithoutStories } from './panelNoStory'
 import { simRequest, newState, defectsOf, askedKnown, skipAnswerer, type SimCreator, type SimRequest, type SimResult } from './finalSim'
 import { checkAgainstPlan, finishScript, buildHooks, classifyRequest, FINAL_MAX_QUESTIONS, GENERIC_QUESTION, brokenSentence, sceneOnly, answerSentence } from '../finalWriter'
 import { world } from './finalQuality.test'
 
 type Fx = { creators: SimCreator[]; requests: SimRequest[]; sets?: Record<string, string[]> }
 const load = (name: string) => JSON.parse(readFileSync(new URL(`../../../../../scripts/ops/fixtures/${name}`, import.meta.url), 'utf8')) as Fx
-const PANEL = load('fictional-panel.json')
+const PANEL = quietLoomWithoutStories(load('fictional-panel.json'))
 const SETS = load('final-writer-sets.json')
 const RICH = SETS.sets!.rich!, THIN = SETS.sets!.thin!
 const quiet = PANEL.creators.find((c) => c.key === 'quiet-loom')!

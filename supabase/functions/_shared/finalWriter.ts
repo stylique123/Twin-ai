@@ -292,7 +292,7 @@ export type FinalPlan =
   | { action: 'write'; story: string | null; from: 'material' | 'product_facts'; /** Written from what is known: under the bar, or the request's own gap is still open. */ short?: boolean; /** What was missing, in plain words (the note that goes with a short script). */ missing?: string[]; /** Nothing of hers touches this request: these are her closest true lines. */ off_topic?: boolean }
   | { action: 'stop'; /** Why nothing is written (logged with every stop). */ reason?: StopReason; missing?: string[]; /** QE v2 card stop (3.L): the questions that would let it write, sent as next steps she can answer and try again. */ retry?: FoQuestion[] }
 /** Every reason the final writer ends without a script. Only `no_material` (not one true line on file, and no question left) is still returned. */
-export type StopReason = 'too_thin_to_ask' | 'request_unanswered' | 'no_material' | 'too_thin' | 'thin_after_check' | 'check_failed'
+export type StopReason = 'too_thin_to_ask' | 'request_unanswered' | 'request_unanswered_after_skip' | 'repeat_after_skip' | 'no_material' | 'too_thin' | 'thin_after_check' | 'check_failed'
 /** The generic wording the final writer never asks. */
 export const GENERIC_QUESTION = /^what is the moment behind\b/i
 const quote = (t: string) => `"${t.replace(/\s+/g, ' ').trim().slice(0, 80)}"`
@@ -1049,7 +1049,17 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
   type G = 0 | 1 | 2 | 3 | 4 | 5
   const beats: Array<PlanBeat & { g: G }> = []
   const add = (role: PlanRole, it: WriterItem, text: string, must: boolean, story: string | null = null, g: G = 0) => {
-    const t = text.trim()
+    let t = text.trim()
+    // SAID ONCE, BY MEANING (owner, T41): a sentence whose meaning a planned beat already carries ("I wrote the replies." after
+    // "We wrote five saved replies and our inbox halved.") is not planned again; a beat left with nothing is not planned. Cut
+    // here, at the plan, so the ask-or-write decision sees the real length.
+    if (role !== 'cta' && role !== 'lead' && t) {
+      const earlier = beats.filter((b) => b.role !== 'cta').flatMap((b) => b.text.split(SENT))
+      const sents = t.split(SENT).map((x) => x.trim()).filter(Boolean)
+      const fresh = sents.filter((x) => !earlier.some((y) => repeatsMeaning(x, y, names0)))
+      if (!fresh.length) { cuts.repeat++; return }
+      if (fresh.length < sents.length) { cuts.repeat++; t = fresh.join(' ') }
+    }
     // The same thing said twice (word for word, or one line inside another) is one beat.
     if (!t || (role !== 'cta' && beats.some((b) => b.role !== 'cta' && ((overlap(b.text, t) >= 0.8 && Math.abs(wc(b.text) - wc(t)) <= 4) || nearDuplicate(b.text, t))))) return
     // The offer is said exactly as it is on file: no full stop, colon or word added.
@@ -1700,6 +1710,23 @@ export function nearDuplicate(a: string, b: string): boolean {
   return saysBeat(long, short) >= 0.85
 }
 
+/**
+ * T41: `later` says nothing `earlier` did not (the product's name aside): at least 80% of its content words (2 or more) are in `earlier`, and it carries no
+ * number `earlier` lacks. "I wrote the replies." after "We wrote five saved replies and our inbox halved." repeats; "Inbox halved."
+ * after "We wrote five saved replies." does not.
+ */
+export function repeatsMeaning(later: string, earlier: string, productNames: readonly string[] = []): boolean {
+  // The product's name is not meaning: "Oak Spoon is carved by hand from fallen oak." is a fact, not her oak-spoon story again.
+  const names = new Set(productNames.flatMap((p) => tok(p).map(stemW)))
+  const lw = contentOf(later).filter((w) => !names.has(w))
+  if (lw.length < 2) return false
+  const ew = new Set(contentOf(earlier))
+  const nums = (t: string): string[] => t.match(/\d[\d.,]*/g) ?? []
+  const en = nums(earlier)
+  if (nums(later).some((n) => !en.includes(n))) return false
+  return lw.filter((w) => ew.has(w)).length / lw.length >= 0.8
+}
+
 // ── 9. THE REQUEST THAT ASKS A QUESTION ────────────────────────────────────
 const ASKS = /^(?:can|could|does|do|is|are|will|would|should|has|have|did)\b/i
 /**
@@ -1716,6 +1743,16 @@ export function requestUnanswered(note: string, items: readonly WriterItem[], pr
   const need = Math.max(1, Math.ceil(keys.length * 0.6))
   const answered = items.some((it) => it.layer === 'fact' && !it.profile && it.id !== 'note' && (() => { const have = new Set(tok(it.text).map(stemW)); return keys.filter((k) => have.has(k)).length >= need })())
   return answered ? null : keys.join(' ')
+}
+/** T41: the request is a yes-or-no question ("can a Moss Bowl go in the microwave", "is it safe…?"). */
+export function yesNoRequest(note: unknown): boolean { return ASKS.test(String(note ?? '').replace(/\s+/g, ' ').trim()) }
+/** T41: this line of hers answers the yes-or-no request: it says the words the question turns on (the product's name aside). */
+export function answersYesNo(note: string, line: string, productNames: readonly string[] = []): boolean {
+  const nameStems = new Set(productNames.flatMap((p) => tok(p).map(stemW)))
+  const keys = contentOf(note).filter((w) => !nameStems.has(w))
+  if (!keys.length) return false
+  const have = new Set(tok(line).map(stemW))
+  return keys.filter((k) => have.has(k)).length >= Math.max(1, Math.ceil(keys.length * 0.6))
 }
 /** Her answer addresses the request's question: a plain yes or no, or it speaks of what was asked. */
 export function answersRequest(note: string, answer: string, productNames: readonly string[] = []): boolean {
@@ -1904,7 +1941,7 @@ export function productMomentQuestion(req: FoRequest): FoQuestion | null {
 
 // ── 10. THE FINISH ─────────────────────────────────────────────────────────
 export interface FinishOpts { /** Filler phrases her last script used: none of them in this one. */ rested?: readonly string[]; productName?: string | null; /** The opening lines of her last scripts (up to 5): this one opens differently. */ recentOpenings?: readonly string[]; /** Required lines (disclosure, sold-out notice): never dropped, never moved off the opening half. */ requiredLines?: readonly string[]; /** The request (topic fit, and the topic-bound question that may open a script). */ note?: string; /** Spoken lines of her last scripts (up to 5). */ recentLines?: readonly string[]; productNames?: readonly string[] }
-export interface FinishRecord { /** A time or place of hers joined to its story sentence. */ details_joined?: number; /** A detail or a part-sentence of hers said on its own: dropped. */ details_dropped?: number; /** List sentences put back in their order. */ ordinals_reordered?: number; /** List sentences whose earlier items were not in the script: said without the place, or dropped. */ ordinals_unplaced?: number; /** A line that began "And …" joined back to the sentence before it (or dropped). */ and_joined?: number; /** A line that began "And" and has a subject of its own: said without the "And". */ and_dropped?: number; /** Lines one of her last five scripts already said. */ repeats_recent?: number; /** Fact or opinion lines that do not touch the request. */ off_topic?: number; filler_removed: number; fillers_kept: string[]; duplicates: number; broken: number; clipped_joined: number; moved: number; unanswered_dropped: number; leaks?: number; fragments?: number; opening?: 'fresh' | 'changed' | 'repeat'; /** Product lines past the first two, with a story of hers in the script. */ product_cut?: number; /** A failure line moved before its fix. */ failure_first?: number; /** The opening is a fact-free question to the viewer (every opening beat of hers had opened a recent script). */ craft_opening?: boolean }
+export interface FinishRecord { /** A time or place of hers joined to its story sentence. */ details_joined?: number; /** A detail or a part-sentence of hers said on its own: dropped. */ details_dropped?: number; /** List sentences put back in their order. */ ordinals_reordered?: number; /** List sentences whose earlier items were not in the script: said without the place, or dropped. */ ordinals_unplaced?: number; /** A line that began "And …" joined back to the sentence before it (or dropped). */ and_joined?: number; /** A line that began "And" and has a subject of its own: said without the "And". */ and_dropped?: number; /** Lines one of her last five scripts already said. */ repeats_recent?: number; /** A yes-or-no request: her line that answers it moved to the opening (T41). */ answer_first?: boolean; /** Fact or opinion lines that do not touch the request. */ off_topic?: number; filler_removed: number; fillers_kept: string[]; duplicates: number; broken: number; clipped_joined: number; moved: number; unanswered_dropped: number; leaks?: number; fragments?: number; opening?: 'fresh' | 'changed' | 'repeat'; /** Product lines past the first two, with a story of hers in the script. */ product_cut?: number; /** A failure line moved before its fix. */ failure_first?: number; /** The opening is a fact-free question to the viewer (every opening beat of hers had opened a recent script). */ craft_opening?: boolean }
 /** A spoken line has a subject and a verb. */
 const SUBJECT = /\b(?:i|we|you|she|he|they|it|this|that|these|those|there|here|my|our|your|her|his|their|the|a|an|what|who|why|how|every|each|some|most|one|no|nobody|people|let|stay|listen|hear|watch|want|tell|look|try|stop|start|keep|take|make|ask|read|check|save|follow|tap|get|go|come|do|don't)\b/i
 /** A name opening the sentence ("Calm Cream costs…"), not a lone participle ("Frustrated."). */
@@ -2065,6 +2102,18 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
     }
   }
   for (const r of rows) r.sents = r.sents.filter(Boolean)
+  // 5a2. A YES-OR-NO REQUEST IS ANSWERED FIRST (owner, T41): "can a Moss Bowl go in the microwave" opens on her line that answers
+  // it, said plainly, before anything else. (When nothing of hers answers it, the plan marked it unanswered and nothing here moves.)
+  if (!plan.unanswered && yesNoRequest(opts.note)) {
+    const body = rows.filter((r) => r.role !== 'cta')
+    const hit = body.flatMap((r) => r.sents.map((x, i) => ({ r, i, x }))).find((c) => answersYesNo(opts.note ?? '', c.x, opts.productName ? [opts.productName] : []))
+    const first = body.find((r) => r.sents.length)
+    if (hit && first && !(hit.r === first && hit.i === 0)) {
+      hit.r.sents.splice(hit.i, 1)
+      first.sents.unshift(hit.x)
+      rec.answer_first = true
+    }
+  }
   // 5b. PRODUCT CLOSE (owner, 8 Dec): with a story of hers in the script, her product is one or two spoken lines, then the call to action.
   if (plan.beats.some((x) => x.role !== 'product' && x.role !== 'cta')) {
     let said = 0
@@ -2736,6 +2785,18 @@ export function finalAfterCheckAsk(s: { words: number; thin: boolean; offRequest
   return null
 }
 /**
+ * T41 (owner): AFTER A SKIP (or once asking is used up) a script that repeats one of her last 3 scripts, or does not answer the
+ * request, is never delivered. The build stops and says plainly what is missing. Null: deliver as before.
+ */
+export type FinalNoAskStop = { reason: 'repeat_after_skip' | 'request_unanswered_after_skip'; missing: string }
+export function finalNoAskStop(s: { mayAsk: boolean; offRequest: boolean; repeats: boolean; words: number }, note: unknown): FinalNoAskStop | null {
+  if (s.mayAsk || s.words === 0) return null
+  const req = String(note ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+  if (s.offRequest) return { reason: 'request_unanswered_after_skip', missing: req ? `Your request "${req}" is not answered by anything you have told Twin yet, so there is no honest script for it. Add the answer in your own words and try again.` : 'Nothing you have told Twin answers this request yet, so there is no honest script for it. Add the answer in your own words and try again.' }
+  if (s.repeats) return { reason: 'repeat_after_skip', missing: 'Everything of yours that fits this request was already said in one of your last 3 scripts. Add a new story or fact for it and try again.' }
+  return null
+}
+/**
  * The one question for that decision. The request's own question first (the yarn she chose, microwave yes or no), then
  * a QE v2 question for the request's picture, then more of her story. Never a key she was already asked; null when all were.
  */
@@ -2904,4 +2965,50 @@ export function fillPlan(plan: BeatPlan, items: readonly WriterItem[], o: { note
   if (!added) return { plan, added: 0 }
   beats.forEach((b, k) => { b.n = k + 1 })
   return { plan: { ...plan, beats, words }, added }
+}
+
+// ── THE TWO FREE STEPS BEFORE WRITING (owner, 9 Dec: questions → directions → write) ─────────────────────────────────────
+/**
+ * The step a final-path request asks for. `questions`: QE v2's questions (or none), nothing written, nothing spent.
+ * `directions`: three direction cards from her answers and facts, nothing written, nothing spent. A request that carries
+ * an angle (her pick, or "let Twin pick") always writes; a request with no `flow_step` is the old single request.
+ */
+export type FlowStepName = 'questions' | 'directions'
+export function flowStepOf(body: { flow_step?: unknown; angle?: unknown }): FlowStepName | null {
+  const a = body.angle
+  const hasAngle = !!a && (typeof a === 'object' ? !!String((a as { kind?: unknown }).kind ?? '').trim() || !!String((a as { gist?: unknown }).gist ?? '').trim() : !!String(a).trim())
+  if (hasAngle) return null
+  return body.flow_step === 'questions' || body.flow_step === 'directions' ? body.flow_step : null
+}
+export type DirectionKind = 'feeling_story' | 'contrarian_claim' | 'result_first' | 'problem_question'
+export interface DirectionCard { kind: DirectionKind; label: string; gist: string; /** The line the script would open on: her own words. */ opening: string | null; /** Her items this direction would use. */ uses: Array<{ id: string; text: string }>; /** What is still missing for it, in plain words (empty: ready). */ needs: string[] }
+const DIRECTION_LABEL: Record<DirectionKind, string> = { feeling_story: 'Tell the moment', contrarian_claim: 'Bust a myth', result_first: 'Show it working', problem_question: 'Answer the question' }
+const firstSentenceOf = (t: string) => (String(t ?? '').replace(/\s+/g, ' ').trim().split(SENT)[0] ?? '').trim()
+const OPINION_LINE = /\b(?:i think|i believe|i don'?t think|most (?:people|beginners|shops|small)|nobody|everyone|the (?:only|real|best|worst)|is not|isn'?t|not a|never|always|wants?|matters? more)\b/i
+const RESULT_LINE = /\d|\b(?:now|since then|halved|doubled|sold out|every (?:one|time)|no longer|stopped|went from|came right|works?)\b/i
+/**
+ * THREE DIRECTION CARDS (owner, 9 Dec), built only from her items: each opens on a line of hers, lists what it uses, and says
+ * plainly what is missing. No model call; nothing is spent. A yes-or-no request leads with "answer the question".
+ */
+export function directionCards(i: { note: string; items: readonly WriterItem[]; lead: { id: string; text: string } | null; productNames?: readonly string[]; missing?: readonly string[] }): DirectionCard[] {
+  const names = i.productNames ?? []
+  const usable = i.items.filter((it) => it.layer === 'fact' && !it.profile && it.id !== 'note' && it.origin !== 'offer' && it.origin !== 'urgency' && !!it.text.trim() && !metaInstruction(it.text))
+  const fit = usable.filter((it) => fitsTopic(it.text, i.note, names))
+  const pool = fit.length ? [...fit, ...usable.filter((it) => !fit.includes(it))] : usable
+  const story = i.lead ? (usable.find((it) => it.id === i.lead!.id) ?? { id: i.lead.id, text: i.lead.text }) : pool.find((it) => it.origin === 'her_story') ?? null
+  const opinion = pool.find((it) => it.opinion || (it.origin !== 'product_fact' && OPINION_LINE.test(it.text))) ?? null
+  const result = pool.find((it) => it.id !== story?.id && RESULT_LINE.test(it.text)) ?? null
+  const answer = yesNoRequest(i.note) ? pool.find((it) => answersYesNo(i.note, it.text, names)) ?? null : null
+  const extraNeeds = [...(i.missing ?? [])]
+  const card = (kind: DirectionKind, main: { id: string; text: string } | null, need: string, gist: string): DirectionCard => {
+    const support = main ? pool.filter((it) => it.id !== main.id && !(kind === 'feeling_story' && it.origin === 'product_fact')).slice(0, 2) : []
+    const uses = main ? [main, ...support].map((u) => ({ id: u.id, text: u.text })) : []
+    return { kind, label: DIRECTION_LABEL[kind], gist, opening: main ? firstSentenceOf(main.text) : null, uses, needs: [...(main ? [] : [need]), ...extraNeeds] }
+  }
+  const out: DirectionCard[] = []
+  if (yesNoRequest(i.note)) out.push(card('problem_question', answer, 'The answer to this question, in your own words.', 'Answer it plainly, then show why.'))
+  out.push(card('feeling_story', story, 'One real moment of yours this is about.', 'Open on what happened to you.'))
+  out.push(card('contrarian_claim', opinion, 'Your own view on this, in one sentence.', 'Say what most people get wrong.'))
+  out.push(card('result_first', result, 'A result you saw, with a number if you have one.', 'Lead with what changed.'))
+  return out.slice(0, 3)
 }
