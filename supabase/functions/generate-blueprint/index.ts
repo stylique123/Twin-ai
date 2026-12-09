@@ -71,8 +71,8 @@ import { applyCheckLineDecision, checkLineOn, CHECK_LINE_SOURCE } from '../_shar
 import { decideBeatCameras } from '../_shared/beatCamera.ts'
 import { auditSoftwareClose } from '../_shared/softwareClose.ts'
 import { itemFromCreatorKnowledge, itemFromProductFact, slotCoverage, groupProductFactLines, kindReadiness, needCheck } from '../_shared/itemFormat.ts'
-import { pickAngleCards, angleCardsRecord, ANGLE_SPECS, pickAngles, anglePickRecord, type AngleMaterial } from '../_shared/angleFit.ts'
-import { planQuestionsForAngle, questionPlanRecord, answerFactRow, painItemsFromMap, angleMaterialUsable, type OutsideItem } from '../_shared/questionUsefulness.ts'
+import { pickAngleCards, angleCardsRecord, ANGLE_SPECS, type AngleMaterial } from '../_shared/angleFit.ts'
+import { questionPlanRecord, answerFactRow, painItemsFromMap, type OutsideItem } from '../_shared/questionUsefulness.ts'
 import { inferShowability as inferShowabilityFromProduct } from '../_shared/inferShowability.ts'
 import { SCREEN_KINDS as SHOW_SCREEN_KINDS, enforceShowItBeat, applyCloseUpShots, productWords, trialSoftwareBlockExtends, trialSoftwareTarget,
   CLOSE_UP_SHOT_RULE, CLOSE_UP_SHOT_LIST_RULE } from '../_shared/showItBeat.ts'
@@ -93,7 +93,7 @@ import { asyncPolishOn, asyncDeadlineTimeout, isDeferredStep, runHedged, writerH
 import { bestOfNOn, pickEligible, checkCandidate, keepWriterOverPlanB, blueprintLines, BEST_OF_N_GRACE_MS, type BestOfNFlagCtx, type CandidateCheck } from '../_shared/craftJudge.ts'
 import { degradedBlueprint, writerTimeoutFallbackOn } from '../_shared/writerTimeout.ts'
 import { isPanelAccount, gateMeasureOnly, gateRepairTrialOn, gateModeLabel } from '../_shared/testAccount.ts'
-import { resolveCostMode, usablePainMap, painItemsForQuestions, buildRealisticContext, withRealisticContext, type PanelExtras, type RealisticContext } from '../_shared/realisticPanel.ts'
+import { resolveCostMode, usablePainMap, buildRealisticContext, withRealisticContext, type PanelExtras, type RealisticContext } from '../_shared/realisticPanel.ts'
 import { COMPONENTS as RELEASE_COMPONENTS, componentOn, type Component as ReleaseComponent } from '../_shared/releaseFlags.ts'
 import { isCanaryAccount, trialSideDoorOpen } from '../_shared/canary.ts'
 import { loadReleaseRegistry, scheduleShadowRun, SHADOW_HEADER, SHADOW_OWNER_HEADER } from '../_shared/shadowRun.ts'
@@ -106,7 +106,6 @@ import { renderTemplateSkeleton, TEMPLATE_SKELETON_MODE } from '../_shared/templ
 // PLANNER SPINE (Phase 4.1, trial only) — see _shared/spinePlanner.ts.
 import { planSpine, renderPlanBlock, planRecord, checkPlanAdherence, mergeQuestions, type SpinePlan } from '../_shared/spinePlanner.ts'
 // SPINE CONTRACT (A6, trial only) — spine beats, objection move, title inherits the hook.
-import { pickTwo, enginePlanRecord, questionEngineOn } from '../_shared/questionEngine.ts'
 import { hygieneBeats } from '../_shared/scriptHygiene.ts'
 import { dropUnbackedFeatures } from '../_shared/featureClaims.ts'
 import { dropWrongProductFacts, needsStoryAsk, storyQuestion } from '../_shared/productFactScope.ts'
@@ -6961,113 +6960,12 @@ async function handle(req: Request): Promise<Response> {
     console.log(JSON.stringify({ event: 'spec_confirm', yes: b2.yes === true }))
     return json({ ok: true })
   }
-  // ⚖️ PLAN v5.1 M+N: ANGLES, THEN QUESTIONS UNDER THE PICKED ANGLE, BEFORE
-  // WRITING (angleFit.ts pickAngles, questionUsefulness.ts planQuestionsForAngle).
-  // TRIAL ONLY: test accounts (heartbeat or panel, from identity, never the
-  // body); kill switch ANGLES_QUESTIONS_KILL=1 returns `disabled` to everyone.
-  //   angle_plan   {objective, goal?, product_id?, angle?} → {cards, questions}
-  //   angle_answer {key, piece, ask_id?, product_id?, answer?|skip:true}
-  // Answers become her confirmed facts in creator_knowledge (source 'asked',
-  // source_ref 'asked:mn:…'); a skip is recorded in question_asks
-  // (option_id 'mn') and that key is never asked again. Logs: counts and ids.
+  // RETIRED (owner, 9 Dec): the angle-plan question trial (angles, then questions under the picked angle). Only QE v2, the
+  // final path's question step, asks questions now. Both modes answer `disabled` for everyone, so an old page draws nothing
+  // and sends nothing. Her answers to QE v2 still go through storeAngleAnswer.
   if (specMode === 'angle_plan' || specMode === 'angle_answer') {
-    // Plan v7.1 ramp: the question step follows WRITER_LOOP (5/25/50/all) for real creators.
-    const testAccount = sideDoorOpen() || writerLoopOn(writerLoopFlag, false, user.id)
-    if (!testAccount || Deno.env.get('ANGLES_QUESTIONS_KILL') === '1') return json({ disabled: true, cards: [], questions: [] })
-    const sb = createClient(supabaseUrl, serviceKey)
-    const b = (peek ?? {}) as { objective?: unknown; goal?: unknown; product_id?: unknown; angle?: unknown; key?: unknown; piece?: unknown; ask_id?: unknown; answer?: unknown; skip?: unknown; door?: unknown; idea?: unknown; cost_mode?: unknown; panel_pain_map?: unknown }
-    const pid = typeof b.product_id === 'string' && /^[0-9a-f-]{36}$/.test(b.product_id) ? b.product_id : null
-    if (specMode === 'angle_answer') {
-      const key = String(b.key ?? '').slice(0, 160)
-      const piece = String(b.piece ?? '').slice(0, 40)
-      if (!/^mn:[a-z0-9:_-]+$/i.test(key) || !piece) return json({ error: 'key and piece are required' }, 400)
-      const { outcome, saved } = await storeAngleAnswer(sb, user, b, pid)
-      return json({ ok: true, outcome, saved })
-    }
-    const [{ data: kRows }, { data: prod }, { data: hist }, { data: v }] = await Promise.all([
-      (() => {
-        let q = sb.from('creator_knowledge').select('id, kind, text, source, basis, sensitive, product_entity_id, creator_confirmed_at')
-          .eq('owner_id', user.id).is('creator_excluded_at', null).is('superseded_at', null).limit(400)
-        if (pid) q = q.or(`product_entity_id.eq.${pid},product_entity_id.is.null`)
-        return q
-      })(),
-      pid ? sb.from('product_entities').select('id,name,offer,type').eq('id', pid).eq('owner_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
-      sb.from('question_asks').select('slot_id, outcome, wording').eq('owner_id', user.id).eq('option_id', 'mn').limit(500),
-      sb.from('brand_voices').select('profile, pre_script_brief').eq('owner_id', user.id).eq('status', 'ready').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
-    ])
-    const material: AngleMaterial[] = []
-    for (const r of (kRows ?? []) as Array<Record<string, unknown>>) {
-      const it = itemFromCreatorKnowledge(r)
-      // Her typed-and-confirmed answers count (angleMaterialUsable); sensitive rows never do.
-      if (!it || !angleMaterialUsable(r, it.status)) continue
-      material.push({ id: it.id, slot: it.slot_hint, text: it.text, source: r.product_entity_id ? 'product' : 'her_material' })
-    }
-    const p = prod as { id?: string; name?: unknown; knowledge?: unknown; offer?: unknown } | null
-    const offerText = typeof p?.offer === 'string' ? p.offer.trim() : ''
-    if (p && offerText) material.push({ id: p.id ?? null, slot: 'close', text: offerText, source: 'product' })
-    const prof = (v?.profile ?? null) as { niche?: unknown; audience?: unknown } | null
-    // ⚠️ NO TIER-2 INPUT: automated Reddit data (Tier 2) is OFF until
-    // counsel's conditions arrive, and is never read here. Audience questions
-    // come from her own "Viewers ask…" rows; pains only from the Tier-1
-    // hand-written map (audience_pain_map, 0289). A missing table yields nothing.
-    const audienceItems: OutsideItem[] = material.filter((m) => /^Viewers (ask|request)/i.test(m.text)).slice(0, 3)
-      .map((m) => ({ id: String(m.id ?? m.text).slice(0, 40), text: m.text.replace(/^Viewers (asks?|requests?)\s*(?:about|for|:)?\s*/i, ''), origin: 'her_material' }))
-    const painNiche = String(prof?.niche ?? '').trim()
-    const painRes = painNiche ? await sb.from('audience_pain_map').select('id,niche,pain_sentence,status,origin,expiry').eq('status', 'active').limit(50).then((r) => r, () => ({ data: null })) : { data: null }
-    // ⚖️ REALISTIC PANEL MODE (plan v6.8 §34.2): this route is test-account only (above).
-    // With cost_mode 'full' a panel run may pass its own pain map (the FICTIONAL one for the
-    // test creators): validated here (topics/counts/links/dates; ≥5 threads, ≥2 communities,
-    // ≤90 days), used only as question seeds, never as proof or her experience.
-    const panelPain = usablePainMap(b.panel_pain_map, { decision: resolveCostMode({ account: 'test', requested: b.cost_mode }), today: new Date().toISOString().slice(0, 10), niche: painNiche })
-    const painItems = panelPain.entries.length ? painItemsForQuestions(panelPain) : painItemsFromMap((painRes as { data?: unknown[] | null }).data ?? [], painNiche, new Date().toISOString().slice(0, 10))
-    const cards = pickAngles({ objective: b.objective, goal: b.goal, hasProduct: !!p, hasOffer: p ? !!offerText : undefined, material })
-    const picked = typeof b.angle === 'string' && cards.some((c) => c.angle === b.angle) ? b.angle as keyof typeof ANGLE_SPECS : null
-    let questions: Array<{ ask_id: string | null; key: string; piece: string; kind: string; source: string; text: string; skippable: true }> = []
-    if (picked) {
-      const rows = (hist ?? []) as Array<{ slot_id?: unknown; outcome?: unknown }>
-
-      // ⚖️ THE QUESTION ENGINE (plan v7.1 §3; QUESTION_ENGINE=off is the kill
-      // switch): two questions about THIS request's gaps — a niche pain asking
-      // for her example, then the biggest missing slot worded for her door —
-      // never a closed key, never what she already answered in meaning.
-      const engineOn = questionEngineOn(Deno.env.get('QUESTION_ENGINE'))
-      const engineInput = engineOn ? {
-        door: b.door, angleNeeds: ANGLE_SPECS[picked].needs, ideaText: typeof b.idea === 'string' ? b.idea.slice(0, 400) : null,
-        productName: typeof p?.name === 'string' ? p.name : null,
-        productKind: typeof (p as { type?: unknown } | null)?.type === 'string' ? String((p as { type?: unknown }).type) : null,
-        material: material.map((m) => ({ slot: m.slot, text: m.text, source: m.source === 'product' ? 'product' as const : 'her_material' as const })),
-        pillars: pillarsFrom((v as { pre_script_brief?: unknown } | null)?.pre_script_brief ?? null),
-        painThemes: painItems.map((x) => ({ id: x.id, text: x.text })),
-        closedKeys: rows.filter((r) => r.outcome === 'skipped' || r.outcome === 'filler' || r.outcome === 'answered').map((r) => String(r.slot_id)),
-        savedAnswers: ((kRows ?? []) as Array<Record<string, unknown>>).filter((r) => r.source === 'asked').map((r) => String(r.text ?? '')),
-        profileMissing: !String(prof?.audience ?? '').trim() && !rows.some((r) => r.slot_id === 'mn:profile'),
-        voiceCard: false,
-        // FACTS_ONLY_WRITER (default off; test/panel accounts): only gap questions, up to 3, no sharpeners.
-        factsOnly: factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), isPanelAccount(user) || (Deno.env.get('HEARTBEAT_USER_ID') ?? '') === user.id),
-      } : null
-      // The engine replaces the older planner; with QUESTION_ENGINE=off the
-      // planner asks instead.
-      const plan = engineInput ? pickTwo(engineInput) : planQuestionsForAngle({
-        angle: picked, angleNeeds: ANGLE_SPECS[picked].needs, onFile: [...new Set(material.map((m) => m.slot))],
-        hasProduct: !!p, entityKey: p ? `product:${p.id}` : 'none',
-        audience: audienceItems, painMap: painItems,
-        // An ANSWERED key is closed too: her answer is on file under that key.
-        skippedKeys: rows.filter((r) => r.outcome === 'skipped' || r.outcome === 'filler' || r.outcome === 'answered').map((r) => String(r.slot_id)),
-        profileAskedEver: rows.some((r) => r.slot_id === 'mn:profile'),
-        profileMissing: !String(prof?.audience ?? '').trim(),
-        // ANGLE_TEMPLATES=on (default OFF; this path is test/panel accounts only):
-        // her missing-slot question uses the picked angle's template.
-        ...(Deno.env.get('ANGLE_TEMPLATES') === 'on' ? { angleWording: { topic: String(p?.name ?? prof?.niche ?? '').trim() } } : {}),
-      })
-      for (const q of plan) {
-        const { data: ins } = await sb.from('question_asks').insert({ owner_id: user.id, entity_key: p ? `product:${p.id}` : 'none', option_id: 'mn', slot_id: q.key, angle: 'first', wording: q.text })
-          .select('id').maybeSingle()
-        questions.push({ ask_id: (ins as { id?: string } | null)?.id ?? null, ...q })
-      }
-      console.log(JSON.stringify({ event: 'mn_questions', angle: picked, ...(engineInput ? { engine: enginePlanRecord(engineInput, plan) } : questionPlanRecord(plan)) }))
-    } else questions = []
-    console.log(JSON.stringify({ event: 'mn_angles', cards: anglePickRecord(cards) }))
-    return json({ cards, questions })
+    console.log(JSON.stringify({ event: 'angle_plan_retired', mode: specMode }))
+    return json({ disabled: true, retired: true, cards: [], questions: [] })
   }
   if (specMode === 'spec_questions' || specMode === 'spec_answer') {
     const sb = createClient(supabaseUrl, serviceKey)

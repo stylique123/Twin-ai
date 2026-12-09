@@ -17,7 +17,8 @@ describe('quality profile + QC disconnect', () => {
     const block = after('if (qualityProfile() && !finalNow()) {\n      for (const qa of qcAnswersToStore(', 700)
     expect(block).toContain('await storeAngleAnswer(admin, user, { key: qa.key, piece: qa.piece, answer: qa.answer }, pidQ)')
     // The angle_answer mode and the QC share one store; it is the answerFactRow insert.
-    expect(EDGE).toContain('const { outcome, saved } = await storeAngleAnswer(sb, user, b, pid)')
+    // angle_answer door retired (owner, 9 Dec): only the QC and final paths call storeAngleAnswer now.
+    expect(EDGE).not.toContain('const { outcome, saved } = await storeAngleAnswer(sb, user, b, pid)')
     const store = after('async function storeAngleAnswer(', 2600)
     // Plan v7.1 Q3: saved under her ready voice so the writer's voice-scoped read sees it.
     expect(store).toContain('const voiceId = gate ? ((await readyVoiceId(sb, user.id)) ?? final?.voiceId ?? null) : null')
