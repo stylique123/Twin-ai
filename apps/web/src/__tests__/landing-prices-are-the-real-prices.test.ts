@@ -45,4 +45,40 @@ describe('landing pricing matches PLANS', () => {
     expect(desk).toContain(`${free.videos} free videos, no card`)
     expect(state).toContain(`plans start at $${Math.min(...shown.map((p) => p.price))} a month`)
   })
+
+  it('every feature on a card is one that plan really offers in PLANS', () => {
+    const unescape = (x: string) => x.replace(/&amp;/g, '&').trim()
+    const check = (p: (typeof shown)[number], items: string[], where: string) => {
+      expect(items.length, where).toBeGreaterThan(0)
+      const [videos, ...rest] = items
+      expect(videos, where).toBe(`${p.videos} videos a month`)
+      expect(p.features, where).toContain(`${p.videos} videos / mo`)
+      for (const f of rest) expect(p.features, `${where}: "${f}"`).toContain(f)
+    }
+    for (const p of shown) {
+      const card = desk.slice(desk.indexOf(`> ${p.name} <`))
+      const m = card.match(/\/mo <\/span> <\/span> <span[^>]*>(.*?)<\/span>/)
+      expect(m, p.name).not.toBeNull()
+      check(p, m![1].split('<br />').map(unescape), `desktop ${p.name}`)
+      const j = phone.indexOf(`$${p.price} <span`)
+      const pm = phone.slice(j).match(/\/mo <\/span> <\/span> <span[^>]*>(.*?)<\/span>/)
+      expect(pm, `phone ${p.name}`).not.toBeNull()
+      check(p, pm![1].split(' · ').map(unescape), `phone ${p.name}`)
+    }
+  })
+
+  it('never claims an AI editor, priority editing or approvals', () => {
+    for (const src of [desk, phone, state]) {
+      expect(src).not.toMatch(/AI editor|priority edit|approvals|sign-off/i)
+    }
+  })
+})
+
+describe('landing shows no made-up results', () => {
+  it('has none of the old sample numbers', () => {
+    const banned = ['24.8k', 'views in 3 days', '2.1×', 'evening posts get', '48 videos', 'of 10', 'Stopped 8', 'Stopped 6', 'Stopped 4', 'pStay']
+    for (const src of [desk, phone, state]) {
+      for (const s of banned) expect(src).not.toContain(s)
+    }
+  })
 })
