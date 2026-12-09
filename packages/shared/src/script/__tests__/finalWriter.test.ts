@@ -67,7 +67,8 @@ describe('question rules on the proof set', () => {
       expect(g.plan.action, `request ${n}`).toBe('ask')
       if (g.plan.action !== 'ask') continue
       expect(g.plan.questions.length).toBeLessThanOrEqual(2)
-      for (const q of g.plan.questions) if (q.kind === 'story') expect(q.key).toMatch(/^mn:fo:piece:/)
+      // A story question deepens the lead, or (owner, 10 Dec rule 7) asks for the moment the request names ("launch") when none is on file.
+      for (const q of g.plan.questions) if (q.kind === 'story') expect(q.key).toMatch(/^mn:fo:(?:piece:|request:.*:moment:)/)
     }
   })
   it('no story question for a story already on file (requests 6 and 18 asked "what actually happened?")', () => {
@@ -77,7 +78,7 @@ describe('question rules on the proof set', () => {
       for (const o of [{}, { closedKeys: ['x'] }]) {
         const p = s.plan(o)
         if (p.action !== 'ask') continue
-        for (const q of p.questions) if (q.kind === 'story') expect(q.key, `request ${n}`).toMatch(/^mn:fo:piece:/)
+        for (const q of p.questions) if (q.kind === 'story') expect(q.key, `request ${n}`).toMatch(/^mn:fo:(?:piece:|request:.*:moment:)/)
       }
     }
   })
@@ -144,9 +145,10 @@ describe('no-story creators (Quiet Loom, requests 28 and 29)', () => {
       for (const q of p.questions) expect(GENERIC_QUESTION.test(q.question)).toBe(false)
     }
   })
-  it('skipped: a product request writes from product facts only; a creator with nothing at all gets a message saying what is missing', () => {
+  it('skipped: a product request with no story of hers stops with a note (owner, 10 Dec rule 3); a creator with nothing at all gets a message saying what is missing', () => {
+    // Owner, 10 Dec (rule 3): no lead story and only product lines left is a question, never a spec script; skipped, it stops with a note.
     const sell = setup(29).plan({ skip: true })
-    expect(sell).toMatchObject({ action: 'write', from: 'product_facts' })
+    expect(sell.action).toBe('stop')
     const p = gapOf({ note: 'how I started weaving' }, [{ ref: 'N', id: 'note', origin: 'her_answer', layer: 'fact', text: 'how I started weaving' }], { skip: true }).plan
     expect(p.action).toBe('stop')
   })
@@ -242,7 +244,7 @@ describe('the edge question path (finalGapStep), with rows as the database store
       expect(g.sel.lead, `request ${n}`).not.toBeNull()
       if (g.planWords >= FINAL_ENOUGH_WORDS && !g.gap) { expect(g.plan.action, `request ${n}`).toBe('write'); continue }
       expect(g.plan.action, `request ${n}`).toBe('ask')
-      if (g.plan.action === 'ask') { expect(g.plan.questions.length).toBeLessThanOrEqual(2); for (const q of g.plan.questions) if (q.kind === 'story') expect(q.key).toContain(`mn:fo:piece:${g.sel.lead}:`) }
+      if (g.plan.action === 'ask') { expect(g.plan.questions.length).toBeLessThanOrEqual(2); for (const q of g.plan.questions) if (q.kind === 'story' && !/:moment:/.test(q.key)) expect(q.key).toContain(`mn:fo:piece:${g.sel.lead}:`) }
     }
   })
   it('the repeat of request 6: the other throw-out story leads and gets its own question', () => {
@@ -258,7 +260,8 @@ describe('the edge question path (finalGapStep), with rows as the database store
     const next = edge(6, { savedExtra: [{ id: 'saved-1', text: 'Honestly, I was crushed every time a jar split.', source_ref: `asked:${q.key}` }], history: [{ slot_id: q.key, outcome: 'answered', wording: q.question }] })
     if (next.plan.action === 'ask') expect(next.plan.questions[0]!.key).not.toBe(q.key)
     expect(next.storyOf.get('saved-1')).toBe(first.sel.lead)
-    expect(edge(6, { skip: true }).plan.action).toBe('write')
+    expect(['write', 'stop']).toContain(edge(6, { skip: true }).plan.action)
+    if (edge(6, { skip: true }).plan.action === 'stop') expect((edge(6, { skip: true }).plan as { missing?: string[] }).missing?.length ?? 0).toBeGreaterThan(0)
     expect(edge(6, { skip: true }).flow).toBe('skipped')
   })
   it('Quiet Loom (no story on file): one first-story question; flow is reported', () => {

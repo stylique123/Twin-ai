@@ -190,13 +190,13 @@ describe('5. order and ending', () => {
       if (first >= 0) expect(roles.slice(first).every((r) => r === 'product'), `${c.key}/${p.key}: ${roles.join(',')}`).toBe(true)
     }
   })
-  it('an answer never comes before the story it belongs to; a clipped answer joins it (request 57)', () => {
+  it('an answer never comes before the story it belongs to; a clipped answer with no verb is dropped, never glued (request 57; owner, 10 Dec rule 5)', () => {
     const w = world('flowdesk', null, 'the support email that changed how we built FlowDesk')
     const lead = w.plan.beats.find((b) => b.role === 'lead')!
     const fake = { ...w.plan, beats: [...w.plan.beats, { n: 99, role: 'answer' as const, source: 'ans1', ref: 'F99', origin: 'her_answer', text: 'Annoyed. Then stubborn.', story: lead.story ?? null, must: true }] }
     const r = finishScript([beat('Annoyed. Then stubborn.', 'ans1'), beat(lead.text, lead.source)], fake)
     expect(r.beats.length).toBe(1)
-    expect(String(r.beats[0]!.line)).toBe(`${lead.text} Annoyed. Then stubborn.`)
+    expect(String(r.beats[0]!.line)).toBe(lead.text)
   })
   it('the product is not named line after line', () => {
     const w = world('flowdesk', 'flowdesk', 'FlowDesk')
