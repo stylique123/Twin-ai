@@ -14,7 +14,7 @@ import {
   preRollChecklist,
 } from '@twinai/shared'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Camera, ChevronLeft, FlipHorizontal, SwitchCamera, Sparkles, RotateCcw, X } from 'lucide-react'
+import { Camera, ChevronLeft, FlipHorizontal, SwitchCamera, X } from 'lucide-react'
 import { PreflightPanel } from '../../components/PreflightPanel'
 import { loadRecordingScript, setWpm, establishDurableRecordingScriptLive, prepareCaptureMode } from '../../lib/api'
 import { acceptedFinalStamp, stampAcceptedFinalLive } from '../../lib/api'
@@ -27,6 +27,7 @@ import { saveTakePointer, clearTakePointer } from '../../lib/savedTake'
 import { safeToShow } from '../../lib/api'
 import { logSessionEvent } from '../../lib/api'
 import { cn } from '../../lib/cn'
+import { ReviewTake } from './ReviewTake'
 import UploadClip from './UploadClip'
 import '../../styles/app.css'
 import {
@@ -44,7 +45,7 @@ import {
 // records why it exists. `SaveStage` and its labels were built after a creator
 // watched a take reach 100% and then be refused — and until this change nothing
 // in the app read either of them.
-import { saveStageLabel, type SaveStage } from '@twinai/shared'
+import { type SaveStage } from '@twinai/shared'
 
 // The single scene-by-scene recorder — served at BOTH the live `/record/:id`
 // route and the V2 `/v2/capture/:id` route, so there is one capture flow for the
@@ -877,149 +878,23 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
   // are: record again, download the raw take, or head back to the studio.
   if (reviewUrl) {
     return (
-      <div className="min-h-[100dvh] w-full bg-ink text-cream overflow-x-hidden">
-        <div className="mx-auto flex min-h-[100dvh] w-full max-w-screen-sm flex-col lg:max-w-4xl lg:flex-row lg:items-start lg:gap-10 lg:px-8 lg:py-8">
-          <div className="flex flex-1 flex-col">
-            <div className="flex items-center justify-between px-4 pt-4 lg:px-0 lg:pt-0">
-              <button onClick={onBack} className="inline-flex h-10 items-center gap-2 rounded-full bg-white/10 px-4 text-sm hover:bg-white/20">← <span className="hidden sm:inline">Back to studio</span></button>
-              <div className="text-center">
-                <div className="font-semibold text-cream">Review your recording</div>
-                <div className="text-xs text-stone">How did it go?</div>
-              </div>
-              <span className="w-10" />
-            </div>
-            <div className="relative mx-auto my-3 w-full max-w-[460px] flex-1 max-h-[62vh] aspect-[9/16] rounded-2xl overflow-hidden bg-black lg:my-4 lg:flex-none lg:h-[74vh] lg:max-h-[74vh] lg:w-auto lg:max-w-none">
-              <video src={reviewUrl} controls autoPlay loop playsInline className="absolute inset-0 h-full w-full object-contain bg-black" />
-            </div>
-          </div>
-
-          <div className="px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-1 space-y-3 lg:w-[22rem] lg:shrink-0 lg:px-0 lg:pt-14">
-            {recErrRef.current ? (
-              <div className="rounded-2xl border border-coral/40 bg-coral/10 p-4">
-                <p className="text-sm font-semibold text-coral">Something went wrong while recording</p>
-                <p className="text-xs text-white/70 mt-1">{recErrRef.current} Please re-record this take.</p>
-              </div>
-            ) : (
-              <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-coral/40 bg-coral/10"><Sparkles className="h-4 w-4 text-coral" /></span>
-                <div>
-                  <p className="text-sm font-semibold text-cream">Your recording looks good.</p>
-                  <p className="text-xs text-stone">
-                    {saveState === 'saved' && 'Saved to your library — safe even if you close this tab.'}
-                    {/* ⚖️ THE PERCENTAGE RIDES THE 'uploading' LABEL AND STOPS
-                        AT 'finishing'. A number is the only thing that tells a
-                        slow upload from a dead one, which is why it stays —
-                        but it may never be the thing that reads 100%, because
-                        that is the one value the browser knows and the server
-                        has not confirmed.
-
-                        ⚠️ FLOOR, NOT ROUND — CAUGHT BY THIS CHANGE'S OWN TEST.
-                        `Math.round(0.995 * 100)` is 100, so rounding reproduced
-                        the very lie one decimal lower: a still-uploading take
-                        claiming 100%. A creator is only owed the percentage
-                        already past, never the one being rounded up to. */}
-                    {saveStage === 'uploading'
-                      && (savePct > 0
-                        ? `${saveStageLabel('uploading')} ${Math.floor(savePct * 100)}%`
-                        : saveStageLabel('uploading'))}
-                    {saveStage === 'finishing' && saveStageLabel('finishing')}
-                    {/* The CAUSE, not just the outcome. Some of these are
-                        retryable (the upload dropped) and some are not (the
-                        recorded windows do not match the script), and a
-                        creator pressing Retry forever on the second kind is
-                        the specific harm of collapsing them into one line. */}
-                    {saveState === 'failed' && (saveError ?? 'The upload did not complete.')}
-                    {saveState === 'idle' && 'Download it to keep it, or record another take.'}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {saveState === 'failed' && (
-              <>
-                <button onClick={retrySave} className="w-full rounded-2xl bg-coral px-3 py-4 text-center text-sm font-semibold text-ink shadow-glow hover:opacity-90">
-                  Retry upload
-                </button>
-                {/* Never let a failed save read as a missing feature. Twin CAN
-                    edit this take; it has not received it yet. Saying so is
-                    what stops a creator concluding the editor does not exist
-                    and downloading the raw file instead. */}
-                <p className="text-center text-[11px] leading-relaxed text-stone">
-                  Your take is still here, and Download always works. Twin can edit
-                  it as soon as this upload lands.
-                </p>
-              </>
-            )}
-
-            {/* THE HANDOFF THAT WAS MISSING.
-                This screen's only exits were "record again", "download raw" and
-                "leave" — under a line saying AI editing was being rebuilt. It
-                is not: the pipeline runs end to end, and `Result` already owns
-                the whole start-an-edit flow (the ready-source check, the stable
-                refusal codes, progress, cancel).
-                So this ROUTES there rather than calling `startEditorV2` itself.
-                A second start seam would be a second place for the idempotency
-                key, the ready-source rule and the 503 copy to drift — the exact
-                duplication this codebase keeps deleting.
-                Shown only once the source is SAVED, because an edit of a take
-                that has not finished uploading has nothing to read. */}
-            {/* ⚠️ ALWAYS ON SCREEN, NEVER CONDITIONAL ON SUCCESS. This used to
-                render only when `saveState === 'saved'`, and MEASURED IN
-                PRODUCTION 2026-09-01 that state has never once been reached: of
-                the five source assets ever created, four sit in `uploading`
-                with no storage object behind them and one was rejected. So the
-                button had never been shown to anyone, and the screen's only
-                exits were re-record, download raw, and leave.
-                THE ABSENCE OF A BUTTON IS INDISTINGUISHABLE FROM THE ABSENCE OF
-                A FEATURE, which is exactly the conclusion a creator reported:
-                "TwinAI has no editor". It has one. It had not received the
-                take.
-                ⚖️ SO THE PATH IS ALWAYS VISIBLE AND THE STATE IS ATTACHED TO IT
-                rather than deciding whether it exists. Enabled when the take is
-                saved; disabled and SAYING WHY otherwise. */}
-            <button
-              onClick={() => nav(`/result/${genId}`)}
-              disabled={saveState !== 'saved'}
-              aria-disabled={saveState !== 'saved'}
-              className={saveState === 'saved'
-                ? 'btn-gradient w-full rounded-2xl px-3 py-4 text-center text-sm font-semibold'
-                : 'w-full rounded-2xl border border-white/12 bg-white/[0.04] px-3 py-4 text-center text-sm font-semibold text-cream/60'}
-            >
-              Turn this into a video
-              <div className="text-[11px] font-normal opacity-80">
-                {saveState === 'saved' && 'Twin edits your take — captions, cuts, export'}
-                {saveState === 'saving' && 'Twin will edit this as soon as the upload lands.'}
-                {/* ⚖️ NAMES THE RETRY THAT IS ALREADY ON SCREEN rather than
-                    repeating the button. The creator needs to know the edit is
-                    waiting on the upload, not that Twin cannot edit. */}
-                {saveState === 'failed' && 'Waiting on the upload — Retry above, and this opens.'}
-                {saveState === 'idle' && 'Save this take first and Twin can edit it.'}
-              </div>
-            </button>
-            <button onClick={reRecord} className="w-full rounded-2xl border border-white/12 bg-white/[0.04] px-3 py-4 text-center hover:bg-white/[0.08]">
-              <RotateCcw className="mx-auto h-4 w-4 text-cream" />
-              <div className="mt-1 text-sm font-semibold text-cream">Record again</div>
-              <div className="text-[11px] text-stone">Try a new take</div>
-            </button>
-            <button onClick={downloadRaw} className="w-full rounded-2xl border border-white/15 py-3 text-sm font-medium text-cream hover:bg-white/10">Download raw video</button>
-            <button onClick={onBack} className="w-full py-2 text-sm text-white/50 hover:text-white">
-              {saveState === 'saved' ? 'Back to studio' : 'Exit without keeping this take'}
-            </button>
-            {(saveState === 'saving' || saveState === 'idle') && (
-              // Only while the take is still in flight. The old line said AI
-              // editing was being rebuilt and sat here unconditionally, which
-              // told a creator with a perfectly editable take that the feature
-              // did not exist.
-              //
-              // `failed` is excluded because "while it uploads" describes an
-              // upload that is still happening. Saying it after one stopped is
-              // the same class of untruth, just quieter — and it sits directly
-              // under the sentence explaining that the upload did not finish.
-              <p className="text-center text-[11px] text-stone">Your raw take is kept safe here while it uploads.</p>
-            )}
-          </div>
-        </div>
-      </div>
+      <ReviewTake
+        reviewUrl={reviewUrl}
+        title={timeline.hook}
+        recError={recErrRef.current}
+        saveState={saveState}
+        saveStage={saveStage}
+        savePct={savePct}
+        saveError={saveError}
+        sizeBytes={reviewBlobRef.current?.size ?? 0}
+        durationSec={activeMsRef.current / 1000}
+        segments={segmentsRef.current}
+        onBack={onBack}
+        onRetry={retrySave}
+        onTurnIntoVideo={() => nav(`/result/${genId}`)}
+        onReRecord={reRecord}
+        onDownload={downloadRaw}
+      />
     )
   }
 
