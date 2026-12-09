@@ -14,8 +14,7 @@ import {
   preRollChecklist,
 } from '@twinai/shared'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, FlipHorizontal, Gauge, Minus, Plus, SwitchCamera, Sparkles, RotateCcw } from 'lucide-react'
-import BottomSheet, { SheetOption } from '../../components/v2/BottomSheet'
+import { Camera, ChevronLeft, FlipHorizontal, SwitchCamera, Sparkles, RotateCcw, X } from 'lucide-react'
 import { PreflightPanel } from '../../components/PreflightPanel'
 import { loadRecordingScript, setWpm, establishDurableRecordingScriptLive, prepareCaptureMode } from '../../lib/api'
 import { acceptedFinalStamp, stampAcceptedFinalLive } from '../../lib/api'
@@ -29,12 +28,12 @@ import { safeToShow } from '../../lib/api'
 import { logSessionEvent } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import UploadClip from './UploadClip'
+import '../../styles/app.css'
 import {
   type RecordingScript,
   type RecordingScene,
   type WpmPreset,
   WPM_PRESETS,
-  WPM_LABEL,
   teleprompterScenes,
   estimateDurationSec,
   sceneTimeCapSec,
@@ -234,7 +233,6 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
   const [i, setI] = useState(0)
   const [recording, setRecording] = useState(false)
   const [between, setBetween] = useState(false)
-  const [speedSheet, setSpeedSheet] = useState(false)
   const [exitSheet, setExitSheet] = useState(false)
   // Mirror into a ref so the recording timer can read it without re-subscribing.
   useEffect(() => { exitSheetRef.current = exitSheet }, [exitSheet])
@@ -322,7 +320,8 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
   }
   // Teleprompter feel: font size (S/M/L/XL) + a per-scene timing clock so the script
   // can advance word-by-word in step with the chosen WPM.
-  const FONT_PX = [24, 30, 38, 48]
+  // [desktop, phone] px per size, from the Record boards.
+  const FONT_PX: [number, number][] = [[19, 22], [23, 26], [27, 31], [32, 36]]
   const [fontIdx, setFontIdx] = useState(1)
   const [sceneElapsed, setSceneElapsed] = useState(0)
   const [mirror, setMirror] = useState(false)   // flip horizontally for teleprompter glass
@@ -330,6 +329,8 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
   const [facing, setFacing] = useState<'user' | 'environment'>('user') // front / back camera
   const [reviewUrl, setReviewUrl] = useState<string | null>(null) // raw take to review after recording
   const [camNonce, setCamNonce] = useState(0)    // bump to re-acquire the camera (Re-record)
+  const [camReady, setCamReady] = useState(false) // the stream is attached to the preview
+  const [setupDone, setSetupDone] = useState(false) // the creator passed the quick check
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -566,6 +567,7 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
         logSessionEvent('camera_opened', { facing, width: verdict.width, height: verdict.height })
         streamRef.current = stream
         if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.muted = true; void videoRef.current.play() }
+        setCamReady(true)
       } catch (e) {
         // ⚖️ THE BREAKAGE IS THE EVENT. Without this a creator blocked by a
         // permission dialog and one who simply left both read as "never opened
@@ -576,6 +578,7 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
     })()
     return () => {
       cancelled = true
+      setCamReady(false)
       // ⚠️ LEAVING WITH THE RECORDER STILL LIVE IS THE ABORT. finalizeRecording
       // sets the recorder inactive before this runs on a normal finish, so an
       // ACTIVE recorder here means they walked away mid-take — which is exactly
@@ -867,7 +870,7 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
     setBetween(false)
   }
 
-  const pickSpeed = async (wpm: WpmPreset) => { setTimeline(await setWpm(timeline, wpm)); setSpeedSheet(false) }
+  const pickSpeed = async (wpm: WpmPreset) => { setTimeline(await setWpm(timeline, wpm)) }
 
   // Review screen — the recorded take plays here (camera already off) while the
   // autosave runs in the background. AI editing is being rebuilt, so the actions
@@ -1020,256 +1023,339 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
     )
   }
 
-  // The between-scene "Next up" card — shown in the control rail (right on desktop,
-  // below the camera on phone). Pure UI over data already in `next`.
-  const nextCard = (
-    // Strong, opaque card so it reads clearly OVER the live camera (the old near-
-    // transparent panel was unreadable). A full "how to set up the next scene" brief.
-    <div className="max-h-[82vh] space-y-4 overflow-y-auto rounded-3xl border border-white/15 bg-black/55 p-6 text-left shadow-2xl backdrop-blur-2xl">
-      <div className="text-center">
-        <div className="text-sm font-semibold text-emerald-400">Scene {i + 1} complete ✓</div>
-        <div className="mt-1 font-display text-xl text-white">Next · Scene {i + 2} of {scenes.length}</div>
-        <div className="mt-0.5 text-xs text-white/50">{sceneTypeLabel(next?.scene_type)} · about {Math.max(1, Math.round(
-          typeof next?.duration_sec === 'number' && next.duration_sec > 0
-            ? next.duration_sec
-            : estimateDurationSec(next?.dialogue ?? null, timeline.wpm),
-        ))}s</div>
-        {/* Reassure the creator the camera did NOT turn off — it's just paused between
-            scenes (the recorder pauses, the camera stream stays live). */}
-        <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/70">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Camera on · paused between scenes
-        </div>
-      </div>
-
-      {/* What they'll actually say next — so they can prep the delivery. */}
-      {next?.dialogue && (
-        <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-3.5">
-          <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-white/45">Your line — say this</div>
-          <p className="text-[15px] leading-snug text-white">“{next.dialogue.length > 200 ? next.dialogue.slice(0, 200) + '…' : next.dialogue}”</p>
-        </div>
-      )}
-
-      {/* A proper "set up your next scene" guide — where to be, what's around you,
-          how to frame, and what to do while you talk. */}
-      <div className="space-y-3 text-sm">
-        <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">Set up your shot 👇</div>
-        {next?.background && <div><div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400/90">Where to be / background</div><p className="text-white/90">{next.background}</p></div>}
-        {next?.camera_framing && <div><div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400/90">How to sit &amp; frame yourself</div><p className="text-white/90">{next.camera_framing}</p></div>}
-        {/* A CONTRADICTION IS NOT IMPROVED BY BEING DISPLAYED. This line read
-            "None for the creator, as this is a b roll overlay sequence" on a
-            scene that hands the creator words to say — so the screen asked him
-            to perform a scene it told him he was not in. Where the direction is
-            the half that is wrong, showing nothing beats showing both and
-            leaving him to work out which to believe. See sceneConsistency.ts;
-            the structural fix is the field split in §5c. */}
-        {next?.movement && safeToShow({ spoken: !!next.show_in_teleprompter, dialogue: next.dialogue, movement: next.movement }, 'movement') && <div><div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400/90">What to do while you talk</div><p className="text-white/90">{next.movement}</p></div>}
-        {/* ⚠️ THE SETUP HAPPENS BEFORE THE RECORD BUTTON, AND NOTHING SAID SO.
-            Every camera-at-screen shot assumes the page is already open and
-            already zoomed when the take starts. That instruction lives on the
-            scene card, which the creator has usually scrolled past by the time
-            they are holding the phone — so they press record and THEN open the
-            app, burning the first seconds of the take fumbling. Those are the
-            seconds the hook depends on. This is the last thing they read before
-            the countdown, so it is where the reminder belongs.
-
-            ⚖️ AND IT IS NULL FOR A TALKING-HEAD BEAT. A reminder with nothing to
-            open is noise, and noise here teaches people to skip the line that
-            matters. */}
-        {preRollChecklist(next?.movement ?? null) && (
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300/90">Set up first</div>
-            <p className="text-white/90">{preRollChecklist(next?.movement ?? null)}</p>
-          </div>
-        )}
-        {next?.purpose && <div><div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400/90">Why this scene matters</div><p className="text-white/90">{next.purpose}</p></div>}
-      </div>
-
-      {/* Switch camera between scenes (front / back) — the take is paused here. */}
-      <button onClick={() => setFacing((f) => (f === 'user' ? 'environment' : 'user'))}
-        className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm font-medium text-white/80 hover:bg-white/10">
-        <SwitchCamera className="h-4 w-4" /> Use {facing === 'user' ? 'back' : 'front'} camera
-      </button>
-
-      <div className="flex gap-2 pt-1">
-        <button onClick={retakeScene} className="flex-1 rounded-2xl border border-white/25 bg-white/10 py-3 font-semibold text-white hover:bg-white/20">Retake scene</button>
-        <button onClick={continueNext} className="flex-1 rounded-2xl bg-cream py-3 font-semibold text-ink hover:bg-white">Next scene</button>
-      </div>
-      <p className="text-center text-[11px] text-white/40">Flubbed it? Retake re-reads the scene you just finished.</p>
-    </div>
-  )
-
-  // Full-bleed teleprompter: the camera fills the whole screen and the script
-  // glides OVER it, with slim floating bars top + bottom — the professional
-  // teleprompter look, identical on phone and desktop (desktop just scales up).
+  // ── THE RECORD BOARD (Record + MRecord) ─────────────────────────────────
+  // Presentation only. Every control below calls the same handlers the old
+  // floating-pill layout did; the board's states map onto state this screen
+  // already had:
+  //   perm    → camera not delivering yet, or `camError`
+  //   setup   → scene 1, nothing recorded, before the first Record (PreflightPanel)
+  //   ready   → idle on a scene
+  //   count   → `countdown`
+  //   rec     → `recording`
+  //   between → `between`
+  //   discard → `exitSheet`
+  // Phone: the camera fills the screen and everything floats over it.
+  // Desktop (lg): scenes on the left, a 9:16 frame in the middle, the scene's
+  // direction on the right.
   const canFlipCamera = !recording && activeMsRef.current === 0
   const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, Math.floor(s % 60))).padStart(2, '0')}`
   const remaining = Math.max(0, sceneLimit - sceneElapsed)
+  const recorded = segmentsRef.current
+  const locked = recording || countdown > 0
+  const permState = !!camError || !camReady
+  const setupState = !permState && i === 0 && recorded.length === 0 && !setupDone && !recording && countdown === 0 && !between
+  const readyState = !permState && !setupState && !recording && countdown === 0 && !between
+  const dimmed = between || countdown > 0 || setupState
+  const sceneNo = `Scene ${i + 1} of ${scenes.length}`
+  const sceneName = sceneTypeLabel(scene?.scene_type)
+  const stopLabel = last ? 'Stop & finish' : 'Stop & next'
+  const wpmSub = timeline.wpm === 'natural' ? 'natural' : timeline.wpm === 'slow' ? 'slower' : 'faster'
+  const cycleWpm = () => {
+    if (locked) return
+    const keys = Object.keys(WPM_PRESETS) as WpmPreset[]
+    void pickSpeed(keys[(keys.indexOf(timeline.wpm) + 1) % keys.length])
+  }
+  const cycleSize = () => { if (!locked) setFontIdx((v) => (v + 1) % FONT_PX.length) }
+  const toggleMirror = () => { if (!locked) setMirror((m) => !m) }
+  const flipCamera = () => { if (!recording) setFacing((f) => (f === 'user' ? 'environment' : 'user')) }
+  const canFlipNow = canFlipCamera || between
+  const allowCamera = () => { setCamError(null); setCamNonce((n) => n + 1) }
+  const hands = scene?.movement && safeToShow({ spoken: !!scene.show_in_teleprompter, dialogue: scene.dialogue, movement: scene.movement }, 'movement') ? scene.movement : null
+  const nextSay = next?.movement && safeToShow({ spoken: !!next.show_in_teleprompter, dialogue: next.dialogue, movement: next.movement }, 'movement') ? next.movement : null
+  const lastSeg = recorded[recorded.length - 1]
+  const nextLine = next ? `Next: ${next.dialogue || next.caption_text || ''}`.trim() : 'Last scene'
+
+  const pips = (
+    <span className="flex items-center gap-[5px]" aria-hidden>
+      {scenes.map((_, j) => (
+        <span key={j} className="h-[5px] rounded-full transition-all duration-300 lg:h-1.5"
+          style={{ width: j === i ? 22 : 8, background: j < recorded.length ? '#65E5D8' : j === i ? '#FF5B7B' : 'rgba(255,255,255,0.18)' }} />
+      ))}
+    </span>
+  )
+
+  const setupCard = (
+    <div className="rec-pop flex flex-col gap-2.5 rounded-[18px] border border-white/[0.08] bg-[rgba(14,14,18,0.94)] p-4 text-cream">
+      <span className="text-[15px] font-bold">Quick check before scene 1</span>
+      <span className="flex items-center gap-2.5 text-[13.5px]">
+        <span className="text-teal">✓</span>
+        <span className="flex-1">{facing === 'user' ? 'Front camera' : 'Back camera'}</span>
+        <button type="button" onClick={flipCamera} className="rec-btn -my-3 min-h-[44px] px-2 text-[13px] text-sand-muted underline">Flip</button>
+      </span>
+      <PreflightPanel streamRef={streamRef} videoRef={videoRef} />
+      <button type="button" onClick={() => setSetupDone(true)} className="rec-btn rec-btnL">Looks good, start scene 1</button>
+    </div>
+  )
+
+  const nextCard = (
+    <div className="rec-pop flex max-h-[60vh] flex-col gap-3 overflow-y-auto rounded-[18px] border border-white/[0.08] bg-[rgba(14,14,18,0.95)] p-[18px] text-cream">
+      <span className="flex items-center gap-2 text-[13px] font-semibold text-teal-soft">
+        <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-teal text-[12px] font-black text-ink">✓</span>
+        Scene {i + 1} recorded{lastSeg ? ` · ${clock(lastSeg.end - lastSeg.start)}` : ''}
+      </span>
+      <span className="flex flex-col gap-0.5">
+        <span className="text-[12px] text-label">Next up · Scene {i + 2}</span>
+        <span className="text-[19px] font-bold">{sceneTypeLabel(next?.scene_type)}</span>
+      </span>
+      <span className="flex flex-col gap-2 text-[13px] leading-[1.45]">
+        {/* The pre-roll reminder comes first: the last thing read before the countdown. */}
+        {preRollChecklist(next?.movement ?? null) && (
+          <span><b className="font-semibold text-amber-soft">Set up first · </b><span className="text-sand-soft">{preRollChecklist(next?.movement ?? null)}</span></span>
+        )}
+        {!preRollChecklist(next?.movement ?? null) && next?.background && <span><b className="font-semibold text-amber-soft">Set up first · </b><span className="text-sand-soft">{next.background}</span></span>}
+        {nextSay && <span><b className="font-semibold text-coral-soft">While you talk · </b><span className="text-sand-soft">{nextSay}</span></span>}
+        {next?.purpose && <span><b className="font-semibold text-teal-soft">Why it matters · </b><span className="text-sand-soft">{next.purpose}</span></span>}
+      </span>
+      <span className="mt-0.5 flex gap-2">
+        <button type="button" onClick={retakeScene} className="rec-btn rec-btnG flex-1">Retake scene</button>
+        <button type="button" onClick={continueNext} className="rec-btn rec-btnL flex-[1.4]">Next scene →</button>
+      </span>
+    </div>
+  )
 
   return (
     <>
-      <div className="fixed inset-0 overflow-hidden bg-black text-white select-none">
-        {/* Full-bleed camera. Mirror flips the PREVIEW (natural selfie), not the text. */}
-        <video ref={videoRef} playsInline muted
-          className="absolute inset-0 h-full w-full object-cover"
-          style={{ transform: mirror ? 'scaleX(-1)' : undefined }} />
-        {/* Legibility scrim — darker at top + bottom so the bars and script read over any footage. */}
-        <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/10 to-black/70" />
-
-        {/* TOP BAR — exit · scene/timer · flip */}
-        <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 px-4 pt-[max(0.6rem,env(safe-area-inset-top))] pb-3">
-          <button onClick={() => setExitSheet(true)} aria-label="Exit" className="grid h-10 w-10 place-items-center rounded-full bg-black/40 backdrop-blur-md transition-colors hover:bg-black/60">
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <div className="flex items-center gap-2 rounded-full bg-black/40 px-3.5 py-1.5 text-[13px] tabular-nums backdrop-blur-md">
-            {recording && <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />}
-            <span className="font-semibold">Scene {i + 1}/{scenes.length}</span>
-            <span className="text-white/30">·</span>
-            {recording
-              ? <><span className="text-white/80">{clock(sceneElapsed)}</span><span className="text-red-300">-{clock(remaining)}</span></>
-              : <span className="text-white/60">{sceneTypeLabel(scene?.scene_type)}</span>}
-          </div>
-          {canFlipCamera ? (
-            <button onClick={() => setFacing((f) => (f === 'user' ? 'environment' : 'user'))} aria-label="Flip camera" className="grid h-10 w-10 place-items-center rounded-full bg-black/40 backdrop-blur-md transition-colors hover:bg-black/60">
-              <SwitchCamera className="h-5 w-5" />
+      <div className="rec fixed inset-0 flex h-[100dvh] flex-col overflow-hidden bg-[#060608] font-sans text-cream select-none">
+        {/* DESKTOP HEADER */}
+        <header className="hidden h-[68px] shrink-0 items-center justify-between border-b border-white/[0.06] px-10 lg:flex">
+          <span className="flex w-[360px] items-center gap-3">
+            <button type="button" onClick={() => setExitSheet(true)} aria-label="Close recorder" className="rec-btn grid h-11 w-11 place-items-center rounded-xl border border-white/10">
+              <X className="h-4 w-4" />
             </button>
-          ) : <span className="h-10 w-10" />}
-        </div>
+            <span className="text-[12px] text-label">Recording</span>
+          </span>
+          {pips}
+          <span className="flex w-[360px] justify-end text-[12.5px] text-label">9:16 portrait · screen stays awake</span>
+        </header>
 
-        {/* CENTER — camera error / between-scene card / the scrolling script */}
-        {camError ? (
-          <div className="absolute inset-0 z-10 grid place-items-center px-8 text-center">
-            <div>
-              <p className="font-semibold">Camera needed to record</p>
-              <p className="mt-1 text-sm text-white/60">{camError}</p>
-            </div>
-          </div>
-        ) : between ? (
-          <div className="absolute inset-0 z-10 grid place-items-center px-4">
-            <div className="w-full max-w-md">{nextCard}</div>
-          </div>
-        ) : (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center px-5 sm:px-10">
+        <div className="relative flex min-h-0 flex-1 lg:gap-10 lg:px-10 lg:pb-[22px] lg:pt-6">
+          {/* DESKTOP · SCENES */}
+          <aside aria-label="Scenes" className="hidden w-[300px] shrink-0 flex-col gap-1 overflow-y-auto lg:flex">
+            <span className="flex justify-between px-2.5 pb-2 text-[12px] font-bold tracking-[0.1em] text-label">
+              <span>SCENES</span><span className="font-semibold tracking-normal">{recorded.length} of {scenes.length} recorded</span>
+            </span>
+            {scenes.map((c, j) => {
+              const seg = recorded[j]
+              const cur = j === i
+              return (
+                <div key={j} aria-current={cur ? 'step' : undefined}
+                  className={cn('flex items-center gap-3 rounded-xl border p-2.5', cur ? 'border-white/[0.18] bg-white/[0.05]' : 'border-transparent')}>
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[12px] font-extrabold"
+                    style={{ background: seg ? '#65E5D8' : cur ? (recording ? '#FF3B5C' : '#F6F1E9') : 'rgba(255,255,255,0.08)', color: seg || cur ? '#07070A' : '#8D8475' }}>
+                    {seg ? '✓' : j + 1}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="text-[13.5px] font-semibold">{sceneTypeLabel(c.scene_type)}</span>
+                    <span className="truncate text-[12px] text-stone-dim">{c.dialogue || c.caption_text}</span>
+                  </span>
+                  {seg && <span className="text-[12px] text-teal-soft">{clock(seg.end - seg.start)}</span>}
+                </div>
+              )
+            })}
+          </aside>
+
+          {/* CENTRE */}
+          <section className="flex min-w-0 flex-1 flex-col items-center lg:gap-3.5">
+            {/* the camera: full screen on phone, a 9:16 frame on desktop */}
+            <div className={cn('absolute inset-0 overflow-hidden bg-[#0C0C10] lg:relative lg:inset-auto lg:aspect-[9/16] lg:min-h-0 lg:flex-1 lg:rounded-[28px] lg:border-2 lg:transition-[border-color,box-shadow] lg:duration-300',
+              recording ? 'lg:border-[rgba(255,59,92,0.85)] lg:shadow-[0_0_0_6px_rgba(255,59,92,0.15),0_30px_80px_-30px_rgba(255,59,92,0.6)]' : 'lg:border-white/[0.08] lg:shadow-[0_30px_80px_-30px_rgba(0,0,0,0.8)]')}>
+              {/* Mirror flips the PREVIEW (natural selfie), not the text. */}
+              <video ref={videoRef} playsInline muted
+                className={cn('absolute inset-0 h-full w-full object-cover [object-position:center_30%]', permState && 'opacity-0')}
+                style={{ transform: mirror ? 'scaleX(-1)' : undefined }} />
+              <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/[0.08] to-black/40" />
+              {dimmed && <div aria-hidden className="absolute inset-0 bg-[rgba(6,6,8,0.6)] backdrop-blur-[3px]" />}
+
+              {/* recording: time bar + elapsed / left (desktop, in the frame) */}
+              {recording && (
+                <>
+                  <div className="absolute inset-x-0 top-0 z-20 h-1 bg-white/10">
+                    <div className="h-full bg-[#FF3B5C] transition-[width] duration-100 ease-linear" style={{ width: `${Math.round((remaining / sceneLimit) * 100)}%` }} />
+                  </div>
+                  <span className="absolute left-3.5 top-4 z-20 hidden items-center gap-[7px] rounded-full bg-black/55 px-2.5 py-[5px] text-[12px] font-bold tabular-nums lg:flex">
+                    <span className="rec-dot h-2 w-2 rounded-full bg-[#FF3B5C]" />{clock(sceneElapsed)}
+                  </span>
+                  <span className="absolute right-3.5 top-4 z-20 hidden rounded-full bg-black/55 px-2.5 py-[5px] text-[12px] font-semibold text-coral-soft lg:block">{Math.ceil(remaining)}s left</span>
+                </>
+              )}
+
+              {/* CENTRE OF THE FRAME — permission / the prompter */}
+              {permState ? (
+                <div className="rec-pop absolute inset-0 z-10 flex flex-col items-center justify-center gap-3.5 p-8 text-center">
+                  <span className="grid h-16 w-16 place-items-center rounded-[22px] bg-white/[0.07]"><Camera className="h-7 w-7" /></span>
+                  <h2 className="m-0 text-[22px] font-bold lg:text-[21px]">Camera needed to record</h2>
+                  <p className="m-0 max-w-sm text-[14.5px] leading-normal text-sand-muted lg:text-sm">
+                    <span className="lg:hidden">Allow your camera and microphone. Nothing leaves your phone until you stop a scene.</span>
+                    <span className="hidden lg:inline">Allow your camera and microphone. Nothing leaves this computer until you stop a scene.</span>
+                  </p>
+                  {camError && <p className="m-0 max-w-sm text-[13px] text-coral-soft">{camError}</p>}
+                  <button type="button" onClick={allowCamera} className="rec-btn rec-btnL mt-1 w-full max-w-sm lg:w-auto">Allow camera &amp; mic</button>
+                  <span className="text-[12px] text-stone-dim">
+                    <span className="lg:hidden">Hold your phone upright · screen stays awake</span>
+                    <span className="hidden lg:inline">Portrait 9:16 · your screen stays awake while you record</span>
+                  </span>
+                </div>
+              ) : !between && !setupState ? (
+          <div className="absolute inset-x-0 top-[100px] z-10 flex h-[46%] flex-col justify-center px-6 lg:top-11 lg:px-[22px]" style={{ ['--rec-fs' as string]: `${FONT_PX[fontIdx][0]}px`, ['--rec-fsm' as string]: `${FONT_PX[fontIdx][1]}px` }}>
+            <span className="mb-2.5 text-[12px] font-bold tracking-[0.1em] text-cream/60">{sceneNo} · {sceneName}</span>
             {/* ── THE PROMPTER CONTAINS ONLY WORDS TO SAY ──────────────────
-                ⚠️⚠️ THE ARM REMOVED FROM ABOVE THIS ONE PUT A QUESTION WHERE THE
-                LINE GOES, AND IT WAS STILL DOING IT. It branched on `scene?.ask`
-                and rendered the ask full-screen INSTEAD of the script. It was
-                written for a beat with no words at all — but the owner's rule,
-                set after a real session where "What was the situation right
-                before this started?" appeared where her next line should have
-                been, is that such a beat stays OFF the prompter entirely
+                A beat with no words at all stays OFF the prompter entirely
                 (`show_in_teleprompter: false`, pinned in
                 theQuestionReachesTheTeleprompter.test.ts) and asks its question
-                in the editor, where a keyboard is (ScriptEditor.tsx:255,646).
-
-                So that arm could only ever match the OTHER kind of ask beat —
-                a SCAFFOLD, which has real words AND a blank — and for those it
-                hid the very line the creator was there to read. The fix had
-                been applied to the branch that could not fire, and the rule was
-                still broken on the one that could.
-
-                MEASURED ON PRODUCTION 2026-09-14 over 111 generations / 667
-                scenes: 63 scenes carry an ask across 30 generations; 62 are
-                ask-only and correctly filtered out; exactly 1 is a scaffold and
-                reached the prompter — so the full-screen surface has rendered
-                once, ever, and did the thing the rule forbids.
-
-                ⚖️ THE SCAFFOLD'S QUESTION IS A LABEL, NOT A LINE. It sits above
-                the scroll in small static text, because the adapter carries the
-                ask deliberately in this case — "showing the scaffold without the
-                question would hide what the blank is for" — while the words
-                below remain the only thing dressed as words to read. */}
+                in the editor. A SCAFFOLD has real words AND a blank: its
+                question is a LABEL above the scroll, never a line in it. */}
             {scene?.ask ? (
-              <div className="mb-4 w-full max-w-2xl text-center">
-                <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-300/90">
-                  Only you know this part
-                </div>
-                <p className="mt-1 text-sm text-white/70 [text-shadow:0_2px_20px_rgba(0,0,0,0.65)]">{scene.ask}</p>
+              <div className="mb-2.5 rounded-[11px] border border-amber/25 bg-amber/[0.08] px-3 py-2 text-[12.5px] leading-[1.45] text-amber-soft">
+                <b>Only you know this part.</b>{' '}
+                <span>{scene.ask}</span>
               </div>
             ) : null}
             {/* the script glides UP past a fixed read-line, soft-faded top + bottom */}
-            <div ref={promptScrollRef} className="relative mx-auto h-[54vh] w-full max-w-3xl overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,#000_14%,#000_86%,transparent)]">
-              <p ref={textRef} className="absolute inset-x-0 top-0 text-center font-bold leading-[1.3] [text-shadow:0_2px_20px_rgba(0,0,0,0.65)] will-change-transform" style={{ fontSize: FONT_PX[fontIdx] }}>
+            <div ref={promptScrollRef} className="relative min-h-0 w-full flex-1 overflow-hidden [mask-image:linear-gradient(180deg,transparent,#000_22%,#000_78%,transparent)]">
+              <p ref={textRef} className="absolute inset-x-0 top-0 m-0 text-[length:var(--rec-fsm)] font-semibold leading-[1.36] [text-shadow:0_2px_14px_rgba(0,0,0,0.7)] will-change-transform lg:text-[length:var(--rec-fs)]">
                 {words.map((w, idx) => (
-                  <span key={idx} className={recording && idx < readCount ? 'text-white/35' : 'text-white'}>{w}{' '}</span>
+                  <span key={idx} className={recording && idx < readCount ? 'opacity-[0.22]' : recording && idx === readCount ? 'text-amber-soft' : 'text-cream'}>{w}{' '}</span>
                 ))}
               </p>
             </div>
+            <span className="mt-3.5 hidden text-[13px] leading-[1.4] text-cream/35 lg:block">{nextLine}</span>
           </div>
-        )}
+              ) : null}
 
-        {/* COUNTDOWN */}
-        {countdown > 0 && (
-          <div className="absolute inset-0 z-30 grid place-items-center bg-black/50 backdrop-blur-sm">
-            <span className="font-display text-8xl font-bold tabular-nums">{countdown}</span>
-          </div>
-        )}
+              {/* COUNTDOWN */}
+              {countdown > 0 && (
+                <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2.5">
+                  <span key={countdown} className="rec-cdz text-[130px] font-extrabold leading-none tabular-nums lg:text-[120px]">{countdown}</span>
+                  <span className="hidden text-sm text-sand-muted lg:block">{sceneNo} · {sceneName}</span>
+                </div>
+              )}
 
-        {/* BOTTOM BAR — one floating control pill (hidden on the between-scene beat, which has its own buttons) */}
-        {!between && (
-          <div className="absolute inset-x-0 bottom-0 z-20 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            {recording && (
-              <div className="mx-auto mb-2 h-1 w-full max-w-2xl overflow-hidden rounded-full bg-white/15">
-                <div className="h-full bg-red-400 transition-[width] duration-100 ease-linear" style={{ width: `${Math.min(100, (sceneElapsed / sceneLimit) * 100)}%` }} />
-              </div>
-            )}
-            <div className="mx-auto flex w-full max-w-2xl items-center gap-1.5 rounded-2xl bg-black/55 p-2 backdrop-blur-xl">
-              <button onClick={goPrevScene} disabled={i === 0 || recording} aria-label="Previous scene" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white/85 transition-colors hover:bg-white/10 disabled:opacity-30">
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-              <button onClick={() => setFontIdx((v) => Math.max(0, v - 1))} disabled={fontIdx === 0 || recording} aria-label="Smaller text" className="grid h-11 w-9 shrink-0 place-items-center rounded-xl text-white/85 transition-colors hover:bg-white/10 disabled:opacity-30">
-                <Minus className="h-4 w-4" />
-              </button>
-              <button onClick={() => setFontIdx((v) => Math.min(FONT_PX.length - 1, v + 1))} disabled={fontIdx === FONT_PX.length - 1 || recording} aria-label="Larger text" className="grid h-11 w-9 shrink-0 place-items-center rounded-xl text-white/85 transition-colors hover:bg-white/10 disabled:opacity-30">
-                <Plus className="h-4 w-4" />
-              </button>
+              {/* desktop: setup + between cards sit at the bottom of the frame */}
+              {setupState && <div className="absolute inset-x-3.5 bottom-3.5 z-20 hidden lg:block">{setupCard}</div>}
+              {between && <div className="absolute inset-x-3.5 bottom-3.5 z-20 hidden lg:block">{nextCard}</div>}
+            </div>
 
-              {/* the primary record / stop button — centered, prominent */}
-              <button onClick={() => (recording ? finishScene() : beginScene())} disabled={!!camError || countdown > 0}
-                className={cn('mx-auto flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors disabled:opacity-40',
-                  recording ? 'bg-red-500 text-white hover:bg-red-600' : 'bg-white text-ink hover:bg-white/90')}>
-                {recording
-                  ? <><span className="h-3 w-3 rounded-[3px] bg-white" /><span className="truncate">{last ? 'Stop & finish' : 'Stop & next'}</span></>
-                  : countdown > 0 ? 'Starting…' : <><span className="h-3 w-3 rounded-full bg-red-500" />Record</>}
+            {/* PHONE TOP BAR — close · scene pips · time left · flip */}
+            <div className="absolute inset-x-4 top-[max(12px,env(safe-area-inset-top))] z-30 flex items-center gap-2.5 lg:hidden">
+              <button type="button" onClick={() => setExitSheet(true)} aria-label="Close recorder" className="rec-btn grid h-11 w-11 place-items-center rounded-full bg-black/45">
+                <X className="h-4 w-4" />
               </button>
-
-              <button onClick={() => setSpeedSheet(true)} disabled={recording} aria-label="Teleprompter speed" className="flex h-11 shrink-0 items-center gap-1 rounded-xl px-2.5 text-white/85 transition-colors hover:bg-white/10 disabled:opacity-30">
-                <Gauge className="h-4 w-4" /><span className="text-sm tabular-nums">{wpmVal}</span>
-              </button>
-              <button onClick={() => { if (!recording) setMirror((m) => !m) }} disabled={recording} aria-label="Mirror preview" className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors hover:bg-white/10 disabled:opacity-30', mirror ? 'text-teal' : 'text-white/85')}>
-                <FlipHorizontal className="h-5 w-5" />
+              <span className="flex flex-1 justify-center">{pips}</span>
+              {recording && (
+                <span className="flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1.5 text-[12px] font-bold tabular-nums">
+                  <span className="rec-dot h-[7px] w-[7px] rounded-full bg-[#FF3B5C]" />{Math.ceil(remaining)}s left
+                </span>
+              )}
+              <button type="button" onClick={flipCamera} disabled={!canFlipNow} aria-label="Flip camera" className="rec-btn grid h-11 w-11 place-items-center rounded-full bg-black/45 disabled:opacity-[0.32]">
+                <SwitchCamera className="h-4 w-4" />
               </button>
             </div>
-            {!recording && scene?.camera_framing && (
-              <p className="mx-auto mt-2 max-w-2xl truncate text-center text-[11px] text-white/50">{scene.camera_framing} · ~{estSec}s</p>
-            )}
-            {/* PHASE 11 ITEM 6 — the check that has to happen while the creator
-                can still fix it. Shown only on the FIRST scene and only before
-                rolling: after a take exists, "your phone is sideways" is no
-                longer advice, it is a request to start over, and mid-take it is
-                noise over the one thing they are trying to read. It reports and
-                never blocks the record button — see PreflightPanel's header. */}
-            {!recording && i === 0 && !reviewUrl && (
-              <div className="mt-2">
-                <PreflightPanel streamRef={streamRef} videoRef={videoRef} />
+
+            {/* CONTROLS — floating at the bottom on phone, a bar under the frame on desktop */}
+            <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-3 bg-gradient-to-t from-black/85 to-transparent px-4 pb-[max(30px,env(safe-area-inset-bottom))] pt-16 lg:static lg:items-center lg:bg-none lg:p-0">
+              {setupState && <div className="lg:hidden">{setupCard}</div>}
+              {between && <div className="lg:hidden">{nextCard}</div>}
+              {readyState && scene?.camera_framing && (
+                <span className="text-center text-[12.5px] text-cream/70 lg:hidden"><b className="font-semibold text-cream">{scene.camera_framing}</b> · about {estSec}s</span>
+              )}
+              <div className="flex items-center justify-between lg:gap-[26px] lg:rounded-[22px] lg:border lg:border-white/[0.07] lg:bg-[#111115] lg:px-5 lg:py-2.5">
+                <button type="button" onClick={goPrevScene} disabled={i === 0 || recording} className="rec-btn rec-ctl">
+                  <span className="rec-ic"><ChevronLeft className="h-5 w-5" /></span>
+                  <span className="lg:hidden">Back</span><span className="hidden lg:inline">Previous</span>
+                </button>
+                <button type="button" onClick={cycleSize} disabled={locked} aria-label={`Text size ${fontIdx + 1} of ${FONT_PX.length}`} className="rec-btn rec-ctl">
+                  <span className="rec-ic !w-14 gap-1 lg:!w-[70px] lg:gap-[5px]">
+                    {FONT_PX.map((_, j) => (
+                      <span key={j} className="rounded-full" style={{ width: 5 + j * 2, height: 5 + j * 2, background: j === fontIdx ? '#F6F1E9' : 'rgba(255,255,255,0.3)' }} />
+                    ))}
+                  </span>
+                  <span className="lg:hidden">Size</span><span className="hidden lg:inline">Text size</span>
+                </button>
+
+                {recording ? (
+                  <button type="button" onClick={finishScene} aria-label={stopLabel}
+                    className="rec-btn grid h-[76px] w-[76px] place-items-center rounded-full border-4 border-cream lg:flex lg:h-16 lg:w-auto lg:items-center lg:gap-2.5 lg:border-0 lg:bg-[#FF3B5C] lg:py-0 lg:pl-1.5 lg:pr-5 lg:text-sm lg:font-extrabold lg:text-ink">
+                    <span className="hidden h-[52px] w-[52px] place-items-center rounded-full bg-black/[0.18] lg:grid"><span className="h-[18px] w-[18px] rounded-[5px] bg-ink" /></span>
+                    <span className="h-7 w-7 rounded-[7px] bg-[#FF3B5C] lg:hidden" />
+                    <span className="hidden lg:inline">{stopLabel}</span>
+                  </button>
+                ) : readyState ? (
+                  <button type="button" onClick={beginScene} aria-label="Record this scene"
+                    className="rec-btn h-[76px] w-[76px] rounded-full border-4 border-cream p-[5px] lg:h-[68px] lg:w-[68px] lg:border-white/85 lg:p-1">
+                    <span className="rec-dot block h-full w-full rounded-full bg-[#FF3B5C]" />
+                  </button>
+                ) : (
+                  <span aria-hidden className="h-[76px] w-[76px] rounded-full border-4 border-white/25 p-[5px] lg:h-[68px] lg:w-[68px] lg:p-1">
+                    <span className="block h-full w-full rounded-full bg-[rgba(255,59,92,0.3)]" />
+                  </span>
+                )}
+
+                <button type="button" onClick={cycleWpm} disabled={locked} aria-label={`Speed ${wpmVal} words per minute`} className="rec-btn rec-ctl">
+                  <span className="rec-ic !w-14 flex-col lg:!w-[70px]">
+                    <b className="text-[12px] lg:text-[13px]">{wpmVal} wpm</b>
+                    <span className="hidden text-[12px] leading-none text-teal-soft lg:block">{wpmSub}</span>
+                  </span>
+                  <span className="lg:hidden">{wpmSub}</span><span className="hidden lg:inline">Speed</span>
+                </button>
+                <button type="button" onClick={toggleMirror} disabled={locked} aria-pressed={mirror} className="rec-btn rec-ctl">
+                  <span className="rec-ic"><FlipHorizontal className="h-5 w-5" /></span>
+                  <span className="lg:hidden">Mirror</span><span className="hidden lg:inline">Mirror {mirror ? 'On' : 'Off'}</span>
+                </button>
+              </div>
+              {recording && <span className="text-center text-[12.5px] font-semibold text-coral-soft lg:hidden">Tap ■ to {stopLabel}</span>}
+              {scene?.camera_framing && (
+                <span className="hidden text-[12.5px] text-label lg:block">
+                  <b className="font-semibold text-sand-soft">{scene.camera_framing}</b> · about {estSec}s, stops at {clock(sceneLimit)}{locked && ' · settings lock while recording'}
+                </span>
+              )}
+            </div>
+          </section>
+
+          {/* DESKTOP · THIS SCENE */}
+          <aside className="hidden w-[300px] shrink-0 flex-col gap-3.5 overflow-y-auto lg:flex">
+            <span className="text-[12px] font-bold tracking-[0.1em] text-label">THIS SCENE</span>
+            <span className="flex flex-col gap-[3px]">
+              <span className="text-[12.5px] text-label">{sceneNo}</span>
+              <span className="text-2xl font-bold tracking-[-0.02em]">{sceneName}</span>
+            </span>
+            {(scene?.camera_framing || hands) && (
+              <div className="flex flex-col rounded-[18px] border border-white/[0.07] bg-[#111115] px-4 py-1">
+                {scene?.camera_framing && (
+                  <span className={cn('flex flex-col gap-[3px] py-3', hands && 'border-b border-white/[0.05]')}>
+                    <span className="text-[12px] text-stone-dim">Framing</span>
+                    <span className="text-sm leading-[1.4]">{scene.camera_framing}</span>
+                  </span>
+                )}
+                {hands && (
+                  <span className="flex flex-col gap-[3px] py-3">
+                    <span className="text-[12px] text-stone-dim">Hands</span>
+                    <span className="text-sm leading-[1.4]">{hands}</span>
+                  </span>
+                )}
               </div>
             )}
+            <span className="text-[12.5px] leading-normal text-stone-dim">Fluffed a line? Keep going. Twin cuts the stumbles in the edit, or tap Retake after you stop.</span>
+          </aside>
+        </div>
+
+        {/* DISCARD — a sheet on phone, a centred dialog on desktop */}
+        {exitSheet && (
+          <div className="absolute inset-0 z-50 flex items-end bg-black/60 lg:items-center lg:justify-center lg:backdrop-blur-md" onClick={() => setExitSheet(false)}>
+            <div role="dialog" aria-modal="true" aria-label="Discard this take?" onClick={(e) => e.stopPropagation()}
+              className="rec-pop flex w-full flex-col gap-2.5 rounded-t-[26px] bg-[#131318] px-5 pb-[max(34px,env(safe-area-inset-bottom))] pt-6 lg:w-[400px] lg:rounded-[22px] lg:border lg:border-white/10 lg:p-6">
+              <h2 className="m-0 text-[21px] font-bold">Discard this take?</h2>
+              <p className="m-0 text-[14.5px] leading-normal text-sand-muted lg:text-sm">
+                <span className="lg:hidden">The scenes you recorded will be deleted from your phone. Your script stays.</span>
+                <span className="hidden lg:inline">The scenes you recorded in this take will be deleted from this computer. Your script stays as it is.</span>
+              </p>
+              <span className="mt-2 flex flex-col gap-2.5 lg:flex-row lg:gap-2">
+                <button type="button" autoFocus onClick={() => setExitSheet(false)} className="rec-btn rec-btnL lg:flex-1">Keep recording</button>
+                <button type="button" onClick={onBack} className="rec-btn rec-btnG lg:flex-1" style={{ color: '#FF8FA4', borderColor: 'rgba(255,91,123,0.35)' }}>Discard</button>
+              </span>
+            </div>
           </div>
         )}
       </div>
-
-      <BottomSheet open={speedSheet} title="Teleprompter speed" onClose={() => setSpeedSheet(false)}>
-        {(Object.keys(WPM_PRESETS) as WpmPreset[]).map((k) => (
-          <SheetOption key={k} label={`${WPM_LABEL[k]} · ${WPM_PRESETS[k]} WPM`} selected={timeline.wpm === k}
-            reason={k === 'natural' ? 'Recommended — relaxed, natural pace.' : undefined}
-            onPick={() => pickSpeed(k)} />
-        ))}
-      </BottomSheet>
-
-      <BottomSheet open={exitSheet} title="Discard this take?" onClose={() => setExitSheet(false)}>
-        <p className="text-sm text-sand">Leaving now discards the scenes you've recorded — they aren't saved until you finish the take. Your plan and script are safe in your Library.</p>
-        <button onClick={onBack} className="w-full rounded-2xl bg-coral text-white font-semibold py-3">Discard &amp; exit</button>
-        <button onClick={() => setExitSheet(false)} className="w-full rounded-2xl border border-white/25 text-cream py-3 font-medium">Keep recording</button>
-      </BottomSheet>
     </>
   )
 }

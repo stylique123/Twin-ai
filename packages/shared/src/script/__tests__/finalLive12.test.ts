@@ -9,6 +9,7 @@
 //   7. a creator with one story does not open two scripts on the same line.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { quietLoomWithoutStories } from './panelNoStory'
 import { simRequest, newState, skipAnswerer, type SimCreator, type SimRequest, type SimResult } from './finalSim'
 import { finishScript, askOf, howToLine, numbersNotInSource, classifyRequest, saysBeat, requestNeed, requestAnswerer, answerFitsRequest, answerDetail, joinDetail, withoutStories, listOrdinal, planLineHooks, brokenSentence, clippedLine, sceneOnly, subjectAndVerb, FINAL_MAX_QUESTIONS, type BeatPlan, type PlanBeat } from '../finalWriter'
 import type { WriterItem } from '../factsOnly'
@@ -16,7 +17,7 @@ import { polishFactsOnly } from '../factsOnly'
 
 type Fx = { creators: SimCreator[]; requests: SimRequest[]; sets?: Record<string, string[]> }
 const load = (name: string) => JSON.parse(readFileSync(new URL(`../../../../../scripts/ops/fixtures/${name}`, import.meta.url), 'utf8')) as Fx
-const PANEL = load('fictional-panel.json')
+const PANEL = quietLoomWithoutStories(load('fictional-panel.json'))
 const SETS = load('final-writer-sets.json')
 const ALL: Fx = { creators: [...PANEL.creators, ...SETS.creators], requests: [...PANEL.requests, ...SETS.requests] }
 const EDGE = readFileSync(new URL('../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
