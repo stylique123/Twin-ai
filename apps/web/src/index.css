@@ -267,6 +267,36 @@ body {
     gap: 8px;
   }
   .btn-light:active { transform: scale(0.97); }
+  /* Brands & products board: its ghost button (.btnG) and touch basics. */
+  .pl-btn-ghost {
+    white-space: nowrap;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: transparent;
+    color: #d8cfc2;
+    font-family: inherit;
+    font-weight: 600;
+    line-height: normal;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    touch-action: manipulation;
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
+  .pl-btn-ghost:active { transform: scale(0.97); }
+  @media (hover: hover) {
+    .pl-btn-ghost:hover { border-color: rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.04); }
+  }
+  .pl-tap { touch-action: manipulation; }
+  .pl-btn-ghost:focus-visible, .pl-tap:focus-visible {
+    outline: 2px solid rgba(255, 91, 123, 0.7);
+    outline-offset: 2px;
+  }
+  .pl-pop { animation: pl-pop 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
+  @keyframes pl-pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .pl-pop { animation: none; } }
   .btn-light:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn-outline {
     padding: 11px 16px;

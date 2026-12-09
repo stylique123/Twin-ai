@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Wand2, Eye, Heart, Play, Search, ChevronRight, X, ExternalLink } from 'lucide-react'
+import { Wand2, Eye, Heart, X, ExternalLink } from 'lucide-react'
 import { cardReasons, compareByFit, rankSignals, resolveCapabilities, type GalleryFacts, type NicheRelation, type ReferenceRequirements } from '../lib/api'
 import '../styles/onboarding.css'
-import { Reveal, Stagger, RevealItem } from '../components/motion'
-import { Tilt } from '../components/Tilt'
+import '../styles/app.css'
 import { useAuth } from '../context/AuthContext'
 import {
   listGalleryItems, galleryForMe, listBrandVoices, logEvent, loadReferenceProfiles,
@@ -19,7 +18,7 @@ import { creatorBucket } from '@twinai/shared'
 import { cn } from '../lib/cn'
 
 // Base niches we always seed the filter with. The live list GROWS beyond these
-// as discovery brings in items tagged with new niches (see `nicheChips`).
+// as discovery brings in items tagged with new niches (see `knownNiches`).
 const BASE_NICHES = ['Business', 'Fitness', 'Food', 'Education', 'Lifestyle', 'Beauty']
 
 // Module-level thumbnail cache so navigating away and back to the gallery doesn't
@@ -300,12 +299,6 @@ function reachNum(s: string): number {
  *  comparator sorts above a known cross-niche card. */
 const UNKNOWN_FACTS: GalleryFacts = { nicheRelation: 'unknown', reach: null, likes: null }
 
-const ACCENT_GLOW: Record<string, string> = {
-  'text-amber': 'hover:border-amber/40 hover:shadow-[0_0_24px_rgba(255,179,71,0.15)]',
-  'text-teal':  'hover:border-teal/40 hover:shadow-[0_0_24px_rgba(101,229,216,0.15)]',
-  'text-coral': 'hover:border-coral/40 hover:shadow-[0_0_24px_rgba(255,91,123,0.15)]',
-}
-
 /**
  * ⚠️ THE SAME VIDEO, UP TO 51 TIMES. `gallery_items` has no unique index on
  * `url` (only `gallery_items_pkey` on id and `gallery_pub_idx` on
@@ -381,8 +374,13 @@ export default function Gallery() {
     .filter(Boolean).join(' ').trim()
   const userSubNiche = voiceSubNiche.trim()
   const [niche, setNiche] = useState<string>('All')
+  // The board's tabs. Only tabs with real data behind them are offered: "Close
+  // niches" needs a niche to be close TO and at least one card there; "Your own
+  // videos" and "Saved" have no data source yet and are not shown.
+  const [tab, setTab] = useState<'niche' | 'close'>('niche')
   // D7: the onboarding "what kinds of videos" question, now a browsing filter
   // instead of a signup commitment. `null` = no format filter (every card).
+  // It sits where the board shows its sort line, in the same type.
   const [formatFilter, setFormatFilter] = useState<DesiredFormat | null>(null)
   const [q, setQ] = useState('')
   // Playbook format filter (no longer hijacks the search box — that left "hook"
@@ -417,7 +415,6 @@ export default function Gallery() {
   // statement about THEM. `null` while loading is not `[]`: an empty library is
   // an answer, and a loading one is not.
   const [entities, setEntities] = useState<FillableEntity[] | null>(null)
-  const touched = useRef(false)
 
   useEffect(() => {
     listGalleryItems()
@@ -519,23 +516,10 @@ export default function Gallery() {
     const s = resolveNiche(userSubNiche, knownNiches)
     return s && s !== myNiche ? s : ''
   }, [userSubNiche, knownNiches, myNiche])
-  const isMine = (n: string) => n === mySubNiche || n === myNiche
-  // Ordered chips: the creator's sub-niche first (most specific), then their broad
-  // niche, then All, then everything else discovery has surfaced.
-  const nicheChips = useMemo(() => {
-    const mine = [mySubNiche, myNiche].filter(Boolean)
-    // Curated, short list for the dropdown: the creator's niches + All + the core
-    // buckets only — NOT every niche discovery has ever surfaced (that made the
-    // dropdown a mile-long list of irrelevant options).
-    const core = BASE_NICHES.filter((n) => !mine.includes(n))
-    return Array.from(new Set([...mine, 'All', ...core]))
-  }, [myNiche, mySubNiche])
-
-  // Open on the creator's sub-niche (most specific), else their niche, until they
-  // touch the filter.
+  // Open on the creator's sub-niche (most specific), else their niche.
   useEffect(() => {
     const open = mySubNiche || myNiche
-    if (touched.current || !open) return
+    if (!open) return
     setNiche(open)
   }, [mySubNiche, myNiche])
 
@@ -659,15 +643,29 @@ export default function Gallery() {
   // right behaviour, but it used to happen SILENTLY: the tab still said "For
   // you" and the creator read a page of other people's niches as if we had
   // chosen it for them. `widened` is that fact, and it has a reader below.
+  // "Close niches": cards the read corpus placed in her wider category, else
+  // cards whose niche label is a neighbour of hers. Real labels only — with no
+  // niche of her own there is nothing to be close to, and the tab is not shown.
+  const isClose = useMemo(() => (c: Card) => {
+    const m = brainMatch.get(c.url)
+    if (m) return m === 'bucket'
+    return related.includes(c.niche)
+  }, [brainMatch, related])
+  const closeAvailable = useMemo(
+    () => (!!myNiche || !!mySubNiche) && all.some((c) => isClose(c)),
+    [all, isClose, myNiche, mySubNiche],
+  )
+  useEffect(() => { if (!closeAvailable && tab === 'close') setTab('niche') }, [closeAvailable, tab])
+
   const { cards: shown, widened } = useMemo(() => {
     let out = all
     let widened = false
     if (q.trim()) {
-      const needle = q.trim().toLowerCase()
+      const needle = q.trim().toLowerCase().replace(/^@/, '')
       out = out.filter((c) => (searchBlobs.get(c.id) ?? '').includes(needle))
     }
-    const isForYou = (!!mySubNiche && niche === mySubNiche) || (!!myNiche && niche === myNiche)
-    if (niche !== 'All' && !isForYou) out = out.filter((c) => c.niche === niche)
+    const isForYou = tab === 'niche' && ((!!mySubNiche && niche === mySubNiche) || (!!myNiche && niche === myNiche))
+    if (tab === 'close') out = out.filter(isClose)
     if (formatFilter) out = out.filter((c) => cardMatchesFormat(c, formatFilter))
     const brainRank = (c: Card) => {
       const m = brainMatch.get(c.url)
@@ -711,13 +709,13 @@ export default function Gallery() {
     const relevanceOf = (c: Card) =>
       (isForYou ? (3 - rank(c)) * 1_000_000 : 0) + (place.get(c.id) ?? 0)
     return { cards: diversify(out, relevanceOf), widened }
-  }, [all, myNiche, mySubNiche, niche, formatFilter, q, searchBlobs, related, factsById, decisions, brainMatch])
+  }, [all, myNiche, mySubNiche, niche, tab, isClose, formatFilter, q, searchBlobs, related, factsById, decisions, brainMatch])
 
   // Only the cards actually on screen need a thumbnail. YouTube thumbnails derive
   // straight from the video id; TikTok needs an oembed round-trip; Instagram keeps
   // the gradient fallback. Fetching only the visible slice (+ a cross-mount cache)
   // avoids a network request per card for the whole gallery on every visit.
-  const visible = useMemo(() => (showAll ? shown : shown.slice(0, 12)), [shown, showAll])
+  const visible = useMemo(() => (showAll ? shown : shown.slice(0, 10)), [shown, showAll])
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
@@ -786,248 +784,214 @@ export default function Gallery() {
     navigate(`/app?ref=${encodeURIComponent(c.url)}`)
   }
 
+  // The board's card shows a title and a handle. Only real values: the
+  // fallbacks `fromDb` fills in ("Community pick", "creator", "·") are absence.
+  const titleOf = (c: Card) => (c.label && c.label !== 'Community pick' ? c.label : c.hook && c.hook !== c.url ? c.hook : '')
+  const handleOf = (c: Card) => (c.creator && c.creator !== 'creator' ? c.creator : '')
+  const viewsOf = (c: Card) => (c.reach && c.reach !== '·' ? c.reach : '')
+  const tabs: { id: 'niche' | 'close'; label: string }[] = [
+    { id: 'niche', label: 'Your niche' },
+    ...(closeAvailable ? [{ id: 'close' as const, label: 'Close niches' }] : []),
+  ]
+  const notice = 'rounded-[12px] border border-[rgba(255,179,71,0.2)] bg-[rgba(255,179,71,0.07)] px-[14px] py-[11px] text-[13.5px] text-amber-soft'
+
   return (
-    <main className="page-glow relative min-h-screen overflow-clip leading-[normal] text-cream">
-      <div className="relative mx-auto max-w-[1136px] px-5 pb-6 pt-8 md:px-14 md:pt-12">
-        <Reveal>
-          <h1 className="m-0 text-[30px] font-bold tracking-[-0.03em] md:text-[36px]">Gallery</h1>
-          <p className="mt-2 text-[15px] text-sand-muted">Videos doing well in your niche. Pick one and Twin writes your own version.</p>
-        </Reveal>
-      </div>
-      <div className="relative mx-auto max-w-[1136px] px-5 pb-16 md:px-14">
-        <Reveal delay={0.04}>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              {/* Niches as a single dropdown instead of a long chip row. */}
-              <div className="relative">
-                <select
-                  value={niche}
-                  onChange={(e) => { touched.current = true; setShowAll(false); setNiche(e.target.value) }}
-                  className="field cursor-pointer appearance-none pr-9"
-                >
-                  {nicheChips.map((n) => (
-                    <option key={n} value={n} className="bg-ink2 text-cream">{n}{isMine(n) ? ' (you)' : ''}</option>
-                  ))}
-                </select>
-                <ChevronRight className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 rotate-90 text-stone" />
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="relative sm:w-56">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone" />
-                <input className="field min-h-11 rounded-[12px] pl-9 text-[16px] md:text-[14px]" placeholder="Search a niche or topic…" value={q} onChange={(e) => setQ(e.target.value)} />
-              </div>
-            </div>
+    <main className="page-glow relative min-h-[100dvh] overflow-clip leading-[normal] text-cream">
+      <div aria-hidden="true" className="ob-aur hidden md:block" style={{ left: -120, top: -160, width: 560, height: 560, borderRadius: 999, background: 'radial-gradient(circle, rgba(255,91,123,0.15), rgba(255,91,123,0) 65%)', animation: 'ob-drift1 16s ease-in-out infinite' }} />
+      <div aria-hidden="true" className="ob-aur hidden md:block" style={{ right: -140, top: 300, width: 620, height: 620, borderRadius: 999, background: 'radial-gradient(circle, rgba(101,229,216,0.09), rgba(101,229,216,0) 65%)', animation: 'ob-drift2 20s ease-in-out infinite' }} />
+      <div className="relative z-[1] mx-auto flex max-w-[1192px] flex-col gap-[14px] pb-7 pt-3 md:gap-[22px] md:px-14 md:py-12">
+        <div className="pin d1 flex flex-col gap-1 px-5 md:flex-row md:items-end md:justify-between md:gap-4 md:px-0">
+          <div className="flex flex-col gap-1 md:gap-2">
+            <h1 className="m-0 text-[28px] font-bold tracking-[-0.03em] md:text-[36px]">Gallery</h1>
+            <p className="m-0 text-[14px] text-sand-muted md:hidden">Doing well in your niche.</p>
+            <p className="m-0 hidden text-[15px] text-sand-muted md:block">Videos doing well in your niche. Pick one and Twin writes your own version.</p>
           </div>
-        </Reveal>
-        {/* D7: "what kinds of videos do you want to make" — moved off onboarding
-            and in here as a browsing filter. Every chip toggles off (tap the
-            active one again to clear it), same as the onboarding chips this
-            replaced: a mis-tap costs nothing, and "no filter" always means
-            every card rather than a stuck, unclearable choice. */}
-        <Reveal delay={0.06}>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-[13px] text-stone">Kind of video:</span>
-            {GALLERY_FORMATS.map((f) => (
+          <input
+            type="text"
+            aria-label="Search a topic or @creator"
+            placeholder="Search a topic or @creator"
+            value={q}
+            onChange={(e) => { setShowAll(false); setQ(e.target.value) }}
+            className="ob-inp hidden w-[280px] shrink-0 rounded-[11px] border border-white/[0.09] bg-[#111115] px-[14px] py-[11px] text-[14px] text-cream outline-none placeholder:text-stone md:block"
+          />
+        </div>
+
+        <div className="pin d2 flex items-center gap-[7px] overflow-x-auto px-5 [scrollbar-width:none] md:gap-2 md:overflow-visible md:px-0" role="tablist" aria-label="Which videos">
+          {tabs.map((t) => {
+            const on = tab === t.id
+            return (
               <button
-                key={f}
+                key={t.id}
                 type="button"
-                aria-pressed={formatFilter === f}
-                onClick={() => { touched.current = true; setShowAll(false); setFormatFilter((cur) => (cur === f ? null : f)) }}
+                role="tab"
+                aria-selected={on}
+                onClick={() => { setShowAll(false); setTab(t.id) }}
                 className={cn(
-                  'min-h-11 rounded-full border px-4 py-2 text-[14px] font-semibold transition md:min-h-0',
-                  formatFilter === f ? 'border-cream bg-cream text-black' : 'border-white/[0.1] text-sand',
+                  'app-chip app-hit shrink-0 rounded-full border px-[13px] py-2 text-[13px] font-semibold md:px-[15px] md:py-[9px] md:text-[14px]',
+                  on ? 'border-transparent bg-cream text-ink' : 'border-white/[0.1] bg-transparent text-sand-muted',
                 )}
               >
-                {FORMAT_LABEL[f]}
+                {t.label}
               </button>
-            ))}
+            )
+          })}
+          <span className="grow" />
+          <label className="relative hidden shrink-0 items-center gap-1 text-[13px] text-label md:flex">
+            Kind of video:
+            <select
+              value={formatFilter ?? ''}
+              onChange={(e) => { setShowAll(false); setFormatFilter((e.target.value || null) as DesiredFormat | null) }}
+              className="app-hit cursor-pointer appearance-none bg-transparent font-bold text-sand-soft outline-none [field-sizing:content]"
+            >
+              <option value="" className="bg-ink2 text-cream">Any</option>
+              {GALLERY_FORMATS.map((f) => (
+                <option key={f} value={f} className="bg-ink2 text-cream">{FORMAT_LABEL[f]}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {tab === 'close' && brainMatch.size === 0 && related.length > 0 && (
+          <div className={cn(notice, 'ob-pop mx-5 md:mx-0')} data-testid="gallery-close-notice">
+            Close niches are included too: {related.join(', ')}.
           </div>
-        </Reveal>
-        {brainMatch.size > 0 && closeCount < 12 && (
-          <div className="glass mt-6 p-4 text-sm text-sand" data-testid="gallery-thin-niche-notice">
+        )}
+        {tab === 'niche' && brainMatch.size > 0 && closeCount < 12 && (
+          <div className={cn(notice, 'mx-5 md:mx-0')} data-testid="gallery-thin-niche-notice">
             Twin has found {closeCount === 0 ? 'no videos' : closeCount === 1 ? 'one video' : `${closeCount} videos`} close to your niche so far.
-            More are added as Twin reads new videos. Tap All to browse every niche.
+            More are added as Twin reads new videos.
           </div>
         )}
         {widened && (
-          <div className="glass mt-6 p-4 text-sm text-sand" data-testid="gallery-widened-notice">
-            Not enough in your niche yet, so this is the whole shelf. Pick a niche
-            above to narrow it, or paste a video you love in the Studio.
+          <div className={cn(notice, 'mx-5 md:mx-0')} data-testid="gallery-widened-notice">
+            Not enough in your niche yet, so this is the whole shelf.
           </div>
         )}
         {/* ⚠️ THE AGGREGATE, AND IT IS USUALLY ABSENT. `shapeSummaryLine`
             returns null below MIN_SHAPES_FOR_A_CLAIM, so on most pages this
-            renders nothing at all — which is the correct behaviour at 18.6%
-            container coverage and not a bug to chase. When it does speak it
-            states its own sample in the sentence, because a number somebody has
-            to hover to find does not qualify the claim it is attached to. */}
+            renders nothing at all. When it does speak it states its own sample. */}
         {shapeLine && (
-          <p className="mt-4 text-[12px] text-sand/70" data-testid="gallery-shape-summary">{shapeLine}</p>
+          <p className="m-0 px-5 text-[12px] text-sand/70 md:px-0" data-testid="gallery-shape-summary">{shapeLine}</p>
         )}
+
         {shown.length === 0 ? (
-          <div className="glass mt-10 grid place-items-center p-12 text-center text-sand">
+          <div className="mx-5 rounded-[16px] border border-white/[0.07] bg-[#111115] p-12 text-center text-[14px] text-sand-muted md:mx-0">
             {formatFilter
-              ? <>Nothing tagged as {FORMAT_LABEL[formatFilter].toLowerCase()} yet. <button type="button" className="underline hover:text-cream" onClick={() => setFormatFilter(null)}>Clear that filter</button>, or try another niche.</>
-              : 'Nothing here for that yet. Try another niche, or paste a video you love in the Studio.'}
+              ? <>Nothing tagged as {FORMAT_LABEL[formatFilter].toLowerCase()} yet. <button type="button" className="underline" onClick={() => setFormatFilter(null)}>Clear that filter</button>.</>
+              : 'Nothing here for that yet. Paste a video you love in Create.'}
           </div>
         ) : (
-          <Stagger immediate className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" gap={0.05}>
+          <div className="pin d3 mx-5 grid grid-cols-2 gap-[10px] md:mx-0 md:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:grid-cols-5">
             {visible.map((c) => {
               const thumb = thumbnails[c.id]
-              const glowClass = ACCENT_GLOW[c.accent] ?? 'hover:border-white/20'
+              const title = titleOf(c)
+              const handle = handleOf(c)
+              const views = viewsOf(c)
+              const canRemix = remixOffer(c.platform)
+              const cover = (
+                <>
+                  {thumb
+                    ? <img src={thumb} alt="" className="app-kb absolute inset-0 h-full w-full object-cover object-[center_28%]" loading="lazy" />
+                    : <div aria-hidden="true" className="absolute inset-0 animate-pulse bg-gradient-to-t from-white/[0.06] via-transparent to-white/[0.03]" />}
+                  <div className="app-scene" aria-hidden="true" />
+                </>
+              )
               return (
-                <RevealItem key={c.id}>
-                  <Tilt max={5} className="h-full">
-                    {/* Reel-shaped (9:16) tile — the gallery now browses like a
-                        feed of vertical videos. The WHOLE tile opens the detail
-                        modal; Play opens the original; Remix deep-links the Studio. */}
-                    <div onClick={() => openDetail(c)} className={cn('group relative flex aspect-[9/16] cursor-pointer flex-col justify-end overflow-hidden rounded-[14px] border border-white/[0.06] transition-all duration-300', glowClass)}>
-                      {/* Backdrop: gradient skin, a soft shimmer while the thumb
-                          loads (so an empty tile reads as "loading", not broken),
-                          then the real cover frame fades in. */}
-                      <div className={cn('absolute inset-0 bg-gradient-to-br', c.poster)} />
-                      {!thumb && <div className="absolute inset-0 animate-pulse bg-gradient-to-t from-white/[0.06] via-transparent to-white/[0.03]" />}
-                      {thumb && <img src={thumb} alt={c.label} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />}
-                      <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/55 to-ink/10" />
-
-                      {/* Top badge — platform only (the opportunity score still drives
-                          the feed's RANKING, it's just not shown as a number). */}
-                      <span className="absolute left-2.5 top-2.5 rounded-full bg-black/60 px-2 py-[3px] text-[12px] font-bold text-cream backdrop-blur-sm">▶ {c.reach}</span>
-
-                      {/* Play (original) — surfaces on hover, centred over the reel. */}
-                      <div className="absolute inset-0 grid place-items-center">
-                        <button type="button" onClick={(e) => { e.stopPropagation(); window.open(c.url, '_blank', 'noopener,noreferrer') }} aria-label="Open the original video" className="grid h-12 w-12 place-items-center rounded-full bg-ink/55 ring-1 ring-white/25 backdrop-blur-sm transition-all duration-200 group-hover:scale-110 group-hover:bg-ink/70">
-                          <Play className="h-4 w-4 translate-x-0.5 fill-cream text-cream" />
-                        </button>
-                      </div>
-
-                      {/* Bottom overlay: stats, hook, creator, and the remix CTA. */}
-                      <div className="relative z-10 flex flex-col gap-2 p-3.5">
-                        <div className="flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-ink/65 px-1.5 py-0.5 text-[12px] font-medium text-cream/90 backdrop-blur-sm"><Eye className="h-2.5 w-2.5 opacity-70" /> {c.reach}</span>
-                          <span className="inline-flex items-center gap-1 rounded-full bg-ink/65 px-1.5 py-0.5 text-[12px] font-medium text-cream/90 backdrop-blur-sm"><Heart className="h-2.5 w-2.5 opacity-70" /> {c.loves}</span>
-                        </div>
-                        {/* ⚖️ A FACT ABOUT THIS VIDEO, NOT ADVICE ABOUT IT.
-                            "Tutorial · 7 beats" is what the assessor read; it
-                            makes no claim about whether it will work for her.
-                            A card with no assessment shows nothing — absence is
-                            not a shape, and filler here would be indistinguish-
-                            able from a reading. */}
-                        {(() => {
-                          const sh = shapesByCardId.get(c.id)
-                          if (!sh?.container) return null
-                          return (
-                            <span className="inline-flex w-fit items-center gap-1 rounded-full bg-ink/65 px-1.5 py-0.5 text-[12px] font-medium text-cream/80 backdrop-blur-sm">
-                              {shapeLabel(sh.container)}
-                              {sh.beatCount > 0 && <span className="opacity-70">· {sh.beatCount} beats</span>}
-                            </span>
-                          )
-                        })()}
-                        <span className={cn('truncate text-[12px] font-bold uppercase tracking-wider', c.accent)}>{c.label}</span>
-                        <p className="line-clamp-2 text-[14.5px] font-bold leading-snug text-cream">{c.hook}</p>
-                        <p className="text-[12px]"><span className={cn('font-semibold', c.accent)}>@{c.creator}</span></p>
-                        {/* §1.2: show the reason, not the score. Only signals
-                            that were actually established appear — a card with
-                            nothing established shows nothing rather than
-                            filler, and there is no number to read as a rating. */}
-                        {(cardReasons(signalsById.get(c.id) ?? []) [0]) && (
-                          <p className="text-[12px] leading-snug text-stone">
-                            {cardReasons(signalsById.get(c.id) ?? [])[0]}
-                          </p>
-                        )}
-                        {/* ⚠️ THE SENTENCE THE WHOLE TRACK EXISTS TO SAY.
-                            "Same niche as yours" is a statement about a video.
-                            "Your products cover all 3" is a statement about
-                            whether a finished script is on the other side of
-                            the click — the only question somebody staring at a
-                            gallery is actually asking.
-                            ⚖️ AND IT IS ABSENT WHERE NOTHING IS KNOWN.
-                            `slotFillSummary` returns null for an unassessed
-                            reference, which is still almost every card, and a
-                            "0 of 0" there would be a confident negative about
-                            a video nobody has read. */}
-                        {decisions.byId.get(c.id)?.readiness && (
-                          <p className="text-[12px] font-semibold leading-snug text-teal">
-                            {decisions.byId.get(c.id)!.readiness}
-                          </p>
-                        )}
-                        {/* ⚠️ THE BUTTON IS THE PROMISE, AND ON 365 CARDS WE
-                            COULD NOT KEEP IT. Remix navigates to the studio,
-                            which ingests the link; since #841 an Instagram link
-                            is REFUSED there immediately, because 60 of 60
-                            Instagram fetches have failed and none has ever
-                            reached a transcript. Offering the click anyway
-                            spends a creator's attention on a refusal we can
-                            predict.
-                            ⚖️ THE CARD STAYS — Play still opens the original,
-                            and the idea is still worth seeing. Only the thing
-                            we cannot do is withdrawn, with the reason said in
-                            the studio's own words. */}
-                        {(() => {
-                          const canRemix = remixOffer(c.platform)
-                          return canRemix.kind === 'offer' ? (
-                            <button onClick={(e) => { e.stopPropagation(); remix(c) }} className="mt-0.5 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[10px] bg-cream py-2 text-[13.5px] font-bold text-black md:min-h-9">
-                              <Wand2 className="h-3.5 w-3.5 shrink-0" /> Remix in my voice
-                            </button>
-                          ) : (
-                            <p className="mt-0.5 text-[12px] font-semibold leading-snug text-stone">{canRemix.because}</p>
-                          )
-                        })()}
-                      </div>
+                <div key={c.id}>
+                  {/* Phone (MGallery): the whole tile is the pick. */}
+                  <button
+                    type="button"
+                    onClick={() => (canRemix.kind === 'offer' ? remix(c) : openDetail(c))}
+                    aria-label={canRemix.kind === 'offer' ? `Make mine: ${title || 'this video'}` : `About ${title || 'this video'}`}
+                    className="relative block aspect-[9/14] w-full touch-manipulation overflow-hidden rounded-[14px] bg-[#121216] text-left text-cream md:hidden"
+                  >
+                    {cover}
+                    {views && <span className="absolute left-2 top-2 rounded-full bg-black/55 px-[7px] py-[3px] text-[12px] font-bold">▶ {views}</span>}
+                    <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-b from-black/0 to-black/75 px-[10px] pb-[10px] pt-[30px]">
+                      {title && <span className="line-clamp-3 text-[13px] font-bold leading-[1.25]">{title}</span>}
+                      <span className="flex items-center justify-between gap-1 text-[12px] text-sand">
+                        <span className="truncate">{handle ? `@${handle}` : ''}</span>
+                        {canRemix.kind === 'offer' && <span className="shrink-0 rounded-[7px] bg-cream px-2 py-[3px] font-bold text-ink">Make mine</span>}
+                      </span>
                     </div>
-                  </Tilt>
-                </RevealItem>
+                  </button>
+
+                  {/* iPad and desktop (Gallery board). */}
+                  <div className="ob-lift hidden h-full flex-col overflow-hidden rounded-[16px] border border-white/[0.07] bg-[#111115] md:flex">
+                    <button
+                      type="button"
+                      onClick={() => openDetail(c)}
+                      aria-label={`About ${title || 'this video'}`}
+                      className="relative block aspect-[9/13] w-full touch-manipulation overflow-hidden bg-[#121216] text-left text-cream"
+                    >
+                      {cover}
+                      {views && <span className="absolute left-[10px] top-[10px] rounded-full bg-black/55 px-2 py-[3px] text-[12px] font-bold">▶ {views}</span>}
+                      {title && <span className="absolute inset-x-[10px] bottom-[10px] line-clamp-4 text-[13.5px] font-bold leading-[1.25] [text-shadow:0_2px_10px_rgba(0,0,0,0.9)]">{title}</span>}
+                    </button>
+                    <div className="flex items-center justify-between gap-2 px-3 pb-3 pt-[10px]">
+                      <span className="truncate text-[12.5px] text-label">{handle ? `@${handle}` : ''}</span>
+                      {canRemix.kind === 'offer' && (
+                        <button
+                          type="button"
+                          title="Remix in my voice"
+                          onClick={() => remix(c)}
+                          className="app-hit shrink-0 rounded-[8px] bg-cream px-[11px] py-[6px] text-[12.5px] font-bold text-ink"
+                        >
+                          Make mine
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
               )
             })}
-          </Stagger>
+          </div>
         )}
-        {!showAll && shown.length > 12 && (
-          <div className="mt-8 flex justify-center">
-            <button onClick={() => setShowAll(true)} className="chip hover:border-coral/40 hover:text-cream">
-              View all {shown.length} →
+        {!showAll && shown.length > 10 && (
+          <div className="flex justify-center px-5 md:px-0">
+            <button type="button" onClick={() => setShowAll(true)} className="btn-board-ghost min-h-11">
+              View all {shown.length}
             </button>
           </div>
         )}
-        <div className="mt-10 flex flex-col items-center gap-3 text-center">
-          <p className="text-[12px] text-stone">Featured counts are real public TikTok figures captured at curation time.</p>
-          <button onClick={() => navigate('/app')} className="text-sm text-stone transition-colors hover:text-cream">Got a format you love? Remix it into your voice →</button>
-        </div>
       </div>
 
-      {/* Card detail modal — opens on click instead of jumping straight to the video.
-          Explains WHY it works + stats, then lets you remix it or open the original. */}
+      {/* Card detail: why it works, the facts we have, and the pick. */}
       {detail && (() => {
+        const c = detail
+        const canRemix = remixOffer(c.platform)
+        const sh = shapesByCardId.get(c.id)
+        const reason = cardReasons(signalsById.get(c.id) ?? [])[0]
         return (
           <div className="fixed inset-0 z-50 grid place-items-center bg-ink/85 p-4 backdrop-blur-sm" onClick={() => setDetail(null)}>
-            <div className="glass relative max-h-[88vh] w-full max-w-lg overflow-y-auto p-6 sm:p-7" onClick={(e) => e.stopPropagation()}>
-              <button aria-label="Close" onClick={() => setDetail(null)} className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-lg text-stone hover:bg-white/5 hover:text-cream"><X className="h-4 w-4" /></button>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full border border-white/15 bg-ink/75 px-2.5 py-0.5 text-[12px] font-bold uppercase tracking-widest text-cream">{detail.platform}</span>
+            <div role="dialog" aria-modal="true" aria-label={titleOf(c) || 'Video'} className="relative max-h-[88dvh] w-full max-w-[560px] overflow-y-auto rounded-[18px] border border-white/[0.07] bg-[#111115] p-6 sm:p-7" onClick={(e) => e.stopPropagation()}>
+              <button type="button" aria-label="Close" onClick={() => setDetail(null)} className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-lg text-stone"><X className="h-4 w-4" /></button>
+              <span className="rounded-full border border-white/15 px-2.5 py-0.5 text-[12px] font-bold uppercase tracking-widest text-cream">{c.platform}</span>
+              {titleOf(c) && <h3 className="mt-3 pr-8 text-[18px] font-bold leading-snug text-cream">{titleOf(c)}</h3>}
+              {c.hook && c.hook !== titleOf(c) && c.hook !== c.url && <p className="mt-1 text-[14px] text-sand-muted">{c.hook}</p>}
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-[12px] text-stone">
+                {viewsOf(c) && <span className="inline-flex items-center gap-1"><Eye className="h-3.5 w-3.5" /> {viewsOf(c)}</span>}
+                {c.loves && c.loves !== '·' && <span className="inline-flex items-center gap-1"><Heart className="h-3.5 w-3.5" /> {c.loves}</span>}
+                {handleOf(c) && <span className="font-semibold text-sand">@{handleOf(c)}</span>}
+                {sh?.container && <span>{shapeLabel(sh.container)}{sh.beatCount > 0 ? ` · ${sh.beatCount} beats` : ''}</span>}
               </div>
-              <p className={cn('mt-3 text-[12px] font-bold uppercase tracking-wider', detail.accent)}>{detail.label}</p>
-              <h3 className="mt-1 font-heading text-lg leading-snug text-cream">{detail.hook}</h3>
-              <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-stone">
-                <span className="inline-flex items-center gap-1"><Eye className="h-3.5 w-3.5" /> {detail.reach}</span>
-                <span className="inline-flex items-center gap-1"><Heart className="h-3.5 w-3.5" /> {detail.loves}</span>
-                <span className={cn('font-semibold', detail.accent)}>@{detail.creator}</span>
-              </div>
-              <div className="mt-4 rounded-card border border-white/8 bg-white/[0.02] p-4">
+              {reason && <p className="mt-2 text-[12px] leading-snug text-stone">{reason}</p>}
+              {decisions.byId.get(c.id)?.readiness && (
+                <p className="mt-2 text-[12px] font-semibold leading-snug text-teal">{decisions.byId.get(c.id)!.readiness}</p>
+              )}
+              <div className="mt-4 rounded-[14px] border border-white/[0.08] bg-white/[0.02] p-4">
                 <p className="text-[12px] font-semibold uppercase tracking-wider text-stone">Why it works</p>
-                <p className="mt-1.5 text-sm leading-relaxed text-sand">{detail.why}</p>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-sand">{c.why}</p>
               </div>
               <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-                {(() => {
-                  const canRemix = remixOffer(detail.platform)
-                  return canRemix.kind === 'offer' ? (
-                    <button onClick={() => { remix(detail); setDetail(null) }} className="btn-gradient flex-1"><Wand2 className="h-4 w-4" /> Remix in my voice</button>
-                  ) : (
-                    /* ⚖️ Same sentence as the card and as the studio. One limit
-                       explained three ways reads as three different problems. */
-                    <p className="flex-1 self-center text-xs leading-snug text-stone">{canRemix.because}</p>
-                  )
-                })()}
-                <button onClick={() => window.open(detail.url, '_blank', 'noopener,noreferrer')} className="btn-ghost flex-1"><ExternalLink className="h-4 w-4" /> Open original</button>
+                {canRemix.kind === 'offer' ? (
+                  <button type="button" title="Remix in my voice" onClick={() => { remix(c); setDetail(null) }} className="btn-board-light min-h-11 flex-1"><Wand2 className="h-4 w-4" /> Make mine</button>
+                ) : (
+                  /* ⚖️ Same sentence as the studio. One limit explained two
+                     ways reads as two different problems. */
+                  <p className="flex-1 self-center text-[12px] leading-snug text-stone">{canRemix.because}</p>
+                )}
+                <button type="button" onClick={() => window.open(c.url, '_blank', 'noopener,noreferrer')} className="btn-board-ghost min-h-11 flex-1"><ExternalLink className="h-4 w-4" /> Open original</button>
               </div>
             </div>
           </div>
