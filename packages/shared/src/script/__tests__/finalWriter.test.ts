@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { quietLoomWithoutStories } from './panelNoStory'
 import { writerItems, QUESTION_BANNED, type WriterItem } from '../factsOnly'
 import { buildLedger } from '../inventionGate'
-import { finalWriterOn, writerOldAllowed, finalGapStep, finalMayAsk, FINAL_MAX_QUESTIONS, FINAL_ENOUGH_WORDS, selectStories, storyRowsOf, storyLikeText, emphasise, renderRequestState, saidWithoutChosen, firstStoryQuestion, GENERIC_QUESTION } from '../finalWriter'
+import { finalGapStep, finalMayAsk, FINAL_MAX_QUESTIONS, FINAL_ENOUGH_WORDS, selectStories, storyRowsOf, storyLikeText, emphasise, renderRequestState, saidWithoutChosen, firstStoryQuestion, GENERIC_QUESTION } from '../finalWriter'
 import { STORY_KINDS } from '../storyRotation'
 import { gapOf } from './finalSim'
 
@@ -32,14 +32,6 @@ function setup(n: number, extraAnswers: Record<string, string> = {}) {
 }
 const PROOF = [4, 5, 6, 8, 10, 16, 18, 28, 29, 40]
 
-describe('the switch', () => {
-  it("is exactly 'on' and only for test accounts", () => {
-    expect(finalWriterOn('on', true)).toBe(true)
-    expect(finalWriterOn('on', false)).toBe(false)
-    expect(finalWriterOn('true', true)).toBe(false)
-    expect(finalWriterOn(undefined, true)).toBe(false)
-  })
-})
 
 // Owner, 4 Dec: the rules that forbade a second question are replaced. Up to 3
 // questions per request; the decision is taken once, from the count after every cut.
@@ -268,32 +260,3 @@ describe('the edge question path (finalGapStep), with rows as the database store
   })
 })
 
-describe('FINAL_WRITER=all: every creator, with the old writer as the rollback', () => {
-  // trialOn: true = test account (heartbeat, panel, canary); false = real creator.
-  const grid: Array<[string | undefined, boolean, boolean]> = [
-    ['all', true, true], ['all', false, true],
-    ['on', true, true], ['on', false, false],
-    ['off', true, false], ['off', false, false],
-    [undefined, true, false], [undefined, false, false],
-  ]
-  for (const [flag, test, want] of grid) {
-    it(`${flag ?? 'unset'} × ${test ? 'test' : 'real'} account → ${want ? 'final writer' : 'old path'}`, () => {
-      expect(finalWriterOn(flag, test)).toBe(want)
-      // The rollback turns it off for that request wherever the rollback is allowed.
-      const old = writerOldAllowed(flag, test, 'old')
-      expect(finalWriterOn(flag, test) && !old).toBe(false)
-    })
-  }
-  it("writer: 'old' is allowed for test accounts always, and for real creators only while the flag is all", () => {
-    expect(writerOldAllowed('all', false, 'old')).toBe(true)
-    expect(writerOldAllowed('on', false, 'old')).toBe(false)
-    expect(writerOldAllowed('off', false, 'old')).toBe(false)
-    expect(writerOldAllowed(undefined, true, 'old')).toBe(true)
-    expect(writerOldAllowed('all', true, 'old')).toBe(true)
-    for (const w of ['new', 'OLD', true, undefined, null]) expect(writerOldAllowed('all', false, w)).toBe(false)
-  })
-  it("'all' is exact (trimmed); other spellings are off", () => {
-    expect(finalWriterOn(' all ', false)).toBe(true)
-    for (const f of ['ALL', 'All', 'all,on', 'yes', '1']) expect(finalWriterOn(f, false)).toBe(false)
-  })
-})

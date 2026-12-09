@@ -148,10 +148,6 @@ export type NeedKind = 'story' | 'number' | 'proof' | 'product_fact' | 'steps' |
 export interface FoQuestion { key: string; kind: NeedKind; question: string; /** Quick answers she can tap ("Yes", "No"); a short line of her own is always accepted too. */ quick?: readonly string[] }
 /** `angle` (the picked angle's gist) is set by the final writer only; absent, nothing changes. */
 export interface FoRequest { note: string; goal?: string | null; product?: { id: string; name: string } | null; angle?: string | null }
-export type FoDecision =
-  | { action: 'write'; relevant: string[]; questions: [] }
-  | { action: 'ask'; relevant: string[]; questions: FoQuestion[]; reason: 'too_little_material' | 'missing_need' }
-  | { action: 'stop'; relevant: string[]; questions: []; reason: 'too_little_material_all_asked' }
 
 export const foSlug = (t: string) => [...new Set(String(t ?? '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length >= 4))].sort().slice(0, 5).join('-') || 'general'
 const slug = foSlug
@@ -233,46 +229,6 @@ export function closedKeysFrom(asks: ReadonlyArray<{ slot_id?: unknown; outcome?
   return [...new Set(keys.filter(Boolean))]
 }
 
-/**
- * Write, or stop and ask. A question is never asked when its key is closed
- * (answered, skipped or filler in question_asks, or saved under that key) or
- * when one of her saved answers already says it (meaning overlap ≥ 0.6, the
- * question engine's rule). At most 3.
- */
-export function decideFactsOnly(req: FoRequest, items: readonly WriterItem[], opts: { ledger?: readonly LedgerItem[]; closedKeys?: readonly string[]; savedAnswers?: readonly string[]; minItems?: number } = {}): FoDecision {
-  const rel = relevantItems(req, items, opts.ledger ?? [])
-  const relevant = rel.map((r) => r.id)
-  const ask = `${req.note ?? ''} ${req.product?.name ?? ''}`
-  const opinions = items.filter((it) => it.opinion && overlap(it.text, ask) > 0)
-  const missing = needsFor(req).filter((n) => !covered(n, rel, items, opinions))
-  // compare-1 (advisor): a creator with no stories on file (none stored, none
-  // answered) gets no confident script: ask for one real story first, and stop
-  // if every story question is already closed.
-  const hasStory = items.some((it) => it.layer === 'fact' && it.id !== 'note' && STORY_ORIGINS.has(it.origin))
-  if (!hasStory) {
-    const closedNS = new Set(opts.closedKeys ?? [])
-    const savedNS = opts.savedAnswers ?? []
-    const general: FoQuestion = { key: `mn:fo:story:first:${slug(String(req.note ?? '') || req.product?.name || 'general')}`, kind: 'story', question: `What is the moment behind ${quote(String(req.note ?? '').trim() || req.product?.name || 'this video')}? Say when it happened${req.product?.name ? ` with ${req.product.name}` : ''} and what you did.` }
-    const storyNeeds = needsFor(req).filter((n) => n.kind === 'story')
-    const q = (storyNeeds.length ? storyNeeds : [general]).find((n) => !closedNS.has(n.key) && !savedNS.some((a) => overlap(a, n.question) >= 0.6))
-    return q ? { action: 'ask', relevant, questions: [q], reason: 'too_little_material' } : { action: 'stop', relevant, questions: [], reason: 'too_little_material_all_asked' }
-  }
-  // Thin: nothing fits, or fewer than the minimum and none of them is one of her stories or answers.
-  const thin = rel.length === 0 || (rel.length < (opts.minItems ?? FACTS_ONLY_MIN_ITEMS) && !rel.some((it) => STORY_ORIGINS.has(it.origin)))
-  if (!missing.length && !thin) return { action: 'write', relevant, questions: [] }
-  const closed = new Set(opts.closedKeys ?? [])
-  const saved = opts.savedAnswers ?? []
-  const pool = missing.length ? missing : needsFor(req)
-  const questions: FoQuestion[] = []
-  for (const n of pool) {
-    if (questions.length >= FACTS_ONLY_MAX_QUESTIONS) break
-    if (closed.has(n.key) || saved.some((a) => overlap(a, n.question) >= 0.6)) continue
-    questions.push(n)
-  }
-  if (questions.length) return { action: 'ask', relevant, questions, reason: thin ? 'too_little_material' : 'missing_need' }
-  // Everything worth asking was already asked. Thin → no script; otherwise write from what she gave.
-  return thin ? { action: 'stop', relevant, questions: [], reason: 'too_little_material_all_asked' } : { action: 'write', relevant, questions: [] }
-}
 
 // ── 3. EVERY LINE TRACED ───────────────────────────────────────────────────
 const FEELING = /\b(?:love[ds]?|hate[ds]?|felt|feel|scared|afraid|proud|terrified|nervous|excited|thrilled|angry|cried|happy|sad|worried|relieved|embarrass\w*)\b/i
@@ -680,26 +636,7 @@ export function scriptThin(beats: ReadonlyArray<{ line?: unknown; section?: unkn
   return { words, lines, thin: words < THIN_MIN_WORDS || lines < THIN_MIN_LINES }
 }
 
-/**
- * compare-3 proof fixes (owner, 27 Nov): the bar a facts-only script must
- * clear to ship is the one set before the runs: 40 spoken words and 3 lines,
- * the same on the server and the worker (55 was tried on 26 Nov and dropped).
- * Under it, the one question that would fix it is asked instead.
- */
-export const SHIP_MIN_WORDS = THIN_MIN_WORDS
-export function scriptShipThin(beats: ReadonlyArray<{ line?: unknown; section?: unknown }>): { words: number; lines: number; thin: boolean } {
-  return scriptThin(beats)
-}
 
-/** Fix 1: the one question to ask instead of writing a thin script: the first open need for this request, a story first. Null when every key is closed. */
-export function thinQuestion(req: FoRequest, opts: { closedKeys?: readonly string[]; savedAnswers?: readonly string[] } = {}): FoQuestion | null {
-  const closed = new Set(opts.closedKeys ?? [])
-  const saved = opts.savedAnswers ?? []
-  const needs = needsFor(req)
-  const general: FoQuestion = { key: `mn:fo:story:thin:${slug(String(req.note ?? '') || req.product?.name || 'general')}`, kind: 'story', question: `What is the moment behind ${quote(String(req.note ?? '').trim() || req.product?.name || 'this video')}? Say when it happened${req.product?.name ? ` with ${req.product.name}` : ''} and what you did.` }
-  const pool = [...needs.filter((n) => n.kind === 'story'), ...needs.filter((n) => n.kind !== 'story'), general]
-  return pool.find((n) => !closed.has(n.key) && !saved.some((a) => overlap(a, n.question) >= 0.6)) ?? null
-}
 
 // ── THE NEXT STEP WHEN THERE IS NOTHING LEFT TO ASK (owner, later list) ────
 // When a request is too thin and every question for it is already closed,
@@ -764,55 +701,8 @@ export function thinStopBody(steps: readonly FoNextStep[], thin: boolean): Recor
   }
 }
 
-/** Fix 3: story rows resting on the facts-only path: supplied in `restAfter` (2) of her last five scripts. */
-export function restingStoryIds(rows: ReadonlyArray<{ id?: unknown; kind?: unknown }>, recent: ReadonlyMap<string, number>, storyKinds: ReadonlySet<string>, restAfter: number, keep: ReadonlySet<string> = new Set()): Set<string> {
-  const out = new Set<string>()
-  for (const r of rows) {
-    const id = String(r?.id ?? '')
-    // compare-1 (advisor): the story the request names never rests.
-    if (id && !keep.has(id) && storyKinds.has(String(r?.kind ?? '')) && (recent.get(id) ?? 0) >= restAfter) out.add(id)
-  }
-  // compare-3: rotation never leaves her with no story at all.
-  const stories = rows.filter((r) => storyKinds.has(String(r?.kind ?? '')) && String(r?.id ?? ''))
-  if (stories.length && stories.every((r) => out.has(String(r.id)))) return new Set()
-  return out
-}
 
-/** compare-3 (owner): stories on file that fit the request (share meaning with it) never rest. */
-export function fittingStoryIds(rows: ReadonlyArray<{ id?: unknown; kind?: unknown; text?: unknown }>, note: string): Set<string> {
-  return new Set(rows.filter((r) => String(r?.id ?? '') && overlap(String(r?.text ?? ''), note) > 0).map((r) => String(r.id)))
-}
 
-const normLine = (t: string) => String(t ?? '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
-/** Fix 3: the opening sentence of a script, normalised (for comparing openings across her scripts). */
-export function openingOf(beats: ReadonlyArray<{ line?: unknown }>): string {
-  const first = beats.map((b) => (typeof b?.line === 'string' ? b.line.trim() : '')).find(Boolean) ?? ''
-  return normLine(first.split(SENTENCES)[0] ?? '')
-}
-const sameOpening = (a: string, b: string) => {
-  if (!a || !b) return false
-  if (a === b) return true
-  const wa = new Set(a.split(' ').filter((w) => w.length >= 3))
-  const wb = new Set(b.split(' ').filter((w) => w.length >= 3))
-  const inter = [...wa].filter((w) => wb.has(w)).length
-  return inter / Math.max(1, new Set([...wa, ...wb]).size) >= 0.8
-}
-/** Fix 3: no two scripts for the same creator open with the same line. The repeated opening sentence is cut (cuts only), until the opening is new. */
-export function dropRepeatedOpening<B extends { line?: unknown }>(beats: readonly B[], priorOpenings: readonly string[]): { beats: B[]; cut: number } {
-  const prior = priorOpenings.map(normLine).filter(Boolean)
-  let out = beats.slice()
-  let cut = 0
-  for (let guard = 0; guard < 20; guard++) {
-    const i = out.findIndex((b) => typeof b?.line === 'string' && b.line.trim())
-    if (i < 0) break
-    const sentences = String(out[i]!.line).trim().split(SENTENCES)
-    if (!prior.some((p) => sameOpening(normLine(sentences[0] ?? ''), p))) break
-    cut++
-    const rest = sentences.slice(1).join(' ').trim()
-    out = rest ? out.map((b, k) => (k === i ? { ...b, line: rest } : b)) : out.filter((_, k) => k !== i)
-  }
-  return { beats: out, cut }
-}
 
 // Fix 4: quality cleanup, applied after the trace. Cuts and strips only; one
 // exception: an ordinal with no earlier step becomes "Another".
@@ -907,39 +797,6 @@ export function questionRulesOk(q: FoQuestion, req: FoRequest, ctx: { askedKeys?
   if ((ctx.savedAnswers ?? []).some((a) => overlap(a, q.question) >= 0.6)) return false
   return true
 }
-export type FoPlan =
-  | { action: 'write'; relevant: string[]; question: FoQuestion | null; questions: [] }
-  | { action: 'ask'; relevant: string[]; question: null; questions: FoQuestion[] }
-  | { action: 'stop'; relevant: string[]; question: null; questions: [] }
-/**
- * compare-3 (owner, 24 Nov), decided by how much real material fits the request:
- *  - enough (a story on file that fits, or 3+ fitting items): WRITE, with at
- *    most one optional question for the next script;
- *  - almost nothing (no fitting item, no story on file, no fact for the
- *    request's product): STOP with a clear next step;
- *  - otherwise (a lot of gaps): STOP and ask up to 3 specific questions. If
- *    every question is already closed or asked, write from what she has.
- * Every question passes `questionRulesOk`.
- */
-export function planFactsOnly(req: FoRequest, items: readonly WriterItem[], opts: { ledger?: readonly LedgerItem[]; closedKeys?: readonly string[]; savedAnswers?: readonly string[]; askedKeys?: readonly string[]; askedTexts?: readonly string[]; storiesOnFile?: number } = {}): FoPlan {
-  const rel = relevantItems(req, items, opts.ledger ?? [])
-  const relevant = rel.map((r) => r.id)
-  const ask = `${req.note ?? ''} ${req.product?.name ?? ''}`
-  const opinions = items.filter((it) => it.opinion && overlap(it.text, ask) > 0)
-  const missing = needsFor(req).filter((n) => !covered(n, rel, items, opinions))
-  const ctx = { closedKeys: opts.closedKeys, savedAnswers: opts.savedAnswers, askedKeys: opts.askedKeys, askedTexts: opts.askedTexts }
-  const order: NeedKind[] = ['product_fact', 'story', 'proof', 'number', 'steps', 'opinion']
-  const passing = [...missing].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).filter((n) => questionRulesOk(n, req, ctx))
-  const stories = opts.storiesOnFile ?? items.filter((it) => it.layer === 'fact' && it.id !== 'note' && STORY_ORIGINS.has(it.origin)).length
-  const productFacts = req.product?.id ? items.filter((it) => it.productId === req.product!.id && it.origin === 'product_fact').length : 0
-  const fittingStory = rel.some((it) => STORY_ORIGINS.has(it.origin) && it.id !== 'note')
-  if (fittingStory || rel.filter((it) => it.id !== 'note').length >= 3) return { action: 'write', relevant, question: passing[0] ?? null, questions: [] }
-  if (rel.filter((it) => it.id !== 'note').length === 0 && stories === 0 && productFacts === 0) return { action: 'stop', relevant, question: null, questions: [] }
-  if (passing.length) return { action: 'ask', relevant, question: null, questions: passing.slice(0, FACTS_ONLY_MAX_QUESTIONS) }
-  return { action: 'write', relevant, question: null, questions: [] }
-}
-/** "Almost nothing real": a written script under this many spoken words is not shipped. */
-export const STOP_MIN_WORDS = 15
 
 const ASIDE_RE = /,\s*(mind you|you know|honestly|to be fair|if I am honest|as it does|as ever)\s*,?/gi
 const COUNT_WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6 }
@@ -987,32 +844,6 @@ export function ctaCheck(sentence: string, allText: string): 'not_cta' | 'on_fil
   return dm || restock || saveOff || num ? 'not_on_file' : 'on_file'
 }
 
-/**
- * compare-3 last attempt (owner, 28 Nov): when the writer returns under 40
- * spoken words, the script is assembled from her own lines only, in order:
- * the chosen story, her answers for it, one supporting product or general
- * fact, and a call to action only if one is on file (the offer). No model
- * wording, so nothing can be invented. Null when there is no story to tell.
- */
-export function assembleFromMaterial(items: readonly WriterItem[], opts: { centerpieceId?: string | null; answerIds?: readonly string[]; note?: string; targetProductId?: string | null; storyOf?: ReadonlyMap<string, string> } = {}): Array<{ section: string; line: string; source_ids: string[]; layer_tag: string; assembled: true }> | null {
-  const usable = (it: WriterItem | undefined): it is WriterItem => !!it && it.layer === 'fact' && !it.profile && it.id !== 'note' && !!it.text.trim()
-  const story = items.find((it) => it.id === opts.centerpieceId && usable(it)) ?? items.find((it) => usable(it) && (opts.answerIds ?? []).includes(it.id) && /mn:fo:story:/.test(it.id))
-  if (!usable(story)) return null
-  const sentence = (t: string) => { const x = t.replace(/\s+/g, ' ').trim(); return /[.!?]$/.test(x) ? x : `${x}.` }
-  const out: Array<{ section: string; line: string; source_ids: string[]; layer_tag: string; assembled: true }> = []
-  const parts = story.text.split(SENTENCES).map((x) => x.trim()).filter(Boolean)
-  parts.forEach((p, i) => out.push({ section: i === 0 ? 'Hook' : 'Story', line: sentence(p), source_ids: [story.id], layer_tag: 'fact', assembled: true }))
-  const center = story.id
-  const answers = items.filter((it) => usable(it) && ((opts.answerIds ?? []).includes(it.id) || storyIdOfItem(it.id, items, opts.storyOf) === center) && it.id !== center)
-  for (const a of answers) if (!out.some((b) => overlap(b.line, a.text) >= 0.6)) out.push({ section: 'Story', line: sentence(a.text), source_ids: [a.id], layer_tag: 'fact', assembled: true })
-  const note = opts.note ?? ''
-  const support = items.filter((it) => usable(it) && !it.opinion && it.origin !== 'offer' && !storyIdOfItem(it.id, items, opts.storyOf) && (it.origin === 'product_fact' ? (!opts.targetProductId || it.productId === opts.targetProductId) : it.origin === 'her_fact'))
-    .sort((a, b) => (b.productId && b.productId === opts.targetProductId ? 1 : 0) - (a.productId && a.productId === opts.targetProductId ? 1 : 0) || overlap(b.text, note) - overlap(a.text, note))[0]
-  if (support && !out.some((b) => overlap(b.line, support.text) >= 0.6)) out.push({ section: 'Payoff', line: sentence(support.text), source_ids: [support.id], layer_tag: 'fact', assembled: true })
-  const offer = items.find((it) => usable(it) && it.origin === 'offer' && (!opts.targetProductId || !it.productId || it.productId === opts.targetProductId))
-  if (offer) out.push({ section: 'CTA', line: sentence(offer.text), source_ids: [offer.id], layer_tag: 'fact', assembled: true })
-  return out
-}
 
 /**
  * compare-3 proof fix 2: the story an item belongs to. Her story is its own;
@@ -1247,47 +1078,4 @@ export function pieceQuestion(story: { id: string; text: string }, ctx: { closed
     return q
   }
   return null
-}
-export type FoAskFirst =
-  | { action: 'ask'; tier: 'deepen' | 'gaps'; story: string | null; questions: FoQuestion[] }
-  | { action: 'write'; story: string | null }
-  | { action: 'stop' }
-/**
- * The question step. `skip` ("Skip and write now") or answers already given
- * in this request: write. Otherwise, by how much real material fits:
- * almost nothing → stop; a fitting story (or 3+ fitting items) → 1 question
- * deepening that story; less → up to 3 questions about what is missing.
- * With nothing left to ask: write.
- */
-export function planAskFirst(req: FoRequest, items: readonly WriterItem[], opts: { ledger?: readonly LedgerItem[]; closedKeys?: readonly string[]; savedAnswers?: readonly string[]; askedKeys?: readonly string[]; askedTexts?: readonly string[]; storiesOnFile?: number; skip?: boolean; answeredHere?: boolean; namedStoryId?: string | null; restingIds?: ReadonlySet<string>; savedByStory?: ReadonlyMap<string, string[]> } = {}): FoAskFirst {
-  const base = planFactsOnly(req, items, opts)
-  const ctx0 = { closedKeys: opts.closedKeys, askedKeys: opts.askedKeys, askedTexts: opts.askedTexts, savedAnswers: opts.savedAnswers }
-  if (base.action === 'stop') {
-    // compare-3 proof fix 3: a creator with no usable story first gets ONE
-    // specific story question about this request; the next steps come only
-    // once that question has been asked (or she skipped).
-    if (opts.skip) return { action: 'stop' }
-    const asked = new Set([...(opts.closedKeys ?? []), ...(opts.askedKeys ?? [])])
-    const storyKeys = [...needsFor(req).filter((x) => x.kind === 'story').map((x) => x.key), thinQuestion(req, {})?.key].filter((k): k is string => !!k)
-    if (storyKeys.some((k) => asked.has(k))) return { action: 'stop' }
-    const q = thinQuestion(req, { closedKeys: [...asked], savedAnswers: opts.savedAnswers })
-    return q && q.kind === 'story' && questionRulesOk(q, req, ctx0) ? { action: 'ask', tier: 'gaps', story: null, questions: [q] } : { action: 'stop' }
-  }
-  const rel = relevantItems(req, items, opts.ledger ?? [])
-  const fitStories = rel.filter((it) => STORY_ORIGINS.has(it.origin) && it.id !== 'note' && !it.id.startsWith('answer:') && !it.profile)
-  const resting = opts.restingIds ?? new Set<string>()
-  const ordered = [...fitStories].sort((a, b) => overlap(b.text, req.note) - overlap(a.text, req.note))
-  // proof fix 6: the story chosen by events and recent use (chooseStory) wins.
-  const chosen = opts.namedStoryId ? items.find((s) => s.id === opts.namedStoryId && s.layer === 'fact' && !s.profile) ?? null : null
-  const story = chosen ?? ordered.find((s) => !resting.has(s.id)) ?? ordered[0] ?? null
-  if (opts.skip || opts.answeredHere) return { action: 'write', story: story?.id ?? null }
-  const ctx = { closedKeys: opts.closedKeys, askedKeys: opts.askedKeys, askedTexts: opts.askedTexts, savedAnswers: opts.savedAnswers }
-  if (story || rel.filter((it) => it.id !== 'note').length >= 3) {
-    const q = story ? pieceQuestion(story, { ...ctx, savedForStory: opts.savedByStory?.get(story.id) ?? [] }) : null
-    const fallback = base.action === 'write' && base.question ? base.question : null
-    const one = q ?? fallback
-    return one ? { action: 'ask', tier: 'deepen', story: story?.id ?? null, questions: [one] } : { action: 'write', story: story?.id ?? null }
-  }
-  const qs = base.action === 'ask' ? base.questions : base.question ? [base.question] : []
-  return qs.length ? { action: 'ask', tier: 'gaps', story: null, questions: qs.slice(0, FACTS_ONLY_MAX_QUESTIONS) } : { action: 'write', story: null }
 }

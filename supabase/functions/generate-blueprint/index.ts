@@ -10,164 +10,270 @@
 //          (optional) supabase secrets set GEMINI_MODEL=gemini-3.1-pro
 
 import { referencePointsFromTranscriptStructure, referenceUrlKey } from '../_shared/transcriptReferencePoints.ts'
+
 import { renderDirectionGuidance, cleanActionPosing, CATEGORY_DEMO,
   type ProductKind as ProductKindInline,
   type Showability as ShowabilityInline,
   type ObjectShape as ObjectShapeInline } from '../_shared/performanceDirection.ts'
+
 import { createClient } from 'jsr:@supabase/supabase-js@2.112.2'
+
 import { buildLinkAllowlist, sanitizeBlueprintLinks, type LinkAllowlist } from '../_shared/outputLinks.ts'
+
 import { templateFor, referenceHasNoSingleProductFocus, singleProductReferenceNotice, referenceLooksMultiProduct } from '../_shared/containerTemplates.ts'
+
 import { buildSlots, filledFrom, slotsReady } from '../_shared/writerInput.ts'
+
 import { speechIssues, speakableShare, spokenSentences } from '../_shared/speechPolish.ts'
+
 import { applyHookContract } from '../_shared/hookContract.ts'
+
 import { craftBeatsThatAsked, readsAsPlaceholder, fallbackCta, craftSectionKind } from '../_shared/craftBeats.ts'
+
 import { askForBeat, askIsUsable, scaffoldWithoutAnswer, boundAskBeats, productAskCopy, askContext } from '../_shared/beatAsk.ts'
+
 import { splitEmphasis } from '../_shared/emphasis.ts'
+
 import { isBareOrdinal } from '../_shared/shotLabel.ts'
+
 import { validateScript, validateWhatWeCan, outcomeOf } from '../_shared/scriptValidator.ts'
+
 import { gateStories, recentSupplyCounts, lastSupplied, STORY_KINDS, STORY_REST_AFTER, oneStory, storyTwins } from '../_shared/storyRotation.ts'
+
 import { scrubPrivate, scrubLike, isPrivate, isHardLimit, guardScript, statedQuantities, rewriteIsSafe, privateParts } from '../_shared/privacyGuard.ts'
+
 import { traceLines, isInventedMethod, type LineSourceInput } from '../_shared/lineSources.ts'
+
 import { unpickedNames, namedIn, enforceScriptRules, isFollowAsk } from '../_shared/scriptRules.ts'
+
 import { SHOWN_JOB_RULE, normalizeShownJob, auditShownScript, referenceShownKept } from '../_shared/shownJob.ts'
-import { scriptFamily, renderFamilyHookRule, normalizeHookMoves, auditHookSet } from '../_shared/scriptFamily.ts'
+
+import { scriptFamily, normalizeHookMoves, auditHookSet } from '../_shared/scriptFamily.ts'
 import { lessonsPromptBlock, orderLessons, brokenLessons } from '../_shared/creatorLessons.ts'
+
 import { rejectedTerms, saysRejected, scrubRejected, enforceCorrections } from '../_shared/corrections.ts'
+
 import { foreignOfferFigures, scrubForeignOffer, stripForeignOffer } from '../_shared/offerScope.ts'
+
 import { IDEA_Q_SYSTEM, IDEA_Q_SCHEMA, cleanIdeaRead, angleBrief, angleContract } from '../_shared/ideaQuestions.ts'
-import { purposeOfGoal, servesObjective, PURPOSE_LABEL } from '../_shared/factPurpose.ts'
-import { arcFor, arcPrompt, arcCheck, nameTheProduct } from '../_shared/arcShape.ts'
+
+import { purposeOfGoal, PURPOSE_LABEL } from '../_shared/factPurpose.ts'
+import { arcFor, arcCheck, nameTheProduct } from '../_shared/arcShape.ts'
 import { keepLateSafe, spokenWords, type LateGuardContext } from '../_shared/lateGuards.ts'
+
 import { routeKnowledge, renderRoute, SOURCE_USE as SOURCE_USE_INLINE, type SourceId as KnowledgeSource, type Mode as KnowledgeMode } from '../_shared/knowledgeRouter.ts'
+
 import { installUsageTracking, trackUsage, currentUsage } from '../_shared/aiUsage.ts'
+
 import { ensureProductShown, showModeOf, hookPayoff, payoffRepairPrompt, newNumbers, ensureGoalClose } from '../_shared/blueprintFinish.ts'
+
 import {
   repairScriptIntegrity, tagStorySources, shouldExtendScript, buildExtensionPrompt, acceptExtension,
   type IntegrityBeat,
   unsourcedFigures,
 } from '../_shared/scriptIntegrity.ts'
+
 import {
   resolveTemplate,
   evidenceLevel, groundingDepth, creatorDepth, substanceIssues, isProgressCheck,
   SUBSTANCE_SOURCES, type SubstanceItem,
 } from '../_shared/knowledgeResolver.ts'
+
 import { inStage, currentStageUsage, stageOfCall, setLedgerContext, withScriptLedger } from '../_shared/aiUsage.ts'
+
 import { buildProvenance } from '../_shared/provenance.ts'
+
 import { readinessAsksUnderFactsOnly } from '../_shared/readinessUnderFactsOnly.ts'
+
 import { dropInventedCauses, isSubjectOnlyTopic, subjectsLine } from '../_shared/inventedCause.ts'
+
 import { checkSupport } from '../_shared/supportCheck.ts'
+
 import { claimStrength, type ClaimStrength } from '../_shared/claimStrength.ts'
+
 import { projectBrandTruth, validateBrandTruthSnapshot } from '../_shared/brandTruth.ts'
+
 import { businessFactLines, businessFactProvenanceCounts, guessedMark } from '../_shared/brandTruthPrompt.ts'
+
 import { lexicalFloor } from '../_shared/repetition.ts'
+
 import { selectLessons } from '../_shared/lessonSelect.ts'
+
 import { shouldAsk, readVerdict } from '../_shared/advisoryRead.ts'
+
 import { findPhraseOverlaps, MIN_OVERLAP_CONTENT_WORDS } from '../_shared/phraseOverlap.ts'
+
 import { verbatimBudget, referenceShapeDigest, renderShapeDigest, REFERENCE_EXPOSURE, type ReferenceUseLevel } from '../_shared/referenceExposure.ts'
+
 import { ctaEntityViolations } from '../_shared/ctaEntity.ts'
+
 import { demoteUnsupportedHooks } from '../_shared/hookEntity.ts'
+
 import { syncShotListSpokenText, collapseDoubledNumbers, carryBeatActions, resyncShotListToScript } from '../_shared/shotListSync.ts'
+
 import { applyCheckLineDecision, checkLineOn, CHECK_LINE_SOURCE } from '../_shared/checkLines.ts'
+
 import { decideBeatCameras } from '../_shared/beatCamera.ts'
+
 import { auditSoftwareClose } from '../_shared/softwareClose.ts'
+
 import { itemFromCreatorKnowledge, itemFromProductFact, slotCoverage, groupProductFactLines, kindReadiness, needCheck } from '../_shared/itemFormat.ts'
+
 import { pickAngleCards, angleCardsRecord, ANGLE_SPECS, pickAngles, anglePickRecord, type AngleMaterial } from '../_shared/angleFit.ts'
+
 import { planQuestionsForAngle, questionPlanRecord, answerFactRow, painItemsFromMap, angleMaterialUsable, type OutsideItem } from '../_shared/questionUsefulness.ts'
+
 import { inferShowability as inferShowabilityFromProduct } from '../_shared/inferShowability.ts'
+
 import { SCREEN_KINDS as SHOW_SCREEN_KINDS, enforceShowItBeat, applyCloseUpShots, productWords, trialSoftwareBlockExtends, trialSoftwareTarget,
   CLOSE_UP_SHOT_RULE, CLOSE_UP_SHOT_LIST_RULE } from '../_shared/showItBeat.ts'
-import { pickHerCta, ctaFitsVideo, looksLikeCta, isHedgedCta, closeDescribesOffer, offerClose, offerIsSpeakable, closeAsk } from '../_shared/ctaAllocation.ts'
+
+import { pickHerCta, ctaFitsVideo, looksLikeCta, isHedgedCta, offerIsSpeakable } from '../_shared/ctaAllocation.ts'
 import { recentlySaid, renderRecentlySaid } from '../_shared/recentlySaid.ts'
+
 import { unconfirmedRoleClaims } from '../_shared/roleClaims.ts'
+
 import { gateAnswer } from '../_shared/answerGate.ts'
+
 import { cleanBeats, dropEchoCloser, stripProfileLabels, dropWriterNotes, dropStockCloser, capQuestions } from '../_shared/beatCleanup.ts'
+
 import { robotPass } from '../_shared/robotPhrases.ts'
+
 import { creatorTypeHookBlock, pickNichePack, nichePackBlock, nichePackReport } from '../_shared/writerGuidance.ts'
+
 import CREATOR_TYPE_RULES_DATA from '../_shared/creatorTypeRulesData.ts'
 import { NICHE_PACK_REGISTRY } from '../_shared/nichePackRegistry.ts'
+
 import { pickOutsideForWriter, angleRequestText } from '../_shared/outsideSelect.ts'
+
 import { sanitizeNeverUse, neverUseEntryOf, addNeverUse, filterLedgerByNeverUse, knowledgeBlocked, outsideAllowed, removeUsingItem, type NeverUseEntry, type TracedRow, type UsingItemRef } from '../_shared/usingBlock.ts'
+
 import { dropInventedEvents } from '../_shared/noStoryEvents.ts'
+
 import { deadlineTimeout, optionalPassAllowed, failureReason } from '../_shared/writerDeadline.ts'
+
 import { asyncPolishOn, asyncDeadlineTimeout, isDeferredStep, runHedged, writerHedgeOn, ASYNC_WRITER_END_MS } from '../_shared/asyncPolish.ts'
+
 import { bestOfNOn, pickEligible, checkCandidate, keepWriterOverPlanB, blueprintLines, BEST_OF_N_GRACE_MS, type BestOfNFlagCtx, type CandidateCheck } from '../_shared/craftJudge.ts'
+
 import { degradedBlueprint, writerTimeoutFallbackOn } from '../_shared/writerTimeout.ts'
+
 import { isPanelAccount, gateMeasureOnly, gateRepairTrialOn, gateModeLabel } from '../_shared/testAccount.ts'
+
 import { resolveCostMode, usablePainMap, painItemsForQuestions, buildRealisticContext, withRealisticContext, type PanelExtras, type RealisticContext } from '../_shared/realisticPanel.ts'
+
 import { COMPONENTS as RELEASE_COMPONENTS, componentOn, type Component as ReleaseComponent } from '../_shared/releaseFlags.ts'
+
 import { isCanaryAccount, trialSideDoorOpen } from '../_shared/canary.ts'
+
 import { loadReleaseRegistry, scheduleShadowRun, SHADOW_HEADER, SHADOW_OWNER_HEADER } from '../_shared/shadowRun.ts'
+
 import { readOnlyClient } from '../_shared/readOnlyClient.ts'
+
 // WRITER RAW (record only, test accounts; kill WRITER_RAW_RECORD=off) — see _shared/writerRaw.ts.
 import { captureWriterRaw, writerRawRecordOn } from '../_shared/writerRaw.ts'
-import { buildLedger as buildInventionLedger, uncheckedRecord as inventionUncheckedRecord, compactLedger as compactInventionLedger, resolveTargetProduct as resolveInventionTarget, writerSupply as buildWriterSupply, blockSpokenPlaceholders, reconcileHookPick, dedupeSpokenLines, dedupByStoryItem, holdSpokenFloor, refillToFloor, refillContextFor, refillArmOf, type RefillArm, type RefillContext, type UncheckedReason, type LedgerItem as InventionLedgerItem } from '../_shared/inventionGate.ts'
-import { chooseTemplates, pickProfile as pickTemplateProfile, renderTemplateBlock, finishTemplate, enforceWordBudget, checkWordBand, profileForSeconds, templateIdOf, type TemplatePlan } from '../_shared/scriptTemplates.ts'
+
+import { buildLedger as buildInventionLedger, uncheckedRecord as inventionUncheckedRecord, compactLedger as compactInventionLedger, resolveTargetProduct as resolveInventionTarget, writerSupply as buildWriterSupply, blockSpokenPlaceholders, dedupeSpokenLines, dedupByStoryItem, holdSpokenFloor, refillContextFor, refillArmOf, type RefillArm, type RefillContext, type UncheckedReason, type LedgerItem as InventionLedgerItem } from '../_shared/inventionGate.ts'
+import { chooseTemplates, renderTemplateBlock, finishTemplate, checkWordBand, profileForSeconds, templateIdOf, type TemplatePlan } from '../_shared/scriptTemplates.ts'
 import { renderTemplateSkeleton, TEMPLATE_SKELETON_MODE } from '../_shared/templateSkeleton.ts'
+
 // PLANNER SPINE (Phase 4.1, trial only) — see _shared/spinePlanner.ts.
 import { planSpine, renderPlanBlock, planRecord, checkPlanAdherence, mergeQuestions, type SpinePlan } from '../_shared/spinePlanner.ts'
+
 // SPINE CONTRACT (A6, trial only) — spine beats, objection move, title inherits the hook.
 import { pickTwo, enginePlanRecord, questionEngineOn } from '../_shared/questionEngine.ts'
+
 import { hygieneBeats } from '../_shared/scriptHygiene.ts'
+
 import { dropUnbackedFeatures } from '../_shared/featureClaims.ts'
-import { dropWrongProductFacts, needsStoryAsk, storyQuestion } from '../_shared/productFactScope.ts'
+
+import { dropWrongProductFacts } from '../_shared/productFactScope.ts'
 import { panelFinalPass } from '../_shared/panelFinalPass.ts'
+
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
-import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
+
+import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, layerCounts, polishFactsOnly, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { finalWriterOn, writerOldAllowed, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+
+import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
-import { planSpineBeats, renderSpineBeatsBlock, checkSpineBeatAdherence, spineBeatsRecord, enforceTitlePromise, fillSpineBeats, type SpineBeats } from '../_shared/spineContract.ts'
+
+import { planSpineBeats, renderSpineBeatsBlock, checkSpineBeatAdherence, spineBeatsRecord, fillSpineBeats, type SpineBeats } from '../_shared/spineContract.ts'
 import { enforcePackagingPromise, packagingPromiseOn } from '../_shared/packagingPromise.ts'
+
 import type { DurationProfile as TemplateProfile } from '../_shared/templateData.ts'
+
 import { DURATION_PROFILES } from '../_shared/templateData.ts'
-import { chooseDuration, fitProfile, countsFromLedger, type DurationChoice } from '../_shared/durationFromMaterial.ts'
-import { askedStory, enforceStoryFirst, restoreAskedStory } from '../_shared/storyFirst.ts'
-import { renderHookCandidateRule, runHookEngine, type HookCandidateInput } from '../_shared/hookEngine.ts'
-import { guardScript as writerGuardScript, applyHookPick } from '../_shared/writerGuards.ts'
-import { hookShape } from '../_shared/hookShapes.ts'
+
+import { chooseDuration, countsFromLedger, type DurationChoice } from '../_shared/durationFromMaterial.ts'
+import { askedStory, restoreAskedStory } from '../_shared/storyFirst.ts'
+import { guardScript as writerGuardScript } from '../_shared/writerGuards.ts'
 import { resolveNicheLabels } from '../_shared/nicheLabels.ts'
+
 import { dropNovelSentences, findNovelDetails } from '../_shared/novelDetail.ts'
+
 import { blueprintCompliance } from '../_shared/blueprintCompliance.ts'
+
 import { restRepeatedLines } from '../_shared/lineRepeat.ts'
+
 import { budgetExtendDecision, budgetPromptLine } from '../_shared/scriptIntegrity.ts'
+
 import { assemblePlanB, applyPolish, planBScript, planBRecord, planBPolishPrompt, parsePolish, planBInputFromLedger, planBEligible } from '../_shared/planBAssembly.ts'
+
 import { moveCtaLast, completeSpine, spineCompleteOn, polishReorderOn, missingProblemQuestion, problemAnswerItem, SPINE_PROBLEM_KEY } from '../_shared/spineComplete.ts'
+
 import { resolveQualityProfile, qualityFlag, qualityLevers, qualityRefillArm, type QualityLever, type QualityProfile } from '../_shared/qualityProfile.ts'
-import { QC_STORY_KEY, QC_PRODUCT_KEY, qcProfileForSeconds, qcAnswersToStore, runQualityController, qcLogRecord } from '../_shared/qualityController.ts'
+
+import { QC_STORY_KEY, QC_PRODUCT_KEY, qcProfileForSeconds, qcAnswersToStore } from '../_shared/qualityController.ts'
 import { filledProductSlots } from '../_shared/productSlots.ts'
-import { relevantToAsk } from '../_shared/askRelevance.ts'
+
 import { originConflict } from '../_shared/factConflicts.ts'
+
 import { EXPIRY_DAYS as SPEC_EXPIRY_DAYS } from '../_shared/questionSpecs.ts'
+
 import { specById, fillSlots, planQuestions, wordingPrompt, validateQuestion, slotFitPrompt, nearDuplicate, type Asked as SpecAsked } from '../_shared/questionSpecs.ts'
+
 import { renderGrainRule, grainKept } from '../_shared/grainRule.ts'
+
 import {
   personalUseGateApplies, personalUseViolations, claimsPersonalUse, dropPersonalUseSentences,
   PERSONAL_USE_REPAIR_SYSTEM, personalUseRepairPrompt,
 } from '../_shared/personalUseGate.ts'
+
 import { renderCustomerReviews } from '../_shared/customerReviews.ts'
+
 import { pacingFor, quietBeatNote, handsOnVerb, PACING_RULE } from '../_shared/actionPacing.ts'
+
 import { voiceRules, voiceViolations, vocabularyUsed, VOICE_REPAIR_SYSTEM, voiceRepairPrompt } from '../_shared/voiceGate.ts'
+
 import { rhythmMisses, voiceRhythmRepairPrompt, voiceMaterial, voiceCardBrief, voiceCardMisses, voiceCardRepairPrompt, scoreVoiceMatch, voiceCardOn, buildCreatorVoiceCard, applyVoiceCardEdits, voiceSourceTexts, voiceCheck, voiceCardCleanupOptions, voiceCardView, sanitizeVoiceCardEdits, voicePolishOn, voicePolishBrief, voicePolishVerdict, withManualVoiceCard, manualVoiceCardOn, type VoiceSource, type CreatorVoiceCard } from '../_shared/voiceCard.ts'
-import {
-  rebuttalPromptRule, repairRebuttalFraming, ctaGoalPromptRule, repairCtaForGoal,
-  factReachesWriter, removeUnbackedPromotions, confirmedPromotionText,
-  shotListClaimDiff, isUnconfirmedInferredProduct, UNCONFIRMED_PRODUCT_MARK,
-} from '../_shared/goalFidelity.ts'
+
+import { rebuttalPromptRule, repairRebuttalFraming, repairCtaForGoal, factReachesWriter, removeUnbackedPromotions, confirmedPromotionText, shotListClaimDiff, isUnconfirmedInferredProduct, UNCONFIRMED_PRODUCT_MARK } from '../_shared/goalFidelity.ts'
 import { syncRetentionMapToScript } from '../_shared/retentionMapSync.ts'
+
 import { syncWhyItWorksToScript } from '../_shared/whyItWorksSync.ts'
+
 import { hooksWithoutASubject } from '../_shared/hookSubject.ts'
+
 import { syncSetupLabels } from '../_shared/setupLabelSync.ts'
+
 import { evaluateSemanticRepetitionTrigger } from '../_shared/semanticRepetition.ts'
+
 import {
   productSceneGuidance, productSceneDirection,
   type EntityType, type Showability,
 } from '../_shared/productScenes.ts'
+
 import { placeFacts } from '../_shared/factPlacement.ts'
+
 import { serviceKeyFrom } from '../_shared/serviceKey.ts'
+
 import { applyMaterialFloor, materialFloorOn } from '../_shared/materialFloor.ts'
+
 import { requestFingerprint, isRegenerate, sameRequestPrior, overlapWinner, deliveryCharge, lookupFailure, SAME_REQUEST_WINDOW_MS } from '../_shared/blueprintCharge.ts'
+
 
 // Internal credits per recreation. Adjustable via the RECREATION_COST secret so we
 // can quietly change the credit<->video rate later WITHOUT a code change and
@@ -3828,42 +3934,6 @@ function carriesFigure(item: { kind?: string; text?: string }): boolean {
   return SUBSTANCE_KINDS.has(String(item?.kind)) && FIGURE.test(String(item?.text ?? ''))
 }
 
-function selectSpeakable<T extends { kind: string }>(
-  ranked: readonly T[], cap: number, floor: number = SUBSTANCE_FLOOR,
-): T[] {
-  if (cap <= 0) return []
-  const substance = ranked.filter((i) => SUBSTANCE_KINDS.has(i.kind))
-  // Spoken material fills the reservation first — a stable partition, not a sort,
-  // so relevance still decides WHICH experience.
-  const spoken = substance.filter(wasSpoken)
-  const rest = substance.filter((i) => !wasSpoken(i))
-  const bySpokenFirst = [...spoken, ...rest]
-  const floorSlots = Math.min(floor, cap)
-  // ⚠️ ONE SLOT HELD FOR A FIRST-PERSON EPISODE. Mirrors FIRST_PERSON_FLOOR in
-  // packages/shared/src/knowledgeSelection.ts. A physio with TWO stored
-  // `experience` rows got three scripts with zero first-person episodes — his
-  // floor was filled by claims, facts and frameworks, which are all substance
-  // and all rank ahead of two lone episodes. Reserves, never injects: with no
-  // episode in the store this is a no-op.
-  const isEpisode = (i: T) => String((i as { kind?: string }).kind) === 'experience'
-  const keepSubstance = bySpokenFirst.slice(0, floorSlots)
-  if (floorSlots > 0 && !keepSubstance.some(isEpisode)) {
-    const episode = bySpokenFirst.find(isEpisode)
-    // Takes the LAST reserved slot, never the first — guaranteeing presence and
-    // dictating the lead are different powers.
-    if (episode) keepSubstance[floorSlots - 1] = episode
-  }
-  const taken = new Set<T>(keepSubstance)
-  const out = [...keepSubstance]
-  for (const item of ranked) {
-    if (out.length >= cap) break
-    if (taken.has(item)) continue
-    out.push(item)
-    taken.add(item)
-  }
-  return out
-}
-
 function selectionShape(
   chosen: readonly { kind: string; text?: string }[],
   available: readonly { kind: string; text?: string }[],
@@ -7211,24 +7281,9 @@ async function handle(req: Request): Promise<Response> {
   setUrlSafeSplitting(cleanupV1)
   factsOnlySchemaOn = false
   finalSchemaOn = false
-  // FACTS_ONLY_WRITER (panel 14; default OFF, exactly 'on' + test/panel accounts
-  // only): four layers, her whole material, every line traced, stop and ask.
-  // Off = every branch below is skipped and the request is unchanged.
-  // FINAL_WRITER (default OFF, exactly 'on' + test/panel accounts only): the one
-  // final writer. It runs on the facts-only wiring (so `factsOnlyNow()` is true
-  // under it) and every difference from that path is behind that switch.
-  // Off = nothing below changes for anyone.
-  // `writer: 'old'` (panel compare runs): a TEST account may ask for the old
-  // writer on one request, so both sides of a blind pack run without the owner
-  // flipping the flag. It can only turn the new writers OFF, never on, and is
-  // read only where the flags already apply (trialOn), so it does nothing for
-  // a real creator — except while FINAL_WRITER=all, when a real creator may
-  // ask for it too (the rollback).
-  // FINAL_WRITER=all: the final writer (and QE v2 on its path) for every
-  // creator; trialOn is not changed, so no other trial-only feature turns on.
-  const writerOld = (): boolean => writerOldAllowed(Deno.env.get('FINAL_WRITER'), trialOn, (body as { writer?: unknown }).writer)
-  const finalNow = (): boolean => finalWriterOn(Deno.env.get('FINAL_WRITER'), trialOn) && !writerOld()
-  const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn) && !writerOld())
+  // The final writer is the only writer (the old writer, the facts-only writer and
+  // the `writer: 'old'` rollback were removed). It runs on the facts-only wiring
+  // (four layers, her whole material, every line traced). trialOn is not read for it.
   // Final writer: the stories that led her recent scripts (rotation at the story choice).
   let fwRecentLeads = new Map<string, number>()
   // Owner, 8 Dec: the stories that led her last 3 scripts (a lead rests for 3), and the format the request or its reference asks for (C14).
@@ -7290,7 +7345,7 @@ async function handle(req: Request): Promise<Response> {
   let foChosenStoryId: string | null = null
   const foStoryOf = new Map<string, string>()
   // Final writer: every real answer of this request is hers to say (the request's own answer, a product fact, a view, steps), not only story pieces.
-  const foAnswerIdsOf = (ra: unknown): string[] => Object.entries((ra ?? {}) as Record<string, unknown>).filter(([k, v]) => (finalNow() ? /^mn:fo:/.test(k) && !metaInstruction(v) : /^mn:fo:(?:piece|story):/.test(k))).map(([k]) => `answer:${k}`)
+  const foAnswerIdsOf = (ra: unknown): string[] => Object.entries((ra ?? {}) as Record<string, unknown>).filter(([k, v]) => /^mn:fo:/.test(k) && !metaInstruction(v)).map(([k]) => `answer:${k}`)
   let foStyle: WriterItem[] = []
   let foBackground: WriterItem[] = []
   const isHeartbeat = (heartbeatUserId !== '' && user.id === heartbeatUserId) || isPanel
@@ -7362,15 +7417,12 @@ async function handle(req: Request): Promise<Response> {
   const polishDeferred: string[] = []
   // FACTS_ONLY_WRITER (spread after panel7GateExtras): no word budget for the
   // worker's refill, and the worker re-runs the trace pass after polish/QC/gate.
-  const factsOnlyGateExtras = (): Record<string, unknown> => (factsOnlyNow()
-    ? { word_budget: undefined, facts_only: true, facts_only_centerpiece: foChosenStoryId, ...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, request_note: String(reference_note ?? ''), measure_only: true } : {}), facts_only_answer_ids: foAnswerIdsOf(body.readiness_answers), facts_only_story_of: Object.fromEntries(foStoryOf), facts_only_layers: { style: foStyle.map((x) => x.text), background: foBackground.map((x) => x.text), names: [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim()) } }
-    : {})
+  const factsOnlyGateExtras = (): Record<string, unknown> => ({ word_budget: undefined, facts_only: true, facts_only_centerpiece: foChosenStoryId, ...({ final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, request_note: String(reference_note ?? ''), measure_only: true }), facts_only_answer_ids: foAnswerIdsOf(body.readiness_answers), facts_only_story_of: Object.fromEntries(foStoryOf), facts_only_layers: { style: foStyle.map((x) => x.text), background: foBackground.map((x) => x.text), names: [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim()) } })
   // FINAL_WRITER: the line-rewrite and script-read model calls are not made (the
   // single check handles an unsupported line), and any other optional model
   // call is made only with 60 seconds or more left before the 150-second limit.
   // Every skip is recorded on the blueprint.
   const fwCallSkipped = (step: string): boolean => {
-    if (!finalNow()) return false
     const v = finalModelCall(step, Date.now() - reqStartedAt)
     if (v.allowed) return false
     fwSkippedCalls.push({ step, reason: v.reason, at_ms: Date.now() - reqStartedAt })
@@ -7384,7 +7436,7 @@ async function handle(req: Request): Promise<Response> {
     // FACTS_ONLY_WRITER: no lengthen passes (length follows her material) and no
     // payoff repair (a model rewrite that can add what she never said). Dropped,
     // not deferred: the worker never runs them, and the blueprint says so.
-    if ((step === 'late_extend' || step === 'extension' || step === 'payoff_repair') && factsOnlyNow()) {
+    if (step === 'late_extend' || step === 'extension' || step === 'payoff_repair') {
       console.log(JSON.stringify({ event: 'optional_pass_dropped_facts_only', step }))
       return false
     }
@@ -7443,13 +7495,6 @@ async function handle(req: Request): Promise<Response> {
   } catch {
     return json({ error: 'Invalid JSON body' }, 400)
   }
-  // FINAL_WRITER PROMPT CLEANUP: on the final path the BEAT PLAN is the content
-  // and the model only voices it, so the old-brief rules that say otherwise are
-  // left out of the writing call. One read of the switch, after the body and
-  // `trialOn` are settled; `oldBrief(x)` is x for the old writers and '' on the
-  // final path. Off = every prompt string below is what it was, byte for byte.
-  const fwClean = finalNow()
-  const oldBrief = (s: string): string => (fwClean ? '' : s)
   // RELEASE FLAGS (docs/release/shadow-and-flags.md). Each new component asks the
   // registry; the default registry is S0 everywhere, so `newOn(c) === trialOn`
   // for every component and every account. No registry is read here yet: real
@@ -7840,36 +7885,6 @@ function orderForSupplyInline<T extends RotatableInline>(
 }
 // ── END ROTATION ────────────────────────────────────────────────────────────
 
-// ── THE ANSWERS SHE TYPED HOLD SLOTS, INLINED ───────────────────────────────
-//
-// Mirror of `packages/shared/src/askedReservation.ts`. She answered the question
-// and then competed with a caption for the slot: an `asked` row shares no words
-// with a video about a different subject, so it scored zero on lexical overlap
-// and lost to "she made a video about leather". Measured: 21 asked rows, 21 of
-// them substance (100% against 17% for captions), 166 characters average against
-// 59, 14 carrying a first-person episode.
-const ASKED_RESERVED_MAX_INLINE = 4
-
-function wasAskedInline(item: { source?: string | null }): boolean {
-  return String(item?.source ?? '') === 'asked'
-}
-
-function reserveAskedInline<T extends { source?: string | null }>(
-  ranked: readonly T[],
-  cap: number,
-  reservedMax: number = ASKED_RESERVED_MAX_INLINE,
-): { reserved: T[]; pool: T[] } {
-  if (cap <= 0) return { reserved: [], pool: [] }
-  const room = Math.max(0, Math.min(reservedMax, cap))
-  const reserved: T[] = []
-  const pool: T[] = []
-  for (const item of ranked) {
-    if (wasAskedInline(item) && reserved.length < room) reserved.push(item)
-    else pool.push(item)
-  }
-  return { reserved, pool }
-}
-// ── END ASKED RESERVATION ───────────────────────────────────────────────────
 
 // ── THE ROTATING OBJECTIVE QUESTION, INLINED ────────────────────────────────
 //
@@ -8305,7 +8320,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // for this video. Unlabeled and unplaceable = ineligible.
   const purposeGoal = purposeOfGoal(body.goal)
   const herOnIds = new Set(uuidList((body as { on_by_her_ids?: unknown }).on_by_her_ids))
-  let offPurpose = 0
   // ⚠️ OFF-PURPOSE IS NOT UNTRUE (batch part-3-product, 2026-10-03). The
   // purpose rule decides what the WRITER is handed, and the claim checks used to
   // read the same reduced list — so on an entertain video, where most of her
@@ -8316,7 +8330,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // the prompt; it only stops a true line about her reading as unsupported.
   const excludedIds = new Set([...herOff, ...uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)])
   const entitlementPool: typeof rankedRows = []
-  let commercialHeld = 0
   const knowledgeRows = [...(askedRows ?? []), ...(rankedRows ?? [])].filter((r) => {
     const k = `${r?.kind}|${String(r?.text ?? '').trim().toLowerCase()}`
     if (seenKnowledge.has(k)) return false
@@ -8324,22 +8337,9 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     const row = r as { id?: unknown; sensitive?: unknown; creator_excluded_at?: unknown; basis?: unknown }
     if (row.sensitive !== true && !row.creator_excluded_at && !excludedIds.has(String(row.id ?? ''))
       && row.basis !== 'inferred') entitlementPool.push(r)
-    // FACTS_ONLY_WRITER: no purpose filter; only her exclusions and sensitive rows stay out.
-    if (factsOnlyNow()) return factsOnlyKeepsRow(row as never, excludedIds)
-    if (!servesObjective(r as never, purposeGoal, herOnIds)) { offPurpose++; return false }
-    // ⚠️ OWNER REVIEW 2026-10-04 (script D): "shipping is free and you can mix
-    // and match" came from a garbled transcript ("chipping his free…") and was
-    // never confirmed. A commercial claim heard in her videos (shipping,
-    // discounts, prices, codes, guarantees) waits for her yes before it is
-    // said on camera; everything else she said stays usable. All accounts.
-    // Her switch on the plan screen for THIS video is her yes (Workstream 0:
-    // 160 heard commercial facts had no way back).
-    if (unconfirmedCommercial(r as never) && !herOnIds.has(String((r as { id?: unknown }).id ?? ''))) { commercialHeld++; return false }
-    if (expiredAnswer(r as never)) { commercialHeld++; return false }
-    return true
+    // No purpose filter; only her exclusions and sensitive rows stay out.
+    return factsOnlyKeepsRow(row as never, excludedIds)
   })
-  if (commercialHeld) console.log(JSON.stringify({ event: 'commercial_claim_awaiting_confirmation', held_back: commercialHeld }))
-  if (offPurpose) console.log(JSON.stringify({ event: 'knowledge_off_purpose', goal: purposeGoal, held_back: offPurpose }))
   // ⚠️ WHAT THIS CREATOR'S LAST FEW SCRIPTS WERE ALREADY BUILT OUT OF. One
   // stored story reached 8 consecutive scripts (measured, used_count = 8) because
   // rotation only broke ties. The insert-only ledger (0215) says exactly which
@@ -8534,26 +8534,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // QE v2 (design 5): the mode, computed once from the same inputs as before; the material board below reads this same value.
   const knowledgeModeEarly: KnowledgeMode = String(body.selected_product_id ?? '').startsWith('brand:') ? 'brand'
     : reference_url ? 'reference' : (ownedEntity || body.door === 'product') ? 'product' : 'idea'
-  // Owner 2026-10-05 (blind set 2 #13, #15): scanned rows must share a
-  // distinctive word with THIS product and ask, or they stay out (trial).
-  if (trialOn && !factsOnlyNow() && (ownedEntity || String(reference_note ?? '').trim())) {
-    const e = (ownedEntity ?? {}) as { name?: unknown; offer?: unknown; creator_summary?: unknown }
-    const askText = [e.name, e.offer, e.creator_summary, reference_note, (body as { focus?: unknown }).focus, (body as { outcome?: unknown }).outcome].filter((x) => typeof x === 'string').join(' ')
-    const rel = relevantToAsk(knowledgeRows as Array<{ text?: unknown; source?: unknown; id?: unknown }>, askText, {
-      // Blind set 3 #4, #17, T4: her typed cart answers reached Signature
-      // Blend scripts because answers were exempt. With a product picked, her
-      // answers are held to the same test; only what she switched on is exempt.
-      // An angle answer typed for THIS product (asked:mn:, same product id) is
-      // exempt: it was asked for this video, so a word match is the wrong test.
-      exempt: (r) => herOnIds.has(String(r.id ?? '')) || (!ownedEntity && ['asked', 'comment'].includes(String(r.source ?? '')))
-        || answerForThisProduct(r, (ownedEntity as { id?: unknown } | null)?.id),
-    })
-    if (rel.dropped.length) {
-      const drop = new Set(rel.dropped)
-      for (let i = knowledgeRows.length - 1; i >= 0; i--) if (drop.has(knowledgeRows[i] as never)) knowledgeRows.splice(i, 1)
-      console.log(JSON.stringify({ event: 'knowledge_off_ask', held_back: rel.dropped.length, kept: knowledgeRows.length, examples: rel.dropped.slice(0, 3).map((r) => String(r.text ?? '').slice(0, 60)) }))
-    }
-  }
   // ⚖️ THE MATERIAL FLOOR (owner 15 Oct; trial only; MATERIAL_FLOOR_ENABLED=false is the kill switch).
   // 20 of 30 recent generations were handed none of her stored items: her own
   // labeled answers were held as off-purpose or off-ask. When those two
@@ -9054,7 +9034,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // The key is the whole request body (less the per-click key and the regenerate
   // flag), read before anything below changes it. "Make a new version" sends
   // regenerate: a new script and a new charge on purpose, never a replay.
-  const requestFp = finalNow() ? requestFingerprint(body as Record<string, unknown>) : null
+  const requestFp = requestFingerprint(body as Record<string, unknown>)
   const regenerateAsked = isRegenerate(body as Record<string, unknown>)
   if (requestFp && !regenerateAsked && !isPanel && !isShadowRun) {
     try {
@@ -9582,29 +9562,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     const nm = String((ownedEntity as { name?: unknown }).name ?? 'it').trim() || 'it'
     readyMissing.push({ field: 'screen', question: `I couldn't find a screen or page of ${nm} to show (like a pricing page, the dashboard or a lesson list). Which one can you show on camera, and what's on it? Say "none" and the video stays on your face.` })
   }
-  // ⚖️ ASK, DON'T WRITE FROM NOTHING (panel 13, 7 Nov; panel accounts only).
-  // A request that asks WHY or for THE DAY I… needs her own truth. When none of
-  // her stories or answers touches its topic, she is asked first and nothing
-  // is written; the panel records the request as needs_answers.
-  // FACTS_ONLY_WRITER: the gap layer below asks the specific questions; this older generic stop stands down.
-  if (isPanel && !factsOnlyNow()) {
-    const askNote = String(reference_note ?? '')
-    const storyAnswer = String((body.readiness_answers as Record<string, unknown> | undefined)?.story ?? '')
-    const answerTexts = Object.values(((body as { mn_answers?: unknown }).mn_answers ?? {}) as Record<string, unknown>).map(String).concat(storyAnswer)
-    // Panel 13b: product names, offers and facts count as material for a
-    // plain request; a story-shaped request needs one of her stories or
-    // frameworks (or a story answer) that covers it.
-    const productTexts = ((libraryRows ?? []) as Array<{ name?: unknown; offer?: unknown; knowledge?: unknown }>).flatMap((r) => [String(r.name ?? ''), String(r.offer ?? ''),
-      ...(Array.isArray(r.knowledge) ? r.knowledge : []).map((f) => String((f as { value?: unknown })?.value ?? ''))])
-    const material = [...knowledgeRows, ...entitlementPool].flatMap((k) => [String((k as { text?: unknown }).text ?? ''), String((k as { evidence?: unknown }).evidence ?? '')])
-      .concat(answerTexts, productTexts)
-    const storyRows = [...knowledgeRows, ...entitlementPool].filter((k) => PANEL_STORY_KINDS.has(String((k as { kind?: unknown }).kind ?? ''))).map((k) => String((k as { text?: unknown }).text ?? ''))
-    const nsa = needsStoryAsk(askNote, material, { stories: [...storyRows, ...answerTexts] })
-    if (nsa.ask) {
-      console.log(JSON.stringify({ event: 'feature_fired', feature: 'needs_story_ask', topic: nsa.topic, material_rows: material.filter((m) => m.trim()).length }))
-      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', error: 'One question first: nothing you have told Twin covers this yet.', questions: [{ field: 'story', question: storyQuestion(askNote) }] }, 409)
-    }
-  }
   let foGapCtx: { closedKeys: string[]; saved: string[]; product: { id: string; name: string } | null; askedKeys: string[]; askedTexts: string[]; optional: FoQuestion | null } | null = null
   // ⚖️ FACTS_ONLY_WRITER — THE GAP LAYER (default off). What this request needs
   // (a story, a number, a proof, a product fact) is matched against the FACTS
@@ -9613,7 +9570,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // never one a saved answer already says. Her answers come back under the
   // question key (readiness_answers), are saved to her knowledge with that
   // key, and are reused in every later script.
-  if (factsOnlyNow()) {
+  {
     // FIRST, before the gap check (owner, 13 Nov): her answers to the gap
     // questions (keys mn:fo:*) are saved to her knowledge under the question
     // key, and the key is closed, BEFORE anything can fail. A build that fails
@@ -9622,17 +9579,17 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       for (const [key, v] of Object.entries((body.readiness_answers ?? {}) as Record<string, unknown>)) {
         if (!/^mn:fo:[a-z_]+:/i.test(key) || typeof v !== 'string') continue
         // FINAL_WRITER: an instruction to the writer ("Nothing specific, keep it general.") is not an answer of hers: never saved, never spoken.
-        if (finalNow() && metaInstruction(v)) { console.log(JSON.stringify({ event: 'final_answer_not_saved', reason: 'meta_instruction' })); continue }
+        if (metaInstruction(v)) { console.log(JSON.stringify({ event: 'final_answer_not_saved', reason: 'meta_instruction' })); continue }
         try {
           const kind = key.split(':')[2] ?? 'story'
           const pidQ = kind === 'product_fact' && (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
-          const r = await storeAngleAnswer(admin, user, { key, piece: kind === 'story' ? 'story' : kind, answer: v }, pidQ, { topicKey: key }, finalNow() ? { voiceId: (voice as { id?: string } | null)?.id ?? null } : undefined)
-          if (finalNow()) countSave(r)
+          const r = await storeAngleAnswer(admin, user, { key, piece: kind === 'story' ? 'story' : kind, answer: v }, pidQ, { topicKey: key }, { voiceId: (voice as { id?: string } | null)?.id ?? null })
+          countSave(r)
           console.log(JSON.stringify({ event: 'facts_only_answer_stored', kind, outcome: r.outcome, saved: r.saved }))
         } catch { /* storing her answer never fails a build */ }
       }
       // QE v2 (design 8.1): on the final path her QC answers are saved here too, before anything can fail (they were saved after the build).
-      if (finalNow() && qualityProfile()) {
+      if (qualityProfile()) {
         for (const qa of qcAnswersToStore(body.readiness_answers as Record<string, unknown> | undefined)) {
           try {
             const pidQ = qa.product && (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
@@ -9657,24 +9614,18 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       admin.from('creator_knowledge').select('id, text, source_ref').eq('owner_id', user.id).eq('source', 'asked').is('superseded_at', null).limit(400),
     ]).catch(() => [{ data: null }, { data: null }] as const)
     const savedRows = (saved ?? []) as Array<{ id?: unknown; text?: unknown; source_ref?: unknown }>
-    const closedKeys = closedKeysFrom((hist ?? []) as Array<{ slot_id?: unknown; outcome?: unknown; created_at?: unknown; answered_at?: unknown }>, savedRows, finalNow() ? { now: Date.now() } : undefined)
+    const closedKeys = closedKeysFrom((hist ?? []) as Array<{ slot_id?: unknown; outcome?: unknown; created_at?: unknown; answered_at?: unknown }>, savedRows, { now: Date.now() })
     const histRows = (hist ?? []) as Array<{ slot_id?: unknown; outcome?: unknown; wording?: unknown; created_at?: unknown }>
     const askedKeys = histRows.map((r) => String(r.slot_id ?? '')).filter(Boolean)
     const askedTexts = histRows.map((r) => String(r.wording ?? '')).filter((t) => t.length > 3)
     // compare-3 (owner, 24 Nov): write first; at most one optional question.
     // Stop with no script only when almost nothing real fits.
     const foReq = { note: String(reference_note ?? ''), goal: body.goal ?? null, product: pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null }
-    const storiesOnFile = (knowledgeRows as Array<{ kind?: unknown }>).filter((k) => STORY_KINDS.has(String(k.kind ?? ''))).length
     // compare-3 (owner, 24 Nov): ASK FIRST, THEN WRITE. Every request has a
     // question step with "Skip and write now" (body.skip_questions). A fitting
     // story gets one question deepening a piece of it not yet known; little
     // material gets up to 3; almost nothing stops with a next step.
     const foItemsGap = writerItems(gapLedger)
-    const storyRowsGap = (knowledgeRows as Array<{ id?: unknown; kind: string; text?: unknown }>).filter((k) => STORY_KINDS.has(String(k.kind ?? '')))
-    // proof fix 6: the story is chosen by its events and her recent scripts, not shared words.
-    const namedGap = chooseStory(storyRowsGap, String(reference_note ?? ''), recentStorySupply)
-    foChosenStoryId = namedGap?.id ?? null
-    const restingGap = restingStoryIds(storyRowsGap, recentStorySupply, STORY_KINDS, STORY_REST_AFTER, new Set(namedGap?.id ? [String(namedGap.id)] : []))
     const savedByStory = new Map<string, string[]>()
     for (const r of savedRows) {
       const m = /^asked:mn:fo:piece:([^:]+):/.exec(String(r.source_ref ?? ''))
@@ -9682,117 +9633,111 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     }
     const foAnsHere = Object.entries((body.readiness_answers ?? {}) as Record<string, unknown>).filter(([k]) => /^mn:fo:/.test(k))
     // FINAL_WRITER: a non-answer ("keep it general") counts as a skip of that question, not as an answer.
-    const foMetaHere = finalNow() && foAnsHere.some(([, v]) => metaInstruction(v))
-    const answeredHere = finalNow() ? foAnsHere.some(([, v]) => !metaInstruction(v)) : foAnsHere.length > 0
+    const foMetaHere = foAnsHere.some(([, v]) => metaInstruction(v))
+    const answeredHere = foAnsHere.some(([, v]) => !metaInstruction(v))
     const skip = (body as { skip_questions?: unknown }).skip_questions === true || (foMetaHere && !answeredHere)
     // FINAL_WRITER: one question step. Lead and supporting story chosen first;
     // the angle she picked is part of the request; a skip or an answer in this
     // request always writes; no story question for a story already on file.
     let dFinal: { action: 'ask'; tier: 'deepen' | 'gaps' | 'first_story'; qe_tier?: 'improving' | 'blocking'; story: string | null; questions: Array<{ key: string; kind: string; question: string; quick?: readonly string[] }> } | { action: 'write'; story: string | null } | { action: 'stop'; reason?: string; missing?: string[] } | null = null
-    if (finalNow()) {
-      fwSkip = skip; fwAnsweredHere = answeredHere
-      const angleRaw = (body as { angle?: unknown }).angle
-      const angleGist = angleRaw && typeof angleRaw === 'object' ? String((angleRaw as { gist?: unknown }).gist ?? '').trim() : ''
-      fwAngleGist = angleGist
-      // The whole step is one shared function (finalGapStep), so its test is the test of this path.
+    fwSkip = skip; fwAnsweredHere = answeredHere
+    const angleRaw = (body as { angle?: unknown }).angle
+    const angleGist = angleRaw && typeof angleRaw === 'object' ? String((angleRaw as { gist?: unknown }).gist ?? '').trim() : ''
+    fwAngleGist = angleGist
+    // The whole step is one shared function (finalGapStep), so its test is the test of this path.
+    try {
+      const { data: led } = await admin.from('generations').select('lead:blueprint->facts_only->plan->>lead, script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
+      for (const r of (led ?? []) as Array<{ lead?: unknown }>) if (typeof r.lead === 'string' && r.lead) fwRecentLeads.set(r.lead, (fwRecentLeads.get(r.lead) ?? 0) + 1)
+      fwLeads3 = recentLeadIds(((led ?? []) as Array<{ lead?: unknown }>).map((r) => r.lead))
+      // Her last 5 scripts, line by line: a body line said there is not said again.
+      fwRecentLines = ((led ?? []) as Array<{ script?: unknown }>).flatMap((g) => (Array.isArray(g.script) ? (g.script as Array<{ line?: unknown }>).map((b) => (typeof b?.line === 'string' ? b.line.trim() : '')).filter((l) => l) : []))
+      fwRecentLines3 = ((led ?? []) as Array<{ script?: unknown }>).slice(0, 3).flatMap((g) => (Array.isArray(g.script) ? (g.script as Array<{ line?: unknown }>).map((b) => (typeof b?.line === 'string' ? b.line.trim() : '')).filter((l) => l) : []))
+    } catch { /* a failed read rotates on recent use only */ }
+    const bandG = checkWordBand([], profileForSeconds(body.target_seconds, false))
+    fwFormat = requestFormat(reference_note, JSON.stringify((ref as { structure?: unknown } | null)?.structure ?? ''))
+    // REFERENCE BEFORE THE PLAN (owner, 8 Dec): the reference read is loaded here, before buildBeatPlan, so the plan follows its format (a list reference: a list-shaped plan).
+    fwReference = referenceReadForPlan((ref as { structure?: unknown } | null)?.structure ?? null, reference_note)
+    if (fwReference && !fwFormat) fwFormat = fwReference.format
+    // The length floor, read before the plan: the plan is filled from her own lines, then checked, BEFORE the paid writing call.
+    const fwFloorG = finalFloorWords(body.target_seconds, trialOn && trialSoftwareTarget((ownedEntity as { type?: unknown } | null)?.type, body.target_seconds) !== null)
+    // ONE COUNT: sold out (no call to action is planned) is read here, so the plan counted at this step is the plan that is written.
+    let soldOutG = false
+    try {
+      if (pid) { const { data: avG } = await admin.from('product_entities').select('availability').eq('id', pid).maybeSingle(); soldOutG = (avG as { availability?: string | null } | null)?.availability === 'sold_out' }
+    } catch { /* a failed read plans the call to action as before */ }
+    // Up to 3 questions per request over all its rounds: the answers sent back, or the count the client echoes (asked_so_far).
+    fwAskedHere = Math.min(9, Math.max(foAnsHere.length, Number((body as { fo_asked?: unknown }).fo_asked) || 0))
+    // QE v2 (design 2, 3, 5): on unless QUESTION_ENGINE_V2=off. The objective card was on screen (the web app says so), or its
+    // answer came with this request: the step does not ask. The nag guard reads her last two final-path requests.
+    let qeIn: QeStepInput | undefined
+    if (Deno.env.get('QUESTION_ENGINE_V2') !== 'off') {
+      const objShown = (body as { objective_shown?: unknown }).objective_shown === true
+      const objectiveAskedHere = objShown || objectiveAnswerInline(answers) != null
+      if (!objShown && objectiveAskedHere) console.log(JSON.stringify({ event: 'double_ask_possible' }))
+      let nag = false
       try {
-        const { data: led } = await admin.from('generations').select('lead:blueprint->facts_only->plan->>lead, script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
-        for (const r of (led ?? []) as Array<{ lead?: unknown }>) if (typeof r.lead === 'string' && r.lead) fwRecentLeads.set(r.lead, (fwRecentLeads.get(r.lead) ?? 0) + 1)
-        fwLeads3 = recentLeadIds(((led ?? []) as Array<{ lead?: unknown }>).map((r) => r.lead))
-        // Her last 5 scripts, line by line: a body line said there is not said again.
-        fwRecentLines = ((led ?? []) as Array<{ script?: unknown }>).flatMap((g) => (Array.isArray(g.script) ? (g.script as Array<{ line?: unknown }>).map((b) => (typeof b?.line === 'string' ? b.line.trim() : '')).filter((l) => l) : []))
-        fwRecentLines3 = ((led ?? []) as Array<{ script?: unknown }>).slice(0, 3).flatMap((g) => (Array.isArray(g.script) ? (g.script as Array<{ line?: unknown }>).map((b) => (typeof b?.line === 'string' ? b.line.trim() : '')).filter((l) => l) : []))
-      } catch { /* a failed read rotates on recent use only */ }
-      const bandG = checkWordBand([], profileForSeconds(body.target_seconds, false))
-      fwFormat = requestFormat(reference_note, JSON.stringify((ref as { structure?: unknown } | null)?.structure ?? ''))
-      // REFERENCE BEFORE THE PLAN (owner, 8 Dec): the reference read is loaded here, before buildBeatPlan, so the plan follows its format (a list reference: a list-shaped plan).
-      fwReference = referenceReadForPlan((ref as { structure?: unknown } | null)?.structure ?? null, reference_note)
-      if (fwReference && !fwFormat) fwFormat = fwReference.format
-      // The length floor, read before the plan: the plan is filled from her own lines, then checked, BEFORE the paid writing call.
-      const fwFloorG = finalFloorWords(body.target_seconds, trialOn && trialSoftwareTarget((ownedEntity as { type?: unknown } | null)?.type, body.target_seconds) !== null)
-      // ONE COUNT: sold out (no call to action is planned) is read here, so the plan counted at this step is the plan that is written.
-      let soldOutG = false
-      try {
-        if (pid) { const { data: avG } = await admin.from('product_entities').select('availability').eq('id', pid).maybeSingle(); soldOutG = (avG as { availability?: string | null } | null)?.availability === 'sold_out' }
-      } catch { /* a failed read plans the call to action as before */ }
-      // Up to 3 questions per request over all its rounds: the answers sent back, or the count the client echoes (asked_so_far).
-      fwAskedHere = Math.min(9, Math.max(foAnsHere.length, Number((body as { fo_asked?: unknown }).fo_asked) || 0))
-      // QE v2 (design 2, 3, 5): on unless QUESTION_ENGINE_V2=off. The objective card was on screen (the web app says so), or its
-      // answer came with this request: the step does not ask. The nag guard reads her last two final-path requests.
-      let qeIn: QeStepInput | undefined
-      if (Deno.env.get('QUESTION_ENGINE_V2') !== 'off') {
-        const objShown = (body as { objective_shown?: unknown }).objective_shown === true
-        const objectiveAskedHere = objShown || objectiveAnswerInline(answers) != null
-        if (!objShown && objectiveAskedHere) console.log(JSON.stringify({ event: 'double_ask_possible' }))
-        let nag = false
-        try {
-          const { data: tr, error: trErr } = await admin.from('question_asks').select('request_key, tier, outcome, created_at').eq('owner_id', user.id).eq('option_id', 'fo').not('tier', 'is', null).order('created_at', { ascending: false }).limit(60)
-          if (trErr && missingColumn(trErr)) {
-            const { data: gq } = await admin.from('generations').select('qs:blueprint->question_step').eq('user_id', user.id).order('created_at', { ascending: false }).limit(2)
-            nag = nagGuard([], ((gq ?? []) as Array<{ qs?: unknown }>).map((g) => (g.qs && typeof g.qs === 'object' ? g.qs as { tier?: unknown; asked?: unknown; answered?: unknown } : null)))
-          } else nag = nagGuard((tr ?? []) as Array<{ request_key?: unknown; tier?: unknown; outcome?: unknown; created_at?: unknown }>)
-        } catch { /* a failed read never holds a question back */ }
-        const seen = [...(histRows as Array<{ wording?: unknown; created_at?: unknown }>)].sort((x, y) => String(x.created_at ?? '').localeCompare(String(y.created_at ?? ''))).map((r) => String(r.wording ?? '')).filter((w) => w.length > 3).slice(-10)
-        qeIn = { request: { note: String(foReq.note ?? ''), product: foReq.product ?? null, referenceUrl: reference_url || null, angle: angleRaw && typeof angleRaw === 'object' ? { kind: String((angleRaw as { kind?: unknown }).kind ?? ''), gist: angleGist } : angleGist }, objectiveAskedHere, nag, seen }
-        fwQStep.nag_guard = nag; fwQStep.objective_asked_here = objectiveAskedHere
-      }
-      const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate, recentLines: fwRecentLines, answerIds: foAnswerIdsOf(body.readiness_answers), askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3 })
-      fwAskedKeys = [...closedKeys, ...(histRows as Array<{ slot_id?: unknown }>).map((r) => String(r.slot_id ?? '')).filter(Boolean)]
-      fwSel = gs.sel
-      fwPicture = gs.picture ?? null
-      console.log(JSON.stringify({ event: 'final_plan_step', fill_before: gs.fill?.before ?? null, fill_after: gs.fill?.after ?? null, filled: gs.fill?.added ?? 0, floor: fwFloorG, plan_check: gs.check ?? null, reference_shape: fwReference?.shape ?? null, plan_shape: gs.beatPlan.shape ?? null, action: gs.plan.action }))
-      if (fwPicture) console.log(JSON.stringify({ event: 'qe_question_step', mode: fwPicture.mode, action: gs.plan.action, tier: gs.plan.action === 'ask' ? (gs.plan.qe_tier ?? null) : null, questions: gs.plan.action === 'ask' ? gs.plan.questions.length : 0, missing: fwPicture.missing.length, nag: fwQStep.nag_guard, objective_asked_here: fwQStep.objective_asked_here }))
-      if (gs.plan.action === 'ask' && gs.plan.qe_tier) fwQStep.tier = gs.plan.qe_tier
-      foChosenStoryId = fwSel.lead
-      for (const [k, v] of gs.storyOf) foStoryOf.set(k, v)
-      fwFlow = gs.flow
-      fwGapWords = gs.planWords
-      fwLead = gs.lead
-      const pf = gs.plan
-      fwGapPlan = gs.beatPlan
-      fwAllowRepeats = gs.allowRepeats
-      if (pf.action === 'write') {
-        fwFrom = pf.from
-        // NEVER A DEAD END: no question left, so it is written from what is known, with a note of what was missing.
-        fwShort = pf.short === true; fwMissing = [...(pf.missing ?? [])]; fwOffTopic = pf.off_topic === true
-        if (fwShort) console.log(JSON.stringify({ event: 'final_short', where: 'gap', plan_words: gs.planWords, asked_here: fwAskedHere, skip, off_topic: fwOffTopic, repeats_allowed: gs.allowRepeats, gap: gs.gap?.kind ?? null }))
-      }
-      if (pf.action === 'ask') console.log(JSON.stringify({ event: 'final_ask', where: 'gap', tier: pf.tier, questions: pf.questions.length, asked_here: fwAskedHere, questions_left: gs.questionsLeft, plan_words: gs.planWords, gap: gs.gap?.kind ?? null, quick: pf.questions.filter((q) => q.quick?.length).length }))
-      dFinal = pf
+        const { data: tr, error: trErr } = await admin.from('question_asks').select('request_key, tier, outcome, created_at').eq('owner_id', user.id).eq('option_id', 'fo').not('tier', 'is', null).order('created_at', { ascending: false }).limit(60)
+        if (trErr && missingColumn(trErr)) {
+          const { data: gq } = await admin.from('generations').select('qs:blueprint->question_step').eq('user_id', user.id).order('created_at', { ascending: false }).limit(2)
+          nag = nagGuard([], ((gq ?? []) as Array<{ qs?: unknown }>).map((g) => (g.qs && typeof g.qs === 'object' ? g.qs as { tier?: unknown; asked?: unknown; answered?: unknown } : null)))
+        } else nag = nagGuard((tr ?? []) as Array<{ request_key?: unknown; tier?: unknown; outcome?: unknown; created_at?: unknown }>)
+      } catch { /* a failed read never holds a question back */ }
+      const seen = [...(histRows as Array<{ wording?: unknown; created_at?: unknown }>)].sort((x, y) => String(x.created_at ?? '').localeCompare(String(y.created_at ?? ''))).map((r) => String(r.wording ?? '')).filter((w) => w.length > 3).slice(-10)
+      qeIn = { request: { note: String(foReq.note ?? ''), product: foReq.product ?? null, referenceUrl: reference_url || null, angle: angleRaw && typeof angleRaw === 'object' ? { kind: String((angleRaw as { kind?: unknown }).kind ?? ''), gist: angleGist } : angleGist }, objectiveAskedHere, nag, seen }
+      fwQStep.nag_guard = nag; fwQStep.objective_asked_here = objectiveAskedHere
     }
-    const d = dFinal ?? planAskFirst(foReq, foItemsGap, { ledger: gapLedger, closedKeys, savedAnswers: savedRows.map((r) => String(r.text ?? '')), askedKeys, askedTexts, storiesOnFile, skip, answeredHere, namedStoryId: namedGap?.id ? String(namedGap.id) : null, restingIds: restingGap, savedByStory })
+    const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate, recentLines: fwRecentLines, answerIds: foAnswerIdsOf(body.readiness_answers), askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3 })
+    fwAskedKeys = [...closedKeys, ...(histRows as Array<{ slot_id?: unknown }>).map((r) => String(r.slot_id ?? '')).filter(Boolean)]
+    fwSel = gs.sel
+    fwPicture = gs.picture ?? null
+    console.log(JSON.stringify({ event: 'final_plan_step', fill_before: gs.fill?.before ?? null, fill_after: gs.fill?.after ?? null, filled: gs.fill?.added ?? 0, floor: fwFloorG, plan_check: gs.check ?? null, reference_shape: fwReference?.shape ?? null, plan_shape: gs.beatPlan.shape ?? null, action: gs.plan.action }))
+    if (fwPicture) console.log(JSON.stringify({ event: 'qe_question_step', mode: fwPicture.mode, action: gs.plan.action, tier: gs.plan.action === 'ask' ? (gs.plan.qe_tier ?? null) : null, questions: gs.plan.action === 'ask' ? gs.plan.questions.length : 0, missing: fwPicture.missing.length, nag: fwQStep.nag_guard, objective_asked_here: fwQStep.objective_asked_here }))
+    if (gs.plan.action === 'ask' && gs.plan.qe_tier) fwQStep.tier = gs.plan.qe_tier
+    foChosenStoryId = fwSel.lead
+    for (const [k, v] of gs.storyOf) foStoryOf.set(k, v)
+    fwFlow = gs.flow
+    fwGapWords = gs.planWords
+    fwLead = gs.lead
+    const pf = gs.plan
+    fwGapPlan = gs.beatPlan
+    fwAllowRepeats = gs.allowRepeats
+    if (pf.action === 'write') {
+      fwFrom = pf.from
+      // NEVER A DEAD END: no question left, so it is written from what is known, with a note of what was missing.
+      fwShort = pf.short === true; fwMissing = [...(pf.missing ?? [])]; fwOffTopic = pf.off_topic === true
+      if (fwShort) console.log(JSON.stringify({ event: 'final_short', where: 'gap', plan_words: gs.planWords, asked_here: fwAskedHere, skip, off_topic: fwOffTopic, repeats_allowed: gs.allowRepeats, gap: gs.gap?.kind ?? null }))
+    }
+    if (pf.action === 'ask') console.log(JSON.stringify({ event: 'final_ask', where: 'gap', tier: pf.tier, questions: pf.questions.length, asked_here: fwAskedHere, questions_left: gs.questionsLeft, plan_words: gs.planWords, gap: gs.gap?.kind ?? null, quick: pf.questions.filter((q) => q.quick?.length).length }))
+    dFinal = pf
+    const d = dFinal as NonNullable<typeof dFinal>
     foGapCtx = { closedKeys, saved: savedRows.map((r) => String(r.text ?? '')), product: foReq.product, askedKeys, askedTexts, optional: null }
     console.log(JSON.stringify({ event: 'facts_only_gap', action: d.action, tier: d.action === 'ask' ? d.tier : null, questions: d.action === 'ask' ? d.questions.length : 0, skip, answered_here: answeredHere }))
     if (d.action === 'stop') {
       // Almost nothing real fits. Stop with a clear next step (#1374).
-      const steps = finalNow() ? finalNextSteps(foReq, fwLead, foItemsGap, fwGapWords) : thinNextSteps(foReq, missingNeedKinds(foReq, foItemsGap, { ledger: gapLedger }))
+      const steps = finalNextSteps(foReq, fwLead, foItemsGap, fwGapWords)
       console.log(JSON.stringify({ event: 'facts_only_next_steps', where: 'gap', kinds: steps.map((x) => x.kind) }))
       // Every stop is logged with its reason and what to add.
-      const stopLog = finalNow() ? { event: 'final_stop', where: 'gap', reason: String((d as { reason?: unknown }).reason ?? 'no_material'), plan_words: fwGapWords, what_to_add: steps.map((x) => x.kind), skip, answered_here: answeredHere } : null
-      if (stopLog) console.log(JSON.stringify(stopLog))
+      const stopLog = { event: 'final_stop', where: 'gap', reason: String((d as { reason?: unknown }).reason ?? 'no_material'), plan_words: fwGapWords, what_to_add: steps.map((x) => x.kind), skip, answered_here: answeredHere }
+      console.log(JSON.stringify(stopLog))
       // The one case with no script: not one true line of hers on file and no question left. The reply says what is missing.
-      const stopMissing = finalNow() ? ((d as { missing?: string[] }).missing ?? []) : []
+      const stopMissing = (d as { missing?: string[] }).missing ?? []
       // QE v2 CARD STOP (3.L): the would-be questions come first in next_steps under their real keys; her answers go back in
       // readiness_answers[field], save to creator_knowledge (source 'asked') like any answer, and count in the cap of 3.
-      const retryQs = finalNow() ? ((d as { retry?: FoQuestion[] }).retry ?? []) : []
+      const retryQs = (d as { retry?: FoQuestion[] }).retry ?? []
       // QE v2 (design 9, 3.L): only the stop itself is recorded (no generation follows). The listed questions are NOT recorded as
       // asked, so the retry asks them for real.
-      if (finalNow()) {
-        const qc = fwQeCtx(String(foReq.note ?? ''), foReq.product ?? null, fwAngleGist || null)
-        const base = { owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', outcome: 'shown' }
-        await recordShownFinal(admin, [
-          { ...base, slot_id: `mn:fo:stop:${qeQuestionLink({ key: 'mn:fo:stop', kind: 'stop' }, qc, 'stop').request_key}`, angle: 'facts_only:stop', wording: '-', ...qeQuestionLink({ key: 'mn:fo:stop', kind: 'stop' }, qc, 'stop') },
-        ])
-      }
-      return json(stopLog ? finalStopBody(steps, { reason: stopLog.reason, missing: stopMissing, retry: retryQs }) : thinStopBody(steps, false), 409)
+      const qc = fwQeCtx(String(foReq.note ?? ''), foReq.product ?? null, fwAngleGist || null)
+      const base = { owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', outcome: 'shown' }
+      await recordShownFinal(admin, [
+        { ...base, slot_id: `mn:fo:stop:${qeQuestionLink({ key: 'mn:fo:stop', kind: 'stop' }, qc, 'stop').request_key}`, angle: 'facts_only:stop', wording: '-', ...qeQuestionLink({ key: 'mn:fo:stop', kind: 'stop' }, qc, 'stop') },
+      ])
+      return json(finalStopBody(steps, { reason: stopLog.reason, missing: stopMissing, retry: retryQs }), 409)
     }
     if (d.action === 'ask') {
       // Shown once: recorded so none of them is ever asked again.
-      if (finalNow()) {
-        const qc = fwQeCtx(String(foReq.note ?? ''), foReq.product ?? null, fwAngleGist || null)
-        await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, qc, (d as { qe_tier?: string }).qe_tier ?? d.tier) })))
-      } else await admin.from('question_asks').insert(d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }))).then(() => {}, () => {})
-      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : d.tier === 'first_story' ? 'One question first: a real story of yours for this script. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, kind: q.kind, question: q.question, ...((q as { quick?: readonly string[] }).quick?.length ? { quick: (q as { quick?: readonly string[] }).quick } : {}) })), ...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {}) }, 409)
+      const qc = fwQeCtx(String(foReq.note ?? ''), foReq.product ?? null, fwAngleGist || null)
+      await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, qc, (d as { qe_tier?: string }).qe_tier ?? d.tier) })))
+      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : d.tier === 'first_story' ? 'One question first: a real story of yours for this script. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, kind: q.kind, question: q.question, ...((q as { quick?: readonly string[] }).quick?.length ? { quick: (q as { quick?: readonly string[] }).quick } : {}) })), asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true }, 409)
     }
   }
   // The panel final pass's view of her material (panel 13b; read at the end).
@@ -9814,9 +9759,9 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       offers: [...products.map((p) => p.offer), String(readyOffer ?? '')].filter((o) => o.trim()),
     }
   }
-  // Facts-only writer on: the readiness story, angle and goal questions stand
-  // down (the gap layer asks for her material); audience, CTA and offer stay.
-  const readyAsks = readinessAsksUnderFactsOnly(readyMissing, factsOnlyNow(), [
+  // The readiness story, angle and goal questions stand down (the gap layer
+  // asks for her material); audience, CTA and offer stay.
+  const readyAsks = readinessAsksUnderFactsOnly(readyMissing, true, [
     ...Object.values(READY_OBJECTIVE_QUESTIONS),
     ...Object.values(PURPOSE_LABEL).map((l) => `Nothing Twin knows about you fits ${l} yet. What is one real thing this video should say?`),
   ])
@@ -10114,8 +10059,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   let provenanceSupply: Array<{ id?: unknown; kind?: unknown; text?: unknown }> = []
   // No-story trial rule: set where the note moment is read; story items read from provenanceSupply.
   let noteMomentForVideo = false
-  // STORY FIRST / DURATION FROM MATERIAL (owner, panel-current-5; trial).
-  let storyFirstPick: { id: string; text: string } | null = null
+  // DURATION FROM MATERIAL (owner, panel-current-5; trial).
   let durationChoice: DurationChoice | null = null
   let rescue: { bp: unknown; allow: LinkAllowlist; runId: string } | null = null
   // The outside board (research, moments, niche notes, audience), kept for the
@@ -10394,7 +10338,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     const subjectPicked = (body.mentioned_product_id ?? '').trim() !== '' || (body.selected_product_id ?? '').trim() !== ''
     // compare-3 last attempt: no brevity wording on the facts-only path (its final check removes anything invented).
     const objectiveContract0 = subjectPicked ? OBJECTIVE_CONTRACT_INLINE[String(body.goal ?? '').trim()] ?? '' : ''
-    const objectiveContract = factsOnlyNow() ? objectiveContract0.replace(/\s*If none is given, keep it short and general rather than invent one\./, '') : objectiveContract0
+    const objectiveContract = objectiveContract0.replace(/\s*If none is given, keep it short and general rather than invent one\./, '')
     // ⚖️ THE ANGLE SHE PICKED BEFORE ANY EXPENSIVE WORK (owner brief 2026-10-01).
     const pickedAngle = (body.angle && typeof body.angle === 'object') ? body.angle as { kind?: unknown; gist?: unknown; offered?: unknown } : null
     const pickedAngleLine = angleContract(pickedAngle ? { kind: String(pickedAngle.kind ?? ''), gist: String(pickedAngle.gist ?? '') } : null)
@@ -10457,42 +10401,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // ("22 pieces", "alongside a 9-5", "thirty minutes") and reached for other
     // products' facts. So a product run now gets a subject brief built ONLY from
     // the selected product, a rotating angle, and a hard source rule.
-    let productModeBlock = ''
-    try {
-      const pName = String((ownedEntity as { name?: unknown } | null)?.name ?? '').trim()
-      const pId = (ownedEntity as { id?: unknown } | null)?.id
-      const note = String(reference_note ?? '').trim()
-      const noteIsJustTheName = note === '' || note.toLowerCase() === pName.toLowerCase()
-        || (note.split(/\s+/).length <= 5 && pName.toLowerCase().includes(note.toLowerCase()))
-      if (pName && typeof pId === 'string' && !reference_url && noteIsJustTheName && !fwClean) {
-        // Rotation counter: her earlier product-door runs for this product (their
-        // note is the product's name). Read from generations, not
-        // generation_choices, whose only writer/reader is recordGenerationChoice.
-        const { count } = await admin.from('generations')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', ownerId).ilike('reference_note', pName.replace(/[%_]/g, ''))
-        const angles = [
-          ...(creatorStoryLines.length ? creatorStoryLines.map((l) => `Tell the story in this line from her: ${l.replace(/^\s*\*\s*/, '')}`) : []),
-          `Show exactly how the ${pName} is made or used, step by step, with her hands on it`,
-          `Answer the one question people ask most about the ${pName}`,
-          `Who the ${pName} is for — and who it is not for`,
-          `One detail of the ${pName} most people never notice, shown up close`,
-        ]
-        const angle = angles[(count ?? 0) % angles.length]
-        const summary = String((ownedEntity as { creator_summary?: unknown } | null)?.creator_summary ?? '').trim().slice(0, 500)
-        const offerLine = String((ownedEntity as { offer?: unknown } | null)?.offer ?? '').trim().slice(0, 200)
-        productModeBlock = `\n\nPRODUCT MODE — THE SUBJECT IS THE ${pName.toUpperCase().replace(/[<>]/g, '')} AND NOTHING ELSE.`
-          + `\nTHIS RUN'S ANGLE (different each time she makes one for this product): ${angle.replace(/[<>]/g, '')}`
-          + (summary ? `\nHOW SHE DESCRIBES IT: ${summary.replace(/[<>]/g, '')}` : '')
-          + (offerLine ? `\nTHE OFFER: ${offerLine.replace(/[<>]/g, '')}` : '')
-          + (creatorStoryLines.length ? `\nHER OWN STORIES ABOUT IT:\n${creatorStoryLines.join('\n').replace(/[<>]/g, '')}` : '')
-          + '\nSOURCE RULE (strict): every number, price, duration, quantity, date, and every detail of her life or'
-          + ' business in this script must appear in the material above, in this product\'s facts, or in her knowledge'
-          + ` items that are about the ${pName.replace(/[<>]/g, '')}. If it is not there, do not say it — write around it.`
-          + ' Never borrow facts, prices or comparisons from her OTHER products. Mention the brand\'s own one-line'
-          + ' description at most once, and only if it adds something.'
-      }
-    } catch { productModeBlock = '' }
+    const productModeBlock = ''
 
     let brainBlock = ''
     let brainNotesUsed = 0
@@ -10624,7 +10533,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         if (newOn('outside_select')) {
           // Owner (panel-current-5, trial; kill switch OUTSIDE_MIN_RELEVANCE='false'):
           // a real floor of request words, niche words not counted, zero allowed.
-          const outsideRequest = [reference_note, intent.focus, intent.outcome, finalNow() && fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle), offer !== 'unspecified' ? offer : ''].map((v) => String(v ?? ''))
+          const outsideRequest = [reference_note, intent.focus, intent.outcome, fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle), offer !== 'unspecified' ? offer : ''].map((v) => String(v ?? ''))
           const sel = pickOutsideForWriter({ notes, trends, moments, research, reddit },
             [...outsideRequest, subNiche, niche].map((v) => String(v ?? '')),
             outsideFloorOn ? { requestTexts: outsideRequest } : {})
@@ -10710,10 +10619,8 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         return typeof pm === 'string' && pm.trim() !== '' && Number.isFinite(ts)
           ? [{ premise: pm, at: ts }] : []
       })
-      draftedBlock = fwClean ? '' : recDraftedBlock(recDrafted(recPriors, Date.now()))
-      recurrenceInstruction = fwClean ? '' : recDirective(
-        recPriors, `${reference_note} ${brief.idea ?? ''}`.trim(), Date.now(),
-      )
+      draftedBlock = ''
+      recurrenceInstruction = ''
       historyBlock = renderContentHistoryInline((priorRows ?? []).map((r) => {
         const bp = (r?.blueprint ?? {}) as Record<string, any>
         return {
@@ -11136,24 +11043,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // substance. A video that has to teach a method or earn a purchase needs
     // more than the standing guarantee; one meant to be enjoyed does not. The
     // compiler clamps it so no answer can ever ask for LESS.
-    // ⚠️ AND THE ANSWERS SHE TYPED CANNOT BE OUTBID FOR A SLOT. Every `asked` row
-    // is material she wrote herself, knowing it would be used — 100% substance
-    // against 17% for captions, 166 characters against 59 — and it was ranked by
-    // lexical overlap with the video's topic, which is the one axis it is worst
-    // at. `reserveAskedInline` holds up to four of the ten; the rest of her
-    // answers stay in the pool rather than being removed from the running.
-    // ⚠️ ROUND 3, 2.1: an answer she typed for a DIFFERENT idea ("running a roastery
-    // is messy") was reserved a slot and bled into this one. A reserved answer must
-    // share at least two of this idea's own words; the rest compete on relevance.
-    const onTopic = (k: { text?: unknown }) => String(k.text ?? '').toLowerCase().split(/[^a-z0-9]+/)
-      .filter((w, i, a) => w.length > 3 && aboutTerms.has(w) && a.indexOf(w) === i).length >= 2
-    const askedHold = reserveAskedInline(focusOrdered.filter((k) => !wasAskedInline(k) || onTopic(k)), 10)
-    askedHold.pool.push(...focusOrdered.filter((k) => wasAskedInline(k) && !onTopic(k)))
-    // ⚖️ THE FLOOR COMES DOWN BY WHAT THE RESERVATION ALREADY SATISFIES. A
-    // reserved answer that IS substance already counts toward the guarantee;
-    // leaving the floor untouched would reserve substance twice and starve the
-    // slots the video's own subject needs.
-    const askedSubstance = askedHold.reserved.filter((k) => SUBSTANCE_KINDS.has(k.kind)).length
     // ⚖️ WHAT THE PLAN CARD SHOWED IS WHAT THE WRITER GETS (owner, 2026-09-28).
     // "15 of 31" became "14" with no action, and the card never matched the
     // server's own top-ten anyway. When the screen sends the exact list she saw
@@ -11172,72 +11061,40 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // compare-1 (advisor): the story the request names is never rested.
     // FINAL_WRITER: the lead and the one linked supporting story (rotation is
     // decided here, at the choice); no story is held back from her material.
-    if (finalNow() && !chosenRows && !fwGapPlan) {
+    if (!chosenRows && !fwGapPlan) {
       const rowsF = storyRowsOf((kRows as Array<{ id?: unknown; kind?: unknown; text?: unknown; basis?: unknown; product_entity_id?: unknown }>).filter((k) => k.basis !== 'inferred' && k.kind !== 'covered'), STORY_KINDS).map((k) => ({ id: k.id, kind: k.kind, text: k.text, product_id: k.product_entity_id }))
       fwSel = selectStories(rowsF, String(reference_note ?? ''), { recent: recentStorySupply, recentLeads: fwRecentLeads, product: ownedEntity ? { id: String((ownedEntity as { id?: unknown }).id ?? ''), name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), restAfter: STORY_REST_AFTER })
       for (const r of rowsF) if (!STORY_KINDS.has(String(r.kind ?? ''))) foStoryOf.set(String(r.id), String(r.id))
     }
-    const foNamed = factsOnlyNow() && !chosenRows
-      ? finalNow() ? (fwSel.lead ? { id: fwSel.lead, fit: 0 } : null)
-        : chooseStory((kRows as Array<{ id?: unknown; kind: string; text?: unknown }>).filter((k) => STORY_KINDS.has(String(k.kind ?? ''))), String(reference_note ?? ''), recentStorySupply)
-      : null
-    if (finalNow() && !chosenRows) foChosenStoryId = fwSel.lead
+    const foNamed = !chosenRows && fwSel.lead ? { id: fwSel.lead, fit: 0 } : null
+    if (!chosenRows) foChosenStoryId = fwSel.lead
     if (foNamed?.id) foChosenStoryId = foNamed.id
-    // compare-3: the named story always wins. Other fitting stories rotate (no
-    // one centerpiece in every script), but rotation never leaves the request
-    // with no fitting story: the least-told fitting one stays.
-    const foKeep = new Set(foNamed?.id ? [String(foNamed.id)] : [])
-    const foRestingAll = factsOnlyNow() && !finalNow() && !chosenRows ? restingStoryIds(kRows as Array<{ id?: unknown; kind?: unknown }>, recentStorySupply, STORY_KINDS, STORY_REST_AFTER, foKeep) : new Set<string>()
-    const foFitting = factsOnlyNow() ? [...fittingStoryIds((kRows as Array<{ id?: unknown; kind?: unknown; text?: unknown }>).filter((k) => STORY_KINDS.has(String(k.kind ?? ''))), String(reference_note ?? ''))] : []
-    if (foFitting.length && foFitting.every((id) => foRestingAll.has(id))) {
-      const leastTold = [...foFitting].sort((a, b) => (recentStorySupply.get(a) ?? 0) - (recentStorySupply.get(b) ?? 0))[0]!
-      foRestingAll.delete(leastTold)
-    }
-    // proof fix 6: one story per script. The other stories that fit this
-    // request rest for it, so the writer is handed one centerpiece.
-    if (foNamed?.id && !finalNow()) {
-      for (const id of foFitting) if (id !== foNamed.id) foRestingAll.add(id)
-      for (const k of kRows as Array<{ id?: unknown; kind?: unknown; text?: unknown }>) if (STORY_KINDS.has(String(k.kind ?? '')) && String(k.id ?? '') !== foNamed.id && eventFit(String(k.text ?? ''), String(reference_note ?? '')) > 0) foRestingAll.add(String(k.id))
-    }
-    const foResting = foRestingAll
-    if (foResting.size) console.log(JSON.stringify({ event: 'facts_only_stories_resting', resting: foResting.size }))
-    const factsOnlyAll = factsOnlyNow() && !chosenRows
-      ? kRows.filter((k) => k.basis !== 'inferred' && k.kind !== 'covered' && !foResting.has(String((k as { id?: unknown }).id ?? '')) && factsOnlyKeepsRow(k as never, new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids))))
+    const factsOnlyAll = !chosenRows
+      ? kRows.filter((k) => k.basis !== 'inferred' && k.kind !== 'covered' && factsOnlyKeepsRow(k as never, new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids))))
       : null
-    const speakableAll = chosenRows ?? factsOnlyAll ?? [
-      ...askedHold.reserved,
-      ...selectSpeakable(
-        askedHold.pool,
-        10 - askedHold.reserved.length,
-        Math.max(0, intent.substanceFloor - askedSubstance),
-      ),
-    ]
+    const speakableAll = chosenRows ?? factsOnlyAll!
     // Owner 2026-10-05 (trial): one story per script, and not one told in two
     // of her last five — her reserved answers included. Not when she picked
     // the list herself on the plan screen.
     // STORY FIRST: the story her request names is supplied even when the
-    // ten-slot ranking left it out, so `oneStory` below can keep it.
+    // ranking left it out.
     const namedStory = storyFirstOn && !chosenRows
       ? askedStory(storyGate.kept as Array<{ id?: unknown; kind: string; text?: unknown }>, String(reference_note ?? ''))
       : null
     if (namedStory && !speakableAll.some((k) => String((k as { text?: unknown }).text ?? '') === String(namedStory.text ?? ''))) speakableAll.unshift(namedStory as (typeof speakableAll)[number])
-    const storyCut = trialOn && !chosenRows && !factsOnlyAll
-      ? oneStory(speakableAll as Array<{ id?: unknown; kind: string; text?: unknown }>, { recent: recentStorySupply, last: lastStorySupply, idsByText: storyTwins(kRows as Array<{ id?: unknown; kind: string; text?: unknown }>), topicText: ownedEntity && !storyFirstOn ? null : String(reference_note ?? '') })
-      : null
     // Set 4 #18: "no numbers, just first steps" was her note TO Twin stored
     // inside a fact, and the writer said it. Notes are cut from the fact text
     // before the writer sees it (trial).
     // Brief 2.8b (trial): a scan topic is a subject she talks about, never a
     // claim. It leaves the facts list and is shown on its own "she talks about" line.
     const subjectTopics = trialOn
-      ? ((storyCut ? storyCut.rows : speakableAll) as typeof speakableAll).filter((k) => isSubjectOnlyTopic(k as { kind?: unknown }))
+      ? speakableAll.filter((k) => isSubjectOnlyTopic(k as { kind?: unknown }))
       : []
-    const speakable = ((storyCut ? storyCut.rows : speakableAll) as typeof speakableAll)
+    const speakable = speakableAll
       .filter((k) => !subjectTopics.includes(k))
       // Using list "Never use" (trial): a fact or answer she blocked never reaches the writer.
       .filter((k) => !neverUse.length || !knowledgeBlocked(k as { id?: unknown; text?: unknown }, neverUse))
       .map((k) => (trialOn && typeof (k as { text?: unknown }).text === 'string' ? { ...k, text: dropWriterNotes(String((k as { text?: unknown }).text)) } : k)) as typeof speakableAll
-    if (storyCut?.dropped.length) console.log(JSON.stringify({ event: 'one_story', kept: storyCut.kept ? String(storyCut.kept.text ?? '').slice(0, 60) : null, dropped: storyCut.dropped.length }))
     // PLAN 0.1/0.2 (trial): the writer's material read through the one item
     // format — counts per slot and the empty spoken slots. Counts only.
     if (trialOn) {
@@ -11321,7 +11178,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // shown and kept, her product and brand facts, or her own words for this video.
     knowledgeParts.push('\nONE SOURCE OF FACTS: state a fact, number, event, role or identity ONLY if it is in WHAT THIS CREATOR ACTUALLY KNOWS below, her product or brand facts, or her own words for this video. Her DNA, her past captions, niche notes and any reference are for voice, shape and ideas — never a source of a claim about her or her business. If a beat needs a fact that is not there, keep the line general or leave the beat for her to fill.\n')
     if (speakable.length) {
-      knowledgeParts.push('\nWHAT THIS CREATOR ACTUALLY KNOWS AND HAS SAID — real substance, not style. ' + (fwClean ? 'The BEAT PLAN below decides which of these are said.' : 'Build the video out of THIS.') + ' These are their own positions and examples, so you may put them in their mouth; anything you add that is not here is yours, and they did not say it.\n'
+      knowledgeParts.push('\nWHAT THIS CREATOR ACTUALLY KNOWS AND HAS SAID — real substance, not style. ' + 'The BEAT PLAN below decides which of these are said.' + ' These are their own positions and examples, so you may put them in their mouth; anything you add that is not here is yours, and they did not say it.\n'
         + ' The tag on an item is when we last OBSERVED her saying it — the date we'
         + ' read it, not necessarily when she first said it. [recent] means within'
         + ' six months; [established] and [ageing] are older observations and should'
@@ -11354,7 +11211,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         // hook → offer → link. Across the round, the low scores were the same
         // three misses: no know-how in the middle, the product in every beat,
         // and a sales close on a video whose goal was not a sale.
-        + oldBrief(' EARN THE ASK: between the hook and the close there must be at least one line of HER know-how the viewer did not have before (the mistake people make, the step that matters, what she learned, an exact number of hers). Never go straight from the hook to the offer. Name or show the product once or twice, not in every beat; in a story, teach or entertain video it arrives at the payoff, not the start. The close does the job of the goal: a question for conversations, a takeaway for educate, a warm sign-off for entertain or personal brand, the offer only for sell and leads. Never say her profile labels out loud ("everyday people, beginners, ecommerce", "starting and operating a small business"): they describe her, they are not lines. When she has nothing on file for the idea, build it from the closest real story or claim of hers, and never from a note like "keep it general".\n')
         // ⚠️ AND THE SENTENCE THAT EARNED IT, WHERE THERE IS ONE (0216). "She
         // cares about pricing" and "she charges £400 for a full rebind because
         // cheap ones fall apart within a year" are the same conclusion with and
@@ -11376,9 +11232,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
           // mirror of MISCONCEPTION_SOURCE_REF in creatorQuestions.ts). It is the
           // thing she corrects over and over — a ready "most people think X,
           // actually Y" hook — and the writer cannot know that from the text alone.
-          const misconception = String((k as { source_ref?: unknown }).source_ref ?? '') === 'asked:keeps_explaining' && !fwClean
-            ? ' [what she keeps having to explain — a ready "most people think X, actually Y" hook]'
-            : ''
+          const misconception = ''
           // ⚠️ ITEM 2: A PRODUCT THE SCAN INFERRED FROM HER CAPTIONS IS NOT A
           // PRODUCT LINE SHE CONFIRMED. "Autumn Collection scrunchie bandanas"
           // (row f26eb603, source 'caption') reached two scripts as an
@@ -11398,62 +11252,9 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         }).join('\n'))
     }
     if (subjectTopics.length) knowledgeParts.push(subjectsLine(subjectTopics as Array<{ text?: unknown }>))
-    if (coveredRows.length && !fwClean) {
-      // ⚠️ THIS LEAKED. The first version said only "do not repeat", and a run
-      // produced the spoken line "megapixel count. We've had a video on this,
-      // but it's still true" — our notes narrated to the audience, carrying an
-      // unchecked claim about their back catalogue.
-      knowledgeParts.push('\nALREADY COVERED — they have made a video about each of these. Do NOT hand them their own upload back; go at the topic from an angle they have not used. THIS LIST IS NEVER SPOKEN. It steers what you choose and must not appear in any line: a script that says "we\'ve had a video on this" is narrating our notes to the audience. Pick a DIFFERENT angle, then write as though the earlier video were simply not the subject.\n'
-        // ⚠️ WITH THE COUNT, BECAUSE "ONCE" AND "SIX TIMES" ARE DIFFERENT
-        // INSTRUCTIONS. A subject covered once is a topic to come at from a new
-        // angle; a subject covered six times is this creator's THESIS — the thing
-        // their audience comes for — and treating the two the same either wastes
-        // their best subject or repeats their weakest. `times_seen` is how many
-        // of their videos carried it, which is the count that already exists and
-        // which nothing has ever rendered.
-        //
-        // ⚖️ ONLY WHEN IT IS MORE THAN ONE. "(once)" on every line is noise, and
-        // a count of 1 is the default reading anyway.
-        + coveredRows.map((k) => {
-          const n = Number((k as { times_seen?: unknown }).times_seen)
-          return `  * ${k.text}${Number.isFinite(n) && n > 1 ? ` — covered in ${Math.trunc(n)} of their videos` : ''}`
-        }).join('\n'))
-    }
-    // ⚖️ STORY CRAFT (owner brief 2026-10-05; trial): one spine. When one
-    // story is kept, the writer tells it ONCE in her words, bridges it to the
-    // viewer, and earns the ask from what it meant. Blind set 2: stories
-    // stitched (#3), told twice (#3), embellished (#2), asks bolted on (#12).
-    if (storyCut?.kept && namedStory && String(storyCut.kept.text ?? '') === String(namedStory.text ?? '')) {
-      const told = String(storyCut.kept.text ?? '').trim()
-      storyFirstPick = { id: String((storyCut.kept as { id?: unknown }).id ?? ''), text: told }
-      console.log(JSON.stringify({ event: 'story_first', id: storyFirstPick.id }))
-      knowledgeParts.push(`\nHER STORY FOR THIS VIDEO, ON FILE AND NAMED BY HER REQUEST: "${told.slice(0, 600)}"\n`
-        + '- Say this story WORD FOR WORD as one line of the script. Do not reword it, shorten it or add to it.\n'
-        + '- Add nothing around it: no other event, result, object, number, feeling, time word or person that is not in it. Do not retell it in other words elsewhere.\n'
-        + '- The other lines only set it up (one line) and turn it to the viewer (one line). If that is short, the video is short.\n')
-    } else if (storyCut?.kept) {
-      const told = String(storyCut.kept.text ?? '').trim()
-      knowledgeParts.push(`\nTHE ONE STORY IN THIS VIDEO (her words): "${told.slice(0, 600)}"\n`
-        + '- Tell it ONCE, in one or two beats, keeping her own wording and every detail she gave. Add no detail she did not give: no time words ("recently", "early on"), no relatives, no feelings, no numbers.\n'
-        + '- Do not tell any other story. Do not repeat this one in the hook and again later.\n'
-        + '- After it, one bridge line that turns it to the viewer ("If you…").\n'
-        + '- The close follows from what the story meant: a question about the same experience, or her offer when the goal sells. Never a generic "follow for more".\n')
-    }
     // ⚖️ GOAL ARCS THAT DO THE JOB (owner plan B3, trial). Blind sets 1-3:
     // entertain scripts that entertained nobody, educate scripts that said
     // "I don't have a clean answer", hooks whose promise the body skipped.
-    if (trialOn && !fwClean) {
-      const ARCS: Record<string, string> = {
-        entertain: 'ENTERTAIN: setup in one line → one real moment of hers with a twist, contrast or surprise → her reaction or the punchline → a light close. No lesson, no pitch, no "here is what I learned".',
-        educate: 'EDUCATE: the mistake people make → her ONE concrete step or know-how (from her material) → why it works → a one-line takeaway. Never "I do not have a clean answer" in a teaching video.',
-        sell: 'SELL: the problem in her words → what the product is (her facts only) → one proof she gave (a customer line or her own result) → the offer exactly as she states it → one direct ask.',
-        leads: 'LEADS: the viewer\'s stuck point → what she does about it → exactly what the offer covers → how to reach her (only a route she confirmed).',
-        conversations: 'CONVERSATIONS: one sharp take of hers → why she holds it → a closing question with two real sides.',
-        personal_brand: 'PERSONAL BRAND: one story told once in her words → what it taught her → a bridge to the viewer → a question about the same experience.',
-      }
-      const arc = ARCS[String(intent.goal ?? body.goal ?? '')]
-      if (arc) knowledgeParts.push(`\nTHE ARC FOR THIS GOAL (each beat has one job):\n${arc}\n- The hook's promise is delivered by the third line at the latest, in plain words.\n- If her material is thin for a beat, make the script SHORTER rather than filling the beat with a line anyone could say.\n`)
-    }
     const knowledgeBlock = knowledgeParts.join('\n')
     // ⚠️ THE SHAPE BLOCK, COMPUTED HERE AND ABSENT BY DEFAULT. Two independent
     // reasons to emit nothing, and both are silence rather than a hedge: the
@@ -11617,21 +11418,13 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     })
     const typedCta = herCtaPick ? herCtaPick.text.slice(0, 240) : ''
     console.log(JSON.stringify({ event: 'her_cta_picked', goal: String(intent.goal ?? body.goal ?? ''), job: herCtaPick?.job ?? null, typed_is_cta: looksLikeCta(brief.defaultCta) }))
-    const ctaWordingLine = typedCta && !fwClean
-      ? `\n- THE CREATOR'S OWN CALL TO ACTION: "${typedCta}". Use their wording for the closing ask unless this video may not carry a commercial ask at all, in which case ask for engagement instead. Do NOT paraphrase it into something smoother — it is theirs. If it does not fit this video's goal (a buy ask on a leads video, or no product on a sell video), the goal's CTA rule wins.`
-      : ''
+    const ctaWordingLine = ''
     // ⚠️ ITEM 4: SELL AND GET-LEADS USED TO SHARE THIS ONE LINE ("a purchase or
     // signup CTA is appropriate"), and shipped the same ending (d0efa4b4/8ce1290d
     // sell, 81cfb5ba leads: "Try one on your dog and tag us in the photo"). CTO
     // decision: keep both, differentiate structurally — leads is a
     // direct-contact ask and never a buy.
-    const ctaIntentLine = fwClean ? '' : sellIntent && intent.goal === 'leads'
-      ? '\n- CTA INTENT: GET LEADS. The call to action is a DIRECT-CONTACT ask — DM me, send me a message, comment a keyword, book a call, or the link to enquire. NEVER a buy, shop or order CTA.'
-      : sellIntent
-      ? '\n- CTA INTENT: this creator\'s goal is commercial and they have a commercial tie to what is being promoted, so a purchase CTA that names the product is appropriate here.'
-      : commercialCta === 'forbidden' && goalWantsSale
-        ? '\n- CTA INTENT: NO COMMERCIAL CTA. The creator has no commercial tie to this thing — they do not own it, earn from it, and are not paid to feature it — so there is nothing here they may ask the viewer to buy or sign up for, whatever the stated goal. The call to action is engagement: follow, save, share, or a question worth answering.'
-        : '\n- CTA INTENT: NOT a selling video. Do NOT write a purchase, signup, pre-order, "link in bio to buy", merch or course CTA — even if the creator owns something and even if the reference ends on one. The call to action is engagement: follow, save, share, or a question worth answering.'
+    const ctaIntentLine = ''
 
     // WHAT MAY BE SAID ABOUT IT, as opposed to what may be ASKED of the viewer.
     const claimLines: string[] = []
@@ -12122,12 +11915,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
             ? ` AND IT IS A PAID RELATIONSHIP, so the script must say so plainly and early, in its own words, before the halfway point.`
             : '')
       }
-    }
-    // ⚖️ ROUND 2, PART 3: with a product in play, the purpose picks the shape.
-    {
-      const shapeKey = (ownedEntity || mentionLine) && typeof videoGoal === 'string'
-        ? PURPOSE_SHAPE_BY_GOAL_INLINE[videoGoal] : undefined
-      if (shapeKey && !fwClean) mentionLine += `\n- ${PURPOSE_SHAPE_INLINE[shapeKey]}`
     }
     const showLineBase = !ownedEntity || !sceneGuidance
       ? ''
@@ -12639,7 +12426,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       // FINAL_WRITER: the beat plan decides what is said (rotation is done at the
       // story choice), so no "do not use these" list is sent: it also named planned
       // lines (a product fact, the offer). Her last openings are still listed.
-      recentlySaidBlock = renderRecentlySaid(fwClean ? [] : said, hooksBefore, { strict: trialOn })
+      recentlySaidBlock = renderRecentlySaid([], hooksBefore, { strict: trialOn })
       console.log(JSON.stringify({ event: 'recently_said', scripts: texts.length, repeated: said.length }))
     } catch { /* thinner, never wronger */ }
     console.log(JSON.stringify({ event: 'knowledge_route', mode: knowledgeMode, row: knowledgeRoute.row, gaps: knowledgeRoute.gaps, slots: knowledgeRoute.slots.map((x) => `${x.role}:${x.source ?? '-'}`) }))
@@ -12650,16 +12437,10 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
 - Audience pain (the problem they feel): ${pain ? `${pain}${prov('audiencePain')}` : 'NONE STORED. ⚠️ Do NOT invent her audience\'s pain, a statistic about them, or a claim about what they feel (owner fabrication audit 2026-10-01). Speak only to the problem this video\'s own topic solves, in general words.'}
 - Dream outcome (what they want): ${dream ? `${dream}${prov('dreamOutcome')}` : 'NONE STORED. ⚠️ Do NOT invent an outcome her viewers get or a result she has delivered. Pay off only what this video itself shows or teaches.'}
 - Product or offer the CTA should point at: ${offer}${prov('offer')}${promotesLine}${ownershipLine}${showLine}${ctaIntentLine}${ctaWordingLine}${claimRulesBlock}${doNotUseBlock}${referenceUseBlock}${workKindLine}${mentionLine}${productStanceLine}${evidenceBlock}${packagingBlock}${communityBlock}${knowledgeBlock}${lessonsBlock}${draftedBlock}${shapeSection}${writerLoopCarriesVoice ? '' : voiceCardBlock}
-- Goal: ${goal}${fwClean ? '' : `${objectiveContract ? `\n- ${objectiveContract}` : ''}${pickedAngleLine ? `\n- ${pickedAngleLine}` : ''}
-- ${arcPrompt(videoArc, !!ownedEntity).split('\n').join('\n  ')}
-- ${knowledgeBoard.split('\n').join('\n  ')}`}${recentlySaidBlock ? `\n- ${recentlySaidBlock.split('\n').join('\n  ')}` : ''}${reference_url && !fwClean ? `
-  REFERENCE MODE (owner blueprint 2026-10-03, Part 3.1): the reference's own shape comes first. Measure how much of it leans into story, opinion or value before its subject or product appears, and keep THAT ratio in her version; the shape above is used only where the reference gives no signal.` : ''}
+- Goal: ${goal}${recentlySaidBlock ? `\n- ${recentlySaidBlock.split('\n').join('\n  ')}` : ''}
 - Tone and voice: ${tone}
 - Editing style: ${editing}${vp ? `
-- Pacing: ${vp.pacing ?? 'fast'}${fwClean ? '' : `
-- Hook formula (A FILL-IN TEMPLATE, NOT A LINE TO COPY): ${vp.hook_style ?? ''}${hookFormulaRule}
-- Hook patterns (distinct opener moves — use a DIFFERENT one per hook): ${hookPatternsLine}`}${creatorTypeBlock && !fwClean ? `
-- ${creatorTypeBlock.split('\n').join('\n  ')}` : ''}${nichePackGuide ? `
+- Pacing: ${vp.pacing ?? 'fast'}${nichePackGuide ? `
 - ${nichePackGuide.split('\n').join('\n  ')}` : ''}
 - Their video FORMATS (their real playbook — adapt ONE of these to the reference for the concept.premise): ${formatsLine}
 - Their TITLE style (follow this shape for the packaging.titles): ${titleStyleLine}
@@ -12708,11 +12489,9 @@ ${defaultRegisterCard}` : ''}${signaturePhrasesLine ? `
         // invented past events ("When the city knocked…"). Say so explicitly.
         const noStorySupplied = trialOn && !noteHasMoment
           && !provenanceSupply.some((k) => STORY_KINDS.has(String(k.kind ?? '')))
-        const momentInstruction = noteHasMoment && !fwClean
-          ? '\n\nHER MOMENT FOR THIS VIDEO: the creator\'s note above contains a moment she lived, in her own words. Tell THAT moment as the script\'s one story (setup, what went wrong or surprised her, what she did, how it ended), keeping her wording. Do not swap in a different stored story; a stored fact may only support it. Add nothing to it that she did not say.'
-          : noStorySupplied
-            ? '\n\nNo personal story was given for this video. Do not narrate any specific past event, visit, conversation or result as if it happened. Never write a first-person origin or founding story (how, when or why she built, started, founded or made the business or product, how long it took, who helped) unless one of her items says it. Speak in general terms, give her known facts, or ask the viewer.'
-            : ''
+        const momentInstruction = noStorySupplied
+          ? '\n\nNo personal story was given for this video. Do not narrate any specific past event, visit, conversation or result as if it happened. Never write a first-person origin or founding story (how, when or why she built, started, founded or made the business or product, how long it took, who helped) unless one of her items says it. Speak in general terms, give her known facts, or ask the viewer.'
+          : ''
         // ⚠️ FIX 12 (Wave 4). SAME `creatorHasExperience` READ, DIFFERENT
         // QUESTION: `premiseInstruction` above asks whether the REFERENCE's own
         // premise demands narrator experience; this asks whether the CREATOR's
@@ -13182,13 +12961,13 @@ ${fenced('reference shape', renderShapeDigest(referenceShapeDigest(ref.text)))}
 - Transcript excerpt (${referenceVerbatimChars} of ${(ref.text ?? '').length} characters, because of that choice):
 ${fenced('reference transcript', referenceVerbatimChars > 0 ? clip(ref.text ?? '', referenceVerbatimChars) : '(withheld at this setting — work from the measured shape above)')}
 - Creator's angle/note:
-${fenced("creator's note", reference_note || '(none provided)')}${premiseInstruction ? `\n\n${premiseInstruction}` : ''}${momentInstruction}${recurrenceInstruction}${subjectSourceInstruction ? `\n\n${subjectSourceInstruction}` : ''}${renderDesiredFormatsInline(briefListInline(briefRaw, 'desiredFormats'), briefTextInline(briefRaw, 'formatExploration'))}${renderOnCameraInline(briefTextInline(briefRaw, 'onCamera'))}${oldBrief(renderVideoIntentInline(intent))}${containerBlock}${ownVisualBlock}${vocabBlock}${brainBlock}${grainBlock}${PACING_RULE}${availabilityBlock}${productModeBlock}
+${fenced("creator's note", reference_note || '(none provided)')}${premiseInstruction ? `\n\n${premiseInstruction}` : ''}${momentInstruction}${recurrenceInstruction}${subjectSourceInstruction ? `\n\n${subjectSourceInstruction}` : ''}${renderDesiredFormatsInline(briefListInline(briefRaw, 'desiredFormats'), briefTextInline(briefRaw, 'formatExploration'))}${renderOnCameraInline(briefTextInline(briefRaw, 'onCamera'))}${containerBlock}${ownVisualBlock}${vocabBlock}${brainBlock}${grainBlock}${PACING_RULE}${availabilityBlock}${productModeBlock}
 
 ${decompositionInstruction}`
         : `REFERENCE
 - URL: ${reference_url}
 - Creator's angle/note:
-${fenced("creator's note", reference_note || '(none provided)')}${premiseInstruction ? `\n\n${premiseInstruction}` : ''}${momentInstruction}${recurrenceInstruction}${subjectSourceInstruction ? `\n\n${subjectSourceInstruction}` : ''}${renderDesiredFormatsInline(briefListInline(briefRaw, 'desiredFormats'), briefTextInline(briefRaw, 'formatExploration'))}${renderOnCameraInline(briefTextInline(briefRaw, 'onCamera'))}${oldBrief(renderVideoIntentInline(intent))}${containerBlock}${ownVisualBlock}${vocabBlock}${brainBlock}${grainBlock}${PACING_RULE}${availabilityBlock}${productModeBlock}
+${fenced("creator's note", reference_note || '(none provided)')}${premiseInstruction ? `\n\n${premiseInstruction}` : ''}${momentInstruction}${recurrenceInstruction}${subjectSourceInstruction ? `\n\n${subjectSourceInstruction}` : ''}${renderDesiredFormatsInline(briefListInline(briefRaw, 'desiredFormats'), briefTextInline(briefRaw, 'formatExploration'))}${renderOnCameraInline(briefTextInline(briefRaw, 'onCamera'))}${containerBlock}${ownVisualBlock}${vocabBlock}${brainBlock}${grainBlock}${PACING_RULE}${availabilityBlock}${productModeBlock}
 
 ${decompositionInstruction}`
 
@@ -13380,8 +13159,8 @@ ${fenced('claims this creator may NOT make', forbidden)}
     // The software default rides the stored-default rung; say why it is short,
     // never that it is her usual length (she has not made it before).
     const durationBrief_ = softwareTargetSec != null && body.target_seconds == null
-      ? durationBriefInline(body.target_seconds, softwareTargetSec, factsOnlyNow() ? null : availableBeats).replace('it is the length they usually make', 'short videos work best for showing software')
-      : durationBriefInline(body.target_seconds, softwareTargetSec, factsOnlyNow() ? null : availableBeats)
+      ? durationBriefInline(body.target_seconds, softwareTargetSec, null).replace('it is the length they usually make', 'short videos work best for showing software')
+      : durationBriefInline(body.target_seconds, softwareTargetSec, null)
     // PANEL-7 LENGTH (trial; kill LENGTH_BUDGET=false): the profile's word budget, as a number.
     const budgetLine = trialOn && Deno.env.get('LENGTH_BUDGET') !== 'false'
       ? budgetPromptLine(DURATION_PROFILES[profileForSeconds(body.target_seconds, softwareTargetSec != null)].words) : ''
@@ -13391,7 +13170,6 @@ ${fenced('claims this creator may NOT make', forbidden)}
     // the repair cannot disagree about what a leads or a sell CTA is.
     const goalRules = [
       rebuttalPromptRule(intent.goal, intent.focus),
-      fwClean ? '' : ctaGoalPromptRule(intent.goal, ctaOfferName, ctaPriceConfirmed),
     ].filter((r) => r !== '')
     const goalRulesLine = goalRules.length ? `${goalRules.map((r) => `- ${r}`).join('\n')}\n` : ''
     const positionBlock = position
@@ -13464,19 +13242,9 @@ This is the video's position. Every field below must serve it. If the reference'
         })
       } catch { return [] }
     })() : []
-    if (templateChoices.length && !fwClean) {
-      templatePlan = templateChoices[0]!
-      templateProfile = pickTemplateProfile(templatePlan.template, body.target_seconds, softwareTargetSec != null)
-    }
     // DURATION FROM MATERIAL: a template may not stretch the script past what
     // her material fills. The first eligible template that allows the chosen
     // profile (or a shorter one) is used; when none does, no template.
-    if (durationChoice && templateChoices.length && !fwClean) {
-      const fit = templateChoices.map((p) => ({ p, prof: fitProfile(p.template.duration_profiles, durationChoice!.chosen) })).find((x) => x.prof !== null)
-      templatePlan = fit ? fit.p : null
-      if (fit) templateProfile = fit.prof!
-      durationChoice = { ...durationChoice, reason: `${durationChoice.reason}${fit ? `; template ${fit.p.template.id} at ${fit.prof}` : '; no eligible template allows it, so no template'}` }
-    }
     // ── PLANNER SPINE (trial only) — BEGIN ──
     // One spine per script, built only from ledger items or her request words; every beat serves it.
     let spinePlan: SpinePlan | null = null
@@ -13492,7 +13260,7 @@ This is the video's position. Every field below must serve it. If the reference'
     }
     // FINAL_WRITER: the beat plan is the only plan. No spine in the brief, and so
     // no spine fill or spine record on a script that was never given one.
-    if (fwClean) spinePlan = null
+    spinePlan = null
     let spineBeats: SpineBeats | null = null
     if (newOn('spine') && spinePlan) {
       try {
@@ -13510,10 +13278,9 @@ This is the video's position. Every field below must serve it. If the reference'
     // ── HOOK ENGINE (A5, trial only) — candidates ride the existing writer call ──
     let hookCandidateBlock = ''
     // Plan v5.4 §20 (trial; kill HOOK_BARE_FACT_GEN=false): the writer is not asked for bare-fact hooks.
-    if (newOn('hook_engine') && !fwClean) { try { hookCandidateBlock = renderHookCandidateRule(templateLedger, { noBareFact: trialOn && Deno.env.get('HOOK_BARE_FACT_GEN') !== 'false' }) } catch { hookCandidateBlock = '' } }
     // Trial: the hook moves without their example lines (panel-current-5: the
     // examples' numbers and first-person events were copied as claims).
-    const familyHookRulePlain = oldBrief(renderFamilyHookRule(family, trialOn ? { examples: false } : {}))
+    const familyHookRulePlain = ''
     // ⚠️ panel-current-5: the template retry dropped the hook-candidate block with
     // the template block, so every fallback script returned candidates with no
     // shape id, 0 passing hooks and an empty pick. The retry drops ONLY the
@@ -13529,7 +13296,7 @@ This is the video's position. Every field below must serve it. If the reference'
     // every account, 'off' = nobody. Logs: counts only.
     const writerLoopBlock = writerLoopOn(writerLoopFlag, trialOn, user.id) ? (() => {
       try {
-        const uncapped = factsOnlyNow()
+        const uncapped = true
         const answers = answersForThisVideo((body as { mn_answers?: unknown }).mn_answers, body.readiness_answers, { uncapped })
         const pillars = pillarsFrom(brief, { uncapped })
         const pr = (vp ?? {}) as { style_note?: unknown; samples?: unknown; voice_samples?: unknown }
@@ -13538,8 +13305,8 @@ This is the video's position. Every field below must serve it. If the reference'
           uncapped,
           // FINAL_WRITER: her answers are planned beats and her audience's themes are
           // in LAYER 3; the beat plan sets the order, so no house structure.
-          answers, pillars, painThemes: loopPainThemes, profile: loopProfileForSeconds(lengthTarget ?? body.target_seconds),
-          ...(fwClean ? { answers: [], painThemes: [], noStructure: true } : {}),
+          pillars, profile: loopProfileForSeconds(lengthTarget ?? body.target_seconds),
+          answers: [], painThemes: [], noStructure: true,
           voice: { cardBlock: voiceCard ? voiceCardBrief(voiceCard) : null, styleNote: typeof pr.style_note === 'string' ? pr.style_note : null, sampleLines },
         })
         console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_loop', answers: answers.length, pillars: pillars.length, pains: loopPainThemes.length, voice_card: !!voiceCard, samples: sampleLines.length }))
@@ -13563,80 +13330,66 @@ This is the video's position. Every field below must serve it. If the reference'
     // storytelling = her own lines and style note (wording only); background =
     // niche, audience, pillars, pains and outside items (angle only).
     let factsOnlyBlock = ''
-    if (factsOnlyNow()) {
+    try {
+      const pid = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
+      const ledgerFO = nuL(buildInventionLedger({
+        knowledge: provenanceSupply,
+        answers: { ...((body as { mn_answers?: Record<string, unknown> }).mn_answers ?? {}), ...(answers ?? {}), ...(body.readiness_answers ?? {}) },
+        note: reference_note,
+        products: (libraryRows ?? []) as Array<{ id?: unknown; name?: unknown; offer?: unknown; knowledge?: unknown }>,
+        targetProductId: pid, offer: typeof readyOffer === 'string' ? readyOffer : '',
+        outside: boardMaterial.map((m, n) => ({ id: m.id ?? `${m.kind}:${n}`, kind: m.kind, text: m.text })), now: Date.now(),
+      }))
+      foItems = writerItems(ledgerFO)
+      const pr = (vp ?? {}) as { style_note?: unknown; samples?: unknown; voice_samples?: unknown; niche?: unknown; audience?: unknown }
+      foStyle = styleItems([
+        ...(typeof pr.style_note === 'string' ? [`Her style note: ${pr.style_note}`] : []),
+        ...sampleLinesFrom(pr.samples, pr.voice_samples ?? (dna as { voice_samples?: unknown } | null)?.voice_samples, Infinity),
+      ])
+      foBackground = backgroundItems([
+        ...(typeof pr.niche === 'string' && pr.niche.trim() ? [`Her niche: ${pr.niche}`] : []),
+        ...(typeof pr.audience === 'string' && pr.audience.trim() ? [`Her audience: ${pr.audience}`] : []),
+        ...pillarsFrom(brief, { uncapped: true }).map((p) => `Her content pillar: ${p}`),
+        ...loopPainThemes.map((t) => `Her audience says (outside research, never her experience): ${t}`),
+      ], foItems.filter((it) => it.layer === 'background').length + 1)
+      // FINAL_WRITER: emphasis, not exclusion. Her other stories are shown as
+      // context; another product's facts stay out of a one-product script.
+      // (The checks below still read the full `foItems`.)
+      // The beat plan: the content, from her own words, to the word budget of
+      // the requested length (the old writer's profile budget; no "write N and STOP").
+      const band = checkWordBand([], profileForSeconds(body.target_seconds, softwareTargetSec != null))
+      const fwProductsP = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim())
+      // PLAN ONCE: the plan counted at the question step is the plan that is written. It is rebuilt here only when
+      // that step did not run for this request, or one of its lines is not in the material the writer is handed.
+      const fwGapPlanOk = !!fwGapPlan && fwGapPlan.beats.every((b) => b.role === 'cta' || foItems.some((it) => it.id === b.source))
+      if (fwGapPlan && !fwGapPlanOk) fwFallback('plan_rebuilt', { plan_beats: fwGapPlan.beats.length })
+      fwPlan = fwGapPlanOk ? fwGapPlan : buildBeatPlan(foItems, { format: fwFormat, reference: fwReference, allowRepeats: fwAllowRepeats, anyTopic: fwOffTopic, sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, products: fwProductsP, budget: { words: band.budget, min: band.min, max: band.max }, productFactsOnly: fwFrom === 'product_facts', noOffer: productSoldOut || brief.promotes === 'review_only', goal: typeof body.goal === 'string' ? body.goal : null, recentLines: fwRecentLines })
       try {
-        const pid = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
-        const ledgerFO = nuL(buildInventionLedger({
-          knowledge: provenanceSupply,
-          answers: { ...((body as { mn_answers?: Record<string, unknown> }).mn_answers ?? {}), ...(answers ?? {}), ...(body.readiness_answers ?? {}) },
-          note: reference_note,
-          products: (libraryRows ?? []) as Array<{ id?: unknown; name?: unknown; offer?: unknown; knowledge?: unknown }>,
-          targetProductId: pid, offer: typeof readyOffer === 'string' ? readyOffer : '',
-          outside: boardMaterial.map((m, n) => ({ id: m.id ?? `${m.kind}:${n}`, kind: m.kind, text: m.text })), now: Date.now(),
-        }))
-        foItems = writerItems(ledgerFO)
-        const pr = (vp ?? {}) as { style_note?: unknown; samples?: unknown; voice_samples?: unknown; niche?: unknown; audience?: unknown }
-        foStyle = styleItems([
-          ...(typeof pr.style_note === 'string' ? [`Her style note: ${pr.style_note}`] : []),
-          ...sampleLinesFrom(pr.samples, pr.voice_samples ?? (dna as { voice_samples?: unknown } | null)?.voice_samples, Infinity),
-        ])
-        foBackground = backgroundItems([
-          ...(typeof pr.niche === 'string' && pr.niche.trim() ? [`Her niche: ${pr.niche}`] : []),
-          ...(typeof pr.audience === 'string' && pr.audience.trim() ? [`Her audience: ${pr.audience}`] : []),
-          ...pillarsFrom(brief, { uncapped: true }).map((p) => `Her content pillar: ${p}`),
-          ...loopPainThemes.map((t) => `Her audience says (outside research, never her experience): ${t}`),
-        ], foItems.filter((it) => it.layer === 'background').length + 1)
-        // FINAL_WRITER: emphasis, not exclusion. Her other stories are shown as
-        // context; another product's facts stay out of a one-product script.
-        // (The checks below still read the full `foItems`.)
-        if (finalNow()) {
-          // The beat plan: the content, from her own words, to the word budget of
-          // the requested length (the old writer's profile budget; no "write N and STOP").
-          const band = checkWordBand([], profileForSeconds(body.target_seconds, softwareTargetSec != null))
-          const fwProductsP = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim())
-          // PLAN ONCE: the plan counted at the question step is the plan that is written. It is rebuilt here only when
-          // that step did not run for this request, or one of its lines is not in the material the writer is handed.
-          const fwGapPlanOk = !!fwGapPlan && fwGapPlan.beats.every((b) => b.role === 'cta' || foItems.some((it) => it.id === b.source))
-          if (fwGapPlan && !fwGapPlanOk) fwFallback('plan_rebuilt', { plan_beats: fwGapPlan.beats.length })
-          fwPlan = fwGapPlanOk ? fwGapPlan : buildBeatPlan(foItems, { format: fwFormat, reference: fwReference, allowRepeats: fwAllowRepeats, anyTopic: fwOffTopic, sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, products: fwProductsP, budget: { words: band.budget, min: band.min, max: band.max }, productFactsOnly: fwFrom === 'product_facts', noOffer: productSoldOut || brief.promotes === 'review_only', goal: typeof body.goal === 'string' ? body.goal : null, recentLines: fwRecentLines })
-          try {
-            const { data: lastGen } = await admin.from('generations').select('script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
-            const lastScript = ((lastGen ?? []) as Array<{ script?: unknown }>)[0]?.script
-            // Opening variety: the first spoken line of each of her last 5 scripts.
-            fwOpenings = ((lastGen ?? []) as Array<{ script?: unknown }>).map((g) => (Array.isArray(g.script) ? (g.script as Array<{ line?: unknown }>).map((b) => (typeof b?.line === 'string' ? b.line.trim() : '')).find((l) => l) ?? '' : '')).filter((l) => l)
-            fwRested = Array.isArray(lastScript) ? fillersIn((lastScript as Array<{ line?: unknown }>).map((b) => (typeof b?.line === 'string' ? b.line : '')).join(' ')) : []
-          } catch { /* a failed read rests nothing */ }
-        }
-        // The stories and the product the plan settled on are what the writer is shown.
-        const fwSelShown = finalNow() && fwPlan ? { ...fwSel, support: fwPlan.support, others: fwSel.others.filter((id) => id !== fwPlan!.support) } : fwSel
-        factsOnlyBlock = renderFactsOnlyBlock(finalNow() ? emphasise(foItems, fwSelShown, { targetProductId: fwPlan?.product ?? pid }) : foItems, foStyle, foBackground, fwClean ? { planned: true } : {})
-        if (finalNow() && !!fwPlan) {
-          const ansF = foItems.filter((it) => foAnswerIdsOf(body.readiness_answers).includes(it.id) && it.layer === 'fact')
-          const state = renderRequestState({ goal: typeof body.goal === 'string' ? body.goal : null, product: ownedEntity ? String((ownedEntity as { name?: unknown }).name ?? '') : null, angle: pickedAngle ? { kind: String(pickedAngle.kind ?? ''), gist: String(pickedAngle.gist ?? '') } : null, selectedCount: Array.isArray(body.use_knowledge_ids) ? body.use_knowledge_ids.length : 0, targetSeconds: typeof body.target_seconds === 'number' ? body.target_seconds : null, flow: fwFlow, answered: ansF.length })
-          const plan = renderBeatPlan(fwPlan)
-          factsOnlyBlock += `\n\n${state}${plan ? `\n\n${plan}` : ''}`
-          if (fwFrom === 'product_facts') factsOnlyBlock += '\nNo story of hers is on file for this request, and she skipped the story question: write from her product facts only. No personal story and no first-person event.'
-          console.log(JSON.stringify({ event: 'final_writer_plan', lead: !!fwSel.lead, support: !!fwPlan.support, link: fwSel.link, others: fwSel.others.length, flow: fwFlow, from: fwFrom, beats: fwPlan.beats.length, plan_words: fwPlan.words, budget: fwPlan.budget.words, product_switched: (fwPlan.product ?? null) !== (pid ?? null), request_unanswered: !!fwPlan.unanswered, rested_fillers: fwRested.length, recent_openings: fwOpenings.length }))
-        } else if (!fwClean) {
-          // proof fixes 1 and 6: name the one story and her answers for it.
-          const cp = foItems.find((it) => it.id === foChosenStoryId)
-          const ans = foItems.filter((it) => foAnswerIdsOf(body.readiness_answers).includes(it.id) && it.layer === 'fact')
-          // compare-3 proof fixes (owner, 27 Nov): the chosen story in full,
-          // her answers for it, and a target length; her product and general
-          // facts stay as supporting lines; nothing beyond her material.
-          if (cp) factsOnlyBlock += `\n\nTHE STORY OF THIS SCRIPT (${cp.ref}), in full: "${cp.text}"\nTell this one story, all of it: what happened, in the order it happened. No line may come from any other story of hers.`
-          if (ans.length) factsOnlyBlock += `\nHER ANSWER${ans.length > 1 ? 'S' : ''} FOR THIS STORY: ${ans.map((a) => `${a.ref} "${a.text}"`).join('; ')}. Use ${ans.length > 1 ? 'them' : 'it'} in the story, in her words, at the moment ${ans.length > 1 ? 'they belong' : 'it belongs'}.`
-          if (cp || ans.length) factsOnlyBlock += `\nLENGTH: about 70 to 90 spoken words in total. Write at least 6 beats. Reach it with her story told in full, her answers, and her product and general facts above as supporting lines (each with its source ref). Never add an event, number, feeling, result or claim that is not in her material.`
-        }
-        console.log(JSON.stringify({ event: 'facts_only_layers', ...layerCounts(foItems, foStyle, foBackground) }))
-      } catch (e) { console.warn('facts_only_layers_failed', String((e as Error)?.message ?? e).slice(0, 120)) }
-    }
+        const { data: lastGen } = await admin.from('generations').select('script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
+        const lastScript = ((lastGen ?? []) as Array<{ script?: unknown }>)[0]?.script
+        // Opening variety: the first spoken line of each of her last 5 scripts.
+        fwOpenings = ((lastGen ?? []) as Array<{ script?: unknown }>).map((g) => (Array.isArray(g.script) ? (g.script as Array<{ line?: unknown }>).map((b) => (typeof b?.line === 'string' ? b.line.trim() : '')).find((l) => l) ?? '' : '')).filter((l) => l)
+        fwRested = Array.isArray(lastScript) ? fillersIn((lastScript as Array<{ line?: unknown }>).map((b) => (typeof b?.line === 'string' ? b.line : '')).join(' ')) : []
+      } catch { /* a failed read rests nothing */ }
+      // The stories and the product the plan settled on are what the writer is shown.
+      const fwSelShown = fwPlan ? { ...fwSel, support: fwPlan.support, others: fwSel.others.filter((id) => id !== fwPlan!.support) } : fwSel
+      factsOnlyBlock = renderFactsOnlyBlock(emphasise(foItems, fwSelShown, { targetProductId: fwPlan?.product ?? pid }), foStyle, foBackground, { planned: true })
+      if (fwPlan) {
+        const ansF = foItems.filter((it) => foAnswerIdsOf(body.readiness_answers).includes(it.id) && it.layer === 'fact')
+        const state = renderRequestState({ goal: typeof body.goal === 'string' ? body.goal : null, product: ownedEntity ? String((ownedEntity as { name?: unknown }).name ?? '') : null, angle: pickedAngle ? { kind: String(pickedAngle.kind ?? ''), gist: String(pickedAngle.gist ?? '') } : null, selectedCount: Array.isArray(body.use_knowledge_ids) ? body.use_knowledge_ids.length : 0, targetSeconds: typeof body.target_seconds === 'number' ? body.target_seconds : null, flow: fwFlow, answered: ansF.length })
+        const plan = renderBeatPlan(fwPlan)
+        factsOnlyBlock += `\n\n${state}${plan ? `\n\n${plan}` : ''}`
+        if (fwFrom === 'product_facts') factsOnlyBlock += '\nNo story of hers is on file for this request, and she skipped the story question: write from her product facts only. No personal story and no first-person event.'
+        console.log(JSON.stringify({ event: 'final_writer_plan', lead: !!fwSel.lead, support: !!fwPlan.support, link: fwSel.link, others: fwSel.others.length, flow: fwFlow, from: fwFrom, beats: fwPlan.beats.length, plan_words: fwPlan.words, budget: fwPlan.budget.words, product_switched: (fwPlan.product ?? null) !== (pid ?? null), request_unanswered: !!fwPlan.unanswered, rested_fillers: fwRested.length, recent_openings: fwOpenings.length }))
+      }
+      console.log(JSON.stringify({ event: 'facts_only_layers', ...layerCounts(foItems, foStyle, foBackground) }))
+    } catch (e) { console.warn('facts_only_layers_failed', String((e as Error)?.message ?? e).slice(0, 120)) }
     // The writer's schema gains layer_tag + source_ids for this request only.
     factsOnlySchemaOn = factsOnlyBlock !== ''
     // FINAL_WRITER with a beat plan in the brief: the list below drops the old
     // length, shape and CTA rules (the retry brief too), and the reply format
     // has no minimum beat count.
-    const fwOn = finalNow() && !!fwPlan
+    const fwOn = !!fwPlan
     finalSchemaOn = fwOn && factsOnlySchemaOn
     const buildWriterBrief = (hookRule: string) => withRealisticContext(`${fenced('creator DNA (synthesized from scraped posts)', creatorDna)}
 
@@ -13710,9 +13463,9 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     const writerSystemOld = trialOn
       ? SYSTEM.replace(SHOT_TYPE_LINE_INLINE, CLOSE_UP_SHOT_RULE).replace(SHOT_LIST_LINE_INLINE, CLOSE_UP_SHOT_LIST_RULE)
       : SYSTEM
-    const writerSystem = fwClean ? finalWriterSystem(writerSystemOld) : writerSystemOld
+    const writerSystem = finalWriterSystem(writerSystemOld)
     // C8.54: no "write a different version" drafts on the final path (one plan, one script).
-    const draftCount = isHeartbeat && !fwClean ? Math.max(1, Math.min(3, Number((body as { drafts?: unknown }).drafts ?? 1) || 1)) : 1
+    const draftCount = 1
     let raw: string
     if (draftCount > 1) {
       const hookSources = knowledgeRoute?.hookSources ?? []
@@ -13770,7 +13523,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         let planBLines: Array<{ section: string; line: string; source_ids?: string[] }> = fwPlanLines ?? []
         if (!fwPlanLines) try {
           const tgt = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
-          const storyItem = storyFirstPick ?? (() => { const st = templateLedger.find((it) => it.origin === 'her_story' && it.first_party && it.text.trim()); return st ? { id: st.id, text: st.text } : null })()
+          const storyItem = (() => { const st = templateLedger.find((it) => it.origin === 'her_story' && it.first_party && it.text.trim()); return st ? { id: st.id, text: st.text } : null })()
           const inB = planBInputFromLedger(templateLedger, storyItem, tgt, templatePlan ? templateProfile : profileForSeconds(body.target_seconds, softwareTargetSec != null))
           if (templateLedger.length && planBEligible(inB)) planBLines = planBScript(assemblePlanB(inB).lines, storyItem?.text ?? null).script
         } catch { /* no Plan B: the general version */ }
@@ -15351,11 +15104,9 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         ].join('\n')
         const promo = removeUnbackedPromotions(reb.beats, confirmedPromoText)
         const last = promo.beats.length - 1
-        const afterPromo = promo.beats.map((b, i) => (!fwClean && promo.emptied.includes(i) && i === last
-          ? { ...b, line: fallbackCta(intent.goal, ctaOfferName || null) }
-          : b))
+        const afterPromo = promo.beats.map((b, i) => b)
         // FINAL_WRITER: the call to action is the planned one, word for word, or none (sold out, review only). No repair writes one.
-        const cta = fwClean ? { beats: afterPromo, index: -1, before: 'ok' as ReturnType<typeof repairCtaForGoal>['before'], replaced: false, line: null } : repairCtaForGoal(afterPromo, intent.goal, ctaOfferName, ctaConfirmedPrice)
+        const cta = { beats: afterPromo, index: -1, before: 'ok' as ReturnType<typeof repairCtaForGoal>['before'], replaced: false, line: null }
         cta.beats.forEach((b, i) => {
           if (beatsNow[i] && beatsNow[i]!.line !== b.line) beatsNow[i]!.line = b.line
         })
@@ -17698,20 +17449,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         // $65 Includes: …") was pasted in as the spoken close. Only an offer
         // written as one spoken sentence is rewritten into the close.
         const offerIsSentence = offerIsSpeakable(offerText)
-        // FINAL_WRITER: the offer is said exactly as it is on file (the plan's own call to action); it is never rewritten into "Name: offer".
-        if ((goalNow === 'sell' || goalNow === 'leads') && pName && offerIsSentence && offerText.split(/\s+/).length >= 4 && !fwClean) {
-          const lastIdx = beats.map((b, i) => (typeof b.line === 'string' && b.line.trim() ? i : -1)).filter((i) => i >= 0).at(-1)
-          if (lastIdx !== undefined && !beats.some((b) => closeDescribesOffer(b.line, pName, offerText))) {
-            const her = pickHerCta(goalNow, { typed: brief.defaultCta, recurring: heardCtasWithoutCommercialTerms((vp as Record<string, unknown>)?.recurring_ctas), topic: pName })?.text ?? ''
-            // ⚠️ panel-current-3 (4 of 17): "…link in bio. Send me a message if
-            // you want it." A link-in-bio offer (or a pointer already said in
-            // another beat) gets no second ask; the two are exclusive.
-            const how = closeAsk(offerText, her && !isHedgedCta(her) ? her : 'Send me a message if you want it.',
-              beats.filter((_, i) => i !== lastIdx).map((b) => b.line))
-            beats[lastIdx] = { ...beats[lastIdx], line: offerClose(pName, offerText, how) }
-            offerFixed = true
-          }
-        }
         if (hedged || offerFixed) console.log(JSON.stringify({ event: 'close_fixed', hedged, offer_described: offerFixed }))
       }
       // ⚖️ BLIND SET 1 LEFTOVERS (owner 2026-10-05; trial first): an empty
@@ -18105,25 +17842,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     if (trialOn && blueprint && typeof blueprint === 'object') {
       const bpw = blueprint as Record<string, unknown>
       try {
-        // FACTS_ONLY_WRITER: no fixed word budget; nothing is added to hit a count.
-        if (Array.isArray(bpw.script) && !factsOnlyNow()) {
-          const targetId = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
-          const ledgerForBudget = templateLedger.length ? templateLedger : nuL(buildInventionLedger({
-            knowledge: provenanceSupply, answers: { ...(answers ?? {}), ...(body.readiness_answers ?? {}) }, note: reference_note,
-            products: (libraryRows ?? []) as Array<{ id?: unknown; name?: unknown; offer?: unknown; knowledge?: unknown }>,
-            targetProductId: targetId, offer: typeof readyOffer === 'string' ? readyOffer : '', outside: [], now: Date.now(),
-          }))
-          const profile = templatePlan ? templateProfile : profileForSeconds(body.target_seconds, softwareTargetSec != null)
-          // PANEL-7 (trial; kill LENGTH_REFILL=false): an item spanning lines is
-          // offered line by line instead of refused whole (short_no_material on 4 of 8 Standard).
-          const wb = enforceWordBudget(bpw.script as Array<Record<string, unknown>>, profile, ledgerForBudget, targetId, { units: Deno.env.get('LENGTH_REFILL') !== 'false', relevance: relevantRefillCtx() })
-          bpw.script = wb.script
-          bpw.word_budget = wb.record
-          panel7Budget = wb.record.budget
-          console.log(JSON.stringify({ event: 'word_budget_enforced', ...wb.record, added: wb.record.added.length }))
-        }
-      } catch { /* the budget never fails a build */ }
-      try {
         if (Array.isArray(bpw.script)) {
           const qc = capQuestions(bpw.script as Array<{ line?: unknown }>)
           bpw.script = qc.beats
@@ -18131,18 +17849,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           if (qc.repaired) console.log(JSON.stringify({ event: 'questions_capped', ...bpw.question_cap }))
         }
       } catch { /* the cap never fails a build */ }
-      // STORY FIRST (owner, panel-current-5): her named story is in the script
-      // word for word, once, with its key facts; recorded with its id.
-      if (storyFirstOn && storyFirstPick) {
-        try {
-          if (Array.isArray(bpw.script)) {
-            const sf = enforceStoryFirst(bpw.script as Array<Record<string, unknown>>, storyFirstPick.text)
-            bpw.script = sf.script
-            bpw.story_used = { id: storyFirstPick.id, ...sf.record }
-            console.log(JSON.stringify({ event: 'story_used', id: storyFirstPick.id, ...sf.record }))
-          }
-        } catch { /* the story check never fails a build */ }
-      }
       if (durationChoice) bpw.duration_choice = durationChoice
       // ⚖️ DETERMINISTIC WRITER GUARDS (panel-current-5, trial only). Drop-only:
       // scaffolding, unbacked first-person habits/team facts, scarcity with no
@@ -18218,84 +17924,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     if (blueprint && typeof blueprint === 'object') {
       const bph = blueprint as Record<string, unknown>
       // FINAL_WRITER: the hook options are built in code from the plan (buildHooks); the engine does not run.
-      if (newOn('hook_engine') && !fwClean) {
-        try {
-          const raw = Array.isArray(bph.hook_candidates) ? (bph.hook_candidates as HookCandidateInput[]) : []
-          // #1272: the trial scorer and the story-open / fact-open candidates.
-          const engineTarget = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
-          const engine = runHookEngine(raw, templateLedger, {
-            trial: trialOn,
-            // Plan v5.3 §19 (trial; kills HOOK_BARE_FACT=false, HOOK_CLAIM_CHECK=false).
-            noBareFact: trialOn && Deno.env.get('HOOK_BARE_FACT') !== 'false',
-            claimCheck: trialOn && Deno.env.get('HOOK_CLAIM_CHECK') !== 'false',
-            // Plan v5.4 §20 (trial; kill HOOK_BARE_FACT_GEN=false): bare-fact hooks are never candidates.
-            noBareFactGen: trialOn && Deno.env.get('HOOK_BARE_FACT_GEN') !== 'false',
-            // Targeted flags v2 (trial; kill HOOK_CLAIM_GATE=false): candidates the targeted-flag patterns catch are dropped before the pick.
-            claimGate: trialOn && Deno.env.get('HOOK_CLAIM_GATE') !== 'false',
-            request: [String(videoGoal ?? body.goal ?? ''), typeof reference_note === 'string' ? reference_note : ''].filter(Boolean).join(' '),
-            products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).filter((p) => p?.id).map((p) => ({ id: String(p.id), name: String(p.name ?? '') })),
-            targetProductId: engineTarget,
-          })
-          bph.hook_candidates = engine.record
-          bph.hook_pick = engine.pick
-          // ⚠️ panel-current-5: the pick was recorded and never shipped. The
-          // picked hooks (guarded like every other line) now lead hook_options
-          // and open script line 1; the record keeps ids and counts only.
-          try {
-            const gp = writerGuardScript({ script: [], hook_options: engine.pick.hooks, ledger: templateLedger,
-              targetProductId: (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null })
-            const okPick = new Set(gp.hook_options)
-            const pickedIdx = engine.pick.hooks.map((h, i) => (okPick.has(h) ? i : -1)).filter((i) => i >= 0)
-            const ap = applyHookPick({
-              script: Array.isArray(bph.script) ? bph.script as Array<Record<string, unknown>> : [],
-              hook_options: Array.isArray(bph.hook_options) ? bph.hook_options as unknown[] : [],
-              hook_moves: Array.isArray(bph.hook_moves) ? bph.hook_moves as unknown[] : null,
-              picked: pickedIdx.map((i) => engine.pick.hooks[i]!),
-              picked_moves: pickedIdx.map((i) => hookShape(engine.pick.shapes[i] ?? '')?.moves[0] ?? null),
-            })
-            if (ap.applied) {
-              bph.script = ap.script
-              bph.hook_options = ap.hook_options
-              if (ap.hook_moves) bph.hook_moves = ap.hook_moves
-            }
-            bph.hook_pick_shipped = { applied: ap.applied, picked: engine.pick.hooks.length, shipped: pickedIdx.length }
-            // ⚠️ PANEL-6 (#9, #17): a pick the writer guard dropped stayed in
-            // hook_pick and never reached hook_options. Trial: the record keeps
-            // only picks that shipped, and those lead hook_options once each.
-            if (trialOn) {
-              const rp = reconcileHookPick({ hook_options: bph.hook_options, hook_moves: bph.hook_moves, hook_pick: {
-                ...engine.pick, indices: pickedIdx.map((i) => engine.pick.indices[i]), shapes: pickedIdx.map((i) => engine.pick.shapes[i]),
-                scores: pickedIdx.map((i) => engine.pick.scores[i]), hooks: pickedIdx.map((i) => engine.pick.hooks[i]) } })
-              if (rp) {
-                bph.hook_options = rp.hook_options
-                bph.hook_pick = rp.hook_pick
-                if (rp.hook_moves) bph.hook_moves = rp.hook_moves
-                // PANEL-7 (#12, #19, #20): shipped counts the picks recorded, never more.
-                bph.hook_pick_shipped = { applied: ap.applied, picked: engine.pick.hooks.length, shipped: rp.hook_pick.hooks.length }
-              }
-            }
-          } catch { /* shipping the pick never fails a build */ }
-          // Title inherits the hook (A6): deterministic promise check; rewrite from the hook or flag. No text logged.
-          try {
-            const pk = bph.packaging as { titles?: unknown[] } | undefined
-            const pickedHook = engine.pick.hooks[0]
-            if (pk && Array.isArray(pk.titles) && pk.titles.length) {
-              const tp = enforceTitlePromise(pk.titles, pickedHook)
-              pk.titles = tp.titles
-              bph.title_promise_match = tp.record
-              console.log(JSON.stringify({ event: 'title_promise', match: tp.record.match, action: tp.record.action, reasons: tp.record.reasons }))
-            }
-          } catch { /* the title check never fails a build */ }
-          console.log(JSON.stringify({
-            event: 'hook_engine', eligible: engine.record.eligible_shapes.length, requested: engine.record.requested,
-            received: engine.record.received, passed: engine.record.passed, failed: engine.record.failed,
-            picked_shapes: engine.pick.shapes, picked_scores: engine.pick.scores,
-          }))
-        } catch { delete bph.hook_candidates /* the hook engine never fails a build */ }
-      } else {
-        // Real creators are unchanged: never keep a field they were not asked for.
-        delete bph.hook_candidates
-      }
     }
     // ── HOOK ENGINE — END ──
     // ⚖️ THE LAST CHECK ON SPOKEN TEXT (trial only, panel-6). Deterministic: any
@@ -18322,7 +17950,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         const bpd = blueprint as Record<string, unknown>
         if (Array.isArray(bpd.script)) {
           // Her named story ships word for word: never deleted as a repeat (#22).
-          const protect = storyFirstPick ? [storyFirstPick.text] : []
+          const protect: string[] = []
           const dd = dedupeSpokenLines(bpd.script as Array<{ line?: unknown }>, protect)
           // Panel-current-9: 3 of 3 SCRIPT_EMPTIED rescues were this de-dup taking
           // a 3-beat script to 2. A de-dup never takes a script under the floor.
@@ -18343,7 +17971,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       try {
         const bpd = blueprint as Record<string, unknown>
         if (Array.isArray(bpd.script)) {
-          const protect = storyFirstPick ? [storyFirstPick.text] : []
+          const protect: string[] = []
           const sd = dedupByStoryItem(bpd.script as Array<{ line?: unknown }>, templateLedger, protect)
           const sdHeld = sd.record.dropped > 0 && holdSpokenFloor(bpd.script as Array<{ line?: unknown }>, sd.script).held
           if (sdHeld) console.log(JSON.stringify({ event: 'story_dedup_held', would_remove: sd.record.dropped }))
@@ -18374,19 +18002,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     if (refillArm() && blueprint && typeof blueprint === 'object') (blueprint as Record<string, unknown>).refill_arm = refillArm()
     // The quality profile in effect (test accounts only): profile name and lever names, no text.
     if (qualityProfile() && blueprint && typeof blueprint === 'object') (blueprint as Record<string, unknown>).quality_profile = qualityLevers(qualityProfile()!, Object.fromEntries((['REFILL_V2', 'SPINE_COMPLETE', 'POLISH_REORDER', 'BEST_OF_N_JUDGE', 'HOOK_GATE_V2', 'POLISH_CHECK_V2', 'VOICE_BARE_LINES', 'QUALITY_CONTROLLER'] as QualityLever[]).map((l) => [l, Deno.env.get(l)])))
-    // QC THIN-MATERIAL ANSWERS (plan v6.8 §33; test and panel accounts only):
-    // her answer to the QC's one question is saved through the EXISTING
-    // angle-answer store (storeAngleAnswer: answer gate, answerFactRow, source
-    // 'asked'), so the next request's ledger carries it as her fact.
-    if (qualityProfile() && !finalNow()) {
-      for (const qa of qcAnswersToStore(body.readiness_answers as Record<string, unknown> | undefined)) {
-        try {
-          const pidQ = qa.product && (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
-          const r = await storeAngleAnswer(admin, user, { key: qa.key, piece: qa.piece, answer: qa.answer }, pidQ)
-          console.log(JSON.stringify({ event: 'qc_answer_stored', piece: qa.piece, outcome: r.outcome, saved: r.saved }))
-        } catch { /* storing her answer never fails a build */ }
-      }
-    }
     if (isHeartbeat && realisticUse?.block && blueprint && typeof blueprint === 'object') (blueprint as Record<string, unknown>).realistic_use = realisticUse.used
     let planBShipped = false
     const planBTarget = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
@@ -18401,7 +18016,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           targetProductId: planBTarget, offer: typeof readyOffer === 'string' ? readyOffer : '', outside: [], now: Date.now(),
         }))
         const ledgerB = askedB.length ? [...ledgerB0, ...nuL(buildInventionLedger({ knowledge: askedB, now: Date.now() })).filter((it) => it.origin !== 'offer' && it.id !== 'note')] : ledgerB0
-        const storyItem = storyFirstPick ?? (() => { const s = ledgerB.find((it) => it.origin === 'her_story' && it.first_party && it.text.trim()); return s ? { id: s.id, text: s.text } : null })()
+        const storyItem = (() => { const s = ledgerB.find((it) => it.origin === 'her_story' && it.first_party && it.text.trim()); return s ? { id: s.id, text: s.text } : null })()
         const profileB = templatePlan ? templateProfile : profileForSeconds(body.target_seconds, softwareTargetSec != null)
         const inB = planBInputFromLedger(ledgerB, storyItem, planBTarget, profileB)
         if (planBEligible(inB)) {
@@ -18658,38 +18273,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       bpg.gate_mode = gateModeLabel(gateMeasure)
       console.log(JSON.stringify({ event: 'invention_gate_queued' }))
     }
-    // ⚖️ QC WITH THE GATE OFF (plan v6.8 §33; full_stack on a test or panel
-    // account only). The gate job is also where the polish runs, so with the
-    // gate off there is no later stage: the QC runs here, last, on the edge.
-    // Same pure function as the worker; on any error the script stands.
-    else if (qualityProfile() === 'full_stack' && qFlag('QUALITY_CONTROLLER') === 'on' && !factsOnlyNow() && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
-      try {
-        const bpq = blueprint as Record<string, unknown>
-        const tgtQ = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
-        const ledgerQ = buildInventionLedger({
-          knowledge: provenanceSupply, answers: { ...(answers ?? {}), ...(body.readiness_answers ?? {}) }, note: reference_note,
-          products: (libraryRows ?? []) as Array<{ id?: unknown; name?: unknown; offer?: unknown; knowledge?: unknown }>,
-          targetProductId: tgtQ, offer: typeof readyOffer === 'string' ? readyOffer : '', outside: [], now: Date.now(),
-        })
-        const qc = runQualityController({
-          script: bpq.script as Array<Record<string, unknown>>, ledger: ledgerQ, targetProductId: tgtQ, profile: qcProfileForSeconds(body.target_seconds),
-          topic: [reference_note, String((ownedEntity as { name?: unknown } | null)?.name ?? '')].filter((x) => String(x ?? '').trim()).join(' '),
-          angle: String((body.readiness_answers as { angle?: unknown } | undefined)?.angle ?? ''),
-          niche: [(voice?.profile as { niche?: unknown } | null)?.niche, (voice?.profile as { sub_niche?: unknown } | null)?.sub_niche].filter((x) => typeof x === 'string' && x.trim()).join(' '),
-          product: String((ownedEntity as { name?: unknown } | null)?.name ?? ''), goal: String((body as { goal?: unknown }).goal ?? ''),
-          flagCtx: { items: ledgerQ, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).filter((p) => p?.id).map((p) => ({ id: String(p.id), name: String(p.name ?? '') })), v2: true, wrongProduct: true },
-          planB: planBShipped,
-          answered: [QC_STORY_KEY, QC_PRODUCT_KEY].filter((k) => typeof (body.readiness_answers as Record<string, unknown> | undefined)?.[k] === 'string'),
-        })
-        if (qc.changed) {
-          bpq.script = qc.script
-          if (Array.isArray(bpq.shot_list)) bpq.shot_list = syncShotListSpokenText(bpq.shot_list as Array<{ spoken_text?: unknown }>, bpq.script as unknown[]).shots
-        }
-        if (qc.question) bpq.gate_questions = mergeQuestions(Array.isArray(bpq.gate_questions) ? (bpq.gate_questions as Array<{ text?: unknown; writes_to?: unknown }>) : [], [qc.question])
-        bpq.qc_report = qc.report
-        console.log(JSON.stringify({ event: 'quality_controller', where: 'edge', changed: qc.changed, ...qcLogRecord(qc.report) }))
-      } catch { /* the QC never fails a build */ }
-    }
     // ⚖️ WHAT THE WRITER WAS SHOWN, ON EVERY GENERATION (owner, 13 Oct).
     // creator_knowledge_uses records her stored items (and records nothing when
     // the purpose/ask filters left none, which was 17 of 30 recent scripts);
@@ -18752,11 +18335,10 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // story she never stored, an audience problem told as hers, unearned first
     // person, a number or scene beyond its source. Cuts only; her text is
     // never reworded. Counts and reasons in logs; examples on the blueprint.
-    if (factsOnlyNow() && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
+    if (blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
       const bpo = blueprint as Record<string, unknown>
       let offRequest = false
-      let foCenter: string | null = null
-      if (finalNow() && fwPlan) {
+      if (fwPlan) {
         // FINAL_WRITER: ONE check. Every line is read against the planned beat
         // it voices; a line that adds to its beat is replaced by her own words,
         // a lost story or answer beat is put back, and under the word budget
@@ -18811,7 +18393,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           // QE v2 durable fire count (design 9): every final-path generation records its question step.
           bpo.question_step = { ...fwQStep, asked: fwAskedHere }
           offRequest = ck.record.off_request
-          foCenter = ck.record.centerpiece
           console.log(JSON.stringify({ event: 'final_writer_check', cut: ck.record.cut, replaced: ck.record.replaced, restored: ck.record.restored, lengthened: ck.record.lengthened, words: ck.record.words, lines: ck.record.spoken_lines }))
         } catch (e) {
           // A safety pass is never skipped silently: the blueprint says it failed, and an unchecked script does not ship.
@@ -18830,105 +18411,19 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           console.warn(JSON.stringify({ event: 'final_writer_check_failed', error: String((e as Error)?.name ?? 'error') }))
         }
       } else {
-        let foPolish: unknown = null
-        try {
-          // Rule C: her product and brand names (a sentence naming them needs a source).
-          const foNames = [...((libraryRows ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')), String((confirmedBrand as { name?: unknown } | null)?.name ?? '')].filter((n) => n.trim())
-          // Panel 14 fixes 2 and 4: another product's facts and words stay out; the hook traces like any line.
-          const foProducts = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id)
-          const foTarget = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
-          // compare-1 follow-up: her last scripts (stock lines rest, openings differ)
-          // and her saved profile notes (never spoken).
-          let priorScripts: Array<Array<{ line?: unknown }>> = []
-          try {
-            const { data: priorGens } = await admin.from('generations').select('script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20)
-            priorScripts = ((priorGens ?? []) as Array<{ script?: unknown }>).map((g) => (Array.isArray(g.script) ? g.script as Array<{ line?: unknown }> : [])).filter((x) => x.length)
-          } catch { /* a failed read rests nothing */ }
-          const foPriorLines = priorScripts.slice(0, 3).flatMap((sc) => sc.map((b) => (typeof b?.line === 'string' ? b.line : '')).filter(Boolean))
-          const vpf = (vp ?? {}) as { niche?: unknown; sub_niche?: unknown; audience?: unknown; summary?: unknown }
-          const foProfileTexts = [vpf.niche, vpf.sub_niche, vpf.audience, vpf.summary, (brief as Record<string, unknown>).audience].filter((t): t is string => typeof t === 'string' && !!t.trim())
-          const foTraceOpts = { style: foStyle, background: foBackground, names: foNames, hasProduct: !!ownedEntity, targetProductId: foTarget, products: foProducts, profileTexts: foProfileTexts, priorLines: foPriorLines }
-          const r = traceAndCut(bpo.script as Array<Record<string, unknown>>, foItems, { ...foTraceOpts, strictHook: true })
-          const pol = polishFactsOnly(r.beats as Array<Record<string, unknown> & { line?: unknown }>)
-          bpo.script = pol.beats
-          if (Array.isArray(bpo.hook_options)) {
-            const th = traceHooks((bpo.hook_options as unknown[]).filter((h): h is string => typeof h === 'string'), foItems, foTraceOpts)
-            bpo.hook_options = th.hooks.map((h) => polishFactsOnly([{ line: h }]).beats[0]?.line).filter((h): h is string => typeof h === 'string' && !!h.trim())
-            // compare-3: at least 2 hook options. Top up from the traced script's
-            // own opening sentences (never a profile line: the trace cut those).
-            const hooks = bpo.hook_options as string[]
-            for (const b of (bpo.script as Array<{ line?: unknown }>)) {
-              if (hooks.length >= 2) break
-              const first = typeof b?.line === 'string' ? b.line.split(/(?<=[.!?])\s+/)[0]?.trim() : ''
-              if (first && first.split(/\s+/).length >= 4 && !hooks.some((h) => h.toLowerCase() === first.toLowerCase())) hooks.push(first)
-            }
-            if (th.dropped) console.log(JSON.stringify({ event: 'facts_only_hooks_dropped', dropped: th.dropped }))
-          }
-          // Fix 3: no two of her scripts open with the same line.
-          try {
-            const prior = priorScripts.map((sc) => openingOf(sc)).filter(Boolean)
-            const ro = dropRepeatedOpening(bpo.script as Array<Record<string, unknown>>, prior)
-            if (ro.cut) { bpo.script = ro.beats; console.log(JSON.stringify({ event: 'facts_only_repeated_opening_cut', cut: ro.cut })) }
-          } catch { /* a failed read cuts nothing */ }
-          // Fix 3: the spend ledger records the stories this script actually used, so rotation rests what was told.
-          const usedIds = new Set((bpo.script as Array<{ source_ids?: unknown }>).flatMap((b) => (Array.isArray(b.source_ids) ? b.source_ids.map(String) : [])))
-          suppliedKnowledgeIds = suppliedKnowledgeIds.filter((id) => usedIds.has(id))
-          foPolish = pol.record
-          if (Array.isArray(bpo.shot_list)) bpo.shot_list = syncShotListSpokenText(bpo.shot_list as Array<{ spoken_text?: unknown }>, bpo.script as Array<{ line?: unknown }>).shots
-          bpo.facts_only = { ...r.record, polish: foPolish, layers_handed: layerCounts(foItems, foStyle, foBackground), word_budget: 'off', lengthen: 'off', payoff_repair: 'dropped' }
-          const { examples: _ex, ...counts } = r.record
-          console.log(JSON.stringify({ event: 'facts_only_trace', where: 'edge', ...counts }))
-        } catch (e) {
-          // A safety pass is never skipped silently: the blueprint says it failed.
-          bpo.facts_only = { error: true }
-          console.warn(JSON.stringify({ event: 'facts_only_trace_failed', error: String((e as Error)?.name ?? 'error') }))
-        }
-        // compare-3 item 10: ONE FINAL CHECK on the finished script. Every line is
-        // traced to her material or cut; the table goes on the blueprint (trace).
-        try {
-          const foProductsF = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id)
-          const vpf2 = (vp ?? {}) as { niche?: unknown; sub_niche?: unknown; audience?: unknown; summary?: unknown }
-          const fc = finalCheck(bpo.script as Array<Record<string, unknown>>, foItems, { note: String(reference_note ?? ''), targetProductId: (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null, products: foProductsF, profileTexts: [vpf2.niche, vpf2.sub_niche, vpf2.audience, vpf2.summary].filter((t): t is string => typeof t === 'string'), centerpieceId: foChosenStoryId, supportId: finalNow() ? fwSel.support : null, storyOf: foStoryOf, answerIds: foAnswerIdsOf(body.readiness_answers) })
-          foCenter = fc.record.centerpiece
-          // compare-3 last attempt item 3: an ordinal or "another" line left without
-          // its first item after the cuts is renumbered (or its list word dropped).
-          bpo.script = polishFactsOnly(fc.beats as Array<Record<string, unknown> & { line?: unknown }>, { keepOrdinals: finalNow() }).beats
-          // Item 2: under 40 spoken words, the script is assembled from her own lines.
-          let assembled = false
-          if (scriptThin(bpo.script as Array<{ line?: unknown }>).words < THIN_MIN_WORDS) {
-            const asm = assembleFromMaterial(foItems, { centerpieceId: fc.record.centerpiece ?? foChosenStoryId, answerIds: foAnswerIdsOf(body.readiness_answers), note: String(reference_note ?? ''), targetProductId: (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null, storyOf: foStoryOf })
-            if (asm && scriptThin(asm).words > scriptThin(bpo.script as Array<{ line?: unknown }>).words) {
-              bpo.script = asm
-              assembled = true
-              if (Array.isArray(bpo.hook_options)) bpo.hook_options = [asm[0]!.line, ...(bpo.hook_options as unknown[]).filter((h) => typeof h === 'string' && h !== asm[0]!.line)].slice(0, 5)
-              console.log(JSON.stringify({ event: 'facts_only_assembled', words: scriptThin(asm).words, lines: asm.length }))
-            }
-          }
-          if (Array.isArray(bpo.shot_list)) bpo.shot_list = syncShotListSpokenText(bpo.shot_list as Array<{ spoken_text?: unknown }>, bpo.script as Array<{ line?: unknown }>).shots
-          bpo.facts_only = { ...((bpo.facts_only ?? {}) as Record<string, unknown>), final_check: fc.record, ...(assembled ? { assembled: true } : {}) }
-          offRequest = fc.record.off_request
-          console.log(JSON.stringify({ event: 'facts_only_final_check', cut: fc.record.cut, moved: fc.record.moved, off_request: fc.record.off_request, words: fc.record.words }))
-        } catch (e) {
-          bpo.facts_only = { ...((bpo.facts_only ?? {}) as Record<string, unknown>), final_check: { error: true } }
-          console.warn(JSON.stringify({ event: 'facts_only_final_check_failed', error: String((e as Error)?.name ?? 'error') }))
-        }
+        // No beat plan (the layers block failed): an unchecked script is never shipped. It stops like a failed check.
+        bpo.facts_only = { final_writer: true, error: true, no_plan: true, fallbacks: fwFallbacks }
+        bpo.question_step = { ...fwQStep, asked: fwAskedHere }
+        offRequest = true
+        console.warn(JSON.stringify({ event: 'final_writer_check_failed', error: 'no_plan' }))
       }
       // FINAL_WRITER: 40 spoken words and 3 spoken sentences ship (sentences, not lines).
-      const thinOld = scriptShipThin(bpo.script as Array<{ line?: unknown }>)
-      const thin0 = finalNow() ? finalScriptThin(bpo.script as Array<{ line?: unknown }>) : thinOld
+      const thin0 = finalScriptThin(bpo.script as Array<{ line?: unknown }>)
       // A script that does not answer the request is not shipped (item 10b).
       // FINAL_WRITER: the request's own gap was settled at the question step (asked, or noted as missing); it never turns a true script into a stop here.
-      const thin = offRequest && !(finalNow() && thin0.words > 0) ? { ...thin0, thin: true } : thin0
-      if (finalNow() && offRequest && thin0.words > 0 && !fwMissing.length) { fwShort = true; fwMissing.push(`Your request "${String(reference_note ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)}" is not answered by anything of yours yet. Add the true answer in your own words and it will be in the script.`) }
+      const thin = offRequest && !(thin0.words > 0) ? { ...thin0, thin: true } : thin0
+      if (offRequest && thin0.words > 0 && !fwMissing.length) { fwShort = true; fwMissing.push(`Your request "${String(reference_note ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)}" is not answered by anything of yours yet. Add the true answer in your own words and it will be in the script.`) }
       const foReqT = { note: String(reference_note ?? ''), goal: body.goal ?? null, product: foGapCtx?.product ?? null }
-      const qctx = { closedKeys: foGapCtx?.closedKeys ?? [], savedAnswers: foGapCtx?.saved ?? [], askedKeys: foGapCtx?.askedKeys ?? [], askedTexts: foGapCtx?.askedTexts ?? [] }
-      // proof fix 5: the one question that would fix a thin script: the next
-      // missing piece of the story it tells, else the request's open need.
-      const cpItem = foItems.find((it) => it.id === (foCenter ?? foChosenStoryId))
-      const pieceQ = thin.thin && cpItem ? pieceQuestion(cpItem, { ...qctx, savedForStory: [...foStoryOf.entries()].filter(([, sid]) => sid === cpItem.id).map(([kid]) => foItems.find((x) => x.id === kid)?.text ?? '').filter(Boolean) }) : null
-      const thinQ = thin.thin ? (pieceQ && questionRulesOk(pieceQ, foReqT, qctx) ? pieceQ : thinQuestion(foReqT, qctx)) : null
-      // FINAL_WRITER: the question step already ran; the thin stop and the shipped script never ask another.
-      const optional = finalNow() ? null : foGapCtx?.optional ?? (thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null)
       // A script under 40 spoken words or 3 lines is never shipped (S-2F02FB):
       // a true stop, refunded, with one specific question or a clear next step.
       // FINAL_WRITER (never a dead end): a script under the bar asks while this request may still ask (fewer than 3, not skipped, and the
@@ -18939,31 +18434,30 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       // Owner, 8 Dec (final path): a script that does not answer the request, is under the length floor (2 words a second), leads on
       // a story one of her last 3 scripts led on, or says what her recent scripts said is not delivered while this request may still
       // ask: one question, through this same thin stop (refunded as today). Only when asking is no longer allowed is it delivered with its note.
-      const fwAsk = finalNow() && !isShadowRun ? finalAfterCheckAsk({ words: thin0.words, thin: thin.thin, offRequest: offRequest || !!fwPlan?.unanswered, floor: finalFloorWords(body.target_seconds, softwareTargetSec != null), mayAsk: finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere }), leadReused: !!fwPlan?.lead && fwLeads3.has(fwPlan.lead), repeats: scriptRepeatsRecent(bpo.script as Array<{ line?: unknown; section?: unknown }>, fwRecentLines) }) : null
-      const fwThinQ = finalNow() && fwAsk ? finalAfterCheckQuestion(fwAsk, foReqT, fwLead ?? null, { askedKeys: fwAskedKeys, picture: fwPicture, items: foItems, productNames: ((libraryRows ?? []) as Array<{ name?: unknown }>).map((p) => String(p.name ?? '')).filter((n) => n.trim()) }) : null
+      const fwAsk = !isShadowRun ? finalAfterCheckAsk({ words: thin0.words, thin: thin.thin, offRequest: offRequest || !!fwPlan?.unanswered, floor: finalFloorWords(body.target_seconds, softwareTargetSec != null), mayAsk: finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere }), leadReused: !!fwPlan?.lead && fwLeads3.has(fwPlan.lead), repeats: scriptRepeatsRecent(bpo.script as Array<{ line?: unknown; section?: unknown }>, fwRecentLines) }) : null
+      const fwThinQ = fwAsk ? finalAfterCheckQuestion(fwAsk, foReqT, fwLead ?? null, { askedKeys: fwAskedKeys, picture: fwPicture, items: foItems, productNames: ((libraryRows ?? []) as Array<{ name?: unknown }>).map((p) => String(p.name ?? '')).filter((n) => n.trim()) }) : null
       // T41 (owner): after a skip (or once asking is used up), a script that repeats one of her last 3 or does not answer the
       // request is never delivered: a stop that says plainly what is missing (refunded like every stop).
-      const fwNoAsk = finalNow() && !isShadowRun && !fwAsk ? finalNoAskStop({ mayAsk: finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere }), offRequest: offRequest || !!fwPlan?.unanswered, repeats: scriptRepeatsRecent(bpo.script as Array<{ line?: unknown; section?: unknown }>, fwRecentLines3), words: thin0.words }, reference_note) : null
-      if (finalNow() && fwNoAsk) {
+      const fwNoAsk = !isShadowRun && !fwAsk ? finalNoAskStop({ mayAsk: finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere }), offRequest: offRequest || !!fwPlan?.unanswered, repeats: scriptRepeatsRecent(bpo.script as Array<{ line?: unknown; section?: unknown }>, fwRecentLines3), words: thin0.words }, reference_note) : null
+      if (fwNoAsk) {
         console.log(JSON.stringify({ event: 'final_stop', where: 'after_check', reason: fwNoAsk.reason, asked: false, words: thin0.words, plan_words: fwPlan?.words ?? 0, skip: fwSkip, answered_here: fwAnsweredHere }))
         await refundOnce('facts_only_thin')
         return json(finalStopBody(finalNextSteps(foReqT, fwLead ?? (foItems.find((it) => it.id === fwPlan?.lead) ?? null), foItems, fwPlan?.words ?? 0), { reason: fwNoAsk.reason, missing: [fwNoAsk.missing] }), 409)
       }
-      if (finalNow() && fwAsk) console.log(JSON.stringify({ event: 'final_after_check_ask', where: 'safety_net', reason: fwAsk, asked: !!fwThinQ, words: thin0.words, floor: finalFloorWords(body.target_seconds, softwareTargetSec != null), asked_here: fwAskedHere }))
-      if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {
-        const q = finalNow() ? fwThinQ : thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null
+      if (fwAsk) console.log(JSON.stringify({ event: 'final_after_check_ask', where: 'safety_net', reason: fwAsk, asked: !!fwThinQ, words: thin0.words, floor: finalFloorWords(body.target_seconds, softwareTargetSec != null), asked_here: fwAskedHere }))
+      if ((thin.thin || !!fwThinQ) && !isShadowRun && (!!fwThinQ || thin.words === 0)) {
+        const q = fwThinQ
         console.log(JSON.stringify({ event: 'facts_only_thin_stop', words: thin.words, lines: thin.lines, asked: !!q }))
-        const fwThinSteps = finalNow() ? finalNextSteps(foReqT, fwLead ?? (foItems.find((it) => it.id === fwPlan?.lead) ?? null), foItems, fwPlan?.words ?? 0) : []
-        const fwThinReason = bpo.facts_only && (bpo.facts_only as { error?: unknown }).error ? 'check_failed' : finalNow() && fwAsk && fwAsk !== 'thin' ? fwAsk : offRequest ? 'request_unanswered' : 'thin_after_check'
-        if (finalNow()) console.log(JSON.stringify({ event: 'final_stop', where: 'after_check', reason: fwThinReason, asked: !!q, words: thin.words, plan_words: fwPlan?.words ?? 0, what_to_add: fwThinSteps.map((x) => x.kind), skip: fwSkip, answered_here: fwAnsweredHere }))
+        const fwThinSteps = finalNextSteps(foReqT, fwLead ?? (foItems.find((it) => it.id === fwPlan?.lead) ?? null), foItems, fwPlan?.words ?? 0)
+        const fwThinReason = bpo.facts_only && (bpo.facts_only as { error?: unknown }).error ? 'check_failed' : fwAsk && fwAsk !== 'thin' ? fwAsk : offRequest ? 'request_unanswered' : 'thin_after_check'
+        console.log(JSON.stringify({ event: 'final_stop', where: 'after_check', reason: fwThinReason, asked: !!q, words: thin.words, plan_words: fwPlan?.words ?? 0, what_to_add: fwThinSteps.map((x) => x.kind), skip: fwSkip, answered_here: fwAnsweredHere }))
         await refundOnce('facts_only_thin')
-        if (q && finalNow()) await recordShownFinal(admin, [{ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, fwQeCtx(String(foReqT.note ?? ''), foReqT.product ?? null, null), 'thin') }])
-        else if (q) await admin.from('question_asks').insert({ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }).then(() => {}, () => {})
+        if (q) await recordShownFinal(admin, [{ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, fwQeCtx(String(foReqT.note ?? ''), foReqT.product ?? null, null), 'thin') }])
         return json(q
-          ? { code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, thin: true, error: 'One specific question first: what you have told Twin is not enough for this script yet.', questions: [{ field: q.key, kind: q.kind, question: q.question }], ...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true } : {}) }
-          : finalNow() ? finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }) : thinStopBody(thinNextSteps(foReqT), true), 409)
+          ? { code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, thin: true, error: 'One specific question first: what you have told Twin is not enough for this script yet.', questions: [{ field: q.key, kind: q.kind, question: q.question }], can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true }
+          : finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }), 409)
       }
-      if (finalNow() && !isShadowRun) {
+      if (!isShadowRun) {
         if (thin.thin && !fwShort) { fwShort = true; fwFallback('short_after_check', { words: thin.words, plan_words: fwPlan?.words ?? 0 }) }
         if (fwShort && !fwMissing.length) fwMissing.push(`Only about ${thin.words} words of your own fit this request. Tell one real story for it, or add a fact, and it will be longer.`)
         if (fwShort) {
@@ -18978,12 +18472,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           }
           console.log(JSON.stringify({ event: 'final_short', where: 'after_check', words: thin.words, under_bar: thin.thin, plan_words: fwPlan?.words ?? 0, missing: fwMissing.length, off_topic: fwOffTopic, asked_here: fwAskedHere, skip: fwSkip }))
         }
-      }
-      if (optional) {
-        bpo.facts_only_question = { field: optional.key, kind: optional.kind, question: optional.question, optional: true }
-        // Shown once: recorded so it is never asked again.
-        await admin.from('question_asks').insert({ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: optional.key, angle: 'facts_only', wording: optional.question, outcome: 'shown' }).then(() => {}, () => {})
-        console.log(JSON.stringify({ event: 'facts_only_optional_question', kind: optional.kind }))
       }
     }
     traceBeats('shipped', (blueprint as { script?: unknown })?.script)
@@ -19005,24 +18493,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       // Owner plan B2 floor (set 4 #17, a hook plus one line): a script needs a body, a payoff and a close (trial).
       const floor = trialOn ? 3 : 2
       // Checks never empty a script (panel-current-9): refill from her items first.
-      // FACTS_ONLY_WRITER: no refill; length follows her material.
-      if (trialOn && !factsOnlyNow() && spoken.length < floor && Array.isArray((blueprint as { script?: unknown }).script)) {
-        try {
-          const tgt = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
-          const ledgerF = templateLedger.length ? templateLedger : nuL(buildInventionLedger({
-            knowledge: provenanceSupply, answers: { ...(answers ?? {}), ...(body.readiness_answers ?? {}) }, note: reference_note,
-            products: (libraryRows ?? []) as Array<{ id?: unknown; name?: unknown; offer?: unknown; knowledge?: unknown }>,
-            targetProductId: tgt, offer: typeof readyOffer === 'string' ? readyOffer : '', outside: [], now: Date.now(),
-          }))
-          const rf = refillToFloor((blueprint as { script: Array<{ section?: unknown; line?: unknown }> }).script, ledgerF, tgt, floor, relevantRefillCtx())
-          if (rf.added) {
-            ;(blueprint as Record<string, unknown>).script = rf.script
-            ;(blueprint as Record<string, unknown>).floor_refill = { added: rf.added }
-            console.log(JSON.stringify({ event: 'floor_refill', added: rf.added }))
-            spoken.splice(0, spoken.length, ...(rf.script as Array<{ line?: unknown }>).filter((b) => typeof b?.line === 'string' && b.line.trim().split(/\s+/).length >= 3))
-          }
-        } catch { /* the refill never fails a build */ }
-      }
       if (spoken.length < floor) {
         console.log(JSON.stringify({ event: 'script_below_floor', spoken: spoken.length, floor }))
         throw new Error(`${SCRIPT_EMPTIED}: ${spoken.length} spoken lines left after the checks`)
@@ -19211,12 +18681,12 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     if (!isShadowRun) scheduleShadowRun({ admin: adminRw, env: Deno.env, supabaseUrl, serviceKey, account: releaseAccount, registry: releaseRegistry, body: body as Record<string, unknown>, generationId: gen?.id ?? null, liveLatencyMs: Date.now() - reqStartedAt, liveBlueprint: gen?.blueprint ?? null })
 
     // QE v2 (design 9): the answers saved for this request are linked to the script they led to.
-    if (finalNow() && !isShadowRun && (gen as { id?: unknown } | null)?.id) {
+    if (!isShadowRun && (gen as { id?: unknown } | null)?.id) {
       const keys = Object.keys((body.readiness_answers ?? {}) as Record<string, unknown>).filter((k) => /^mn:(?:fo|qc):/.test(k)).slice(0, 20)
       if (keys.length) await admin.from('question_asks').update({ generation_id: (gen as { id: string }).id }).eq('owner_id', user.id).in('slot_id', keys).eq('outcome', 'answered').is('generation_id', null).then(() => {}, () => {})
     }
     // QE v2 (contract 6): the final path says so on the 200 too, not only inside the blueprint.
-    return json(finalNow() && !isShadowRun ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)
+    return json(!isShadowRun ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)
   } catch (err) {
     // ── THE PAID SCRIPT IS SAVED BEFORE ANYTHING IS REFUNDED ─────────────────
     //
@@ -19277,7 +18747,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           } catch { /* the gate bookkeeping never loses a rescued script */ }
         }
         // Billing rules 3 and 5 hold for a rescued final script too.
-        if (finalNow() && rescuedBp && typeof rescuedBp === 'object') {
+        if (rescuedBp && typeof rescuedBp === 'object') {
           if (requestFp) (rescuedBp as Record<string, unknown>).request_fp = requestFp
           const rThin = finalScriptThin((((rescuedBp as { script?: unknown }).script ?? []) as Array<{ line?: unknown }>))
           if (rThin.words > 0 && deliveryCharge({ thin: rThin }).refund) {

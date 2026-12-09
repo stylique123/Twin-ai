@@ -165,18 +165,7 @@ describe('the writer is told the creator’s own CTA', () => {
     expect(EDGE).toMatch(/if \(readyPresent\(answers\.cta\)( && looksLikeCta\(answers\.cta\))?\) stable\.defaultCta =/)
   })
 
-  it('puts their wording in the prompt and tells the model not to smooth it', () => {
-    expect(EDGE).toMatch(/THE CREATOR'S OWN CALL TO ACTION/)
-    expect(EDGE).toMatch(/\$\{ctaWordingLine\}/)
-    expect(EDGE).toMatch(/Do NOT paraphrase it/)
-  })
 
-  it('still refuses a commercial ask on a video that may not carry one', () => {
-    // ⚠️ THE CREATOR'S CTA DOES NOT OUTRANK THE COMMERCIAL PERMISSION. Their
-    // wording is theirs; whether a purchase ask is allowed at all is decided by
-    // the relationship, and this line must not become a way around that.
-    expect(EDGE).toMatch(/unless this video may not carry a commercial ask at all/)
-  })
 
   it('only a typed sentence can reach the column', () => {
     // ⚖️ Nothing generated flows into `answers.cta` or `defaultCta` — provenance

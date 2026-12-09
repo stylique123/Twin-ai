@@ -1,10 +1,7 @@
 // Panel 14 verdict fixes (owner, 18 Nov): wrong-product facts, hooks that trace,
 // thin scripts ask, story rotation, repeated openings, quality cleanup.
 import { describe, it, expect } from 'vitest'
-import {
-  traceAndCut, traceHooks, productScope, otherProductWords, belongsElsewhere, scriptThin, thinQuestion,
-  restingStoryIds, dropRepeatedOpening, decideFactsOnly, writerItems, planAskFirst, pieceKey, knownPieces, pieceQuestion, STORY_PIECES, planFactsOnly, questionRulesOk, needsFor, QUESTION_BANNED, fittingStoryIds, openingOf, polishFactsOnly, stripFiller, type WriterItem,
-} from '../factsOnly'
+import { traceAndCut, traceHooks, productScope, otherProductWords, belongsElsewhere, scriptThin, writerItems, pieceKey, knownPieces, pieceQuestion, STORY_PIECES, questionRulesOk, needsFor, QUESTION_BANNED, polishFactsOnly, stripFiller, type WriterItem } from '../factsOnly'
 
 let n = 0
 const fact = (text: string, origin = 'her_story', productId?: string, field?: string): WriterItem =>
@@ -96,24 +93,6 @@ describe('Fix 2: a product\'s facts and stories stay with that product', () => {
   })
 })
 
-describe('compare-1: no confident script for a creator with no stories', () => {
-  const noStory = [fact('Harbor Fog Scarf, 85 dollars', 'product_fact', 'scarf', 'price'), fact('About 180 cm long and 30 cm wide', 'product_fact', 'scarf', 'size')]
-  it('asks for one real story instead of writing', () => {
-    const d = decideFactsOnly({ note: 'how a Harbor Fog Scarf gets made', product: { id: 'scarf', name: 'Harbor Fog Scarf' } }, noStory)
-    expect(d.action).toBe('ask')
-    expect(d.questions).toHaveLength(1)
-    expect(d.questions[0]!.kind).toBe('story')
-  })
-  it('stops when that question is closed', () => {
-    const req = { note: 'how a Harbor Fog Scarf gets made', product: { id: 'scarf', name: 'Harbor Fog Scarf' } }
-    const q = decideFactsOnly(req, noStory).questions[0]!
-    expect(decideFactsOnly(req, noStory, { closedKeys: [q.key] }).action).toBe('stop')
-  })
-  it('an answered story counts: then the normal rules apply', () => {
-    const items = [...noStory, { ref: 'F9', id: 'answer:mn:fo:story:x', origin: 'her_answer', text: 'I wove the first one in a cold January, thread by thread.', layer: 'fact' as const }]
-    expect(decideFactsOnly({ note: 'how a Harbor Fog Scarf gets made', product: { id: 'scarf', name: 'Harbor Fog Scarf' } }, items).questions.every((x) => x.kind !== 'story' || !/what is one real thing/.test(x.question))).toBe(true)
-  })
-})
 
 describe('Fix 4: hooks trace like script lines', () => {
   it('invented hooks are cut', () => {
@@ -142,14 +121,6 @@ describe('Fix 1: a thin script stops and asks one question', () => {
     expect(scriptThin(long)).toEqual({ words: 45, lines: 5, thin: false })
     expect(scriptThin([{ line: 'one two three four five six seven eight nine ten '.repeat(5) }]).thin).toBe(true)
   })
-  it('asks one specific question, a story first, never a closed key', () => {
-    const req = { note: 'how I started weaving' }
-    const q = thinQuestion(req)!
-    expect(q.kind).toBe('story')
-    expect(q.question).toMatch(/how I started weaving/)
-    const next = thinQuestion(req, { closedKeys: [q.key] })
-    expect(next && next.key).not.toBe(q.key)
-  })
   it('compare-1: a link line or a CTA is not content (Quiet Loom n31 shape is thin)', () => {
     const n31 = [
       { section: 'Hook', line: 'Slow craft starts with undyed wool. Thread by thread. I weave slow scarves.' },
@@ -159,37 +130,8 @@ describe('Fix 1: a thin script stops and asks one question', () => {
     ]
     expect(scriptThin(n31).thin).toBe(true)
   })
-  it('null when everything worth asking is closed', () => {
-    const req = { note: 'weaving' }
-    let q = thinQuestion(req)
-    const closed: string[] = []
-    while (q) { closed.push(q.key); q = thinQuestion(req, { closedKeys: closed }) }
-    expect(closed.length).toBeGreaterThan(0)
-  })
 })
 
-describe('Fix 3: story rotation and distinct openings', () => {
-  it('a story supplied in 2 of her last 5 scripts rests; facts do not', () => {
-    const rows = [{ id: 's1', kind: 'experience' }, { id: 's2', kind: 'experience' }, { id: 'f1', kind: 'claim' }]
-    const recent = new Map([['s1', 2], ['s2', 1], ['f1', 4]])
-    expect([...restingStoryIds(rows, recent, new Set(['experience', 'story']), 2)]).toEqual(['s1'])
-  })
-  it('compare-1: the story the request names never rests', () => {
-    const rows = [{ id: 's1', kind: 'experience' }, { id: 's2', kind: 'experience' }]
-    const recent = new Map([['s1', 3], ['s2', 2]])
-    expect([...restingStoryIds(rows, recent, new Set(['experience']), 2, new Set(['s1']))]).toEqual(['s2'])
-  })
-  it('two scripts for one creator never open with the same line', () => {
-    const prior = ['My first kiln load welded every mug to the shelf.']
-    const r = dropRepeatedOpening([{ line: 'My first kiln load welded every mug to the shelf. I had glazed the bottoms.' }, { line: 'Now I wax every foot.' }], prior)
-    expect(r.cut).toBe(1)
-    expect(openingOf(r.beats)).toBe('i had glazed the bottoms')
-    const same = dropRepeatedOpening([{ line: 'My first kiln load welded every mug to the shelf!' }, { line: 'Now I wax every foot.' }], prior)
-    expect(same.beats.map((b) => b.line)).toEqual(['Now I wax every foot.'])
-    const fresh = dropRepeatedOpening([{ line: 'Two hundred mugs before the handles held.' }], prior)
-    expect(fresh.cut).toBe(0)
-  })
-})
 
 describe('Fix 4: quality cleanup', () => {
   it('no "second/third step" without the earlier steps', () => {
@@ -273,43 +215,6 @@ describe('compare-1 follow-up (owner, 22 Nov)', () => {
 
 describe('compare-3 (owner, 24 Nov): write first, at most one optional question', () => {
   const glowNote = { ref: 'N', id: 'note', origin: 'her_answer', text: 'the batch I had to throw out', layer: 'fact' as const }
-  it('a story on file that fits is used: write, no stop (Glow Lab "the batch I had to throw out")', () => {
-    const p = planFactsOnly({ note: 'the batch I had to throw out' }, [...glow, glowNote])
-    expect(p.action).toBe('write')
-    expect(p.relevant.length).toBeGreaterThan(0)
-  })
-  it('stops only when almost nothing real fits (no relevant item, no story, no product fact)', () => {
-    expect(planFactsOnly({ note: 'how to choose yarn for a first winter scarf' }, []).action).toBe('stop')
-    expect(planFactsOnly({ note: 'my first winter scarf' }, [fact('I wove my first scarf over one winter.')]).action).toBe('write')
-    // some material but a lot of gaps: stop and ask up to 3 specific questions
-    const gaps = planFactsOnly({ note: 'how to choose yarn' }, [fact('I wove my first scarf over one winter.')])
-    expect(gaps.action).toBe('ask')
-    expect(gaps.questions.length).toBeGreaterThan(0)
-    expect(gaps.questions.length).toBeLessThanOrEqual(3)
-  })
-  it('the optional question names the specific thing and never uses the generic wording', () => {
-    for (const req of [{ note: 'the day my first batch burned' }, { note: 'Calm Cream launch', product: { id: 'calm-cream', name: 'Calm Cream' } }, { note: 'clay' }]) {
-      const p = planFactsOnly(req, [fact('An unrelated note about tea.')])
-      for (const q of p.questions) {
-        expect(questionRulesOk(q, req)).toBe(true)
-        expect(q.question).not.toMatch(/one real thing that happened|to you or a customer/i)
-        expect(q.question.includes(req.product?.name ?? req.note)).toBe(true)
-      }
-    }
-    for (const q of needsFor({ note: 'clay' })) expect(q.question).not.toMatch(QUESTION_BANNED)
-    expect(thinQuestion({ note: 'clay' })!.question).not.toMatch(QUESTION_BANNED)
-  })
-  it('never repeated for the creator, never already answered', () => {
-    const req = { note: 'the day my first batch burned' }
-    const base = [fact('An unrelated note about tea.')]
-    const q = planFactsOnly(req, base).questions[0]!
-    const keysOf = (o: object) => planFactsOnly(req, base, o).questions.map((x) => x.key)
-    expect(keysOf({ askedKeys: [q.key] })).not.toContain(q.key)
-    expect(keysOf({ closedKeys: [q.key] })).not.toContain(q.key)
-    // the same question under a different key is caught by its meaning
-    expect(planFactsOnly(req, base, { askedTexts: [q.question] }).questions.map((x) => x.question)).not.toContain(q.question)
-    expect(planFactsOnly(req, base, { savedAnswers: [q.question] }).questions.map((x) => x.question)).not.toContain(q.question)
-  })
   it('never about profile, niche or audience', () => {
     for (const text of ['Who is this video for?', 'What is your niche?', 'Describe your audience for "clay".', 'What is one real thing that happened to you or a customer for "clay"?'])
       expect(questionRulesOk({ key: 'k', kind: 'story', question: text }, { note: 'clay' })).toBe(false)
@@ -350,19 +255,6 @@ describe('compare-2 shipped defects', () => {
   })
 })
 
-describe('compare-3: story rotation never removes the story the request fits', () => {
-  it('a fitting story is kept from resting', () => {
-    const rows = [{ id: 's1', kind: 'experience', text: 'My first batch separated in the jar overnight, and I threw out forty jars.' }, { id: 's2', kind: 'experience', text: 'A customer emailed me a photo of her empty jar.' }]
-    const recent = new Map([['s1', 2], ['s2', 2]])
-    const keep = fittingStoryIds(rows, 'the batch I had to throw out')
-    expect([...keep]).toContain('s1')
-    expect([...restingStoryIds(rows, recent, new Set(['experience']), 2, keep)]).toEqual(['s2'])
-  })
-  it('if resting would leave no story at all, none rests', () => {
-    const rows = [{ id: 's1', kind: 'experience', text: 'A' }, { id: 's2', kind: 'experience', text: 'B' }]
-    expect([...restingStoryIds(rows, new Map([['s1', 3], ['s2', 3]]), new Set(['experience']), 2)]).toEqual([])
-  })
-})
 
 describe('compare-3 cleanup and counts', () => {
   it('a list never opens on "Another X"; a second "another" stays', () => {
@@ -394,37 +286,6 @@ describe('compare-3 item 1/1b: ask first, then write; the knowledge base grows',
   const jars = fact('My first batch separated in the jar overnight, and I threw out forty jars before I got the emulsion right.')
   const note = { ref: 'N', id: 'note', origin: 'her_answer', text: 'the batch I had to throw out', layer: 'fact' as const }
   const req = { note: 'the batch I had to throw out' }
-  it('a fitting story asks ONE question that deepens that story (Glow Lab forty jars)', () => {
-    const d = planAskFirst(req, [jars, note])
-    expect(d.action).toBe('ask')
-    if (d.action !== 'ask') return
-    expect(d.tier).toBe('deepen')
-    expect(d.questions).toHaveLength(1)
-    expect(d.questions[0]!.question).toMatch(/My first batch separated in the jar/)
-    expect(d.questions[0]!.key).toBe(pieceKey(jars.id, 'feeling'))
-  })
-  it('never asks a piece already known: the number (forty) is in the story', () => {
-    expect([...knownPieces(jars.text)]).toContain('number')
-    const d = planAskFirst(req, [jars, note], { closedKeys: [pieceKey(jars.id, 'feeling')] })
-    expect(d.action === 'ask' && d.questions[0]!.key).toBe(pieceKey(jars.id, 'when'))
-  })
-  it('second request: a different, deeper question; a saved answer makes its piece known (any key)', () => {
-    const first = planAskFirst(req, [jars, note])
-    const q1 = first.action === 'ask' ? first.questions[0]! : null
-    const second = planAskFirst(req, [jars, note], { askedKeys: [q1!.key], savedByStory: new Map([[jars.id, ['Honestly I felt sick about it.']]]) })
-    expect(second.action === 'ask' && second.questions[0]!.key).not.toBe(q1!.key)
-    expect(second.action === 'ask' && second.questions[0]!.key).not.toBe(pieceKey(jars.id, 'feeling'))
-  })
-  it('skip ("Skip and write now") or answers given in this request: write', () => {
-    expect(planAskFirst(req, [jars, note], { skip: true }).action).toBe('write')
-    expect(planAskFirst(req, [jars, note], { answeredHere: true }).action).toBe('write')
-  })
-  it('little material: up to 3 specific questions; almost nothing: stop', () => {
-    const little = planAskFirst({ note: 'how to choose yarn' }, [fact('An unrelated note about tea.')])
-    expect(little.action).toBe('ask')
-    if (little.action === 'ask') { expect(little.tier).toBe('gaps'); expect(little.questions.length).toBeLessThanOrEqual(3); for (const q of little.questions) expect(q.question).toMatch(/how to choose yarn/) }
-    expect(planAskFirst({ note: 'how to choose yarn' }, []).action).toBe('stop')
-  })
   it('every piece question names the story and is never generic or about profile', () => {
     for (const p of STORY_PIECES) {
       const q = pieceQuestion(jars, { closedKeys: STORY_PIECES.filter((x) => x !== p).map((x) => pieceKey(jars.id, x)) })

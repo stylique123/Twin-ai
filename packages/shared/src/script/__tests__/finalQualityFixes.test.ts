@@ -17,7 +17,7 @@ const item = (id: string, text: string, origin = 'her_fact', extra: Partial<Writ
 const pb = (n: number, role: PlanBeat['role'], source: string, text: string, story: string | null = null): PlanBeat => ({ n, role, source, ref: source, origin: role === 'product' ? 'product_fact' : role === 'cta' ? 'offer' : 'her_story', text, story, must: role === 'lead' })
 const planOf = (beats: PlanBeat[]): BeatPlan => ({ beats, words: 0, budget: { words: 140, min: 119, max: 154 }, lead: beats.find((b) => b.role === 'lead')?.source ?? null, support: null })
 const lines = (bs: ReadonlyArray<{ line?: unknown }>) => bs.map((b) => String(b.line ?? '')).filter(Boolean)
-const FW = EDGE.slice(EDGE.indexOf('const fwAsk = finalNow()'), EDGE.indexOf("if (finalNow() && !isShadowRun) {\n        if (thin.thin && !fwShort)"))
+const FW = EDGE.slice(EDGE.indexOf('const fwAsk = !isShadowRun'), EDGE.indexOf("if (!isShadowRun) {\n        if (thin.thin && !fwShort)"))
 
 describe('1. answer the request: an off-request script asks instead of shipping', () => {
   it('off request, while asking is allowed: ask (the request question first)', () => {
@@ -46,8 +46,8 @@ describe('1. answer the request: an off-request script asks instead of shipping'
   it('edge: the off-request case and the plan\'s unanswered request question feed the ask, through the refunded thin stop', () => {
     expect(FW).toContain('offRequest: offRequest || !!fwPlan?.unanswered')
     expect(FW).toContain('mayAsk: finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere })')
-    expect(EDGE).toContain("if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {")
-    const stop = EDGE.slice(EDGE.indexOf("if ((thin.thin || (finalNow() && !!fwThinQ))"), EDGE.indexOf("if (finalNow() && !isShadowRun) {\n        if (thin.thin && !fwShort)"))
+    expect(EDGE).toContain("if ((thin.thin || !!fwThinQ) && !isShadowRun && (!!fwThinQ || thin.words === 0)) {")
+    const stop = EDGE.slice(EDGE.indexOf("if ((thin.thin || !!fwThinQ)"), EDGE.indexOf("if (!isShadowRun) {\n        if (thin.thin && !fwShort)"))
     expect(stop).toContain("await refundOnce('facts_only_thin')")
     expect(stop.match(/refundOnce\(/g)).toHaveLength(1)
   })
@@ -230,9 +230,9 @@ describe('8. hooks: three kinds, never a copy of line 1', () => {
 })
 
 describe('edge: every new rule is on the final path only, and logged', () => {
-  it('the ask is computed only with finalNow(), and its event is registered', () => {
-    expect(EDGE).toContain("const fwAsk = finalNow() && !isShadowRun ? finalAfterCheckAsk({")
-    expect(EDGE).toContain("const fwThinQ = finalNow() && fwAsk ? finalAfterCheckQuestion(fwAsk, foReqT,")
+  it('the ask is computed on every request but a shadow run, and its event is registered', () => {
+    expect(EDGE).toContain("const fwAsk = !isShadowRun ? finalAfterCheckAsk({")
+    expect(EDGE).toContain("const fwThinQ = fwAsk ? finalAfterCheckQuestion(fwAsk, foReqT,")
     const guard = readFileSync(new URL('../../../../../scripts/ci/check_counter_durability.mjs', import.meta.url), 'utf8')
     expect(guard).toContain('final_after_check_ask:')
   })

@@ -297,7 +297,7 @@ describe('Phase 2 on the edge: plan once, ask up to 3, never a dead end', () => 
     expect(EDGE).not.toContain('finalThinStopAsks')
   })
   it('a script under the bar with no question left is delivered with a note, never stopped', () => {
-    expect(EDGE).toContain('if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {')
+    expect(EDGE).toContain('if ((thin.thin || !!fwThinQ) && !isShadowRun && (!!fwThinQ || thin.words === 0)) {')
     expect(EDGE).toContain('bpo.final_note = { short: true, under_bar: thin.thin, missing: fwMissing,')
     expect(EDGE).toContain("event: 'final_short', where: 'after_check'")
   })

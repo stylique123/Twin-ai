@@ -68,11 +68,10 @@ describe('QE v2 contract: the backend matches qe-response-shapes.json', () => {
     expect((body.next_steps as Array<{ kind: string }>).some((s) => s.kind === 'question')).toBe(false)
   })
 
-  it('the old path is unchanged: its stop has no final_writer, retry_asks or stop_reason', () => {
+  it('thinStopBody has no final_writer, retry_asks or stop_reason', () => {
     const body = thinStopBody([], false)
     for (const k of ['final_writer', 'retry_asks', 'stop_reason']) expect(body).not.toHaveProperty(k)
-    expect(EDGE).toContain('return json(stopLog ? finalStopBody(steps, { reason: stopLog.reason, missing: stopMissing, retry: retryQs }) : thinStopBody(steps, false), 409)')
-    expect(EDGE).toContain(': finalNow() ? finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }) : thinStopBody(thinNextSteps(foReqT), true), 409)')
+    expect(EDGE).toContain(': finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }), 409)')
   })
 
   it('every final-path 409 carries final_writer: true (question round, thin question, message-only stop, card stop)', () => {

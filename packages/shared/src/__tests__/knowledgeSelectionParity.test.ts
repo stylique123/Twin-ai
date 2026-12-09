@@ -74,33 +74,6 @@ describe('the edge copy matches shared', () => {
     expect(EDGE).toMatch(/available_figures: available\.filter\(carriesFigure\)\.length/)
   })
 
-  it('applies it where the prompt is built, not somewhere decorative', () => {
-    // ⚠️ THE ORDER IT IS APPLIED TO IS NOW THE FOCUS-PREFERRED ONE, and the cut
-    // still happens here. `preferKindsInline` reorders BEFORE the selection is
-    // taken — reordering after it would change nothing, because the ten rows
-    // would already have been chosen. The floor is passed rather than defaulted
-    // so the viewer-outcome answer can raise it.
-    //
-    // ⚠️ RE-ANCHORED 2026-09-17, CLAIM UNCHANGED AND STRICTLY STRONGER. The
-    // selection now runs on `askedHold.pool` rather than `focusOrdered` directly,
-    // because the answers the creator TYPED hold up to four of the ten slots
-    // instead of competing for them on lexical overlap. What this test asserts is
-    // the same: the cut happens HERE, after the focus reordering, and the floor is
-    // passed rather than defaulted. The order of the three steps is pinned below,
-    // so applying the reservation after the cut — which would change nothing —
-    // still fails.
-    expect(EDGE).toMatch(/const askedHold = reserveAskedInline\(focusOrdered(?:\.filter\([^\n]*\))?, 10\)/)
-    expect(EDGE).toMatch(/selectSpeakable\(\s*\n\s*askedHold\.pool,/)
-    expect(EDGE).toMatch(/Math\.max\(0, intent\.substanceFloor - askedSubstance\)/)
-    expect(EDGE.indexOf('const focusOrdered = preferKindsInline(relevanceOrdered'))
-      .toBeLessThan(EDGE.indexOf('const askedHold = reserveAskedInline(focusOrdered'))
-    expect(EDGE.indexOf('const askedHold = reserveAskedInline(focusOrdered'))
-      .toBeLessThan(EDGE.indexOf('selectSpeakable(\n        askedHold.pool,'))
-    // ⚠️ THE OLD LINE MUST BE GONE, not merely bypassed. A surviving
-    // `.slice(0, 10)` on the relevance order is the defect intact.
-    const code = EDGE.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/.*$/gm, ' ')
-    expect(code).not.toMatch(/\.map\(\(x\) => x\.k\),\s*\]\.slice\(0, 10\)/)
-  })
 })
 
 describe('the harness lifts rather than retypes', () => {
@@ -181,18 +154,6 @@ describe('the edge prefers spoken material by the same rule', () => {
     expect(reads.length, 'all knowledge reads must go through the helper').toBe(3) // ranked, asked, and her private opt-ins (0252)
   })
 
-  it('partitions the reservation, and does not sort it', () => {
-    // ⚖️ A SORT WOULD REPLACE THE CALLER'S RELEVANCE. Measured: transcript-only
-    // stores scored 73% grounded / 8% generic against 58% / 23% with caption
-    // rows mixed in — but WHICH experience is still relevance's call.
-    expect(EDGE).toMatch(/const spoken = substance\.filter\(wasSpoken\)/)
-    expect(EDGE).toMatch(/const bySpokenFirst = \[\.\.\.spoken, \.\.\.rest\]/)
-    expect(EDGE).toMatch(/const keepSubstance = bySpokenFirst\.slice\(0, floorSlots\)/)
-    // ⚠️ AND THE FIRST-PERSON SLOT IS HELD IN THE EDGE COPY TOO. A physio with
-    // two stored episodes got three scripts containing none; the floor swaps one
-    // into the LAST reserved slot, never the first.
-    expect(EDGE).toMatch(/keepSubstance\[floorSlots - 1\] = episode/)
-  })
 
   it('treats an absent source as unrecorded in both copies', () => {
     const lift = (s: string) => s.slice(s.indexOf('function wasSpoken'), s.indexOf('\n}', s.indexOf('function wasSpoken'))).replace(/\s+/g, ' ')

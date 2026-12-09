@@ -47,11 +47,6 @@ on:
         type: choice
         options: [skip, fixture]
         default: skip
-      panel_writer:
-        description: 'Fictional panel: which writer this batch asks for. default = whatever the flags give; old = the old writer on every request; alternate = every request run twice, old then default, stored as <label>-a and <label>-b (test accounts only)'
-        type: choice
-        options: [default, old, alternate]
-        default: default
       drafts:
         description: 'Drafts per script, best one kept (1-3; test account only)'
         required: false
@@ -112,7 +107,6 @@ jobs:
           PANEL_BUDGET_USD: ${{ inputs.panel_budget_usd }}
           PANEL_SEED: ${{ inputs.panel_seed }}
           PANEL_ANSWER_MODE: ${{ inputs.panel_answer_mode }}
-          PANEL_WRITER: ${{ inputs.panel_writer }}
           BATCH_DRAFTS: ${{ inputs.drafts }}
           BATCH_PANEL: ${{ inputs.cost_mode == 'checkpoint' && 'on' || 'off' }}
           BATCH_LENGTHEN: ${{ inputs.cost_mode == 'checkpoint' && 'on' || 'off' }}
@@ -133,14 +127,8 @@ jobs:
         if: ${{ contains(inputs.group, 'panel') && inputs.judge_only == '' }}
         run: |
           npx esbuild packages/shared/src/script/inventionGate.ts --bundle --format=esm --platform=node --outfile=scripts/ops/.inventionGate.bundle.mjs
-          if [ "$PANEL_WRITER" = "alternate" ]; then
-            node scripts/ops/exportPanel.mjs "$BATCH_LABEL-a" --out="$RUNNER_TEMP/panel-a" --to-db
-            node scripts/ops/exportPanel.mjs "$BATCH_LABEL-b" --out="$RUNNER_TEMP/panel-b" --to-db
-          else
-            node scripts/ops/exportPanel.mjs "$BATCH_LABEL" --out="$RUNNER_TEMP/panel" --to-db
-          fi
+          node scripts/ops/exportPanel.mjs "$BATCH_LABEL" --out="$RUNNER_TEMP/panel" --to-db
         env:
           BATCH_LABEL: ${{ inputs.label }}
-          PANEL_WRITER: ${{ inputs.panel_writer }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

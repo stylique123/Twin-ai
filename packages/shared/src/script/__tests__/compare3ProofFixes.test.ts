@@ -2,7 +2,7 @@
 // built on the fictional panel; request 6 and 28 of compare-3-proof are the
 // cases that showed each defect.
 import { describe, it, expect } from 'vitest'
-import { chooseStory, eventFit, finalCheck, planAskFirst, questionRulesOk, scriptShipThin, storyIdOfItem, pieceQuestion, SHIP_MIN_WORDS, type WriterItem } from '../factsOnly'
+import { chooseStory, eventFit, finalCheck, questionRulesOk, storyIdOfItem, pieceQuestion, type WriterItem } from '../factsOnly'
 
 const BATCH = { ref: 'F1', id: 'st-batch', origin: 'her_story', layer: 'fact' as const, text: 'In my experience, the batch I threw out taught me more than any good one; I now write the temperature of every step in a notebook beside the stove.' }
 const JARS = { ref: 'F2', id: 'st-jars', origin: 'her_story', layer: 'fact' as const, text: 'I discarded forty jars before stabilizing my cream; the first one separated overnight beside the stove.' }
@@ -79,33 +79,8 @@ describe('fix 1: her answer for this request is used, with its story', () => {
   })
 })
 
-describe('fix 3: a creator with no usable story gets one specific story question first', () => {
-  const loom: WriterItem[] = [{ ref: 'N', id: 'note', origin: 'her_answer', layer: 'fact', text: 'how I started weaving' }]
-  const req = { note: 'how I started weaving', goal: 'personal_brand' }
-  it('first time: a question that names the request, never a stop', () => {
-    const d = planAskFirst(req, loom, { storiesOnFile: 0 })
-    expect(d.action).toBe('ask')
-    if (d.action === 'ask') {
-      expect(d.questions).toHaveLength(1)
-      expect(d.questions[0]!.question).toMatch(/how I started weaving/)
-      expect(d.questions[0]!.question).not.toMatch(/one real thing|audience|niche/i)
-    }
-  })
-  it('once that question was asked: the next steps (a stop)', () => {
-    const first = planAskFirst(req, loom, { storiesOnFile: 0 })
-    const key = first.action === 'ask' ? first.questions[0]!.key : ''
-    expect(planAskFirst(req, loom, { storiesOnFile: 0, askedKeys: [key] }).action).toBe('stop')
-  })
-})
 
 describe('fix 5: a thin script asks the one question that would fix it', () => {
-  it(`the bar is ${SHIP_MIN_WORDS} spoken words and 3 lines, the same as the hard floor`, () => {
-    expect(SHIP_MIN_WORDS).toBe(40)
-    const short = [{ line: 'The batch I threw out taught me more than any good one.' }, { line: 'I now write the temperature of every step.' }]
-    expect(scriptShipThin(short).thin).toBe(true)
-    const ok = [{ line: 'The batch I threw out taught me more than any good one, and I still think about it.' }, { line: 'I now write the temperature of every step in a notebook beside the stove.' }, { line: 'Every single batch since then has its own page, with the time and the heat.' }]
-    expect(scriptShipThin(ok).thin).toBe(false)
-  })
   it('the fixing question deepens the story and passes the question rules', () => {
     const q = pieceQuestion(BATCH)!
     expect(q.question).toMatch(/^In your story "/)
@@ -119,25 +94,3 @@ describe('fix 5: a thin script asks the one question that would fix it', () => {
   })
 })
 
-describe('last attempt: assembly from her own lines when the writer comes back short', () => {
-  const OFFER = { ref: 'F9', id: 'offer', origin: 'offer', layer: 'fact' as const, text: 'Calm Cream is in the shop, link in bio', productId: 'cream' }
-  const all: WriterItem[] = [...items, OFFER]
-  it('story, her answer, one supporting fact, the CTA on file; every line verbatim and sourced', async () => {
-    const { assembleFromMaterial } = await import('../factsOnly')
-    const a = assembleFromMaterial(all, { centerpieceId: 'st-batch', answerIds: [FEEL.id], note: NOTE.text, targetProductId: 'cream' })!
-    const src = a.map((b) => b.source_ids[0])
-    expect(src[0]).toBe('st-batch')
-    expect(src.indexOf(FEEL.id)).toBeGreaterThan(src.lastIndexOf('st-batch'))
-    expect(src.indexOf('p1')).toBeGreaterThan(src.indexOf(FEEL.id))
-    expect(src[src.length - 1]).toBe('offer')
-    const sources = new Map(all.map((it) => [it.id, it.text]))
-    for (const b of a) expect(sources.get(b.source_ids[0]!)!.replace(/\s+/g, ' ')).toContain(b.line.replace(/[.]$/, '').split(';')[0]!.trim().slice(0, 20))
-    expect(a.some((b) => /stomach dropped/.test(b.line))).toBe(true)
-    expect(a.filter((b) => b.section === 'CTA')).toHaveLength(1)
-  })
-  it('no CTA when none is on file, and nothing when there is no story', async () => {
-    const { assembleFromMaterial } = await import('../factsOnly')
-    expect(assembleFromMaterial(items, { centerpieceId: 'st-batch' })!.some((b) => b.section === 'CTA')).toBe(false)
-    expect(assembleFromMaterial(items, { centerpieceId: null })).toBeNull()
-  })
-})

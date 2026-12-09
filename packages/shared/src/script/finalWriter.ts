@@ -1,8 +1,7 @@
-// THE FINAL WRITER (FINAL_WRITER, default OFF; 'on' = test/panel accounts,
-// 'all' = every creator). One writer that replaces both the old writer and the facts-only
-// writer once it passes the gates. Pure; no I/O.
+// THE FINAL WRITER: the only writer (the old writer, the facts-only writer and
+// the FINAL_WRITER switch were removed). Pure; no I/O.
 //
-// PART 1 (this file, plumbing): the switch, the request state the writer is
+// PART 1 (this file, plumbing): the request state the writer is
 // told, the story selection (one lead story, at most one linked supporting
 // story, everything else stays visible as context), and the one question step.
 //
@@ -18,23 +17,7 @@ import {
 } from './factsOnly.js'
 import type { LedgerItem } from './inventionGate.js'
 
-/** The switch. Default off.
- *  'on'  = test/panel accounts only (trialOn: heartbeat, panel or canary).
- *  'all' = every creator, real ones too. It turns on only the final writer (and QE v2, which runs on its path);
- *          `trialOn` stays as it is, so no other trial-only feature reaches a real creator.
- *  Anything else is off. */
-export function finalWriterOn(flag: unknown, trialOn: boolean): boolean {
-  const v = String(flag ?? '').trim()
-  if (v === 'all') return true
-  return trialOn === true && v === 'on'
-}
 
-/** The rollback (`writer: 'old'` in the request body). Test/panel accounts may ask for it as before; while
- *  FINAL_WRITER is 'all', a real creator may too. It can only turn the new writers OFF, never on. */
-export function writerOldAllowed(flag: unknown, trialOn: boolean, writer: unknown): boolean {
-  if (writer !== 'old') return false
-  return trialOn === true || String(flag ?? '').trim() === 'all'
-}
 
 // ── 1. REQUEST STATE ───────────────────────────────────────────────────────
 export type FlowState = 'first_build' | 'answered' | 'skipped' | 'regenerate'

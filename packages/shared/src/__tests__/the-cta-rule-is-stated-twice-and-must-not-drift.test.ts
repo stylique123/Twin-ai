@@ -30,27 +30,7 @@ describe('the CTA rule is stated twice and must not drift', () => {
     expect(r.source).toBe('user_confirmed')
   })
 
-  it('…and the edge tells the writer the same thing, in the prompt that ships', () => {
-    // The instruction, not merely the variable. A `typedCta` that is computed
-    // and then interpolated nowhere is the defect this file exists to catch.
-    expect(EDGE).toMatch(/THE CREATOR'S OWN CALL TO ACTION/)
-    expect(EDGE).toMatch(/Do NOT paraphrase it/)
-    // ⚠️ AND IT REACHES THE PROMPT. `ctaWordingLine` must be interpolated into
-    // the brief block, not just assigned — a string built and dropped is
-    // exactly how `readMechanism` reached production.
-    expect(EDGE).toMatch(/\$\{ctaIntentLine\}\$\{ctaWordingLine\}/)
-  })
 
-  it('both suppress the creator wording on a video that may not sell', () => {
-    // ⚖️ THE EXCEPTION IS THE HALF THAT IS EASY TO LOSE. Somebody whose default
-    // is "Try Twin free" still makes non-commercial videos, and pasting a pitch
-    // onto the end of one is the CTA overriding the creative decision.
-    const r = resolveCta({ defaultCta: 'Buy my course', goal: 'sell', commercial: false })
-    expect(r.text).not.toBe('Buy my course')
-    expect(r.source).toBe('generated')
-    // The edge states the same carve-out to the model.
-    expect(EDGE).toMatch(/unless this video may not carry a commercial ask at all/)
-  })
 
   it('the edge reads the real column, not a field nobody writes', () => {
     // `cta.ts` names `defaultCta` as the only source of truth for WORDING.

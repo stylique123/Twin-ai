@@ -39,11 +39,10 @@ describe('writer guards disconnect', () => {
     expect(Object.keys(on.rules ?? {})).toEqual(expect.arrayContaining(['first_person_unbacked', 'scarcity_not_live']))
     expect(off.script.join(' ')).toMatch(/every single morning/)
   })
-  it('the edge still guards the script inside the trial block, and the picked hooks', () => {
+  it('the edge still guards the script inside the trial block', () => {
     const i = EDGE.indexOf('if (trialOn && blueprint && typeof blueprint === \'object\') {\n      const bpw')
     const j = EDGE.indexOf('const g = writerGuardScript({\n            script: bpw.script')
     expect(i).toBeGreaterThan(0)
     expect(j).toBeGreaterThan(i)
-    expect(edgeAfter('const gp = writerGuardScript({ script: [], hook_options: engine.pick.hooks', 80)).toBeTruthy()
   })
 })

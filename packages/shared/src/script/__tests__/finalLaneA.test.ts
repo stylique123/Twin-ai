@@ -42,7 +42,7 @@ describe('1. spoken leak. Root cause: the stand-in for a skipped question was se
     expect(said(fin.beats)).not.toMatch(/keep it general/i)
   })
   it('the edge does not save it, and counts it as a skip, on the final path only', () => {
-    expect(EDGE).toContain("if (finalNow() && metaInstruction(v)) { console.log(JSON.stringify({ event: 'final_answer_not_saved', reason: 'meta_instruction' })); continue }")
+    expect(EDGE).toContain("if (metaInstruction(v)) { console.log(JSON.stringify({ event: 'final_answer_not_saved', reason: 'meta_instruction' })); continue }")
     expect(EDGE).toContain('const skip = (body as { skip_questions?: unknown }).skip_questions === true || (foMetaHere && !answeredHere)')
   })
 })
@@ -112,7 +112,7 @@ describe('3. order and punctuation. Root causes: the call to action joined to a 
     expect(String(fin.beats[fin.beats.length - 1]!.line)).toBe(spokenLink(offer))
   })
   it('the edge no longer rewrites the close into "Name: offer" on the final path', () => {
-    expect(EDGE).toContain("offerText.split(/\\s+/).length >= 4 && !fwClean) {")
+    expect(EDGE).not.toContain('closeDescribesOffer(')
   })
 })
 
@@ -292,7 +292,7 @@ describe('8. stops. Root causes: a plan with nothing in it was still sent to the
     expect(finalThinQuestion(req, null, { askedKeys: [q1.key, q2!.key] })).toBeNull()
   })
   it('every stop is logged with its reason and what to add, and the reply carries the reason', () => {
-    expect(EDGE).toContain("const stopLog = finalNow() ? { event: 'final_stop', where: 'gap', reason: String((d as { reason?: unknown }).reason ?? 'no_material'), plan_words: fwGapWords, what_to_add: steps.map((x) => x.kind)")
+    expect(EDGE).toContain("const stopLog = { event: 'final_stop', where: 'gap', reason: String((d as { reason?: unknown }).reason ?? 'no_material'), plan_words: fwGapWords, what_to_add: steps.map((x) => x.kind)")
     expect(EDGE).toContain("event: 'final_stop', where: 'after_check', reason: fwThinReason, asked: !!q")
     expect(EDGE).toContain('finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason })')
     expect(EDGE).toContain("console.log(JSON.stringify({ event: 'final_writer_from_plan', shipped: fwFromPlan")

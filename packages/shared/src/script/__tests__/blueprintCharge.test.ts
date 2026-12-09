@@ -249,7 +249,7 @@ describe('the edge follows the same order', () => {
     expect(same).toBeLessThan(spend)
   })
   it('the same-request check is final-writer only, skips panel and shadow runs, and wants a charged row', () => {
-    expect(EDGE).toContain('const requestFp = finalNow() ? requestFingerprint(body as Record<string, unknown>) : null')
+    expect(EDGE).toContain('const requestFp = requestFingerprint(body as Record<string, unknown>)')
     expect(EDGE).toContain('if (requestFp && !regenerateAsked && !isPanel && !isShadowRun) {')
     // Scoped to the creator: another creator's script can never come back.
     const q = EDGE.slice(at("const { data: recent, error: lookupErr } = await admin"), at("event: 'same_request_replay'"))

@@ -3,11 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { type WriterItem, foSlug } from '../factsOnly'
-import {
-  buildHooks, checkAgainstPlan, finishScript, buildBeatPlan, selectStories, finalPieceQuestion, pieceOfQuestion, lastPieceAsked, FINAL_PIECE_ORDER,
-  factFree, instructionLeak, subjectAndVerb, brokenSentence, sameOpening, cleanHerText, otherProductsLine, requestFormatGap, answersRequest,
-  finalGapStep, hookOk, GENERIC_HOOK, HOOK_WHOLE_MAX_WORDS, HOOK_MAX_OPTIONS, HOOK_MIN_BEATS, CRAFT_LINES_MAX,
-} from '../finalWriter'
+import { buildHooks, checkAgainstPlan, finishScript, buildBeatPlan, selectStories, finalPieceQuestion, pieceOfQuestion, lastPieceAsked, FINAL_PIECE_ORDER, factFree, instructionLeak, subjectAndVerb, brokenSentence, cleanHerText, otherProductsLine, requestFormatGap, answersRequest, finalGapStep, hookOk, GENERIC_HOOK, HOOK_WHOLE_MAX_WORDS, HOOK_MAX_OPTIONS, HOOK_MIN_BEATS, CRAFT_LINES_MAX } from '../finalWriter'
 import { world } from './finalQuality.test'
 import { gapOf } from './finalSim'
 import { itemsFor } from './finalCheckCompare2.test'
@@ -183,27 +179,6 @@ describe('2. no borrowed story', () => {
   })
 })
 
-describe('3. opening variety', () => {
-  it('a repeated opening gives way to a different opening beat', () => {
-    const w = world('glow-lab', 'calm-cream', 'Calm Cream')
-    const lines = w.plan.beats.map((b) => ({ section: 'Body', line: b.text, source_ids: [b.source] }))
-    const first = finishScript(lines, w.plan, { productName: w.name })
-    const open1 = String(first.beats[0]!.line)
-    const second = finishScript(lines, w.plan, { productName: w.name, recentOpenings: [open1] })
-    const open2 = String(second.beats[0]!.line)
-    expect(second.record.opening).toBe('changed')
-    expect(sameOpening(open1, open2)).toBe(false)
-    const third = finishScript(lines, w.plan, { productName: w.name, recentOpenings: [open1, open2] })
-    expect(sameOpening(String(third.beats[0]!.line), open1)).toBe(false)
-    expect(sameOpening(String(third.beats[0]!.line), open2)).toBe(false)
-    // Nothing is lost by the move.
-    expect(second.beats.length).toBe(first.beats.length)
-  })
-  it('a near copy of an opening counts as the same opening', () => {
-    expect(sameOpening('Before Calm Cream, I patch-tested on my jaw for two weeks.', 'Before Calm Cream I patch tested on my jaw for two weeks, and it stung.')).toBe(true)
-    expect(sameOpening('My first kiln load came out glued to the shelf.', 'A buyer at a craft fair picked up a mug.')).toBe(false)
-  })
-})
 
 describe('4. no leaks and no fragments', () => {
   it('internal instruction text is recognised', () => {
@@ -373,8 +348,8 @@ describe('the rules kept on purpose live in the plan and the check', () => {
     expect((sk.plan as { missing?: string[] }).missing?.join(' ')).toMatch(/microwave/i)
   })
   it('on the final path no code after the writing call writes a call to action or replaces the hooks', () => {
-    expect(EDGE).toContain('const cta = fwClean ? { beats: afterPromo, index: -1')
-    expect(EDGE).toContain("if (newOn('hook_engine') && !fwClean) {")
+    expect(EDGE).toContain('const cta = { beats: afterPromo, index: -1')
+    expect(EDGE).not.toContain('runHookEngine(')
     expect(EDGE).toContain("bpo.hook_moves = (bpo.hook_options as string[]).map(() => 'other')")
   })
 })

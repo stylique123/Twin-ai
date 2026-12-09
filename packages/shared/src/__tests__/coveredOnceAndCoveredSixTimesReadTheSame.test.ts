@@ -16,37 +16,6 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..
 const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
 const code = EDGE.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
 
-describe('the count reaches the writer', () => {
-  it('the covered list renders times_seen', () => {
-    expect(code).toMatch(/covered in \$\{Math\.trunc\(n\)\} of their videos/)
-    expect(code).toMatch(/const n = Number\(\(k as \{ times_seen\?: unknown \}\)\.times_seen\)/)
-  })
-
-  // ⚖️ ONLY WHEN IT IS MORE THAN ONE. "(once)" on every line is noise and 1 is
-  // the default reading anyway — so the guard is on the CONDITION, not just on
-  // the string, or a mirror that printed "covered in 1 of their videos" would
-  // pass.
-  it('a count of one adds nothing', () => {
-    expect(code).toMatch(/Number\.isFinite\(n\) && n > 1/)
-  })
-
-  // ⚠️ AND IT IS STILL NEVER SPOKEN. The first version of this list said only "do
-  // not repeat" and a run produced the spoken line "megapixel count. We've had a
-  // video on this, but it's still true" — our notes narrated to the audience. A
-  // count makes the list MORE interesting to a model, so the refusal has to still
-  // be there.
-  it('the list still says it is never spoken', () => {
-    // ⚠️ ANCHORED ON THE PUSHED LIST, NOT ON "ALREADY COVERED" — that phrase also
-    // opens a DIFFERENT block 6,000 lines earlier (the same-premise warning), and
-    // slicing from the first occurrence measured the wrong one. This repo's own
-    // rule: never anchor on a string that also appears in a different block
-    // earlier in the file.
-    const block = EDGE.slice(EDGE.indexOf("knowledgeParts.push('\\nALREADY COVERED"))
-      .slice(0, 1600)
-    expect(block).toMatch(/THIS LIST IS NEVER SPOKEN/)
-    expect(block).toMatch(/must not appear in any line/)
-  })
-})
 
 describe('the yield has a denominator that is written down', () => {
   const JOB = readFileSync(join(REPO, 'worker/src/jobs/voice.ts'), 'utf8')

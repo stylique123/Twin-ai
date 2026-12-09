@@ -517,15 +517,11 @@ async function signInAs(url, anon, admin, email) {
 }
 
 /**
- * PANEL_WRITER: which writer a batch asks for (test accounts only; the edge ignores it for anyone else).
- *  - default: whatever the flags give;  - old: the old writer on every request;
- *  - alternate: EVERY request is run twice, back to back, old writer then the flags' writer, stored as
- *    two batches `<label>-a` (old) and `<label>-b`. A slow model spell then hits both writers equally.
+ * One batch, one writer: the final writer is the only writer (the old writer and the `writer: 'old'`
+ * rollback were removed, so PANEL_WRITER old/alternate no longer exist).
  */
-export function writerVariants(env = process.env) {
-  const w = String(env.PANEL_WRITER ?? 'default')
-  if (w === 'alternate') return [{ suffix: '-a', writer: 'old' }, { suffix: '-b', writer: 'default' }]
-  return [{ suffix: '', writer: w === 'old' ? 'old' : 'default' }]
+export function writerVariants() {
+  return [{ suffix: '', writer: 'default' }]
 }
 /** A gateway timeout or a dropped connection is not a writer failure: reported apart, with its time. */
 export const isTimeoutStatus = (status) => status === 504 || status === 502 || status === 408 || status === 0 || status === 546
@@ -619,7 +615,7 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
     const refBody = sc.reference ? { transcript_id: await storeFictionalReference(admin, sc.owner_id, sc.reference) } : {}
     // compare-3: the skip path ("Skip and write now") on every 5th request.
     const skipPath = panelSkipPath(sc.request_n ?? sc.n, filter)
-    let body = { ...sc.body, ...(variant.writer === 'old' ? { writer: 'old' } : {}), ...(skipPath ? { skip_questions: true } : {}), ...refBody, ...(process.env.BATCH_LENGTHEN === 'on' ? {} : { lengthen: false }), ...armBody(accounts, sc.request_n ?? sc.n), ...realisticBody(real, sc), ...(sc.quality_profile ? { quality_profile: sc.quality_profile } : {}), idempotency_key: `${batch}-${sc.n}` }
+    let body = { ...sc.body, ...(skipPath ? { skip_questions: true } : {}), ...refBody, ...(process.env.BATCH_LENGTHEN === 'on' ? {} : { lengthen: false }), ...armBody(accounts, sc.request_n ?? sc.n), ...realisticBody(real, sc), ...(sc.quality_profile ? { quality_profile: sc.quality_profile } : {}), idempotency_key: `${batch}-${sc.n}` }
     let lastPostAt = Date.now()
     const post = async () => {
       const t0 = Date.now()

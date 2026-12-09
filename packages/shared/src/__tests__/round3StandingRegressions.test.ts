@@ -26,9 +26,6 @@ describe('2.1 a real answer is not padded with stored numbers or other ideas', (
   it('idea mode withholds unconfirmed numbers she did not keep switched on', () => {
     expect(EDGE).toContain("ideaOnly && /\\d/.test(")
   })
-  it('an answer from a different idea is not reserved a slot', () => {
-    expect(EDGE).toMatch(/reserveAskedInline\(focusOrdered\.filter\(\(k\) => !wasAskedInline\(k\) \|\| onTopic\(k\)\)/)
-  })
 })
 
 describe('2.2 one source for both documents', () => {

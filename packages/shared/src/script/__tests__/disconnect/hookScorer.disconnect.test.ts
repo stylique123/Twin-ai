@@ -31,10 +31,4 @@ describe('hook scorer (trial) disconnect', () => {
     expect(off.pick.hooks).not.toContain('My first candle batch tunnelled straight down the middle.')
     expect(off.record.candidates.every((c) => c.source !== 'story_open')).toBe(true)
   })
-  it('the edge still runs the engine with trial: trialOn, inside newOn(hook_engine), and ships the pick', () => {
-    // The engine still runs for the old writer on trial accounts; the final writer builds its hooks in code (buildHooks).
-    expect(EDGE).toContain("if (newOn('hook_engine') && !fwClean) {")
-    expect(edgeAfter('const engine = runHookEngine(raw, templateLedger, {', 120)).toContain('trial: trialOn,')
-    expect(EDGE).toContain('bph.hook_pick = engine.pick')
-  })
 })
