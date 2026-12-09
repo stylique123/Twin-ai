@@ -292,7 +292,7 @@ describe('the edge and the worker run the quality pass on the final path only', 
     expect(block).toContain('let fin = finishScript(polishFactsOnly(ck.beats')
     // Lane A: the plan's own lines go through the SAME check and finish when the writer came back thin.
     expect(block).toContain('const fin2 = finishScript(polishFactsOnly(ck2.beats')
-    expect(block).toContain('bpo.hook_options = buildHooks(fwPlan, foItems, fwModelHooks, fwOpts)')
+    expect(block).toContain('bpo.hook_options = buildHooks(fwPlan, foItems, fwModelHooks, fwOpts, { opening: ')
     expect(EDGE.match(/finishScript\(/g)).toHaveLength(2)
     expect(EDGE.match(/buildHooks\(/g)).toHaveLength(1)
     // No model call was added for hooks: the builder is code, called with no await.
@@ -305,11 +305,12 @@ describe('the edge and the worker run the quality pass on the final path only', 
 })
 
 describe('a short product fact is not a repeat of a longer one', () => {
-  it('Quiet Loom scarf: every product fact of the scarf is planned, the price too', () => {
+  it('Quiet Loom scarf: two product facts close the story (owner, 8 Dec: one or two product lines, never a spec list)', () => {
     const w = world('quiet-loom', 'scarf', 'how a Harbor Fog Scarf gets made')
     const product = w.plan.beats.filter((b) => b.role === 'product').map((b) => b.text)
-    expect(product.length).toBeGreaterThanOrEqual(3)
-    expect(w.plan.words).toBeGreaterThanOrEqual(50)
+    expect(product.length).toBe(2)
+    // Shorter than before (it was at least 50 words with every spec): under the length floor the final path now asks for more of her story.
+    expect(w.plan.words).toBeGreaterThanOrEqual(30)
     expect(nearDuplicate('Harbor Fog Scarf is $85 per scarf.', 'Harbor Fog Scarf is about 180 cm long and 30 cm wide.')).toBe(false)
     expect(nearDuplicate('Harbor Fog Scarf is hand-woven from undyed wool.', 'Harbor Fog Scarf is $85 per scarf.')).toBe(false)
   })

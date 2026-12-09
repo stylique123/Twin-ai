@@ -9,6 +9,7 @@ import {
   metaInstruction, tagProducts, namedProducts, buildBeatPlan, checkAgainstPlan, finishScript, selectStories, finalGapStep,
   classifyRequest, requestNeed, answerSentence, buildHooks, hookReport, GENERIC_HOOK, scriptFromPlan, finalScriptThin,
   finalThinQuestion, finalMayAsk, fitsTopic, recentSaid, FINAL_MIN_WORDS,
+  spokenLink,
 } from '../finalWriter'
 import { world } from './finalQuality.test'
 import { gapOf } from './finalSim'
@@ -96,9 +97,10 @@ describe('3. order and punctuation. Root causes: the call to action joined to a 
     const ck = checkAgainstPlan(draft, w.plan, w.items, w.ckOpts)
     const fin = finishScript(ck.beats, w.plan, { productName: 'Harbor Fog Scarf' })
     const lines = fin.beats.map((b) => String(b.line ?? '')).filter(Boolean)
-    expect(lines[lines.length - 1]).toBe(offer)
-    expect(lines[0]).not.toMatch(/https?:/)
-    expect(lines.filter((l) => /https?:/.test(l))).toHaveLength(1)
+    // Owner, 8 Dec: the offer closes, alone, with its link said as "link in bio" (never a spoken URL).
+    expect(lines[lines.length - 1]).toBe(spokenLink(offer))
+    expect(lines.filter((l) => /https?:/.test(l))).toHaveLength(0)
+    expect(lines.filter((l) => /link in bio/.test(l))).toHaveLength(1)
   })
   it('the colon form (compare-6 request 31) never ships: the offer is said as on file', () => {
     const body = w.plan.beats.filter((b) => b.role !== 'cta')
@@ -106,7 +108,7 @@ describe('3. order and punctuation. Root causes: the call to action joined to a 
     const ck = checkAgainstPlan([...body.map((b) => beat(b.text, b.source)), beat(colon)], w.plan, w.items, w.ckOpts)
     const fin = finishScript(ck.beats, w.plan, { productName: 'Harbor Fog Scarf' })
     expect(said(fin.beats)).not.toMatch(/Harbor Fog Scarf:/)
-    expect(String(fin.beats[fin.beats.length - 1]!.line)).toBe(offer)
+    expect(String(fin.beats[fin.beats.length - 1]!.line)).toBe(spokenLink(offer))
   })
   it('the edge no longer rewrites the close into "Name: offer" on the final path', () => {
     expect(EDGE).toContain("offerText.split(/\\s+/).length >= 4 && !fwClean) {")
