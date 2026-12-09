@@ -1061,7 +1061,6 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
   const canFlipNow = canFlipCamera || between
   const allowCamera = () => { setCamError(null); setCamNonce((n) => n + 1) }
   const hands = scene?.movement && safeToShow({ spoken: !!scene.show_in_teleprompter, dialogue: scene.dialogue, movement: scene.movement }, 'movement') ? scene.movement : null
-  const nextSetup = next ? (preRollChecklist(next.movement ?? null) || next.background || null) : null
   const nextSay = next?.movement && safeToShow({ spoken: !!next.show_in_teleprompter, dialogue: next.dialogue, movement: next.movement }, 'movement') ? next.movement : null
   const lastSeg = recorded[recorded.length - 1]
   const nextLine = next ? `Next: ${next.dialogue || next.caption_text || ''}`.trim() : 'Last scene'
@@ -1099,7 +1098,11 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
         <span className="text-[19px] font-bold">{sceneTypeLabel(next?.scene_type)}</span>
       </span>
       <span className="flex flex-col gap-2 text-[13px] leading-[1.45]">
-        {nextSetup && <span><b className="font-semibold text-amber-soft">Set up first · </b><span className="text-sand-soft">{nextSetup}</span></span>}
+        {/* The pre-roll reminder comes first: the last thing read before the countdown. */}
+        {preRollChecklist(next?.movement ?? null) && (
+          <span><b className="font-semibold text-amber-soft">Set up first · </b><span className="text-sand-soft">{preRollChecklist(next?.movement ?? null)}</span></span>
+        )}
+        {!preRollChecklist(next?.movement ?? null) && next?.background && <span><b className="font-semibold text-amber-soft">Set up first · </b><span className="text-sand-soft">{next.background}</span></span>}
         {nextSay && <span><b className="font-semibold text-coral-soft">While you talk · </b><span className="text-sand-soft">{nextSay}</span></span>}
         {next?.purpose && <span><b className="font-semibold text-teal-soft">Why it matters · </b><span className="text-sand-soft">{next.purpose}</span></span>}
       </span>
