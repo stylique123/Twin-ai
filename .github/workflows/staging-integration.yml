@@ -542,9 +542,9 @@ jobs:
             # Recorded only AFTER the file applied. If this insert is lost the
             # next run re-applies the file, which every listed migration
             # tolerates (check_migration_rerunnable.mjs).
-            psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 -q -v name="$f" -v sum="$sum" -c "
-              insert into staging_ci.applied_migrations (name, sha256) values (:'name', :'sum')
-              on conflict (name) do update set sha256 = excluded.sha256, applied_at = now();"
+            # psql only interpolates :'var' in script input, never in -c, so feed it on stdin.
+            printf '%s\n' "insert into staging_ci.applied_migrations (name, sha256) values (:'name', :'sum') on conflict (name) do update set sha256 = excluded.sha256, applied_at = now();" \
+              | psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 -q -v name="$f" -v sum="$sum"
             applied=$((applied + 1))
           done
           echo "== migrations: applied $applied, skipped $skipped already recorded with the same checksum (full re-apply: ${REAPPLY_ALL})"
