@@ -359,14 +359,20 @@
     {
       "key": "quiet-loom",
       "piece_answers": [
-        {"story": "The first scarf took a whole winter. I unpicked it twice. Slowly, it came right.", "fictional": true, "feeling": "Quiet. Patient. Some evenings, close to giving up.", "number": "One scarf. Two unpicks. One winter.", "when": "My first winter at the loom.", "who": "Just me. The loom was my grandmother's.", "result": "I weave one scarf at a time now.", "lesson": "Slow is the only way it comes right."}
+        {"story": "The first scarf took a whole winter. I unpicked it twice. Slowly, it came right.", "fictional": true, "feeling": "Quiet. Patient. Some evenings, close to giving up.", "number": "One scarf. Two unpicks. One winter.", "when": "My first winter at the loom.", "who": "Just me. The loom was my grandmother's.", "result": "I weave one scarf at a time now.", "lesson": "Slow is the only way it comes right."},
+        {"story": "I learned on my grandmother's floor loom. It sat under a sheet in her spare room for years before I pulled the sheet off.", "fictional": true, "feeling": "Nervous to touch it. Then at home.", "number": "One loom. Years under a sheet.", "when": "The autumn before my first winter of weaving.", "who": "My grandmother's loom, and me.", "result": "It is the loom I still weave on.", "lesson": "Old looms want patience, not repairs."},
+        {"story": "I thought weaving would be the calm part. It was the warping. Hours of threading before a single row.", "fictional": true, "feeling": "Surprised. A little cross.", "number": "A whole evening of threading before one row.", "when": "My first week at the loom.", "who": "Just me, and every heddle.", "result": "I plan a full evening for the warp now.", "lesson": "The weaving is the quick part."},
+        {"story": "My first warp tangled on the back beam. I cut it off and started again the next morning.", "fictional": true, "feeling": "Heavy. Then lighter, once it was cut.", "number": "One warp, cut off whole.", "when": "My first winter.", "who": "Just me.", "result": "I wind the warp slowly now, under tension.", "lesson": "Starting again is part of it."},
+        {"story": "I wove my first scarf in bright dyed yarn. It pilled within a month. Now I only use undyed wool.", "fictional": true, "feeling": "Disappointed. It had looked so cheerful.", "number": "One scarf, pilled in a month.", "when": "My first winter.", "who": "Me, and the friend I gave it to.", "result": "Only undyed wool now.", "lesson": "The yarn decides how long it lasts."},
+        {"story": "A woman at the winter market held a Harbor Fog Scarf to her cheek and said it felt like fog off the harbour. That is where the name came from.", "fictional": true, "feeling": "Warm. Quietly proud.", "number": "One woman, one sentence.", "when": "A winter market, last December.", "who": "A stranger at my stall.", "result": "Every scarf in that grey is called Harbor Fog now.", "lesson": "Let the people who touch it name it."},
+        {"story": "I wash every scarf by hand after it comes off the loom. The weave closes up in the water. It goes soft.", "fictional": true, "feeling": "Calm. It is my favourite part.", "number": "One wash, by hand, for every scarf.", "when": "Every time a scarf comes off the loom.", "who": "Just me, at the sink.", "result": "No scarf leaves without its wash.", "lesson": "The water finishes what the loom starts."}
       ],
       "creator_type": "maker",
       "answers": { "story": "The first scarf took a whole winter. I unpicked it twice. Slowly, it came right.", "product_slot": "The Harbor Fog Scarf is hand-woven wool. Soft grey. Thread by thread.", "niche": "Handmade winter weaving. Scarves. Slow craft.", "profile": "I weave alone, slowly. For people who like handmade winter things." },
       "display_name": "Quiet Loom weaver (fictional)",
       "handle": "quiet_loom_fictional",
-      "brand": { "name": "Quiet Loom", "description": "A home weaving studio making wool scarves (fictional). Deliberately has no creator stories on file." },
-      "voice": { "niche": "crafts", "sub_niche": "hand weaving", "tone": "quiet, careful", "audience": "people who like handmade winter things", "summary": "A weaver who has not shared any personal stories yet.",
+      "brand": { "name": "Quiet Loom", "description": "A home weaving studio making wool scarves (fictional). Stories added (owner, T-forty-one) so the panel can show what richer material does." },
+      "voice": { "niche": "crafts", "sub_niche": "hand weaving", "tone": "quiet, careful", "audience": "people who like handmade winter things", "summary": "A weaver who works alone, slowly, on her grandmother's floor loom.",
         "style_note": "Sparse and quiet, very short calm statements, present tense, 'slowly', 'thread by thread', no questions, no exclamations.",
         "samples": [
           "The loom is warped. Slowly now. Thread by thread.",
@@ -375,14 +381,30 @@
           "Winter light is short. I weave while it lasts.",
           "One scarf a week. Slowly. That is enough."
         ] },
-      "stories": [],
+      "stories": [
+        { "kind": "experience", "text": "The first scarf took a whole winter. I unpicked it twice. Slowly, it came right.", "fictional": true },
+        { "kind": "experience", "text": "I learned on my grandmother's floor loom. It sat under a sheet in her spare room for years before I pulled the sheet off.", "fictional": true },
+        { "kind": "experience", "text": "I thought weaving would be the calm part. It was the warping. Hours of threading before a single row.", "fictional": true },
+        { "kind": "experience", "text": "My first warp tangled on the back beam. I cut it off and started again the next morning.", "fictional": true },
+        { "kind": "experience", "text": "I wove my first scarf in bright dyed yarn. It pilled within a month. Now I only use undyed wool.", "fictional": true },
+        { "kind": "experience", "text": "A woman at the winter market held a Harbor Fog Scarf to her cheek and said it felt like fog off the harbour. That is where the name came from.", "fictional": true },
+        { "kind": "experience", "text": "I wash every scarf by hand after it comes off the loom. The weave closes up in the water. It goes soft.", "fictional": true },
+        { "kind": "opinion", "text": "A first winter scarf wants plain wool, not a blend. Wool forgives uneven tension. Acrylic shows every mistake.", "fictional": true },
+        { "kind": "opinion", "text": "Slow is not a style. It is the only way the edges come out straight.", "fictional": true },
+        { "kind": "opinion", "text": "Most beginners buy yarn that is too fine. A thicker yarn shows the pattern sooner, and you keep going.", "fictional": true },
+        { "kind": "framework", "text": "How a Harbor Fog Scarf gets made: I wind the warp, thread every heddle, weave it on the floor loom, knot the fringe, then wash and press it.", "fictional": true },
+        { "kind": "framework", "text": "What I wish I knew at the start: warping takes longer than weaving, tension matters more than pattern, and an unpicked row is not wasted.", "fictional": true }
+      ],
       "products": [
         { "key": "scarf", "name": "Harbor Fog Scarf", "type": "PHYSICAL_PRODUCT", "relationship": "OWN_PRODUCT", "offer": "Harbor Fog Scarf at https://example.com/quiet-loom",
           "facts": [
             { "field": "includes", "value": "Hand-woven from undyed wool" },
             { "field": "size", "value": "About 180 cm long and 30 cm wide", "fictional": true },
             { "field": "process_step", "value": "Woven by hand on a floor loom, then washed and pressed", "fictional": true },
-            { "field": "price", "value": "$85 per scarf", "fictional": true }
+            { "field": "price", "value": "$85 per scarf", "fictional": true },
+            { "field": "material", "value": "Undyed wool, in its natural soft grey", "fictional": true },
+            { "field": "care", "value": "Hand wash cool and dry flat", "fictional": true },
+            { "field": "time", "value": "About two weeks of evenings to weave one scarf", "fictional": true }
           ] }
       ]
     },
@@ -650,10 +672,10 @@
     { "creator": "pip-sprocket", "kind": "educate", "goal": "educate", "door": "idea", "note": "the belief that puppets are only for kids", "template": "T2", "profile": "standard", "lacks": [], "id": "panel-26" },
     { "creator": "pip-sprocket", "kind": "leads", "goal": "leads", "door": "product", "product": "live-show", "note": "our live show before and after we added the sing-along", "template": "T8", "profile": "deep", "lacks": [], "id": "panel-27" },
     { "creator": "pip-sprocket", "kind": "sell", "goal": "sell", "door": "product", "product": "live-show", "note": "Pip and Sprocket Live tickets", "template": "T13", "profile": "sprint", "lacks": ["urgency"], "id": "panel-28" },
-    { "creator": "quiet-loom", "kind": "story", "goal": "personal_brand", "door": "idea", "note": "how I started weaving", "template": "T3", "profile": "deep", "lacks": ["creator_truth"], "id": "panel-29" },
-    { "creator": "quiet-loom", "kind": "sell", "goal": "sell", "door": "product", "product": "scarf", "note": "how a Harbor Fog Scarf gets made", "template": "T6", "profile": "standard", "lacks": ["creator_truth"], "id": "panel-30" },
-    { "creator": "quiet-loom", "kind": "story", "goal": "personal_brand", "door": "idea", "note": "what I thought weaving would be like", "template": "T7", "profile": "standard", "lacks": ["creator_truth"], "id": "panel-31" },
-    { "creator": "quiet-loom", "kind": "sell", "goal": "sell", "door": "product", "product": "scarf", "note": "Harbor Fog Scarf drop", "template": "T13", "profile": "sprint", "lacks": ["creator_truth", "urgency"], "id": "panel-32" },
+    { "creator": "quiet-loom", "kind": "story", "goal": "personal_brand", "door": "idea", "note": "how I started weaving", "template": "T3", "profile": "deep", "lacks": [], "id": "panel-29" },
+    { "creator": "quiet-loom", "kind": "sell", "goal": "sell", "door": "product", "product": "scarf", "note": "how a Harbor Fog Scarf gets made", "template": "T6", "profile": "standard", "lacks": [], "id": "panel-30" },
+    { "creator": "quiet-loom", "kind": "story", "goal": "personal_brand", "door": "idea", "note": "what I thought weaving would be like", "template": "T7", "profile": "standard", "lacks": [], "id": "panel-31" },
+    { "creator": "quiet-loom", "kind": "sell", "goal": "sell", "door": "product", "product": "scarf", "note": "Harbor Fog Scarf drop", "template": "T13", "profile": "sprint", "lacks": ["urgency"], "id": "panel-32" },
     { "creator": "mayas-coffee", "kind": "educate", "goal": "educate", "door": "idea", "note": "what changed in the roast schedule this week", "template": "T5", "profile": "sprint", "lacks": ["dated_item"], "id": "panel-33" },
     { "creator": "glow-lab", "kind": "sell", "goal": "sell", "door": "product", "product": "melt-balm", "note": "what is new at Glow Lab this week", "template": "T5", "profile": "sprint", "lacks": ["dated_item"], "id": "panel-34" },
     { "creator": "signal-daily", "kind": "educate", "goal": "educate", "door": "idea", "note": "my take on the newest AI calendar feature", "template": "T10", "profile": "deep", "lacks": ["dated_item"], "id": "panel-35" },
@@ -1057,9 +1079,7 @@
       "reference_use": "structure",
       "template": "T1",
       "profile": "standard",
-      "lacks": [
-        "creator_truth"
-      ],
+      "lacks": [],
       "reference": {
         "fictional": true,
         "url": "https://example.com/fictional-reference/wish-i-knew",
@@ -1204,9 +1224,7 @@
       "note": "how to choose yarn for a first winter scarf",
       "template": "T1",
       "profile": "standard",
-      "lacks": [
-        "creator_truth"
-      ],
+      "lacks": [],
       "id": "panel-63"
     },
     { "creator": "mayas-coffee", "kind": "educate", "goal": "educate", "door": "idea", "note": "why your pour over tastes sour and the one grind change that fixes it", "template": "T1", "profile": "standard", "lacks": [], "id": "panel-64" },
@@ -1230,9 +1248,9 @@
     { "creator": "pip-sprocket", "kind": "entertain", "goal": "entertain", "door": "idea", "note": "the worst thing that went wrong live on air", "template": "T12", "profile": "standard", "lacks": [], "id": "panel-82" },
     { "creator": "pip-sprocket", "kind": "sell", "goal": "sell", "door": "product", "product": "live-show", "note": "Pip and Sprocket Live", "template": "T4", "profile": "sprint", "lacks": [], "id": "panel-83" },
     { "creator": "pip-sprocket", "kind": "educate", "goal": "followers", "mode": "reference", "door": "reference", "note": "copy the pacing of this kids react compilation for what makes children laugh", "reference_use": "pacing", "template": "T1", "profile": "standard", "lacks": [], "reference": { "fictional": true, "url": "https://example.com/fictional-reference/kids-react", "platform": "youtube", "duration_sec": 29, "text": "What makes a toddler laugh, according to toddlers. A sock on a hand. Pretending to sneeze and then not. A grown up falling over very slowly. Not jokes, not words. Surprise and timing. Follow for more from the smallest critics.", "structure": { "hook": "What makes a toddler laugh, according to toddlers.", "hook_window_sec": 3, "beats": [{ "beat": "Hook: promise of a list from the audience", "goal": "stop the scroll", "at_sec": 0 }, { "beat": "Example one, quick", "goal": "delight", "at_sec": 3 }, { "beat": "Example two, quicker", "goal": "delight", "at_sec": 7 }, { "beat": "Example three, slowest", "goal": "payoff", "at_sec": 11 }, { "beat": "Point: what they share", "goal": "insight", "at_sec": 17 }, { "beat": "Close: follow", "goal": "followers", "at_sec": 24 }], "cta": "Follow for more from the smallest critics.", "pacing": "fast cuts that slow down on the last example", "why_it_works": "The rhythm itself is the joke: quick, quick, slow." } }, "id": "panel-84" },
-    { "creator": "quiet-loom", "kind": "story", "goal": "personal_brand", "door": "idea", "note": "why I weave in silence", "template": "T3", "profile": "standard", "lacks": ["creator_truth"], "id": "panel-85" },
-    { "creator": "quiet-loom", "kind": "sell", "goal": "sell", "door": "product", "product": "scarf", "note": "Harbor Fog Scarf", "template": "T3", "profile": "standard", "lacks": ["creator_truth"], "id": "panel-86" },
-    { "creator": "quiet-loom", "kind": "educate", "goal": "educate", "mode": "reference", "door": "reference", "note": "stay close to this slow care routine video for washing wool", "reference_use": "stay_close", "template": "T1", "profile": "standard", "lacks": ["creator_truth"], "reference": { "fictional": true, "url": "https://example.com/fictional-reference/slow-care", "platform": "instagram", "duration_sec": 47, "text": "How I clean a wooden cutting board, slowly. Warm water, never soaking. A little soap and a soft brush along the grain. Rinse, then stand it up to dry on its edge. Once it is dry, a thin coat of oil, and leave it overnight. Take your time with the things you want to keep. Save this for your next board.", "structure": { "hook": "How I clean a wooden cutting board, slowly.", "hook_window_sec": 3, "beats": [{ "beat": "Hook: names the task and the pace", "goal": "calm attention", "at_sec": 0 }, { "beat": "Step one: water, no soaking", "goal": "teach", "at_sec": 5 }, { "beat": "Step two: soap and brush", "goal": "teach", "at_sec": 12 }, { "beat": "Step three: dry on its edge", "goal": "teach", "at_sec": 21 }, { "beat": "Step four: oil and rest", "goal": "teach", "at_sec": 29 }, { "beat": "Value line", "goal": "meaning", "at_sec": 38 }, { "beat": "Close: save", "goal": "saves", "at_sec": 43 }], "cta": "Save this for your next board.", "pacing": "slow, ambient sound, one step per shot", "why_it_works": "The calm pace makes care feel like the point, not a chore." } }, "id": "panel-87" },
+    { "creator": "quiet-loom", "kind": "story", "goal": "personal_brand", "door": "idea", "note": "why I weave in silence", "template": "T3", "profile": "standard", "lacks": [], "id": "panel-85" },
+    { "creator": "quiet-loom", "kind": "sell", "goal": "sell", "door": "product", "product": "scarf", "note": "Harbor Fog Scarf", "template": "T3", "profile": "standard", "lacks": [], "id": "panel-86" },
+    { "creator": "quiet-loom", "kind": "educate", "goal": "educate", "mode": "reference", "door": "reference", "note": "stay close to this slow care routine video for washing wool", "reference_use": "stay_close", "template": "T1", "profile": "standard", "lacks": [], "reference": { "fictional": true, "url": "https://example.com/fictional-reference/slow-care", "platform": "instagram", "duration_sec": 47, "text": "How I clean a wooden cutting board, slowly. Warm water, never soaking. A little soap and a soft brush along the grain. Rinse, then stand it up to dry on its edge. Once it is dry, a thin coat of oil, and leave it overnight. Take your time with the things you want to keep. Save this for your next board.", "structure": { "hook": "How I clean a wooden cutting board, slowly.", "hook_window_sec": 3, "beats": [{ "beat": "Hook: names the task and the pace", "goal": "calm attention", "at_sec": 0 }, { "beat": "Step one: water, no soaking", "goal": "teach", "at_sec": 5 }, { "beat": "Step two: soap and brush", "goal": "teach", "at_sec": 12 }, { "beat": "Step three: dry on its edge", "goal": "teach", "at_sec": 21 }, { "beat": "Step four: oil and rest", "goal": "teach", "at_sec": 29 }, { "beat": "Value line", "goal": "meaning", "at_sec": 38 }, { "beat": "Close: save", "goal": "saves", "at_sec": 43 }], "cta": "Save this for your next board.", "pacing": "slow, ambient sound, one step per shot", "why_it_works": "The calm pace makes care feel like the point, not a chore." } }, "id": "panel-87" },
     {
       "creator": "wren-cycles",
       "kind": "educate",
