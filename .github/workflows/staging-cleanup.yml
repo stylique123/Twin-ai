@@ -1,0 +1,79 @@
+name: staging-cleanup
+
+# Weekly cleanup of the STAGING database (otgzjsagybpgtwweuptj) only.
+# Five months of test data slowed staging until runs hit their time limit.
+# Deletes edit_projects older than 14 days that have no edit_plans (cascade
+# removes their events), then VACUUM ANALYZE on the busy tables.
+# It never deletes media_assets in bulk (each delete queues a purge_media job).
+# Production (jmdecibuytznsonrasxw) is refused before any connection.
+
+on:
+  schedule:
+    - cron: '23 4 * * 0'   # Sundays 04:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+# Own group. Sharing staging-integration's group would let a queued cleanup
+# replace a pending staging run, so a step below skips instead.
+concurrency:
+  group: staging-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refuse anything but staging
+        env:
+          STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${STAGING_DB_URL:-}" ]; then
+            echo "::error::STAGING_DB_URL secret is not set."; exit 1
+          fi
+          case "$STAGING_DB_URL" in
+            *jmdecibuytznsonrasxw*)
+              echo "::error::STAGING_DB_URL points at the PRODUCTION project ref — refusing."; exit 1 ;;
+            *otgzjsagybpgtwweuptj*) : ;;
+            *) echo "::error::STAGING_DB_URL does not point at the staging project ref — refusing."; exit 1 ;;
+          esac
+
+      - name: Skip while a staging run is going or queued
+        id: busy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          n=0
+          for st in in_progress queued; do
+            c=$(gh api "repos/${{ github.repository }}/actions/workflows/staging-integration.yml/runs?status=$st" --jq '.total_count')
+            n=$((n + c))
+          done
+          if [ "$n" -gt 0 ]; then
+            echo "::notice::A staging run is going or queued — skipping this week's cleanup."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install psql
+        if: steps.busy.outputs.skip == 'false'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+
+      - name: Delete old edit_projects without plans
+        if: steps.busy.outputs.skip == 'false'
+        env:
+          STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+        run: psql "$STAGING_DB_URL" -v target_ref=otgzjsagybpgtwweuptj -f scripts/staging-cleanup/cleanup.sql
+
+      - name: VACUUM ANALYZE
+        if: steps.busy.outputs.skip == 'false'
+        env:
+          STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+        run: psql "$STAGING_DB_URL" -f scripts/staging-cleanup/vacuum.sql

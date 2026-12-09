@@ -73,6 +73,7 @@ import type {
   CommunityPlatform, CommunityProofItem, ShotPrivacy,
 } from '@twinai/shared'
 import { useAuth } from '../context/AuthContext'
+import { useWide } from '../hooks/useWide'
 
 /** ⚖️ THE TWO QUESTIONS THAT CANNOT BE SKIPPED OR DERIVED. `relationship` decides
  *  whether commercial language is permitted at all; `personalUse` decides whether
@@ -300,6 +301,42 @@ function photoPathsOf(e: ProductEntityRecord): string[] {
     .filter(Boolean)
 }
 
+/** Two letters for the brand's tile, from the brand's own name. */
+function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  const letters = (words.length > 1 ? words[0]!.charAt(0) + words[1]!.charAt(0) : (words[0] ?? '').slice(0, 2))
+  return letters.toUpperCase() || '·'
+}
+
+/** The board's row icons, picked by the kind of thing it is. */
+const ROW_ICON: Record<string, string> = {
+  PHYSICAL_PRODUCT: 'M6 8h12l-1 12H7zM9 8V6a3 3 0 0 1 6 0v2',
+  SERVICE: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4',
+  COURSE: 'M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10',
+  DIGITAL_PRODUCT: 'M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10',
+  OTHER: 'M6 8h12l-1 12H7zM9 8V6a3 3 0 0 1 6 0v2',
+}
+
+/** What she does for a brand she does not own, in the board's three words. */
+function relationshipTag(r: EntityRelationship | null | undefined): { label: string; color: string } | null {
+  if (r === 'AFFILIATE') return { label: 'Affiliate', color: '#B7AE9F' }
+  if (r === 'SPONSOR') return { label: 'Sponsored', color: '#FF8FA4' }
+  if (r === 'REVIEW_ONLY') return { label: 'Recommended', color: '#8D8475' }
+  return null
+}
+
+/** A section's small caps title with its one-line explanation beside it. */
+function SectionLabel({ title, phoneTitle, note }: { title: string; phoneTitle?: string; note: string }) {
+  return (
+    <div className="flex items-baseline gap-3">
+      <span className="text-[12px] font-bold uppercase tracking-[.08em] text-[#8D8475] md:tracking-[.1em]">
+        <span className="md:hidden">{phoneTitle ?? title}</span><span className="hidden md:inline">{title}</span>
+      </span>
+      <span className="hidden text-[12.5px] text-[#6E675C] md:inline">{note}</span>
+    </div>
+  )
+}
+
 export default function ProductLibrary() {
   const [entities, setEntities] = useState<ProductEntityRecord[] | null>(null)
   // ⚠️ WHAT SHE IS SHOWN, WHICH IS NOT WHAT IS STORED. `entities` stays whole —
@@ -489,6 +526,9 @@ export default function ProductLibrary() {
     try { return readOnboardingDraft(localStorage, id)?.commercialTies ?? null } catch { return null }
   })()
   const picked = bestSuggestion(suggestions, ties)
+  // The board's quiet line after "Not mine": said once, until the page reloads.
+  const [notMineSaid, setNotMineSaid] = useState(false)
+  const wide = useWide()
 
   /** ⚖️ SIGNING FAILS QUIETLY, PER PATH. A picture that will not sign is a
    *  missing thumbnail; it must never blank the product it belongs to. */
@@ -1151,67 +1191,80 @@ export default function ProductLibrary() {
 
   const renderEntity = (e: ProductEntityRecord) => (
         <div key={e.id} id={`product-${e.id}`}>
-        {openId !== e.id ? (
+        {openId !== e.id ? (() => {
+          const state = productLifecycle(e, photoPathsOf(e).length)
+          const needsYou = state !== 'READY' && state !== 'REVIEW_REQUIRED'
+          const own = isOwnProduct(e)
+          const loose = own && !underBrand(e)
+          const tag = relationshipTag(e.relationship)
+          return (
+        <div className="flex items-center gap-3 rounded-[13px] bg-[#07070a] px-3 py-[11px] md:gap-[14px] md:rounded-[14px] md:border md:border-white/[0.05] md:px-[14px] md:py-3">
         <button
-          key={e.id}
           type="button"
           onClick={() => { setOpenId(e.id); setRemovingId(null) }}
           // ⚖️ THE ROW NAMES ITSELF: without this the accessible name is every
           // line inside it run together, which is unreadable aloud.
           aria-label={`Open ${cardTitle(e)}`}
-          className="mb-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-[14px] border border-white/[0.06] bg-[#0E0E12] px-4 py-[14px] text-left transition-colors hover:border-white/20"
+          className="pl-tap flex min-h-11 min-w-0 flex-grow items-center gap-3 rounded-[10px] text-left md:gap-[14px]"
         >
-          <span className="min-w-0">
-            <span className="block truncate text-[15px] font-semibold text-cream">{cardTitle(e)}</span>
+          <span aria-hidden className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] bg-white/[0.04] md:h-11 md:w-11 md:rounded-[12px] md:border md:border-white/[0.06]" style={{ color: own ? (e.type === 'PHYSICAL_PRODUCT' ? '#FFB347' : '#65E5D8') : (tag?.color ?? '#B7AE9F') }}>
+            <svg className="h-[18px] w-[18px] md:h-5 md:w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ROW_ICON[e.type ?? 'OTHER'] ?? ROW_ICON.OTHER} /></svg>
+          </span>
+          <span className="flex min-w-0 flex-grow flex-col gap-[2px] md:gap-[3px]">
+            <span className="text-[14px] font-semibold text-cream md:truncate md:text-[15px]">{cardTitle(e)}</span>
             {/* ⚖️ ONE QUIET LINE. Reported 2026-09-23: "Check facts / You own
                 this product / Twin found some things…" on every row was noise.
                 A row speaks up only when the product needs something (the same
                 shared sentence the panel uses); otherwise it shows its offer. */}
             {(() => {
-              const state = productLifecycle(e, photoPathsOf(e).length)
-              const needsYou = state !== 'READY' && state !== 'REVIEW_REQUIRED'
               const offerLine = (e.offer ?? '').split('\n')[0]
               // ⚖️ A LINK THAT FAILED OR TIMED OUT SAYS SO, AND WHY — never the
               // same words as a product with no link at all.
               const linkBroke = READ_DID_NOT_COME_BACK.has(state) && !!(e.productUrl ?? '').trim()
+              // ⚖️ THE TWO THINGS A SELLER CHECKS AT A GLANCE (#31): what it
+              // costs and whether it can be bought. Price is the first CONFIRMED
+              // one only; an unconfirmed price is not shown as if it were true.
+              const price = (e.knowledge ?? []).find((f) => (f.field === 'price' || f.field === 'plan') && f.trust === 'usable')?.value
               const line = linkBroke ? linkStatusMessage(e, now)
                 : needsYou ? LIFECYCLE_MESSAGE[state]
-                : [isOwnProduct(e) ? '' : relationshipLabel(e.relationship), offerLine || e.creatorSummary || '']
+                : [offerLine || e.creatorSummary || '', price && !offerLine ? String(price).split('—')[0]!.trim().slice(0, 24) : '']
                   .filter(Boolean).join(' · ')
               return line ? (
-                <span className={`mt-[3px] block truncate text-[13px] ${needsYou ? 'text-[#FFCB85]' : 'text-stone'}`}>{line}</span>
+                <span className="truncate text-[12px] text-[#8D8475] md:whitespace-pre md:text-[13px]">{line}</span>
               ) : null
             })()}
           </span>
-          {/* ⚠️ THE WORD, NOT ONLY A CHEVRON. "no option to edit or remove it"
-              was reported against a screen where both existed; naming the action
-              on the row is the whole point of the row. */}
-          {/* ⚖️ THE TWO THINGS A SELLER CHECKS AT A GLANCE (#31): what it costs
-              and whether it can be bought — without opening the card. Price is
-              the first CONFIRMED one only; an unconfirmed price is not shown as
-              if it were true. */}
-          <span className="flex shrink-0 items-center gap-2">
-            {(() => {
-              const price = (e.knowledge ?? []).find((f) => (f.field === 'price' || f.field === 'plan') && f.trust === 'usable')?.value
-              return price ? <span className="text-[13px] text-sand">{String(price).split('—')[0]!.trim().slice(0, 24)}</span> : null
-            })()}
-            {availability[e.id]?.availability === 'sold_out' && (
-              <span className="rounded-full bg-coral/15 px-2 py-0.5 text-[12px] text-coral">Sold out</span>
-            )}
-            {availability[e.id]?.availability === 'partly_sold_out' && (
-              <span className="rounded-full bg-sand/15 px-2 py-0.5 text-[12px] text-sand">Some sold out</span>
-            )}
-            {/* ⚠️ AUDIT 2026-09-30: a product Twin cannot use yet said so, but
-                offered nothing to do about it. It now names the action. */}
-            {(() => {
-              const st = productLifecycle(e, photoPathsOf(e).length)
-              return st !== 'READY' && st !== 'REVIEW_REQUIRED'
-                ? <><span className="rounded-full bg-[rgba(255,179,71,0.14)] px-2 py-[3px] text-[12px] font-bold text-amber">Needs details</span><span className="rounded-[10px] bg-amber px-3 py-[7px] text-[13px] font-bold text-black" data-testid="add-details">Add details</span></>
-                : <><span className="rounded-full bg-[rgba(101,229,216,0.12)] px-2 py-[3px] text-[12px] font-bold text-teal">Ready</span><span className="rounded-[10px] border border-white/[0.12] px-3 py-[7px] text-[13px] font-semibold text-cream">Open</span></>
-            })()}
-          </span>
         </button>
-      ) : (
+          {availability[e.id]?.availability === 'sold_out' && (
+            <span className="shrink-0 rounded-full bg-coral/15 px-[9px] py-[3px] text-[12px] font-bold text-coral">Sold out</span>
+          )}
+          {availability[e.id]?.availability === 'partly_sold_out' && (
+            <span className="shrink-0 rounded-full bg-sand/15 px-[9px] py-[3px] text-[12px] font-bold text-sand">Some sold out</span>
+          )}
+          {/* ⚠️ AUDIT 2026-09-30: a product Twin cannot use yet said so, but
+              offered nothing to do about it. It now names the action. */}
+          {!own && tag ? (
+            <span className="shrink-0 rounded-full bg-white/[0.05] whitespace-nowrap px-2 py-[2px] md:px-[9px] md:py-[3px] text-[12px] font-bold" style={{ color: tag.color }}>{tag.label}</span>
+          ) : needsYou ? (
+            <span className="shrink-0 rounded-full bg-[rgba(255,179,71,0.12)] whitespace-nowrap px-2 py-[2px] md:px-[9px] md:py-[3px] text-[12px] font-bold text-[#FFCB85]">Needs details</span>
+          ) : (
+            <span className="shrink-0 rounded-full bg-[rgba(101,229,216,0.1)] whitespace-nowrap px-2 py-[2px] md:px-[9px] md:py-[3px] text-[12px] font-bold text-[#8FEDE3]">Ready</span>
+          )}
+          {needsYou ? (
+            <button type="button" data-testid="add-details"
+              onClick={() => { setOpenId(e.id); setRemovingId(null) }}
+              className="btn-light pl-tap hidden shrink-0 bg-amber px-3 py-2 text-[13px] md:inline-flex">Add details</button>
+          ) : !loose ? (
+            // ⚠️ THE LIBRARY WAS A LIST, NOT A SELECTOR — see the button of the
+            // same job inside the open card. It carries the choice; the build
+            // screen's `selectProduct` decides whether this video may carry it.
+            <button type="button"
+              onClick={() => nav(`/v2?product=${encodeURIComponent(e.id)}`)}
+              className="pl-btn-ghost hidden shrink-0 px-3 py-2 text-[13px] md:inline-flex">Make a video</button>
+          ) : null}
+        </div>
+          )
+        })() : (
         <div
           key={e.id}
           role="dialog"
@@ -2138,16 +2191,25 @@ export default function ProductLibrary() {
   if (entities === null) return <div className="page-glow min-h-[100dvh] px-5 py-8 md:px-14 md:py-12"><p className="mx-auto max-w-[952px] text-[15px] text-sand">Loading your products…</p></div>
 
   return (
-    <div className="page-glow mx-auto min-h-[100dvh] max-w-[1064px] space-y-8 px-5 py-8 leading-[normal] text-cream md:px-14 md:py-12">
+    <div className="page-glow min-h-[100dvh] px-4 pb-[calc(32px+env(safe-area-inset-bottom))] pt-6 leading-[normal] text-cream md:px-10 md:py-12 lg:px-14">
+    <div className="mx-auto flex max-w-[1000px] flex-col gap-[22px] md:gap-[26px]">
       {/* ⚠️ THE ACTION WAS ONLY REACHABLE FROM AN EMPTY STATE HALF A SCREEN
           DOWN, UNDER A PARAGRAPH. A creator who scrolled past it, or who had one
           product already, had to hunt for the way to add another. The primary
           thing you can do on a page belongs beside its title. */}
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="m-0 text-[30px] font-bold tracking-[-0.03em] md:text-[36px]">Brands &amp; products</h1>
-          <p className="mt-2 text-[15px] text-sand">
-            Everything Twin is allowed to talk about: your brands, what you sell under each, and what you promote for others.
+      <header className="flex flex-col gap-4 md:flex-row md:items-end">
+        <div className="flex flex-grow flex-col gap-[6px] md:gap-2">
+          {/* The phone board's top line: back to My Twin, and a quiet add-brand. */}
+          <span className="flex items-center justify-between md:hidden">
+            <button type="button" onClick={() => nav('/brain')} className="pl-tap min-h-11 text-[13px] text-[#8D8475]">← My Twin</button>
+            {entities.length > 0 && !addingNew && !wide && (
+              <button type="button" onClick={() => setAddingBrand(true)} className="pl-tap min-h-11 text-[13px] text-[#B7AE9F]">+ Brand</button>
+            )}
+          </span>
+          <h1 className="m-0 text-[28px] font-bold tracking-[-0.025em] md:text-[36px] md:tracking-[-0.03em]">Brands &amp; products</h1>
+          <p className="m-0 text-[13.5px] leading-[1.45] text-[#B7AE9F] md:text-[15px] md:leading-[1.5]">
+            <span className="md:hidden">What Twin may talk about. It only mentions one when you pick it.</span>
+            <span className="hidden md:inline">Everything Twin is allowed to talk about. It only mentions one when you pick it for a script.</span>
           </p>
         </div>
         {/* ⚠️ ONE ADD CONTROL ON SCREEN AT A TIME, AND THERE WERE THREE.
@@ -2168,14 +2230,16 @@ export default function ProductLibrary() {
         {/* ⚖️ EVERY WAY IN, AT THE TOP. Reported 2026-09-22: "add another
             brand — why is it so low", and the promote button sat under the
             whole list. All three adds now live beside the title. */}
-        {!addingNew && entities.length > 0 && (
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <button type="button" className="min-h-11 rounded-[12px] border border-white/[0.12] bg-transparent px-4 py-[11px] text-[14px] font-semibold text-cream"
-              onClick={() => setAddingBrand(true)}>+ Add brand</button>
+        {/* ⚖️ ONE ADD ON SCREEN AT ANY WIDTH: here from 768px, the sticky bar
+            at the foot of the page below it (the phone board). */}
+        {!addingNew && entities.length > 0 && wide && (
+          <div className="hidden shrink-0 gap-4 md:flex">
+            <button type="button" className="pl-btn-ghost min-h-11 px-4 py-3 text-[14px]"
+              onClick={() => setAddingBrand(true)}>+ Add a brand</button>
             {/* One way in for any product — her own or one she promotes. The
                 form's first question is the relationship. */}
-            <button type="button" className="btn-gradient min-h-11 rounded-[12px] px-[18px] py-[11px] text-[14px] font-bold"
-              onClick={() => addProductTo(null, undefined, 'any')}>Add a product</button>
+            <button type="button" className="btn-gradient pl-tap min-h-11 rounded-[12px] px-[18px] py-3 text-[14px] font-bold"
+              onClick={() => addProductTo(null, undefined, 'any')}>+ Add a product</button>
           </div>
         )}
       </header>
@@ -2196,6 +2260,59 @@ export default function ProductLibrary() {
       )}
 
       {err && <p className="rounded-lg bg-coral/10 px-3 py-2 text-sm text-coral">{err}</p>}
+
+      {/* ── ONE SUGGESTION, AT THE TOP, IN THE BOARD'S ASK CARD ──────────────
+          ⚖️ IT CAME OUT OF HER OWN VIDEOS AND NOTHING IS ADDED UNTIL SHE SAYS SO.
+          The quote is the sentence lifted from her transcripts; the line under it
+          is the real evidence (`picked.verdict.reasons`), never a made-up count.
+          "Yes, it's mine" opens the questions (`ClaimForm`), it does not claim:
+          see the note on `ClaimForm` below. "Not mine" remembers the answer. */}
+      {picked && (
+        <>{[picked.item].map((s) => (
+        <section key={s.id} className="pl-pop flex flex-col gap-4 rounded-[16px] border border-[rgba(255,179,71,0.28)] bg-[rgba(255,179,71,0.06)] p-[14px] md:flex-row md:rounded-[18px] md:items-center md:gap-[18px] md:px-5 md:py-[18px]">
+          <span className="flex min-w-0 flex-grow flex-col gap-2 md:gap-[5px]">
+            <span className="text-[12px] font-bold uppercase tracking-[.08em] text-[#FFCB85]">Is this something you sell?</span>
+            <span className="text-[14.5px] font-semibold leading-[1.4] md:text-[15.5px] md:leading-[normal]">“{picked.item.text}”</span>
+            <span className="text-[12.5px] text-[#B7AE9F] md:text-[13px]">
+              {(() => { const r = picked.verdict.reasons.join(', '); return r.charAt(0).toUpperCase() + r.slice(1) })()}. Nothing is added until you say so.
+            </span>
+          </span>
+          {claimingId !== picked.item.id && (
+            <span className="flex shrink-0 gap-2 md:gap-[18px]">
+              <button
+                type="button"
+                data-testid="suggestion-not-mine"
+                className="pl-btn-ghost min-h-11 flex-1 px-[14px] py-[10px] text-[14px] md:min-h-0 md:flex-none"
+                onClick={() => {
+                  void dismissProductSuggestion(picked.item.id).catch(() => undefined)
+                  setSuggestions((prev) => prev.filter((x) => x.id !== picked.item.id))
+                  setNotMineSaid(true)
+                }}
+              >Not mine</button>
+              <button
+                type="button"
+                className="btn-light pl-tap min-h-11 flex-1 px-[14px] py-[10px] md:min-h-0 md:flex-none"
+                onClick={() => setClaimingId(picked.item.id)}
+              >Yes, it’s mine</button>
+            </span>
+          )}
+          {claimingId === picked.item.id && (
+            <div className="w-full">
+              <ClaimForm
+                suggestion={picked.item}
+                busy={claimBusy}
+                onCancel={() => setClaimingId(null)}
+                onClaim={(a) => void claim(s, a)}
+              />
+            </div>
+          )}
+        </section>
+      ))}</>
+      )}
+      {notMineSaid && !picked && (
+        <span role="status" className="pl-pop text-[13px] text-[#8D8475]">Got it. Twin won’t suggest that one again.</span>
+      )}
+
 
       {/* ⚖️ THE SECOND TAB APPEARS ONLY WHEN THERE IS SOMETHING IN IT. A creator
           who has never retired a product should not be shown an empty room and
@@ -2244,7 +2361,7 @@ export default function ProductLibrary() {
           form to add a second product is usually looking at the first. */}
       {addingNew && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 sm:p-8"
+          className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-[rgba(6,6,8,0.72)] backdrop-blur-[8px] md:items-start md:p-8 md:pt-10"
           // ⚠️ THE BACKDROP DELIBERATELY DOES NOT CLOSE, and that is not an
           // oversight. This form holds typed answers and uploaded photos; a
           // mis-aimed click outside it would discard work with no undo, which is
@@ -2261,7 +2378,7 @@ export default function ProductLibrary() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-product-title"
-            className="w-full max-w-[640px] rounded-[22px] border border-white/[0.08] bg-[#131318] p-5 shadow-2xl md:p-7"
+            className="pl-pop w-full max-w-[640px] rounded-t-[24px] border border-white/10 bg-[#131318] px-5 pb-[calc(20px+env(safe-area-inset-bottom))] pt-[18px] shadow-[0_50px_120px_-40px_rgba(0,0,0,0.9)] md:rounded-[24px] md:px-[26px] md:py-[22px]"
           >
           <div className="flex items-start justify-between gap-3">
             <h2 id="add-product-title" className="m-0 text-[22px] font-bold tracking-[-0.02em]">Add a product</h2>
@@ -2341,77 +2458,89 @@ export default function ProductLibrary() {
         const promoted = suppliedEntities.filter((e) => !isOwnProduct(e))
         const suggestion = brands.length === 0 ? suggestBrand(entities) : null
         return (
-          <div className="space-y-5">
-            {(brands.length === 0 && (suggestion || addingBrand)) || (brands.length > 0 && addingBrand) ? (
-              <section className="rounded-[20px] border border-teal/30 bg-teal/[0.04] p-5">
-                <p className="mb-2 text-sm font-semibold text-cream">
-                  {brands.length === 0 ? (suggestion ? 'Your brand — please check this' : 'Add your brand') : 'Add another brand'}
-                </p>
-                <BrandForm initial={suggestion ?? { name: '', website: null, description: null }}
-                  isSuggestion={suggestion !== null} onSave={saveBrandAndLink}
-                  onCancel={suggestion ? null : () => setAddingBrand(false)} />
+          <>
+            {/* ⚖️ A SUGGESTED BRAND STAYS IN THE PAGE (it needs checking, not
+                opening); an add she asked for opens as the board's dialog. */}
+            {brands.length === 0 && suggestion && !addingBrand && (
+              <section className="rounded-[18px] border border-teal/30 bg-teal/[0.04] p-[18px]">
+                <p className="mb-2 text-sm font-semibold text-cream">Your brand — please check this</p>
+                <BrandForm initial={suggestion}
+                  isSuggestion onSave={saveBrandAndLink}
+                  onCancel={null} />
               </section>
-            ) : null}
-            {brands.length > 0 && (
-              <p className="m-0 flex flex-wrap items-baseline gap-x-3 px-1 text-[13px] font-bold uppercase tracking-[.12em] text-stone">
-                Your brands<span className="text-[13px] font-normal normal-case tracking-normal text-stone/80">Businesses you own. Their products sit under them.</span>
-              </p>
             )}
-            {brands.map((b) => {
-              const items = suppliedEntities.filter((e) => isOwnProduct(e) && e.brandId === b.id)
-              return (
-                <section key={b.id} className="overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#131318]">
-                  {/* ⚖️ THE BRAND IS ONE CLICK, like a product. Reported 2026-09-23:
-                      "if I click Dog Days, something opens instead". Editing, what
-                      Twin knows about it and removing it all live in its panel. */}
-                  <button type="button" onClick={() => setOpenBrandId(b.id)}
-                    aria-label={`Open ${b.name}`}
-                    className="flex w-full items-center gap-[14px] px-5 pb-[14px] pt-5 text-left transition-colors">
-                    <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-[13px] bg-gradient-to-br from-amber to-coral text-[16px] font-extrabold text-black">
-                      {b.name.trim().charAt(0).toUpperCase() || '·'}
+            {addingBrand && (
+              <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-[rgba(6,6,8,0.72)] backdrop-blur-[8px] md:items-start md:p-8 md:pt-10">
+                <section role="dialog" aria-modal="true" aria-labelledby="add-brand-title"
+                  className="pl-pop flex w-full max-w-[560px] flex-col gap-[18px] rounded-t-[24px] border border-white/10 bg-[#131318] px-5 pb-[calc(20px+env(safe-area-inset-bottom))] pt-6 md:rounded-[24px] md:px-[26px] md:py-6">
+                  <span className="flex items-start gap-3">
+                    <span className="flex flex-grow flex-col gap-1">
+                      <b id="add-brand-title" className="text-[22px] tracking-[-0.02em]">Add a brand</b>
+                      <span className="text-[13.5px] leading-[1.45] text-[#B7AE9F]">A business you own. Its products sit under it, and you can make videos about the whole brand.</span>
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[18px] font-bold text-cream">{b.name}</span>
-                      {b.website && <span className="block truncate text-[13px] text-stone">{b.website.replace(/^https?:\/\/(www\.)?/, '')}</span>}
-                      {b.description && <span className="mt-1 line-clamp-2 block text-[14px] text-sand">{b.description}</span>}
-                    </span>
-                    <span className="shrink-0 rounded-[10px] border border-white/[0.12] px-3 py-[7px] text-[13px] font-semibold text-cream">Open</span>
-                  </button>
-                  <div className="px-[18px] pb-[18px]">
-                    {items.map(renderEntity)}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                      <button type="button" onClick={() => addProductTo(b.id)}
-                        className="min-h-11 rounded-[10px] border border-dashed border-white/[0.15] px-[14px] py-[9px] text-[13.5px] text-sand hover:text-cream">
-                        + Add a product to {b.name}
-                      </button>
-                      {items.length === 0 && b.website && (
-                        <button type="button" onClick={() => addProductTo(b.id, b.website!)}
-                          className="min-h-11 text-[13.5px] text-teal hover:underline">{b.name} is the product itself</button>
-                      )}
-                    </div>
-                  </div>
+                    <button type="button" aria-label="Close" onClick={() => setAddingBrand(false)}
+                      className="pl-tap flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-white/10 text-[16px] text-cream md:h-[34px] md:w-[34px]">×</button>
+                  </span>
+                  <BrandForm initial={suggestion ?? { name: '', website: null, description: null }}
+                    isSuggestion={suggestion !== null} onSave={saveBrandAndLink}
+                    onCancel={() => setAddingBrand(false)} />
                 </section>
-              )
-            })}
+              </div>
+            )}
+            {brands.length > 0 && (
+              <section className="flex flex-col gap-[10px] md:gap-3">
+                <SectionLabel title="Your brands" note="Businesses you own. Their products sit under them." />
+                {brands.map((b) => {
+                  const items = suppliedEntities.filter((e) => isOwnProduct(e) && e.brandId === b.id)
+                  return (
+                    <div key={b.id} className="flex flex-col gap-2 rounded-[16px] border border-white/[0.07] bg-[#111115] p-[14px] md:gap-[10px] md:rounded-[18px] md:p-[18px]">
+                      {/* ⚖️ THE BRAND IS ONE CLICK, like a product. Reported 2026-09-23:
+                          "if I click Dog Days, something opens instead". Editing, what
+                          Twin knows about it and removing it all live in its panel. */}
+                      <button type="button" onClick={() => setOpenBrandId(b.id)}
+                        aria-label={`Open ${b.name}`}
+                        className="pl-tap flex w-full items-center gap-3 rounded-[12px] pb-1 text-left md:gap-[14px] md:px-[2px] md:pb-[6px]">
+                        <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[linear-gradient(135deg,#FFB347,#E8862E)] text-[12.5px] md:h-12 md:w-12 md:rounded-[14px] md:text-[15px] font-extrabold tracking-[-0.02em] text-[#07070a]">
+                          {initialsOf(b.name)}
+                        </span>
+                        <span className="flex min-w-0 flex-grow flex-col gap-[2px] md:gap-[3px]">
+                          <b className="truncate text-[15.5px] md:text-[17px]">{b.name}</b>
+                          {(b.description || b.website) && (
+                            <span className="line-clamp-2 text-[12px] text-[#8D8475] md:text-[13px]">{b.description || b.website!.replace(/^https?:\/\/(www\.)?/, '')}</span>
+                          )}
+                        </span>
+                      </button>
+                      {items.map(renderEntity)}
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                        <button type="button" onClick={() => addProductTo(b.id)}
+                          className="pl-tap min-h-11 self-start rounded-[10px] border border-dashed border-white/[0.16] bg-transparent px-3 py-[9px] text-left text-[13px] text-[#B7AE9F] md:min-h-0">
+                          + Add a product to {b.name}
+                        </button>
+                        {items.length === 0 && b.website && (
+                          <button type="button" onClick={() => addProductTo(b.id, b.website!)}
+                            className="pl-tap min-h-11 text-[13px] text-teal md:min-h-0">{b.name} is the product itself</button>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </section>
+            )}
             {loose.length > 0 && (
-              <section>
-                <p className="mb-3 flex flex-wrap items-baseline gap-x-3 px-1 text-[13px] font-bold uppercase tracking-[.12em] text-stone">
-                  {brands.length > 0 ? 'Your products not under a brand yet' : 'Your products'}
-                  <span className="text-[13px] font-normal normal-case tracking-normal text-stone/80">Things you sell that stand on their own. Move one under a brand any time.</span>
-                </p>
-                {loose.map(renderEntity)}
+              <section className="flex flex-col gap-[10px] md:gap-3">
+                <SectionLabel title={brands.length > 0 ? 'Products without a brand' : 'Your products'}
+                  phoneTitle={brands.length > 0 ? 'Without a brand' : 'Your products'}
+                  note="Things you sell that stand on their own. Move one under a brand any time." />
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-[10px]">{loose.map(renderEntity)}</div>
               </section>
             )}
             {promoted.length > 0 && (
-              <section>
-                <p className="mb-3 flex flex-wrap items-baseline gap-x-3 px-1 text-[13px] font-bold uppercase tracking-[.12em] text-stone">
-                  Things you promote for others
-                  <span className="text-[13px] font-normal normal-case tracking-normal text-stone/80">Twin always says when it’s paid or a commission.</span>
-                </p>
-                {promoted.map(renderEntity)}
+              <section className="flex flex-col gap-[10px] md:gap-3">
+                <SectionLabel title="Things you promote for others" phoneTitle="You promote for others" note="Twin always says when it’s paid or a commission." />
+                <div className="flex flex-col gap-2">{promoted.map(renderEntity)}</div>
               </section>
             )}
-          </div>
+          </>
         )
       })()}
 
@@ -2548,86 +2677,14 @@ export default function ProductLibrary() {
         </section>
       )}
 
-      {picked && (
-        <section>
-          <h2 className="text-lg font-semibold">Is this something you sell?</h2>
-          {/* ⚠️ THE HEADING WAS THE ONLY EXPLANATION AND IT SOUNDED LIKE A LIST
-              OF PRODUCTS THE CREATOR ALREADY HAD. What it actually is: sentences
-              lifted from their own transcripts, owned by nobody, doing nothing
-              until someone claims one. Both facts have to be said, because a
-              list that looks finished invites no action. */}
-          {/* ⚠️ THE OLD HEADING WAS "Things you talked about in your videos" OVER
-              FIVE CARDS, and the five were a content-series title, Zoom, an
-              opinion about how often to post, and a claim about growing a TikTok
-              account. A wall of guesses is not a shortlist — it is an audit the
-              creator has to perform, and every wrong row costs more trust than a
-              right one earns. One candidate, with its evidence, is a question a
-              person can answer in two seconds. */}
-          <p className="mt-1 text-sm text-sand">
-            This came out of your own videos. Nothing has been added to your products
-            and it is not affecting your scripts. If it is yours, say so and we will
-            ask a few questions about it.
-          </p>
-          <ul className="mt-3 space-y-2">
-            {[picked.item].map((s) => (
-              <li key={s.id} className="rounded-lg border border-white/10 px-3 py-2 text-sm">
-                <p>{s.text}</p>
-                {/* ⚖️ THE SUGGESTION EXPLAINS ITSELF. A card that shows its
-                    evidence can be judged; one that just asserts can only be
-                    trusted or ignored, and a creator who has been shown one bad
-                    guess will choose ignored for every later one. */}
-                <p className="mt-1 text-xs text-stone">
-                  Why we are asking: {picked.verdict.reasons.join(' · ')}
-                </p>
-                {claimingId === s.id ? (
-                  <ClaimForm
-                    suggestion={s}
-                    busy={claimBusy}
-                    onCancel={() => setClaimingId(null)}
-                    onClaim={(a) => void claim(s, a)}
-                  />
-                ) : (
-                  // ⚖️ THE LABEL NOW SAYS WHAT THE TAP DOES. "This is mine"
-                  // reads as the claim itself, and it is not one — it opens four
-                  // questions, which is the whole point of the page. A button
-                  // that promises more than it performs is how a creator decides
-                  // the page is broken when nothing appears to happen.
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      className="rounded-lg border border-white/15 px-3 py-1 text-xs text-cream hover:border-white/30"
-                      onClick={() => setClaimingId(s.id)}
-                    >This one is mine — add it</button>
-                    {/* ⚠️ AUDIT 2026-09-30: a wrong guess could only be ignored.
-                        "Not mine" remembers it, so it is never suggested again. */}
-                    <button
-                      type="button"
-                      data-testid="suggestion-not-mine"
-                      className="rounded-lg px-3 py-1 text-xs text-stone hover:text-cream"
-                      onClick={() => {
-                        void dismissProductSuggestion(s.id).catch(() => undefined)
-                        setSuggestions((prev) => prev.filter((x) => x.id !== s.id))
-                      }}
-                    >Not mine</button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-          {/* ⚠️ "This is mine" OPENS QUESTIONS, IT DOES NOT CLAIM. The button
-              could write `OWN_PRODUCT` directly and save four taps; that would be
-              an entitlement granted by a gesture that asserted nothing, which is
-              the escalation this whole page refuses. See `ClaimForm`. */}
-          {/* ⚖️ AND THE OTHER CANDIDATES ARE NOT MENTIONED, NOT EVEN AS A COUNT.
-              "3 more we are unsure about" is the wall again, wearing a disclosure
-              — it invites the creator to go and adjudicate our uncertainty, which
-              is the work this page exists to do for them. Add is two inches away. */}
-          <p className="mt-3 text-xs text-stone">
-            Nothing is added to your products until you answer for it. Anything we
-            missed, you can add yourself.
-          </p>
-        </section>
+      {/* The phone board's one primary action: a sticky bar above the tab bar. */}
+      {entities.length > 0 && !addingNew && !wide && (
+        <div className="sticky bottom-[calc(84px+env(safe-area-inset-bottom))] z-30 -mx-4 bg-[linear-gradient(180deg,rgba(7,7,10,0),#07070a_35%)] px-4 pb-3 pt-[14px] md:hidden">
+          <button type="button" onClick={() => addProductTo(null, undefined, 'any')}
+            className="btn-gradient pl-tap w-full rounded-[14px] p-[15px] text-[16px] font-bold">+ Add a product</button>
+        </div>
       )}
+    </div>
     </div>
   )
 }
