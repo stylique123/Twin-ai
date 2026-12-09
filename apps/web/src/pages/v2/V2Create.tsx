@@ -329,7 +329,10 @@ export default function V2Create() {
         target_seconds: target,
         idempotency_key: crypto.randomUUID(),
         goal: goalFor(),
-        idea_product_id: mention && mention !== 'none' && !mention.startsWith(BRAND_CHOICE_PREFIX) ? mention : undefined,
+        // ⚖️ CREATE FLOW v5: the whole business travels too (as `brand:<id>`); the
+        // build screen sends it as `selected_product_id`, where the server
+        // reads a business as the subject. A product stays a mention.
+        idea_product_id: mention && mention !== 'none' ? mention : undefined,
         ...(opts.regenerate ? { regenerate: true } : {}),
         // ⚠️ THE LIBRARY WAS A LIST, NOT A SELECTOR. It showed a creator every
         // product they own and offered no way to make a video about one — so

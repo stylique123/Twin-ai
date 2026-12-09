@@ -40,6 +40,7 @@ export function VideoPlanCard({
   // rest. Nothing here re-measures what fits, so nothing changes without a tap.
   const shown = all ? items : on
   const productGap = needsProduct && plan.gaps.some((g) => g.basis === 'readyFacts')
+  if (items.length === 0 && !productGap && !onWrite) return null
 
   return (
     <div className="space-y-3" data-testid="video-plan">
