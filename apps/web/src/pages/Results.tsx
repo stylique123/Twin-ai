@@ -108,7 +108,10 @@ export default function Results() {
     const got = chosen.map((p) => ({ p, i: data.insights[p.id] })).filter((x): x is { p: Post; i: PostInsights } => !!x.i)
     const metrics = got.length === chosen.length ? combineMetrics(got.map((x) => x.i.latest)) : null
     const bars = got.length === chosen.length ? sumBars(got.map((x) => firstDaysBars(x.p.posted_at ?? x.p.created_at, x.i.history))) : []
-    return { metrics, bars }
+    // Real comment text, only where the network lets it be read (Instagram /
+    // LinkedIn). No likes per comment and no idea mapping exist server-side.
+    const comments = got.length ? got.flatMap((x) => (x.i.commentsReadable && x.i.comments ? x.i.comments : [])) : []
+    return { metrics, bars, comments }
   }, [data, tab])
 
   const post = data?.post
@@ -182,6 +185,19 @@ export default function Results() {
             </>
           )}
         </section>
+        {state === 'ready' && (view?.comments.length ?? 0) > 0 && (
+          <section className="res-col res-side" data-testid="res-comments">
+            <h2 className="res-h2">Comments</h2>
+            <ul className="res-comments">
+              {view!.comments.map((c) => (
+                <li key={c.id} className="res-card res-comment">
+                  {c.username && <span className="res-comment-who">{c.username}</span>}
+                  <span className="res-comment-q">“{c.text}”</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </main>
     </div>
   )
