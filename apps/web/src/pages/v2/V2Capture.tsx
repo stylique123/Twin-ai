@@ -14,7 +14,7 @@ import {
   preRollChecklist,
 } from '@twinai/shared'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Camera, ChevronLeft, FlipHorizontal, SwitchCamera, Sparkles, RotateCcw, UploadCloud, Film, X } from 'lucide-react'
+import { Camera, ChevronLeft, FlipHorizontal, SwitchCamera, Sparkles, RotateCcw, X } from 'lucide-react'
 import { PreflightPanel } from '../../components/PreflightPanel'
 import { loadRecordingScript, setWpm, establishDurableRecordingScriptLive, prepareCaptureMode } from '../../lib/api'
 import { acceptedFinalStamp, stampAcceptedFinalLive } from '../../lib/api'
@@ -27,7 +27,7 @@ import { saveTakePointer, clearTakePointer } from '../../lib/savedTake'
 import { safeToShow } from '../../lib/api'
 import { logSessionEvent } from '../../lib/api'
 import { cn } from '../../lib/cn'
-import { Aurora } from '../../components/Aurora'
+import UploadClip from './UploadClip'
 import '../../styles/app.css'
 import {
   type RecordingScript,
@@ -176,7 +176,7 @@ function CaptureGate({ genId, mode, onBack }: { genId: string; mode: 'upload' | 
   }, [genId, mode, nonce])
 
   if (mode === 'upload') {
-    if (uploadReady) return <UploadMode genId={genId} onBack={onBack} />
+    if (uploadReady) return <UploadClip genId={genId} onBack={onBack} />
     return <div className="min-h-[100dvh] grid place-items-center bg-ink text-sand">Loading…</div>
   }
   if (!timeline) {
@@ -1357,118 +1357,6 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
         )}
       </div>
     </>
-  )
-}
-
-function fmtBytes(n: number): string {
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`
-  if (n >= 1e6) return `${Math.round(n / 1e6)} MB`
-  return `${Math.round(n / 1e3)} KB`
-}
-
-function UploadMode({ genId, onBack }: { genId: string; onBack: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const [pct, setPct] = useState(-1)        // 0..1 upload progress, -1 = not started/indeterminate
-  const [file, setFile] = useState<File | null>(null)
-  const [drag, setDrag] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const cancelRef = useRef(false)
-  // One recording attempt per PICKED FILE: retrying the same file reuses the
-  // same attempt id, so the server resumes the same asset/object instead of
-  // minting a duplicate. Picking a different file is a new attempt.
-  const attemptRef = useRef<{ key: string; id: string } | null>(null)
-
-  const onFile = async (f: File | undefined) => {
-    if (!f || busy) return
-    if (!f.type.startsWith('video/')) { setErr('That’s not a video file — pick an MP4 or MOV.'); return }
-    setFile(f); setBusy(true); setErr(null); setPct(0); cancelRef.current = false
-    try {
-      // One durable upload through the editor-v2 source-asset flow (intent →
-      // signed PUT → finalize → worker validation). The progress callback
-      // drives the real % bar so a big upload never looks frozen. No legacy
-      // fallback: on failure the user retries the SAME attempt — the file is
-      // still in their hands, and a second persistence system would leave
-      // recordings the editor can't find.
-      const contentType = f.type || 'video/mp4'
-      const key = `${f.name}:${f.size}:${f.lastModified}`
-      if (attemptRef.current?.key !== key) attemptRef.current = { key, id: newRecordingAttemptId() }
-      // Uploaded sources carry an EXPLICIT upload-origin capture intent (no
-      // accepted windows) — the editor uses evidence-based inference, never
-      // mistaking a real upload for lost teleprompter provenance.
-      const capture: CaptureUploadPayload = { origin: 'upload', recording_script_sha256: null, recorder_clock: 'none', accepted_segments: [] }
-      const intent = await uploadSourceRecording(genId, attemptRef.current.id, { blob: f, contentType, sizeBytes: f.size }, (p) => setPct(p), capture)
-      if (cancelRef.current) return
-      saveTakePointer(genId, { takePath: intent.path, contentType, sourceAssetId: intent.assetId })
-      onBack()
-    } catch (e) {
-      if (!cancelRef.current) { setErr(e instanceof Error ? e.message : 'Source not saved — retry the upload.'); setBusy(false) }
-    }
-  }
-
-  const uploading = busy
-  const showPct = pct >= 0 && pct < 1
-  return (
-    <div className="relative min-h-[100dvh] w-full overflow-hidden bg-ink text-cream flex flex-col">
-      {/* Ambient depth so the screen isn't a dead black void — matches the Create /
-          Building screens' signature glow. */}
-      <Aurora className="opacity-70" />
-      <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div className="absolute left-1/2 top-1/3 h-[26rem] w-[26rem] -translate-x-1/2 rounded-full bg-coral/10 blur-[150px]" />
-        <div className="absolute right-1/4 bottom-1/4 h-[18rem] w-[18rem] rounded-full bg-teal/10 blur-[130px]" />
-      </div>
-
-      <div className="relative mx-auto flex w-full max-w-xl items-center justify-between px-4 pt-4 text-sm text-white/60 lg:pt-6">
-        <button onClick={onBack} aria-label="Back" className="h-11 w-11 grid place-items-center rounded-full bg-white/10 transition-colors hover:bg-white/20">←</button>
-        <span className="font-medium text-cream">Upload your clip</span>
-        <span className="w-11" />
-      </div>
-
-      {/* One centered card with real presence — not a small box stranded in black. */}
-      <div className="relative flex-1 grid place-items-center px-5 pb-16">
-        <div className="w-full max-w-xl">
-          <input ref={inputRef} type="file" accept="video/*" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
-
-          {!uploading ? (
-            <button
-              onClick={() => inputRef.current?.click()}
-              onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
-              onDragLeave={() => setDrag(false)}
-              onDrop={(e) => { e.preventDefault(); setDrag(false); onFile(e.dataTransfer.files?.[0]) }}
-              className={cn(
-                'group flex w-full flex-col items-center justify-center rounded-3xl border px-8 py-16 text-center backdrop-blur-sm transition-all',
-                drag ? 'border-coral/60 bg-coral/[0.08]' : 'border-white/12 bg-white/[0.04] hover:border-coral/40 hover:bg-white/[0.06]',
-              )}
-            >
-              <span className={cn('grid h-20 w-20 place-items-center rounded-3xl shadow-glow transition-transform group-hover:scale-105',
-                drag ? 'bg-coral/25' : 'bg-signature')}>
-                <UploadCloud className={cn('h-9 w-9', drag ? 'text-coral' : 'text-ink')} />
-              </span>
-              <p className="mt-6 font-display text-2xl">Drop a clip, or tap to browse</p>
-              <p className="mt-2 max-w-sm text-sm text-stone">MP4 or MOV · saved privately with this video's plan.</p>
-            </button>
-          ) : (
-            <div className="w-full rounded-3xl border border-white/10 bg-white/[0.03] p-6">
-              <div className="flex items-center gap-3">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-signature-soft"><Film className="h-5 w-5 text-cream" /></span>
-                <div className="min-w-0 flex-1 text-left">
-                  <p className="truncate text-sm font-semibold text-cream">{file?.name ?? 'Your clip'}</p>
-                  <p className="text-xs text-stone">{file ? fmtBytes(file.size) : ''}{showPct ? ` · ${Math.round(pct * 100)}%` : ' · finishing up…'}</p>
-                </div>
-                <button onClick={() => { cancelRef.current = true; setBusy(false); setPct(-1); setFile(null) }} aria-label="Cancel upload" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/10 hover:bg-white/20"><X className="h-4 w-4" /></button>
-              </div>
-              <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-white/10">
-                <div className={cn('h-full rounded-full bg-gradient-to-r from-amber via-coral to-teal transition-[width] duration-200 ease-out', !showPct && 'animate-pulse')}
-                  style={{ width: showPct ? `${Math.max(4, Math.round(pct * 100))}%` : '100%' }} />
-              </div>
-              <p className="mt-3 text-center text-xs text-stone">{showPct ? 'Uploading your clip…' : 'Upload complete — saving…'}</p>
-            </div>
-          )}
-
-          {err && <p className="mt-4 text-center text-sm text-coral">{err}</p>}
-        </div>
-      </div>
-    </div>
   )
 }
 
