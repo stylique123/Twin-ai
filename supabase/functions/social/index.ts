@@ -564,7 +564,7 @@ async function syncStats(admin: Db): Promise<{ read: number; skipped: number }> 
         if (!m) { skipped++; await stamp(); continue }
         const r = await recordStats(admin, p, { ...m, avg_watch_seconds: outstandAvgWatchSeconds(raw) })
         if (r.avg_watch_seconds !== null) retention++
-        await admin.from('post_stat_snapshots').insert({ post_id: p.id, owner_id: p.owner_id, ...m, ...r })
+        await admin.from('post_stat_snapshots').insert({ post_id: p.id, owner_id: p.owner_id, ...m, ...(r.avg_watch_seconds !== null ? r : {}) })
         read++
         continue
       }
@@ -575,7 +575,7 @@ async function syncStats(admin: Db): Promise<{ read: number; skipped: number }> 
       const r = await recordStats(admin, p, st)
       if (r.avg_watch_seconds !== null) retention++
       // A history point for native rows too, so Results can chart them.
-      await admin.from('post_stat_snapshots').insert({ post_id: p.id, owner_id: p.owner_id, views: st.views, likes: st.likes, comments: st.comments, ...r })
+      await admin.from('post_stat_snapshots').insert({ post_id: p.id, owner_id: p.owner_id, views: st.views, likes: st.likes, comments: st.comments, ...(r.avg_watch_seconds !== null ? r : {}) })
       read++
     } catch {
       skipped++; await stamp()
