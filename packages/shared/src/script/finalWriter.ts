@@ -2962,3 +2962,49 @@ export function fillPlan(plan: BeatPlan, items: readonly WriterItem[], o: { note
   beats.forEach((b, k) => { b.n = k + 1 })
   return { plan: { ...plan, beats, words }, added }
 }
+
+// ── THE TWO FREE STEPS BEFORE WRITING (owner, 9 Dec: questions → directions → write) ─────────────────────────────────────
+/**
+ * The step a final-path request asks for. `questions`: QE v2's questions (or none), nothing written, nothing spent.
+ * `directions`: three direction cards from her answers and facts, nothing written, nothing spent. A request that carries
+ * an angle (her pick, or "let Twin pick") always writes; a request with no `flow_step` is the old single request.
+ */
+export type FlowStepName = 'questions' | 'directions'
+export function flowStepOf(body: { flow_step?: unknown; angle?: unknown }): FlowStepName | null {
+  const a = body.angle
+  const hasAngle = !!a && (typeof a === 'object' ? !!String((a as { kind?: unknown }).kind ?? '').trim() || !!String((a as { gist?: unknown }).gist ?? '').trim() : !!String(a).trim())
+  if (hasAngle) return null
+  return body.flow_step === 'questions' || body.flow_step === 'directions' ? body.flow_step : null
+}
+export type DirectionKind = 'feeling_story' | 'contrarian_claim' | 'result_first' | 'problem_question'
+export interface DirectionCard { kind: DirectionKind; label: string; gist: string; /** The line the script would open on: her own words. */ opening: string | null; /** Her items this direction would use. */ uses: Array<{ id: string; text: string }>; /** What is still missing for it, in plain words (empty: ready). */ needs: string[] }
+const DIRECTION_LABEL: Record<DirectionKind, string> = { feeling_story: 'Tell the moment', contrarian_claim: 'Bust a myth', result_first: 'Show it working', problem_question: 'Answer the question' }
+const firstSentenceOf = (t: string) => (String(t ?? '').replace(/\s+/g, ' ').trim().split(SENT)[0] ?? '').trim()
+const OPINION_LINE = /\b(?:i think|i believe|i don'?t think|most (?:people|beginners|shops|small)|nobody|everyone|the (?:only|real|best|worst)|is not|isn'?t|not a|never|always|wants?|matters? more)\b/i
+const RESULT_LINE = /\d|\b(?:now|since then|halved|doubled|sold out|every (?:one|time)|no longer|stopped|went from|came right|works?)\b/i
+/**
+ * THREE DIRECTION CARDS (owner, 9 Dec), built only from her items: each opens on a line of hers, lists what it uses, and says
+ * plainly what is missing. No model call; nothing is spent. A yes-or-no request leads with "answer the question".
+ */
+export function directionCards(i: { note: string; items: readonly WriterItem[]; lead: { id: string; text: string } | null; productNames?: readonly string[]; missing?: readonly string[] }): DirectionCard[] {
+  const names = i.productNames ?? []
+  const usable = i.items.filter((it) => it.layer === 'fact' && !it.profile && it.id !== 'note' && it.origin !== 'offer' && it.origin !== 'urgency' && !!it.text.trim() && !metaInstruction(it.text))
+  const fit = usable.filter((it) => fitsTopic(it.text, i.note, names))
+  const pool = fit.length ? [...fit, ...usable.filter((it) => !fit.includes(it))] : usable
+  const story = i.lead ? (usable.find((it) => it.id === i.lead!.id) ?? { id: i.lead.id, text: i.lead.text }) : pool.find((it) => it.origin === 'her_story') ?? null
+  const opinion = pool.find((it) => it.opinion || (it.origin !== 'product_fact' && OPINION_LINE.test(it.text))) ?? null
+  const result = pool.find((it) => it.id !== story?.id && RESULT_LINE.test(it.text)) ?? null
+  const answer = yesNoRequest(i.note) ? pool.find((it) => answersYesNo(i.note, it.text, names)) ?? null : null
+  const extraNeeds = [...(i.missing ?? [])]
+  const card = (kind: DirectionKind, main: { id: string; text: string } | null, need: string, gist: string): DirectionCard => {
+    const support = main ? pool.filter((it) => it.id !== main.id && !(kind === 'feeling_story' && it.origin === 'product_fact')).slice(0, 2) : []
+    const uses = main ? [main, ...support].map((u) => ({ id: u.id, text: u.text })) : []
+    return { kind, label: DIRECTION_LABEL[kind], gist, opening: main ? firstSentenceOf(main.text) : null, uses, needs: [...(main ? [] : [need]), ...extraNeeds] }
+  }
+  const out: DirectionCard[] = []
+  if (yesNoRequest(i.note)) out.push(card('problem_question', answer, 'The answer to this question, in your own words.', 'Answer it plainly, then show why.'))
+  out.push(card('feeling_story', story, 'One real moment of yours this is about.', 'Open on what happened to you.'))
+  out.push(card('contrarian_claim', opinion, 'Your own view on this, in one sentence.', 'Say what most people get wrong.'))
+  out.push(card('result_first', result, 'A result you saw, with a number if you have one.', 'Lead with what changed.'))
+  return out.slice(0, 3)
+}

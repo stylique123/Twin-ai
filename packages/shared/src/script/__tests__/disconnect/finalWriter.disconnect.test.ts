@@ -78,6 +78,12 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'const fwThinQ = finalNow() && fwAsk ? finalAfterCheckQuestion(fwAsk, foReqT,',
       'const fwNoAsk = finalNow() && !isShadowRun && !fwAsk ? finalNoAskStop({',
       'if (finalNow() && fwNoAsk) {',
+      // Owner, 9 Dec: questions → directions → write (both steps free, final path only).
+      'const fwStep = finalNow() ? flowStepOf(body as { flow_step?: unknown; angle?: unknown }) : null',
+      "if (finalNow() && fwStep === 'directions') {",
+      "if (finalNow() && fwStep === 'questions' && d.action === 'write') {",
+      "...(finalNow() && fwStep === 'questions' ? { flow_step: 'questions' } : {}) }",
+      "finalNow() && fwStep === 'questions' ? 200 : 409)",
       "if (finalNow() && fwAsk) console.log(JSON.stringify({ event: 'final_after_check_ask',",
       'const fwThinSteps = finalNow() ? finalNextSteps(foReqT,',
       "if (finalNow()) console.log(JSON.stringify({ event: 'final_stop', where: 'after_check',",
