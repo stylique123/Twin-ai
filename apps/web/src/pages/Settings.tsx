@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import CreatorTypePicker from '../components/CreatorTypePicker'
-import { useNavigate } from 'react-router-dom'
-import { User, Sparkles, Check, Loader2, LogOut, ArrowUpRight, ShieldCheck, Pencil, CreditCard, X, RefreshCw, Plus, Users, Copy, Link2, Info } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { User, Sparkles, Check, Loader2, ArrowUpRight, ShieldCheck, Pencil, CreditCard, X, RefreshCw, Plus, Users, Copy, Link2, Info } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { PrivacyNotice } from '../components/PrivacyNotice'
-import { saveDNA, startCheckout, listBrandVoices, startDna, pollDna, saveBrandKit, uploadBrandLogo, getWorkspace, createWorkspaceInvite, removeWorkspaceMember, type WorkspaceState } from '../lib/api'
+import { privacyNoticeOn } from '../lib/privacyNotice'
+import { REPLAY_TOUR_EVENT } from '../components/ProductTour'
+import { saveDNA, startCheckout, listBrandVoices, startDna, pollDna, saveBrandKit, uploadBrandLogo, getWorkspace, createWorkspaceInvite, removeWorkspaceMember, listConnections, startConnect, disconnectPlatform, listPosts, getReferralCode, type WorkspaceState, type PlatformConnection, type Post } from '../lib/api'
 import { PLANS, ADD_ONS, videosFromCredits, PAYMENTS_LIVE } from '../lib/brand'
 import {
   loadProductEntities,
@@ -37,7 +39,7 @@ const DNA_FIELDS: { key: keyof Omit<CreatorDNA, 'platforms'>; label: string; pla
 const EMPTY_DNA: CreatorDNA = { niche: '', audience: '', product: '', goal: '', voice: '', platforms: [], editing_style: '' }
 
 export default function Settings() {
-  const { profile, refreshProfile, signOut } = useAuth()
+  const { profile, refreshProfile } = useAuth()
   const plan = PLANS.find((p) => p.id === profile?.plan) ?? PLANS[0]
   const left = videosFromCredits(profile?.credits ?? 0)
 
@@ -278,7 +280,7 @@ export default function Settings() {
   // something you had to find rather than something you were told. Tabs are the
   // smallest change that gives the page a shape: what Twin knows, how it looks,
   // what it costs, and who you are.
-  const [tab, setTab] = useState<'twin' | 'brand' | 'plan' | 'account'>('twin')
+  const [tab, setTab] = useState<'twin' | 'brand' | 'plan' | 'account' | null>(null)
   const nav = useNavigate()
   // ⚖️ THE LINK UNDER EVERY SCRIPT POINTS AT `#my-twin`, AND A TABBED PAGE DOES
   // NOT HONOUR A HASH BY ITSELF. Without this the creator lands on Settings and
@@ -434,49 +436,52 @@ export default function Settings() {
     setDna((d) => ({ ...d, platforms: d.platforms.includes(p) ? d.platforms.filter((x) => x !== p) : [...d.platforms, p] }))
 
   return (
-    <main className="page-glow relative min-h-screen overflow-clip leading-[normal] text-cream">
-      <div className="relative mx-auto max-w-5xl px-5 py-8 md:px-14 md:py-12">
-        <Reveal>
-          <h1 className="m-0 text-[30px] font-bold tracking-[-0.03em] md:text-[36px]">Settings</h1>
-          <p className="mt-2 text-[15px] text-sand-muted">Your account, connected apps and plan. How you sound lives in <a href="/brain" className="text-coral-soft no-underline">My Twin</a>.</p>
-        </Reveal>
+    <main className="page-glow relative min-h-[100dvh] overflow-clip leading-[normal] text-cream">
+      <div className="ob-aur ob-drift1 left-[-120px] top-[-160px] hidden h-[560px] w-[560px] rounded-full bg-[radial-gradient(circle,rgba(255,91,123,0.15),rgba(255,91,123,0)_65%)] [animation-duration:16s] md:block" aria-hidden="true" />
+      <div className="ob-aur ob-drift2 right-[-140px] top-[300px] hidden h-[620px] w-[620px] rounded-full bg-[radial-gradient(circle,rgba(101,229,216,0.09),rgba(101,229,216,0)_65%)] [animation-duration:20s] md:block" aria-hidden="true" />
+      <div className="relative mx-auto w-full max-w-[872px] pb-[max(28px,env(safe-area-inset-bottom))] md:px-14 md:py-12">
+        {/* The Settings / MSettings boards: How it works, connected accounts,
+            plan, account. Notify-me toggles are left out until there is a
+            stored setting to read and write (see the PR's "Backend needed"). */}
+        <SettingsBoard
+          plan={plan}
+          left={left}
+          voiceLabel={activeVoice?.label ?? null}
+          onSeePlans={() => setUpgradeOpen(true)}
+          onDeleteAccount={privacyNoticeOn() ? () => {
+            setTab('account')
+            setTimeout(() => document.getElementById('privacy-notice-title')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60)
+          } : null}
+        />
 
         {err && (
-          <div className="mt-6 rounded-card border border-coral/30 bg-coral/10 px-4 py-3 text-sm text-coral">{err}</div>
+          <div className="mx-4 mt-6 rounded-card border border-coral/30 bg-coral/10 px-4 py-3 text-sm text-coral md:mx-0">{err}</div>
         )}
 
-        {/* ── FOUR OBLIGATIONS, ONE NUMBER ──────────────────────────────────
-            ⚠️ THE BANNER THIS REPLACES SAID "your profile is incomplete" AND
-            COUNTED A LOGO TOWARD IT. A creator with every creative answer
-            resolved and no brand colours was told Twin did not know enough to
-            write for them, which was false — and the fix on offer was to invent
-            a palette, which is the one thing `brandSnapshot` refuses to treat as
-            brand truth. The obligations are separate here because they are
-            separate: only the first one changes a script. */}
-        {/* ── TABS: WHAT TWIN KNOWS · HOW IT LOOKS · WHAT IT COSTS · WHO YOU ARE ──
-            ⚠️ THE OLD PAGE SCROLLED FROM PROFILE INTELLIGENCE INTO CREDIT PACKS
-            INTO BRANDING INTO THE FULL DNA RECORD. There was no conceptual
-            hierarchy, so the next useful action was something a creator had to
-            find. */}
-        <Reveal delay={0.02}>
-          <div className="mt-7 flex gap-1 overflow-x-auto rounded-xl bg-white/[0.04] p-1 text-sm">
-            {([
-              ['twin', 'Your Twin'],
-              ['brand', 'Logo & colours'],
-              ['plan', 'Plan'],
-              ['account', 'Account'],
-            ] as const).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setTab(k)}
-                aria-current={tab === k}
-                className={`shrink-0 rounded-lg px-3.5 py-2 transition-colors ${
-                  tab === k ? 'bg-white/10 text-cream' : 'text-sand hover:text-cream'}`}
-              >{label}</button>
-            ))}
-          </div>
-        </Reveal>
+        {/* ── MORE SETTINGS: WHAT THE BOARD HAS NO HOME FOR ─────────────────
+            The old tabs (Your Twin / Logo & colours / Plan / Account) held
+            features the Settings board does not draw: the Twin setup cards,
+            the brand kit, plan details and add-ons, team seats and the
+            privacy notice. They stay here, folded, so nothing is lost; the
+            `#my-twin` / `#how-you-write` links still open the Twin part. */}
+        <section aria-label="More settings" className="mx-4 mt-[22px] overflow-hidden rounded-2xl border border-white/[0.07] bg-[#111115] md:mx-0 md:mt-5">
+          <h2 className="m-0 px-[14px] pb-2.5 pt-4 text-[13px] font-bold tracking-[0.08em] text-stone md:px-[18px]">MORE SETTINGS</h2>
+          {([
+            ['twin', 'Your Twin setup'],
+            ['brand', 'Logo & colours'],
+            ['plan', 'Plan'],
+            ['account', 'Team & privacy'],
+          ] as const).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setTab(tab === k ? null : k)}
+              aria-expanded={tab === k}
+              className="app-hover-row flex min-h-11 w-full touch-manipulation items-center justify-between border-0 border-t border-solid border-white/[0.06] bg-transparent px-[14px] py-[14px] text-left font-[inherit] text-[14.5px] text-cream md:px-[18px]"
+            >{label}<span aria-hidden="true" className={`text-[#6E675C] transition-transform ${tab === k ? 'rotate-90' : ''}`}>›</span></button>
+          ))}
+        </section>
+        <div className="px-4 md:px-0">
 
         {/* ── THE SETUP HERO: ONE COUNT, ONE NEXT STEP ────────────────────────
             ⚖️ AND IT GETS OUT OF THE WAY WHEN THE WORK IS DONE. A permanent
@@ -920,10 +925,6 @@ export default function Settings() {
             </div>
             <div className="mt-5 space-y-4">
               <div>
-                <label className="eyebrow mb-1.5 block">Email</label>
-                <input className="field" value={profile?.email ?? ''} disabled />
-              </div>
-              <div>
                 <label className="eyebrow mb-1.5 block">Brand voice handle</label>
                 <input
                   className="field"
@@ -1298,18 +1299,7 @@ export default function Settings() {
         {/* Privacy notice, consent and deletion request: renders nothing unless VITE_PRIVACY_NOTICE=1. */}
         {tab === 'account' && <PrivacyNotice ownerId={profile?.id} />}
 
-        {/* Sign out */}
-        {tab === 'account' && (
-        <Reveal delay={0.2}>
-          <section className="mt-5 flex items-center justify-between rounded-card border border-white/8 bg-white/[0.02] p-5">
-            <div>
-              <div className="font-heading text-cream">Sign out</div>
-              <div className="text-sm text-stone">End your session on this device.</div>
-            </div>
-            <button onClick={signOut} className="btn-ghost text-sm"><LogOut className="h-4 w-4" /> Sign out</button>
-          </section>
-        </Reveal>
-        )}
+        </div>
       </div>
 
       {/* Plan-comparison upgrade modal (SaaS-style): explains each plan, then
@@ -1785,3 +1775,215 @@ function StateChip({ state, pending }: { state: SetupState; pending?: number }) 
  *  ⚖️ Its five-state vocabulary is not lost: `SetupState` in shared carries the
  *  same distinctions (`optional` vs `not_needed` — something you could do versus
  *  something that does not apply to you) and the cards render them. */
+
+
+// ── THE SETTINGS BOARD (Settings.dc.html, MSettings.dc.html) ─────────────────
+// Everything here is read from the real account: connections from
+// `platform_connections`, waiting posts from `posts`, the plan and videos left
+// from the profile, the invite code from the referral row, the time zone from
+// this device (no stored one exists). Nothing shown is a placeholder.
+
+const BOARD_ACCOUNTS: { platform: string; name: string; d: string }[] = [
+  { platform: 'tiktok', name: 'TikTok', d: 'M15 3v10.5a3.5 3.5 0 1 1-3.5-3.5M15 3c.5 2.5 2.3 4 5 4' },
+  { platform: 'instagram', name: 'Instagram', d: 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
+  { platform: 'youtube', name: 'YouTube', d: 'M3 8a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM10 9l5 3-5 3z' },
+]
+
+const live = (c: PlatformConnection) => c.status !== 'revoked' && c.status !== 'error'
+
+/** The device's time zone in plain words ("Central Time"), or its IANA id. */
+function deviceTimeZone(): string {
+  try {
+    const part = new Intl.DateTimeFormat('en-US', { timeZoneName: 'longGeneric' })
+      .formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value
+    if (part && !/^GMT/.test(part)) return part
+    return (Intl.DateTimeFormat().resolvedOptions().timeZone || part || '').replace(/_/g, ' ')
+  } catch { return '' }
+}
+
+function SettingsBoard({ plan, left, voiceLabel, onSeePlans, onDeleteAccount }: {
+  plan: (typeof PLANS)[number]
+  left: number
+  voiceLabel: string | null
+  onSeePlans: () => void
+  onDeleteAccount: (() => void) | null
+}) {
+  const { profile, signOut } = useAuth()
+  const [conns, setConns] = useState<PlatformConnection[] | null>(null)
+  const [posts, setPosts] = useState<Post[]>([])
+  const [code, setCode] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    listConnections().then((c) => { if (alive) setConns(c) }).catch(() => { if (alive) setConns([]) })
+    listPosts().then((p) => { if (alive) setPosts(p) }).catch(() => {})
+    getReferralCode().then((c) => { if (alive) setCode(c) }).catch(() => {})
+    return () => { alive = false }
+  }, [])
+
+  const accounts = BOARD_ACCOUNTS.map((a) => {
+    const c = conns?.find((x) => x.platform === a.platform && live(x)) ?? null
+    const handle = c?.username ? `@${c.username.replace(/^@/, '')}` : c?.account_label ?? ''
+    const waiting = posts.filter((p) => p.platform === a.platform && p.status === 'scheduled').length
+    return { ...a, connected: Boolean(c), handle, waiting }
+  })
+  const subOf = (a: (typeof accounts)[number], full: boolean) => a.connected
+    ? ['Connected', a.handle, full ? 'Twin learns from it and posts to it' : ''].filter(Boolean).join(' · ')
+    : a.waiting > 0 ? `${a.waiting} ${a.waiting === 1 ? 'post' : 'posts'} waiting for this account` : 'Not connected'
+  const subColor = (a: (typeof accounts)[number]) => a.connected ? 'text-teal-soft' : a.waiting > 0 ? 'text-amber-soft' : 'text-label'
+
+  const connect = async (p: string, name: string) => {
+    setBusy(p); setMsg(null)
+    try {
+      const r = await startConnect(p)
+      if (r.url) { window.location.href = r.url; return }
+      setMsg(r.unconfigured ? `One-click posting for ${name} is coming soon.` : 'Could not start the connection. Try again.')
+    } catch (e) { setMsg(e instanceof Error ? e.message : 'Could not connect.') }
+    finally { setBusy(null) }
+  }
+  const disconnect = async (p: string) => {
+    setBusy(p); setMsg(null)
+    try { await disconnectPlatform(p); setConns((cs) => (cs ?? []).filter((c) => c.platform !== p)) }
+    catch { setMsg('Could not disconnect. Try again.') }
+    finally { setBusy(null) }
+  }
+  const toggle = (a: (typeof accounts)[number]) => (a.connected ? disconnect(a.platform) : connect(a.platform, a.name))
+
+  const link = code ? `${window.location.origin}/auth?mode=signup&ref=${code}` : ''
+  const copy = async () => {
+    if (!link) return
+    try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1600) } catch { /* clipboard blocked */ }
+  }
+
+  const videos = `${left} ${left === 1 ? 'video' : 'videos'} left`
+  const fill = plan.videos > 0 ? Math.max(0, Math.min(1, left / plan.videos)) : 0
+  const name = [profile?.display_name?.trim(), voiceLabel?.trim()].filter(Boolean).join(' · ')
+  const tz = deviceTimeZone()
+  const tour = () => window.dispatchEvent(new Event(REPLAY_TOUR_EVENT))
+  const tourBox = 'flex items-center gap-[14px] rounded-2xl border border-solid border-white/[0.08] bg-[linear-gradient(110deg,rgba(255,179,71,0.08),rgba(255,91,123,0.06)_55%,rgba(101,229,216,0.06))] px-[18px] py-4 text-left font-[inherit] text-cream touch-manipulation'
+  const tourIcon = (
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-white/[0.06]">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM10 8l6 4-6 4z" /></svg>
+    </span>
+  )
+  const tourText = (
+    <span className="flex flex-grow flex-col gap-0.5"><b className="text-[15px]">How it works</b><span className="text-[13px] text-sand-muted">Replay the 1-minute tour of the app</span></span>
+  )
+  const btnClass = (connected: boolean) => cn(
+    'app-hit app-chip shrink-0 cursor-pointer rounded-[9px] border border-solid font-[inherit] font-bold disabled:opacity-60',
+    connected ? 'border-white/[0.12] bg-transparent text-sand-muted' : 'border-transparent bg-cream text-ink')
+  const accountRows: [string, string][] = [
+    ['Name', name || 'Not set yet'],
+    ['Email', profile?.email ?? ''],
+    ['Time zone', tz ? `${tz} · posts go out in your time` : 'Posts go out in your time'],
+  ]
+
+  return (
+    <>
+      {/* ── <768: MSettings ── */}
+      <div className="flex flex-col md:hidden">
+        <div className="pin d1 px-[14px] pt-2">
+          <Link to="/brain" aria-label="Back" className="flex h-11 w-11 items-center justify-center text-cream">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+          </Link>
+        </div>
+        <h1 className="pin d1 mx-5 mb-0 mt-1 text-[28px] font-bold tracking-[-0.03em]">Settings</h1>
+        <button type="button" onClick={tour} className={cn(tourBox, 'mx-4 mt-[18px]')}>
+          {tourIcon}{tourText}<span className="text-[13.5px] text-sand-soft">→</span>
+        </button>
+
+        <span className="mx-5 mb-2 mt-[22px] text-[12px] font-bold tracking-[0.08em] text-label">CONNECTED</span>
+        <section aria-label="Connected" className="pin d2 mx-4 overflow-hidden rounded-2xl border border-white/[0.07] bg-card">
+          {accounts.map((a) => (
+            <div key={a.platform} className="flex items-center gap-3 border-b border-white/[0.06] px-[14px] py-[13px]">
+              <div className="flex flex-grow flex-col gap-0.5"><span className="text-[15px] font-semibold">{a.name}</span><span className={cn('text-[12.5px]', subColor(a))}>{conns === null ? '' : subOf(a, false)}</span></div>
+              <button type="button" onClick={() => void toggle(a)} disabled={conns === null || busy !== null} className={cn(btnClass(a.connected), 'px-3 py-[7px] text-[12.5px]')}>
+                {busy === a.platform ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : a.connected ? 'Disconnect' : 'Connect'}
+              </button>
+            </div>
+          ))}
+        </section>
+        {msg && <p role="status" className="mx-5 mt-2 text-[13px] text-sand-soft">{msg}</p>}
+
+        <span className="mx-5 mb-2 mt-[22px] text-[12px] font-bold tracking-[0.08em] text-label">PLAN</span>
+        <button type="button" onClick={onSeePlans} className="pin d3 mx-4 flex items-center justify-between rounded-2xl border border-solid border-white/[0.07] bg-card p-[14px] text-left font-[inherit] text-cream touch-manipulation">
+          <span className="flex flex-col gap-0.5"><span className="text-[15px] font-semibold">{plan.name} · {videos}</span><span className="text-[12.5px] text-label">Invite a creator, you both get 2</span></span>
+          <span className="text-[13.5px] font-bold text-coral-soft">Upgrade ›</span>
+        </button>
+
+        <section aria-label="Account" className="mx-4 mt-[22px] overflow-hidden rounded-2xl border border-white/[0.07] bg-card">
+          <button type="button" onClick={() => setDetailsOpen((v) => !v)} aria-expanded={detailsOpen} className="flex w-full justify-between border-0 border-b border-solid border-white/[0.06] bg-transparent p-[14px] text-left font-[inherit] text-[14.5px] text-cream touch-manipulation">
+            Account details<span aria-hidden="true" className={cn('text-stone-dim transition-transform', detailsOpen && 'rotate-90')}>›</span>
+          </button>
+          {detailsOpen && accountRows.map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-3 border-b border-white/[0.06] p-[14px] text-[14.5px]"><span className="shrink-0 text-sand-muted">{k}</span><span className="min-w-0 break-words text-right">{v}</span></div>
+          ))}
+          {detailsOpen && onDeleteAccount && (
+            <button type="button" onClick={onDeleteAccount} className="block w-full border-0 border-b border-solid border-white/[0.06] bg-transparent p-[14px] text-left font-[inherit] text-[14.5px] text-coral-soft touch-manipulation">Delete account</button>
+          )}
+          <button type="button" onClick={() => void signOut()} className="block w-full border-0 bg-transparent p-[14px] text-left font-[inherit] text-[14.5px] text-coral-soft touch-manipulation">Sign out</button>
+        </section>
+      </div>
+
+      {/* ── ≥768: Settings ── */}
+      <div className="hidden flex-col gap-5 md:flex">
+        <div className="pin d1 flex flex-col gap-2">
+          <h1 className="m-0 text-[34px] font-bold tracking-[-0.03em]">Settings</h1>
+          <p className="m-0 text-[15px] text-sand-muted">Your account, connected apps and plan. How you sound lives in <Link to="/brain" className="text-coral-soft no-underline">My Twin</Link>.</p>
+        </div>
+
+        <button type="button" onClick={tour} className={cn(tourBox, 'pin d2 ob-lift w-full cursor-pointer')}>
+          {tourIcon}{tourText}<span className="shrink-0 text-[13.5px] text-sand-soft">Start tour →</span>
+        </button>
+
+        <section className="pin d2 overflow-hidden rounded-2xl border border-white/[0.07] bg-card">
+          <h2 className="m-0 px-[18px] pb-2.5 pt-4 text-[13px] font-bold tracking-[0.08em] text-label">CONNECTED ACCOUNTS</h2>
+          {accounts.map((a) => (
+            <div key={a.platform} className="flex items-center gap-[14px] border-t border-white/[0.06] px-[18px] py-[14px]">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-white/[0.06]">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={a.d} /></svg>
+              </span>
+              <div className="flex min-w-0 flex-grow flex-col gap-0.5"><span className="text-[15px] font-semibold">{a.name}</span><span className={cn('text-[13px]', subColor(a))}>{conns === null ? '' : subOf(a, true)}</span></div>
+              <button type="button" onClick={() => void toggle(a)} disabled={conns === null || busy !== null} className={cn(btnClass(a.connected), 'px-[14px] py-2 text-[13px]')}>
+                {busy === a.platform ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : a.connected ? 'Disconnect' : 'Connect'}
+              </button>
+            </div>
+          ))}
+          {msg && <p role="status" className="m-0 border-t border-white/[0.06] px-[18px] py-3 text-[13px] text-sand-soft">{msg}</p>}
+        </section>
+
+        <section className="pin d3 flex flex-col gap-3 rounded-2xl border border-white/[0.07] bg-card p-[18px]">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col gap-[3px]"><span className="text-[13px] font-bold tracking-[0.08em] text-label">PLAN</span><span className="text-[18px] font-bold">{plan.name} plan · {videos}</span></div>
+            <button type="button" onClick={onSeePlans} className="ob-cta ob-gbtn shrink-0 cursor-pointer rounded-[11px] border-0 px-[18px] py-2.5 font-[inherit] text-[14px] font-bold text-ink touch-manipulation">See plans</button>
+          </div>
+          <div className="h-1.5 rounded-[9px] bg-white/[0.07]" role="progressbar" aria-label="Videos left" aria-valuemin={0} aria-valuemax={plan.videos} aria-valuenow={Math.min(left, plan.videos)}>
+            <div className="ob-gbtn app-grow h-full rounded-[9px]" style={{ width: `${fill * 100}%` }} />
+          </div>
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-ink px-[14px] py-3">
+            <span className="text-[13.5px] text-sand-soft">Invite a creator and you both get 2 free videos</span>
+            <span className="flex shrink-0 items-center gap-2">
+              <span className="text-[13.5px] tracking-[0.08em] text-amber-soft">{code ?? ''}</span>
+              <button type="button" onClick={() => void copy()} disabled={!code} className="app-hit cursor-pointer rounded-lg border-0 bg-cream px-[11px] py-1.5 font-[inherit] text-[12.5px] font-bold text-ink disabled:opacity-50">{copied ? 'Copied' : 'Copy'}</button>
+            </span>
+          </div>
+        </section>
+
+        <section className="pin d5 overflow-hidden rounded-2xl border border-white/[0.07] bg-card">
+          <h2 className="m-0 px-[18px] pb-2.5 pt-4 text-[13px] font-bold tracking-[0.08em] text-label">ACCOUNT</h2>
+          {accountRows.map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-4 border-t border-white/[0.06] px-[18px] py-[14px] text-[14.5px]"><span className="shrink-0 text-sand-muted">{k}</span><span className="min-w-0 break-words text-right">{v}</span></div>
+          ))}
+          <div className="flex justify-between border-t border-white/[0.06] px-[18px] py-[14px] text-[14.5px]">
+            <button type="button" onClick={() => void signOut()} className="app-hit cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-[14.5px] text-sand-soft">Sign out</button>
+            {onDeleteAccount && <button type="button" onClick={onDeleteAccount} className="app-hit cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-[14.5px] text-coral-soft">Delete account</button>}
+          </div>
+        </section>
+      </div>
+    </>
+  )
+}

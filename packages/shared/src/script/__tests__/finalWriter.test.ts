@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { writerItems, QUESTION_BANNED, type WriterItem } from '../factsOnly'
 import { buildLedger } from '../inventionGate'
-import { finalWriterOn, finalGapStep, finalMayAsk, FINAL_MAX_QUESTIONS, FINAL_ENOUGH_WORDS, selectStories, storyRowsOf, storyLikeText, emphasise, renderRequestState, saidWithoutChosen, firstStoryQuestion, GENERIC_QUESTION } from '../finalWriter'
+import { finalWriterOn, writerOldAllowed, finalGapStep, finalMayAsk, FINAL_MAX_QUESTIONS, FINAL_ENOUGH_WORDS, selectStories, storyRowsOf, storyLikeText, emphasise, renderRequestState, saidWithoutChosen, firstStoryQuestion, GENERIC_QUESTION } from '../finalWriter'
 import { STORY_KINDS } from '../storyRotation'
 import { gapOf } from './finalSim'
 
@@ -264,5 +264,35 @@ describe('the edge question path (finalGapStep), with rows as the database store
     const g = edge(28)
     expect(g.plan).toMatchObject({ action: 'ask', tier: 'first_story' })
     expect(g.flow).toBe('first_build')
+  })
+})
+
+describe('FINAL_WRITER=all: every creator, with the old writer as the rollback', () => {
+  // trialOn: true = test account (heartbeat, panel, canary); false = real creator.
+  const grid: Array<[string | undefined, boolean, boolean]> = [
+    ['all', true, true], ['all', false, true],
+    ['on', true, true], ['on', false, false],
+    ['off', true, false], ['off', false, false],
+    [undefined, true, false], [undefined, false, false],
+  ]
+  for (const [flag, test, want] of grid) {
+    it(`${flag ?? 'unset'} × ${test ? 'test' : 'real'} account → ${want ? 'final writer' : 'old path'}`, () => {
+      expect(finalWriterOn(flag, test)).toBe(want)
+      // The rollback turns it off for that request wherever the rollback is allowed.
+      const old = writerOldAllowed(flag, test, 'old')
+      expect(finalWriterOn(flag, test) && !old).toBe(false)
+    })
+  }
+  it("writer: 'old' is allowed for test accounts always, and for real creators only while the flag is all", () => {
+    expect(writerOldAllowed('all', false, 'old')).toBe(true)
+    expect(writerOldAllowed('on', false, 'old')).toBe(false)
+    expect(writerOldAllowed('off', false, 'old')).toBe(false)
+    expect(writerOldAllowed(undefined, true, 'old')).toBe(true)
+    expect(writerOldAllowed('all', true, 'old')).toBe(true)
+    for (const w of ['new', 'OLD', true, undefined, null]) expect(writerOldAllowed('all', false, w)).toBe(false)
+  })
+  it("'all' is exact (trimmed); other spellings are off", () => {
+    expect(finalWriterOn(' all ', false)).toBe(true)
+    for (const f of ['ALL', 'All', 'all,on', 'yes', '1']) expect(finalWriterOn(f, false)).toBe(false)
   })
 })

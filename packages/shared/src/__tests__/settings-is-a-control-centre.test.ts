@@ -99,7 +99,10 @@ describe('the page has a shape', () => {
   })
 
   it('and the column is wide enough for two columns of cards', () => {
-    expect(PAGE).toMatch(/max-w-5xl/)
+    // ⚖️ THE SETTINGS BOARD SETS THE COLUMN: 760px of content inside 56px
+    // gutters (max-w-[872px]), which still holds two 340px+ card columns.
+    // max-w-5xl predates the board and would stretch it past the design.
+    expect(PAGE).toMatch(/max-w-\[872px\]/)
     expect(PAGE).toMatch(/sm:grid-cols-2/)
   })
 })
