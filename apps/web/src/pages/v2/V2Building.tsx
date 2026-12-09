@@ -4,7 +4,7 @@
 // Plan screen the instant the timeline is ready. See PRODUCT_VISION §13.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Check, Loader2, Eye, Wand2, FileText, Clapperboard, Captions } from 'lucide-react'
+import { Eye, Wand2, FileText, Clapperboard, Captions } from 'lucide-react'
 import { generateBlueprint, ingestReference, getJob, findGenerationByKey, listBrandVoices } from '../../lib/api'
 import { NameTheReference } from '../../components/NameTheReference'
 import { creatorFacingMessage, GENERIC_BUILD_FAILURE, concreteness, CONCRETE_HINT } from '@twinai/shared'
@@ -59,6 +59,8 @@ import { VideoPlanCard } from '../../components/VideoPlanCard'
 import type { VideoPlanInput } from '@twinai/shared'
 import { loadKnowledgeForPlan, loadObjectiveAnswers, rememberLeftOut } from '../../lib/creatorAnswers'
 import { LogoMark } from '../../components/Logo'
+import WaitReading from './WaitReading'
+import WaitMaking from './WaitMaking'
 import { buildRecordingScript } from '../../lib/api'
 import { saveRecordingScript } from '../../lib/api'
 import { readPickAngle, readTwoStepSignal, rememberTwoStep, twoStepKnown, angleRequestFields, rememberDirection, directionChosen, isYesNo, questionCountLead, SKIP_BUTTON_LABEL } from '../../lib/createFlow'
@@ -1821,6 +1823,7 @@ export default function V2Building() {
   // A voice-not-ready failure has a specific fix (set up your brand voice), not just
   // "try a different reference".
   const isVoiceIssue = /voice/i.test(error ?? '')
+  const cancelBuild = () => { cancelled.current = true; try { sessionStorage.removeItem(LAST_BUILD_SLOT) } catch { /* fine */ } nav('/v2', { replace: true }) }
 
   // ── THE CARD IS TWO BLOCKS, AND THEY ARE NOT THE SAME KIND OF THING ───────
   //
@@ -2958,83 +2961,21 @@ export default function V2Building() {
             )}
           </div>
         ) : (
-          // Wait 2 · Making (Create board): ring with the real percent, the step
-          // in progress, and the step list. Progress is local and honest: it
-          // eases toward the next step and stops when the request is gone.
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col items-center gap-5 rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 text-center md:flex-row md:p-[30px] md:text-left">
-              <div className={`relative h-[130px] w-[130px] shrink-0 ${rescuing ? 'hidden' : ''}`} aria-hidden="true">
-                <svg viewBox="0 0 130 130" className="h-full w-full -rotate-90">
-                  <defs><linearGradient id="bld-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#65E5D8" /><stop offset="0.5" stopColor="#FF5B7B" /><stop offset="1" stopColor="#FFB347" /></linearGradient></defs>
-                  <circle cx="65" cy="65" r="60" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="3" />
-                  <circle cx="65" cy="65" r="60" fill="none" stroke="url(#bld-ring)" strokeWidth="3" strokeLinecap="round"
-                    strokeDasharray={`${(shownPct / 100) * 377} 377`} className="transition-[stroke-dasharray] duration-200 ease-out" />
-                </svg>
-                <span className="absolute inset-0 flex flex-col items-center justify-center gap-1">
-                  <LogoMark size={22} />
-                  <span className="font-mono text-[26px] font-bold tabular-nums text-cream">{shownPct}%</span>
-                </span>
-              </div>
-              <div className="flex min-w-0 flex-grow flex-col gap-2">
-                <h1 className="m-0 flex items-center justify-center gap-2 text-[17px] font-semibold text-cream md:justify-start">
-                  {!rescuing && <span className="ob-dots" aria-hidden="true"><span /> <span /> <span /></span>}
-                  {rescuing ? 'Checking whether your script finished' : 'Building your video plan'}
-                </h1>
-                {/* ⚖️ THE LENGTH IS A DECISION, SO IT IS STATED — but not during
-                    the rescue loop, where the only honest claim is that we are
-                    asking the server what happened. */}
-                {!rescuing && (
-                  <p className="m-0 text-[13px] text-label">
-                    Aiming for about {spokenTime(targetSec)}.
-                  </p>
-                )}
-                <p className="m-0 text-[14px] text-sand-muted">
-                  {/* ⚠️ During the rescue loop the honest sentence is that we are
-                      looking, not that it failed and not that it is still writing. */}
-                  {rescuing
-                    ? 'We lost touch with the server. Checking whether your script finished — one moment.'
-                    : echo}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-              <div className="flex min-w-0 flex-grow flex-col gap-4 rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[22px]">
-                {/* Steps — done / active / pending */}
-                <ul className={`m-0 flex list-none flex-col gap-[18px] p-0 ${rescuing ? 'hidden' : ''}`}>
-                  {STEPS.map((s, i) => {
-                    const done = i < active
-                    const isActive = i === active
-                    return (
-                      <li key={i} className="flex items-start gap-3">
-                        {done ? (
-                          <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-teal"><Check className="h-[14px] w-[14px] text-ink" /></span>
-                        ) : isActive ? (
-                          <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[rgba(255,91,123,0.15)]"><Loader2 className="h-[18px] w-[18px] animate-spin text-coral" /></span>
-                        ) : (
-                          <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-white/[0.05] text-[12px] text-label">·</span>
-                        )}
-                        <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                          <span className={cn('text-[15px]', done ? 'text-sand' : isActive ? 'font-semibold text-cream' : 'font-semibold text-label')}>{stepLabel(i, s.label)}</span>
-                          {isActive && <span className="text-[13px] text-label">Working…</span>}
-                          {done && <span className="text-[13px] text-teal-soft">Done</span>}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-                <p className="m-0 text-[13px] leading-[1.5] text-label">
-                  {/* ROUND 4, 3.8: the wait is about WRITING, never the video's length,
-                      and past 90 seconds she gets the honest state and a place to look. */}
-                  {slow
-                    ? <>Writing is taking longer than usual (over 90 seconds). Keep this page open; if it has not finished in a few minutes, check your <a href="/history" className="text-coral-soft underline underline-offset-2">Library</a> before trying again.</>
-                    : 'Writing your script usually takes 30–60 seconds. Please keep this page open.'}
-                </p>
-                <button type="button" onClick={() => { cancelled.current = true; try { sessionStorage.removeItem(LAST_BUILD_SLOT) } catch { /* fine */ } nav('/v2', { replace: true }) }} className="btn-board-ghost self-start">
-                  Cancel
-                </button>
-              </div>
-
+          // Wait 1 · Reading while the reading step runs; Wait 2 · Making after.
+          // Both draw the progress this screen already keeps.
+          active === 0 && !rescuing ? (
+            <WaitReading pct={shownPct} step={stepLabel(0, STEPS[0].label)} slow={slow} onBack={cancelBuild} />
+          ) : (
+            <WaitMaking
+              pct={shownPct}
+              steps={STEPS.map((s, i) => stepLabel(i, s.label))}
+              active={active}
+              slow={slow}
+              rescuing={rescuing}
+              aim={`Aiming for about ${spokenTime(targetSec)}.`}
+              echo={echo}
+              onCancel={cancelBuild}
+              aside={<>
               {/* ⚖️ RECOGNITION BEFORE THE SCRIPT — and only ever things they
                   actually said. Hidden during the rescue loop. */}
               {!rescuing && statedLines.length > 0 && (
@@ -3049,8 +2990,9 @@ export default function V2Building() {
                   </ul>
                 </div>
               )}
-            </div>
-          </div>
+              </>}
+            />
+          )
         )}
       </div>
     </div>
