@@ -13,12 +13,15 @@
 @keyframes app-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @keyframes app-recp { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.7); } 100% { box-shadow: 0 0 0 8px rgba(255,255,255,0); } }
 
-/* A board-sized control with a 44x44 tap area (rule C): the visible box keeps
-   the board's padding, the invisible ::before carries the touch target. */
+/* Shared by Settings and Gallery.
+   .app-hit: a board-sized control with a 44x44 tap area (rule C): the visible
+   box keeps the board's padding, the invisible ::before carries the touch target.
+   .app-chip: a pill that lifts on hover (pointer devices only). Focus rings come
+   from the global :focus-visible rule in index.css. */
 .app-hit { position: relative; touch-action: manipulation; }
 .app-hit::before { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+.app-chip { transition: transform .18s ease, background .18s ease, border-color .18s ease, color .18s ease; cursor: pointer; touch-action: manipulation; }
 @media (hover: hover) {
-  .app-chip { transition: transform .18s ease, border-color .18s ease; }
   .app-chip:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.28) !important; }
 }
 /* Script board (/result/:id), values verbatim; prefixed sb-. */
@@ -40,14 +43,32 @@
 @keyframes sb-drift2 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-70px,-50px) scale(1.1); } }
 /* Calendar board: small controls reach 44px on touch screens (rule C). */
 @media (pointer: coarse) { .cal-btn { min-height: 44px; min-width: 44px; } }
-/* Gallery board: tab chips, the slow pan on a cover frame, the cover's scene
-   shading, and a 44px hit area around small pills (rule C). */
-.app-chip { transition: transform .18s ease, background .18s ease, border-color .18s ease, color .18s ease; cursor: pointer; touch-action: manipulation; }
+/* Gallery board: the slow pan on a cover frame and the cover's scene shading.
+   (Its chips and 44px pills use the shared .app-chip / .app-hit above.) */
 .app-kb { animation: app-kb 26s ease-in-out infinite alternate; }
 .app-scene { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,0) 30%, rgba(0,0,0,0) 55%, rgba(0,0,0,.55)); pointer-events: none; }
-.app-hit { position: relative; touch-action: manipulation; }
-.app-hit::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
-@media (hover: hover) {
-  .app-chip:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.28) !important; }
-}
 @keyframes app-kb { 0% { transform: scale(1.02) translate(0,0); } 50% { transform: scale(1.07) translate(-1%,1%); } 100% { transform: scale(1.04) translate(1%,-.5%); } }
+
+/* ── Record board (/record/:id), prefixed rec-. Separate block: nothing above
+   is changed. Values from Record.dc.html / MRecord.dc.html. ── */
+.rec button:focus-visible, .rec a:focus-visible { outline: 2px solid #FF5B7B; outline-offset: 2px; }
+.rec-btn { cursor: pointer; touch-action: manipulation; font-family: inherit; transition: transform .15s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease; }
+.rec-btn:disabled { cursor: not-allowed; }
+.rec-btn:active:not(:disabled) { transform: scale(.97); }
+.rec-btnL { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 12px 18px; border-radius: 12px; border: 0; background: #F6F1E9; color: #07070A; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.rec-btnG { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 12px 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); background: transparent; color: #D8CFC2; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.rec-ctl { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 52px; padding: 0; border: 0; background: transparent; color: #F6F1E9; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.rec-ctl:disabled { opacity: .32; }
+.rec-ic { width: 44px; height: 44px; border-radius: 999px; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; }
+@media (min-width: 1024px) { .rec-ic { border-radius: 14px; background: rgba(255,255,255,.07); } }
+.rec-dot { animation: rec-pulse 1.4s ease-out infinite; }
+.rec-pop { animation: rec-popin .5s cubic-bezier(.22,1,.36,1) both; }
+.rec-cdz { animation: rec-cdz .8s ease-out both; }
+@media (hover: hover) {
+  .rec-btnL:hover { background: #fff; }
+  .rec-btnG:hover, .rec-ctl:not(:disabled):hover .rec-ic { background: rgba(255,255,255,.1); }
+}
+@keyframes rec-pulse { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.7); } 100% { box-shadow: 0 0 0 8px rgba(255,255,255,0); } }
+@keyframes rec-popin { 0% { opacity: 0; transform: translateY(10px) scale(.94); } 100% { opacity: 1; transform: none; } }
+@keyframes rec-cdz { 0% { transform: scale(1.4); opacity: 0; } 25% { transform: scale(1); opacity: 1; } 100% { transform: scale(.9); opacity: .85; } }
+@media (prefers-reduced-motion: reduce) { .rec-dot, .rec-pop, .rec-cdz { animation: none; } }
