@@ -5,6 +5,8 @@ name: staging-cleanup
 # Deletes edit_projects older than 14 days that have no edit_plans (cascade
 # removes their events), then VACUUM ANALYZE on the busy tables.
 # It never deletes media_assets in bulk (each delete queues a purge_media job).
+# It also deletes old @staging.test users in small batches, with a hard cap on
+# the purge_media jobs one run may queue (scripts/staging-cleanup/delete-old-users.sh).
 # Production (jmdecibuytznsonrasxw) is refused before any connection.
 
 on:
@@ -71,6 +73,25 @@ jobs:
         env:
           STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
         run: psql "$STAGING_DB_URL" -v target_ref=otgzjsagybpgtwweuptj -f scripts/staging-cleanup/cleanup.sql
+
+      # Old test-run users (email @staging.test, the harness's fixture marker)
+      # and their rows, 25 users per transaction with a pause between, at most
+      # 3000 users and 40 minutes per run. Each deleted media_asset queues one
+      # purge_media job, so the run queues at most 500 and adds none while 200
+      # are already waiting; users past either cap wait for next week. Users
+      # whose rows an append-only table refuses are skipped, not forced.
+      - name: Delete old test-run users in small batches
+        if: steps.busy.outputs.skip == 'false'
+        env:
+          STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+          MAX_AGE_DAYS: '14'
+          BATCH_SIZE: '25'
+          MAX_USERS: '3000'
+          PURGE_BUDGET: '500'
+          PURGE_BACKLOG: '200'
+          SLEEP_SECONDS: '2'
+          MAX_SECONDS: '2400'
+        run: bash scripts/staging-cleanup/delete-old-users.sh
 
       - name: VACUUM ANALYZE
         if: steps.busy.outputs.skip == 'false'
