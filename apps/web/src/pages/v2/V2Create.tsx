@@ -229,7 +229,10 @@ export default function V2Create() {
   const [myBrands, setMyBrands] = useState<Array<{ id: string; name: string }>>([])
   useEffect(() => {
     let alive = true
-    void loadBrands().then((b) => { if (alive) setMyBrands(b.filter((x) => (x.name ?? '').trim() !== '').map((x) => ({ id: x.id, name: x.name }))) })
+    // ⚖️ ONLY BRANDS SHE CONFIRMED CAN BE A VIDEO'S SUBJECT (0224). The server
+    // resolves `brand:<id>` confirmed-only, so an unconfirmed one would be a
+    // pick that silently does nothing.
+    void loadBrands().then((b) => b.filter((x) => x.confirmed)).then((b) => { if (alive) setMyBrands(b.filter((x) => (x.name ?? '').trim() !== '').map((x) => ({ id: x.id, name: x.name }))) })
       .catch(() => { /* brands are optional here */ })
     return () => { alive = false }
   }, [])
