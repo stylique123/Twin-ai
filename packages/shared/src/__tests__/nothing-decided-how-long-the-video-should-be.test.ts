@@ -214,17 +214,6 @@ const EDGE = readFileSync(
     'supabase', 'functions', 'generate-blueprint', 'index.ts'), 'utf8')
 
 describe('the writer is actually told the length', () => {
-  it('puts the brief in the prompt, not merely in a variable', () => {
-    // ⚠️ A COMPUTED STRING THAT NEVER REACHES THE TEMPLATE is exactly the shape
-    // `creator_summary` had for a whole release: written, stored, never read.
-    expect(EDGE).toMatch(/\$\{durationBriefLine\}- beat_plan:/)
-    // ⚠️⚠️ AND IT IS FED HER PICK, NOT THE REFERENCE. This assertion is the
-    // ruling: if `ref?.duration_sec` ever reappears in this call the reference
-    // is deciding the length again.
-    expect(EDGE).toMatch(/durationBriefInline\(body\.target_seconds, softwareTargetSec, (?:factsOnlyNow\(\) \? null : )?availableBeats\)/)
-    const call = EDGE.slice(EDGE.indexOf('const durationBrief_ ='))
-    expect(call.slice(0, 200)).not.toMatch(/duration_sec/)
-  })
 
   it('the substance count happens BEFORE the prompt, not in the audit', () => {
     // ⚠️ ORDER IS THE WHOLE POINT. "There is only enough substance for N beats"

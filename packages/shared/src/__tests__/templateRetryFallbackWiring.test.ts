@@ -12,23 +12,6 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..
 const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
 
 describe('the writer retry drops the template block', () => {
-  it('builds the retry brief from the plain hook rule, not the one carrying the template block', () => {
-    expect(EDGE).toMatch(/const familyHookRulePlain = oldBrief\(renderFamilyHookRule\(family, trialOn \? \{ examples: false \} : \{\}\)\)\n/)
-    // The retry keeps the hook-candidate block (panel-current-5) but never the template block.
-    // Plan v7.1 S4: the retry now keeps the short spine block too; it still
-    // carries no template skeleton (asserted below on the brief itself).
-    expect(EDGE).toMatch(/const familyHookRuleRetry = familyHookRulePlain \+ \(spinePlanBlock \? `\\n\\n\$\{spinePlanBlock\}` : ''\) \+ \(hookCandidateBlock \? `\\n\\n\$\{hookCandidateBlock\}` : ''\)\n/)
-    expect(EDGE).not.toMatch(/const familyHookRuleRetry = [^\n]*renderTemplate/)
-    expect(EDGE).toMatch(/const familyHookRule = familyHookRulePlain \+ \(templatePlan \? `\\n\\n\$\{renderTemplate(?:Block|Skeleton)\(/)
-    expect(EDGE).toMatch(/const userPrompt = buildWriterBrief\(familyHookRule\)/)
-    expect(EDGE).toMatch(/retryPrompt: buildWriterBrief\(familyHookRuleRetry\)/)
-    // the brief interpolates only its argument, never the template-carrying rule
-    const brief = EDGE.slice(EDGE.indexOf('const buildWriterBrief'), EDGE.indexOf('const userPrompt = buildWriterBrief'))
-    expect(brief).toContain('${hookRule}')
-    expect(brief).not.toContain('${familyHookRule}')
-    expect(brief).not.toContain('renderTemplateBlock')
-    expect(brief).not.toContain('renderTemplateSkeleton')
-  })
 
   it('only trial runs with a template get a ladder', () => {
     expect(EDGE).toMatch(/const writerLadder: WriterLadder \| undefined = trialOn && templatePlan\n/)

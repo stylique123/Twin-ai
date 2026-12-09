@@ -50,9 +50,3 @@ describe('Q3: the answer is saved under her ready voice', () => {
   })
 })
 
-describe('Q4: an answer typed for this product passes the off-ask test', () => {
-  it('the relevantToAsk exemption covers asked:mn: rows for the chosen product only', () => {
-    expect(EDGE).toMatch(/exempt: \(r\) => [\s\S]{0,300}answerForThisProduct\(r, /)
-    expect(EDGE).toMatch(/function answerForThisProduct[\s\S]{0,250}startsWith\('asked:mn:'\)[\s\S]{0,150}r\.product_entity_id === productId/)
-  })
-})

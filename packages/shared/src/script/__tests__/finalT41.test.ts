@@ -33,10 +33,10 @@ describe('1. after a skip: no repeat, no unanswered request, a plain message ins
     expect(finalNoAskStop({ mayAsk: false, offRequest: false, repeats: false, words: 60 }, 'x')).toBeNull()
   })
   it('the edge stops (refunded) instead of delivering, final path only, with the last-3 lines', () => {
-    const at = EDGE.indexOf('const fwNoAsk = finalNow()')
-    const block = EDGE.slice(at, EDGE.indexOf("if (finalNow() && fwAsk) console.log(JSON.stringify({ event: 'final_after_check_ask'"))
+    const at = EDGE.indexOf('const fwNoAsk = !isShadowRun')
+    const block = EDGE.slice(at, EDGE.indexOf("if (fwAsk) console.log(JSON.stringify({ event: 'final_after_check_ask'"))
     expect(block).toContain('fwRecentLines3')
-    expect(block).toContain('if (finalNow() && fwNoAsk) {')
+    expect(block).toContain('if (fwNoAsk) {')
     expect(block).toContain("await refundOnce('facts_only_thin')")
     expect(block).toContain('finalStopBody(')
     expect(block).toContain('missing: [fwNoAsk.missing]')

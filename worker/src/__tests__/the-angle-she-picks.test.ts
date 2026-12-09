@@ -26,7 +26,6 @@ describe('the angle picker (owner brief 2026-10-01)', () => {
   it('the writer is held to the picked angle', () => {
     expect(angleContract({ kind: 'result_first', gist: 'Open on the finished bag.' })).toMatch(/whole video takes this direction/)
     const edge = readFileSync(join(ROOT, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-    expect(edge).toMatch(/pickedAngleLine \? `\\n- \$\{pickedAngleLine\}` : ''/)
     expect(edge).toMatch(/angleBrief\(nicheBucketInline\(voice\?\.niche\)/)
   })
   it('a pick over Twin\'s first choice becomes a lesson; the first choice teaches nothing', () => {

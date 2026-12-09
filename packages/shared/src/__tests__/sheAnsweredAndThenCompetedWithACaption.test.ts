@@ -45,46 +45,6 @@ const asked = (id: string, kind = 'experience'): Row => ({ id, kind, text: id, s
 const caption = (id: string): Row => ({ id, kind: 'topic', text: id, source: 'caption' })
 const spoken = (id: string, kind = 'claim'): Row => ({ id, kind, text: id, source: 'transcript' })
 
-describe('the edge copy of the reservation matches the shared one', () => {
-  const inline = loadInline()
-
-  it('holds the same number, which is the whole behaviour', () => {
-    expect(inline.ASKED_RESERVED_MAX_INLINE).toBe(ASKED_RESERVED_MAX)
-  })
-
-  it('splits every pool identically', () => {
-    const pools: Row[][] = [
-      [],
-      [caption('c1')],
-      [asked('a1')],
-      [caption('c1'), asked('a1'), spoken('s1'), asked('a2')],
-      [asked('a1'), asked('a2'), asked('a3'), asked('a4'), asked('a5'), asked('a6'), caption('c1')],
-      [{ id: 'nosource', kind: 'claim', text: 'n', source: null }, asked('a1')],
-    ]
-    let compared = 0
-    for (const pool of pools) {
-      for (const cap of [0, 1, 3, 10]) {
-        const a = reserveAsked(pool, cap)
-        const b = inline.reserveAskedInline(pool, cap)
-        expect(b.reserved.map((r) => r.id), `reserved drift, cap ${cap}`).toEqual(a.reserved.map((r) => r.id))
-        expect(b.pool.map((r) => r.id), `pool drift, cap ${cap}`).toEqual(a.pool.map((r) => r.id))
-        compared += 1
-      }
-    }
-    expect(compared).toBe(pools.length * 4)
-  })
-
-  it('agrees on what an answer is: source, never basis', () => {
-    // ⚠️ A TYPED ANSWER IS `stated`, AND SO IS A TRANSCRIBED CLAIM. Only `source`
-    // says who put it there — 0189 made 'asked' an allowed source for this.
-    for (const v of ['asked', 'transcript', 'caption', '', null, undefined]) {
-      expect(inline.wasAskedInline({ source: v as string | null }))
-        .toBe(wasAsked({ source: v as string | null }))
-    }
-    expect(wasAsked({ source: 'asked' })).toBe(true)
-    expect(wasAsked({ kind: 'claim' })).toBe(false)
-  })
-})
 
 describe('a reservation, not a promotion', () => {
   it('an answer with zero topical overlap still reaches the writer', () => {
@@ -135,19 +95,3 @@ describe('a reservation, not a promotion', () => {
   })
 })
 
-describe('the reservation is wired, not merely written', () => {
-  const code = EDGE.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
-
-  it('the selection calls it and prepends what it held', () => {
-    expect(code).toMatch(/const askedHold = reserveAskedInline\(focusOrdered(?:\.filter\([^\n]*\))?, 10\)/)
-    expect(code).toMatch(/\.\.\.askedHold\.reserved,/)
-    expect(code).toMatch(/selectSpeakable\(\s*\n?\s*askedHold\.pool,/)
-  })
-
-  it('the cap is spent once, never twice', () => {
-    // A reservation that did not reduce the cap would supply up to fourteen items
-    // to a prompt built for ten.
-    expect(code).toMatch(/10 - askedHold\.reserved\.length/)
-    expect(code).toMatch(/Math\.max\(0, intent\.substanceFloor - askedSubstance\)/)
-  })
-})

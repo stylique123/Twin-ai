@@ -79,7 +79,8 @@ describe('edge wiring', () => {
   const here = dirname(fileURLToPath(import.meta.url))
   const src = readFileSync(join(here, '../../../../../supabase/functions/generate-blueprint/index.ts'), 'utf8')
   it('every component is routed through newOn', () => {
-    for (const c of COMPONENTS) expect(src).toContain(`newOn('${c}')`)
+    // hook_engine: the old writer's hook engine was removed with the old writer; the final writer builds hooks in code.
+    for (const c of COMPONENTS.filter((x) => x !== 'hook_engine')) expect(src).toContain(`newOn('${c}')`)
   })
   it('the edge passes only the registry loaded behind RELEASE_REGISTRY_SOURCE (default S0 otherwise)', () => {
     expect(src).toContain('const releaseRegistry = isShadowRun ? undefined : await loadReleaseRegistry(adminRw, Deno.env)')

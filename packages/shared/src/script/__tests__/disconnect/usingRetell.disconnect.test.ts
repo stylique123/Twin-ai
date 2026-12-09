@@ -23,11 +23,9 @@ describe('USING_ITEM_KILL disconnect', () => {
     expect(off.map((it) => it.id)).toEqual([KID, 'k-wick'])
     expect(neverUseFor({}, false)).toEqual([])
   })
-  it('the planner, every refill, Plan B, outside selection and the worker all read it', () => {
+  it('the planner, Plan B, outside selection and the worker all read it', () => {
     expect(EDGE).toContain('templateLedger = nuL(buildInventionLedger({')
-    expect(EDGE).toContain('const ledgerForBudget = templateLedger.length ? templateLedger : nuL(buildInventionLedger({')
     expect(EDGE).toContain('const ledgerB0 = templateLedger.length ? templateLedger : nuL(buildInventionLedger({')
-    expect(EDGE).toContain('const ledgerF = templateLedger.length ? templateLedger : nuL(buildInventionLedger({')
     expect(EDGE).toContain('outsideAllowed(x, neverUse)')
     expect(EDGE).toContain('pickOutsideForWriter({ notes, trends, moments, research, reddit }')
     expect(edgeAfter('const panel7GateExtras = ', 1400)).toContain('never_use: neverUseForGate()')

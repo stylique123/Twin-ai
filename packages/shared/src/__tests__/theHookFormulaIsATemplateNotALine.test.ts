@@ -101,10 +101,3 @@ describe('the template is named as a template, with its fills sourced', () => {
   })
 })
 
-describe('it reaches the prompt, beside the formula it is about', () => {
-  it('is interpolated directly after hook_style', () => {
-    // ⚖️ A COMPUTED STRING THAT NEVER REACHES THE TEMPLATE is the shape
-    // `creator_summary` had for a whole release.
-    expect(EDGE).toContain("- Hook formula (A FILL-IN TEMPLATE, NOT A LINE TO COPY): ${vp.hook_style ?? ''}${hookFormulaRule}")
-  })
-})

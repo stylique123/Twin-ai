@@ -130,10 +130,6 @@ describe('plan v7.1 WP6: her audience pain themes reach the writer, labelled out
     expect(out).toMatch(/Never present it as her experience, never quote it/)
     expect(out.indexOf('outside research')).toBeLessThan(out.indexOf('THE HOUSE STRUCTURE'))
   })
-  it('the edge reads the pain map for her niche on the WRITER_LOOP stage', () => {
-    expect(EDGE).toMatch(/const loopPainThemes: string\[\] = await[\s\S]{0,300}writerLoopOn\(writerLoopFlag, trialOn, user\.id\)[\s\S]{0,400}painItemsFromMap\(/)
-    expect(EDGE).toMatch(/painThemes: loopPainThemes/)
-  })
 })
 
 describe('plan v7.1 WP14: the WRITER_LOOP ramp', async () => {

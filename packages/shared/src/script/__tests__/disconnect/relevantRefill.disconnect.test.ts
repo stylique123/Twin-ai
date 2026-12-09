@@ -27,13 +27,6 @@ describe('RELEVANT_REFILL disconnect', () => {
     expect(on.record.added).toEqual([])
     expect(off.record.added).toEqual(['van'])
   })
-  it('the edge passes the context to the length pass, the floor refill and the worker gate', () => {
-    expect(EDGE).toContain("{ units: Deno.env.get('LENGTH_REFILL') !== 'false', relevance: relevantRefillCtx() }")
-    expect(EDGE).toContain('ledgerF, tgt, floor, relevantRefillCtx())')
-    const extras = edgeAfter('const panel7GateExtras = ', 900)
-    expect(extras).toContain('refill_context: relevantRefillCtx()')
-    expect(extras).toContain("Deno.env.get('STORY_HOOK_DEDUP') !== 'false' && !refillArm() ? { story_hook_dedup: true }")
-  })
   it('refill arms: baseline_p10 is the panel-10 refill (no context); refill_v2 turns V2 on; REFILL_V2=off kills it', () => {
     expect(ctxFor({}, true, 'baseline_p10')).toBeNull()
     expect(ctxFor({}, true, 'refill_v2')).toMatchObject({ v2: true, niche: 'candles' })

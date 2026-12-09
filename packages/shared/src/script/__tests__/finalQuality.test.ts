@@ -285,8 +285,8 @@ describe('the edge and the worker run the quality pass on the final path only', 
   const EDGE = readFileSync(new URL('../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
   const WORKER = readFileSync(new URL('../../../../../worker/src/jobs/inventionRecheck.ts', import.meta.url), 'utf8')
   it('the edge finishes the checked script and builds the hooks in code, inside the final branch', () => {
-    const a = EDGE.indexOf('if (finalNow() && fwPlan) {\n        // FINAL_WRITER: ONE check.')
-    const b = EDGE.indexOf('      } else {\n        let foPolish: unknown = null')
+    const a = EDGE.indexOf('if (fwPlan) {\n        // FINAL_WRITER: ONE check.')
+    const b = EDGE.indexOf('      } else {\n        // No beat plan (the layers block failed)')
     expect(a).toBeGreaterThan(0); expect(b).toBeGreaterThan(a)
     const block = EDGE.slice(a, b)
     expect(block).toContain('let fin = finishScript(polishFactsOnly(ck.beats')

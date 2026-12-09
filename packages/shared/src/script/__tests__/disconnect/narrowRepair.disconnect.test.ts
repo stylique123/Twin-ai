@@ -63,26 +63,3 @@ describe('repeats by meaning (STORY_DEDUP) on the edge', () => {
   })
 })
 
-describe('hooks: bare-fact and first-person claim check (HOOK_BARE_FACT, HOOK_CLAIM_CHECK)', () => {
-  const cands = [
-    { shape: 'price_or_proof', text: 'Spoke Notes is free.' },
-    { shape: 'stop_doing', text: 'Stop oiling a dirty chain before your commute.' },
-    { shape: 'story_open', text: 'In my experience, wax beats grease on long tours.' },
-  ]
-  const run = (env: Record<string, string>) => runHookEngine(cands, ledger, { trial: true, ...hookOpts(env), products, targetProductId: SPOKE, request: 'chain care commute' })
-  it('the edge options follow the switches', () => {
-    expect(hookOpts({})).toEqual({ noBareFact: true, claimCheck: true })
-    expect(hookOpts({ HOOK_BARE_FACT: 'false', HOOK_CLAIM_CHECK: 'false' })).toEqual({ noBareFact: false, claimCheck: false })
-    expect(hookOpts({}, false)).toEqual({ noBareFact: false, claimCheck: false })
-  })
-  it('on: the bare-fact hook and the unbacked first-person hook fail; off: they pass', () => {
-    const on = run({})
-    const off = run({ HOOK_BARE_FACT: 'false', HOOK_CLAIM_CHECK: 'false' })
-    const ok = (r: ReturnType<typeof run>, shape: string) => r.record.candidates.find((c) => c.source === 'writer' && c.shape === shape)?.ok
-    expect(on.record).not.toEqual(off.record)
-    expect(ok(on, 'price_or_proof')).toBe(false)
-    expect(ok(off, 'price_or_proof')).toBe(true)
-    expect(on.pick.shapes).not.toContain('price_or_proof')
-    expect(ok(on, 'story_open')).toBe(false)
-  })
-})

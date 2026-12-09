@@ -53,37 +53,37 @@ describe('closedKeysFrom: the old path is byte-identical; the final path closes 
     expect(closedKeysFrom(hist, saved, { now })).toEqual(['mn:fo:a', 'mn:fo:b', 'mn:fo:e', 'mn:fo:g'])
   })
   it('only the final path passes the option', () => {
-    expect(EDGE).toContain('savedRows, finalNow() ? { now: Date.now() } : undefined)')
+    expect(EDGE).toContain('savedRows, { now: Date.now() })')
     expect(EDGE.match(/closedKeysFrom\(/g)).toHaveLength(1)
   })
 })
 
 describe('final-path saving (design 8.1)', () => {
   it('the final path saves through the repaired store, with a voice always attached, and updates the shown row', () => {
-    expect(EDGE).toContain("{ topicKey: key }, finalNow() ? { voiceId: (voice as { id?: string } | null)?.id ?? null } : undefined)")
+    expect(EDGE).toContain("{ topicKey: key }, { voiceId: (voice as { id?: string } | null)?.id ?? null })")
     expect(store).toContain('const voiceId = gate ? ((await readyVoiceId(sb, user.id)) ?? final?.voiceId ?? null) : null')
     expect(store).toContain(".eq('slot_id', key).eq('outcome', 'shown').order('created_at', { ascending: false }).limit(1).maybeSingle()")
     expect(store).toContain("const upd = { outcome, answered_at: outcome === 'shown' ? null : nowIso, knowledge_id: knowledgeId }")
     expect(store).toContain("if (failed) console.log(JSON.stringify({ event: 'answer_save_failed', piece }))")
   })
   it('QC answers are saved at the start of a final-path request, and not again after the build', () => {
-    const start = EDGE.indexOf('if (finalNow() && qualityProfile()) {\n        for (const qa of qcAnswersToStore(')
+    const start = EDGE.indexOf('if (qualityProfile()) {\n        for (const qa of qcAnswersToStore(')
     const gap = EDGE.indexOf('const closedKeys = closedKeysFrom(')
     expect(start).toBeGreaterThan(0)
     expect(start).toBeLessThan(gap)
-    expect(EDGE).toContain('if (qualityProfile() && !finalNow()) {\n      for (const qa of qcAnswersToStore(')
+    expect(EDGE.match(/for \(const qa of qcAnswersToStore\(/g)).toHaveLength(1)
   })
   it('every final-path generation records the question step, and the 200 says final_writer', () => {
-    expect(EDGE.match(/bpo\.question_step = \{ \.\.\.fwQStep, asked: fwAskedHere \}/g)).toHaveLength(2)
+    expect(EDGE.match(/bpo\.question_step = \{ \.\.\.fwQStep, asked: fwAskedHere \}/g)).toHaveLength(3)
     expect(Object.keys(emptyQuestionStep()).sort()).toEqual(['answered', 'asked', 'failed', 'nag_guard', 'objective_asked_here', 'saved', 'skipped', 'tier'])
-    expect(EDGE).toContain('return json(finalNow() && !isShadowRun ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)')
+    expect(EDGE).toContain('return json(!isShadowRun ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)')
   })
   it("saveAnswer disconnect: the only other source 'asked' writes are the allowed exceptions (design 8.3)", () => {
     // Spec answers (asked:spec), the objective answer and its hold row. The angle panel and the final path go through storeAngleAnswer.
     expect(EDGE.match(/source: 'asked'/g)).toHaveLength(3)
     expect(EDGE).toContain("owner_id: user.id, kind: slot.type === 'moment' ? 'experience' : 'claim', source: 'asked',")
     expect(EDGE).toContain("basis: 'inferred', source: 'asked', confidence: 0.9, times_seen: 1, source_ref: `asked:hold:${objectiveAnswer.sourceRef}`")
-    expect(EDGE.match(/await storeAngleAnswer\(/g)).toHaveLength(4)
+    expect(EDGE.match(/await storeAngleAnswer\(/g)).toHaveLength(3)
   })
 })
 

@@ -128,7 +128,7 @@ describe('angleInputs (design 5): the gap step, the outside picker and the write
   })
   it('the edge passes the picture from finalGapStep to the outside picker on the final path only', () => {
     expect(EDGE).toContain('fwPicture = gs.picture ?? null')
-    expect(EDGE).toContain("finalNow() && fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle)")
+    expect(EDGE).toContain("fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle)")
   })
 })
 

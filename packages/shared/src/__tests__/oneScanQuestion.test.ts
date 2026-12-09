@@ -23,12 +23,6 @@ describe('the scan screen asks one question', () => {
     expect(r.ok && r.row.source_ref).toBe(MISCONCEPTION_SOURCE_REF)
   })
 
-  it('the writer reads source_ref and marks the row as a hook source', () => {
-    const edge = read('supabase', 'functions', 'generate-blueprint', 'index.ts')
-    expect(/const KNOWLEDGE_COLS_BASE = '([^']*)'/.exec(edge)?.[1]).toContain('source_ref')
-    expect(edge).toContain(`=== '${MISCONCEPTION_SOURCE_REF}'`)
-    expect(edge).toMatch(/most people think X, actually Y" hook\]/)
-  })
 
   it('the onboarding header carries no count, and the story screen keeps its own', () => {
     const onb = read('apps', 'web', 'src', 'pages', 'Onboarding.tsx')

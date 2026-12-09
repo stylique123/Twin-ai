@@ -84,18 +84,3 @@ describe('a creator with stored episodes appears in their own script', () => {
 })
 
 // ⚠️ THE EDGE FUNCTION CARRIES ITS OWN COPY AND IS THE ONE THAT RUNS.
-describe('the inlined edge copy holds the same slot', () => {
-  const edge = readFileSync(
-    fileURLToPath(new URL('../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url)),
-    'utf8',
-  )
-  it('reserves a first-person slot inside selectSpeakable', () => {
-    // ⚖️ BOUNDED BY THE NEXT DECLARATION, not by a character count. A fixed
-    // slice length silently cuts the assertion's target the moment the function
-    // grows, which is how a guard stops guarding without failing.
-    const start = edge.indexOf('function selectSpeakable<')
-    const fn = edge.slice(start, edge.indexOf('\nfunction ', start + 1))
-    expect(fn).toContain("=== 'experience'")
-    expect(fn).toMatch(/keepSubstance\[floorSlots - 1\] = episode/)
-  })
-})

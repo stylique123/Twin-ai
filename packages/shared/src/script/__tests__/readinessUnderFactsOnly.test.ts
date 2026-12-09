@@ -42,8 +42,8 @@ describe('readiness questions while FACTS_ONLY_WRITER is on', () => {
 
 describe('edge wiring', () => {
   const EDGE = readFileSync(new URL('../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
-  it('the readiness stop asks only what survives, keyed off factsOnlyNow(), with the objective questions as the goal', () => {
-    expect(EDGE).toContain('const readyAsks = readinessAsksUnderFactsOnly(readyMissing, factsOnlyNow(), [\n    ...Object.values(READY_OBJECTIVE_QUESTIONS),')
+  it('the readiness stop asks only what survives, always narrowed (the final writer is the only writer), with the objective questions as the goal', () => {
+    expect(EDGE).toContain('const readyAsks = readinessAsksUnderFactsOnly(readyMissing, true, [\n    ...Object.values(READY_OBJECTIVE_QUESTIONS),')
     expect(EDGE).toContain('if (readyAsks.length) {')
     expect(EDGE).toContain('const ask = readyAsks\n')
     expect(EDGE).not.toContain('if (readyMissing.length) {')
