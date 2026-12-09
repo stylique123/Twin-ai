@@ -119,9 +119,9 @@ export function PreflightPanel({ streamRef, videoRef }: {
   if (!report && !busy) return null
 
   return (
-    <div className="mx-auto w-full max-w-2xl rounded-2xl bg-black/55 p-3.5 text-white backdrop-blur-xl">
+    <div className="mx-auto w-full max-w-2xl rounded-2xl bg-black/55 p-3.5 text-white backdrop-blur-xl [&_button]:min-h-[44px]">
       <div className="flex items-center justify-between">
-        <p className="text-[11px] uppercase tracking-wide text-white/50">Before you record</p>
+        <p className="text-xs uppercase tracking-wide text-white/50">Before you record</p>
         <button
           type="button" onClick={() => { void run() }} disabled={busy}
           className="inline-flex items-center gap-1.5 text-xs text-white/60 transition-colors hover:text-white disabled:opacity-50"
