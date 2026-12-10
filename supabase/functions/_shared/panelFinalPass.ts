@@ -112,7 +112,10 @@ export interface FinalPassCtx {
 }
 export interface FinalPassCut { wrong_story: number; filler: number; pressure: number; false_cause: number; change_added: number; unbacked_result: number; story_repeat: number; fact_repeat: number; url_fixed: number; capped: number }
 
-export function panelFinalPass<T extends { line?: unknown; section?: unknown }>(beats: readonly T[], ctx: FinalPassCtx, floor = 3): { beats: T[]; cut: FinalPassCut } {
+/** `repeats: false` leaves repeats to the final writer's one repeat check (finalRepeatCleanup), which runs first on the final path. */
+export interface FinalPassOpts { repeats?: boolean }
+export function panelFinalPass<T extends { line?: unknown; section?: unknown }>(beats: readonly T[], ctx: FinalPassCtx, floor = 3, opts: FinalPassOpts = {}): { beats: T[]; cut: FinalPassCut } {
+  const repeats = opts.repeats !== false
   const cut: FinalPassCut = { wrong_story: 0, filler: 0, pressure: 0, false_cause: 0, change_added: 0, unbacked_result: 0, story_repeat: 0, fact_repeat: 0, url_fixed: 0, capped: 0 }
   const material = String(ctx.material ?? '')
   const matSentences = material.split(/(?<=[.!?;])\s+|\n+/).map((s) => s.trim()).filter(Boolean)
@@ -183,11 +186,11 @@ export function panelFinalPass<T extends { line?: unknown; section?: unknown }>(
         const both = [...sw].filter((w) => t.has(w) && storyWords[k].has(w))
         return both.length >= 2 && both.some((w) => wc.get(w) === 1)
       }).length >= 2)
-      if (retold && allow(s)) { cut.story_repeat++; continue }
+      if (repeats && retold && allow(s)) { cut.story_repeat++; continue }
       // A fact said again: about two-thirds of this sentence is the fact, and half the
       // fact's words were already said in earlier lines (not the hook).
       const states = facts.map((f, k) => { const { hit, of } = share(f, ss); return hit >= Math.max(2, Math.ceil(f.size / 2)) && hit / Math.max(1, of) >= 0.65 ? k : -1 }).filter((k) => k >= 0)
-      if (states.length && states.every((k) => factSeen[k].size >= Math.max(2, Math.ceil(facts[k].size / 2))) && allow(s)) { cut.fact_repeat++; continue }
+      if (repeats && states.length && states.every((k) => factSeen[k].size >= Math.max(2, Math.ceil(facts[k].size / 2))) && allow(s)) { cut.fact_repeat++; continue }
       facts.forEach((f, k) => { const { hit, of } = share(f, ss); if (hit && hit / Math.max(1, of) >= 0.5) for (const w of f) if (ss.has(w)) factSeen[k].add(w) })
       const m = s.match(CAUSE)
       if (m && !causeBacked(m[1], m[3], matSentences) && allow(s, false)) {

@@ -45,7 +45,7 @@ const PANEL_STORY_ORIGINS = new Set(['her_story', 'her_answer'])
  *  the edge put `panel_final_pass` on the job (panel accounts only): the QC
  *  and the polish can add a line, so the same cuts run again here. Built from
  *  the gate's ledger; never fails the job. Logs counts only. */
-export function applyPanelFinalPass(bp: Record<string, unknown>, extra: Record<string, unknown>, ledger: ReadonlyArray<{ origin?: unknown; product_id?: unknown; text?: unknown }>, products: Array<{ id: string; name: string }>, target: string | null, generationId: string): void {
+export function applyPanelFinalPass(bp: Record<string, unknown>, extra: Record<string, unknown>, ledger: ReadonlyArray<{ origin?: unknown; product_id?: unknown; text?: unknown }>, products: Array<{ id: string; name: string }>, target: string | null, generationId: string, repeats = true): void {
   const o = extra.panel_final_pass
   if (!o || typeof o !== 'object' || !Array.isArray(bp.script)) return
   try {
@@ -57,7 +57,7 @@ export function applyPanelFinalPass(bp: Record<string, unknown>, extra: Record<s
       products: products.map((p) => ({ id: p.id, name: p.name, facts: items.filter((it) => it.origin === 'product_fact' && String(it.product_id ?? '') === p.id).map((it) => String(it.text)) })),
       subjectId: target,
       offers: items.filter((it) => it.origin === 'offer').map((it) => String(it.text)),
-    })
+    }, 3, { repeats })
     const n = Object.values(r.cut).reduce((a, b) => a + b, 0)
     if (n) { bp.script = r.beats; resyncShotListToScript(bp) }
     bp.panel_final_pass = r.cut
@@ -100,8 +100,9 @@ export function applyPasses(bp: Record<string, unknown>, extra: Record<string, u
   applyQualityController(bp, extra, ledger, products, target, generationId)
   if (extra.final_writer === true) {
     applyFactsOnly(bp, extra, ledger, generationId, products, target, approved)
-    applyPanelFinalPass(bp, extra, ledger, products, target, generationId)
-    applyScriptCleanupV1(bp, extra, ledger, products, generationId)
+    // ONE REPEAT CHECK (clean-up step D): the final writer's finalRepeatCleanup (inside applyFactsOnly) is the only
+    // repeat check on the final path; the panel pass keeps its non-repeat cuts and cleanup v1 (repeats only) is not run.
+    applyPanelFinalPass(bp, extra, ledger, products, target, generationId, false)
     return
   }
   applyPanelFinalPass(bp, extra, ledger, products, target, generationId)
