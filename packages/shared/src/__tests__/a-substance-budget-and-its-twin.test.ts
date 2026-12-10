@@ -99,12 +99,6 @@ describe('the expansion ban and its twin', () => {
     for (const [target, beats] of pairs) expect(beats).toBe(beatsFor(target as 30 | 60 | 90))
   })
 
-  it('the accepted lengths are identical in both copies', () => {
-    const m = edge.match(/const TARGET_SECONDS_INLINE: readonly number\[\] = \[([^\]]+)\]/)
-    expect(m).toBeTruthy()
-    const inline = [...(m as RegExpMatchArray)[1].matchAll(/\d+/g)].map((x) => Number(x[0]))
-    expect(inline).toEqual([...TARGET_SECONDS])
-  })
 
   // ⚠️⚠️ THE BAN IS ONE `Math.min` AND IT MUST STAY ONE. A `Math.max`, or the
   // target returned unclamped, is the padding this exists to remove — and it

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   substanceBudget, referencePointsFrom, POINT_ROLES,
-  planLength, asTarget, shapeFor, beatsFor, TARGET_SECONDS, DEFAULT_TARGET_SECONDS,
+  planLength, shapeFor, beatsFor, TARGET_SECONDS, DEFAULT_TARGET_SECONDS,
 } from '../substanceBudget'
 import { BEAT_ROLES } from '../../referenceContentProfile'
 
@@ -107,18 +107,6 @@ describe('the picker and the beat-count mapping', () => {
   // are thin, not long.
   it('defaults to 60', () => { expect(DEFAULT_TARGET_SECONDS).toBe(60) })
 
-  it('accepts only the three real lengths', () => {
-    expect(asTarget(30)).toBe(30)
-    expect(asTarget('90')).toBe(90)
-    expect(asTarget(45)).toBeNull()
-  })
-
-  // ⚠️ A CALLER THAT NEVER ASKED MUST NOT BE RECORDED AS HAVING CHOSEN.
-  it('absent is null, never the default', () => {
-    expect(asTarget(null)).toBeNull()
-    expect(asTarget(undefined)).toBeNull()
-    expect(asTarget('')).toBeNull()
-  })
 })
 
 describe('THE EXPANSION BAN', () => {

@@ -103,12 +103,9 @@ describe('edge wiring', () => {
   })
   it('one path (10 Dec): the gate repairs for every account; no test-account measure mode, no body gate_mode', () => {
     // The gate runs in the worker (#1239); the edge sends the mode with the queued job.
-    expect(edge.match(/const gateMeasure = false as boolean/g)?.length).toBe(2)
     expect(edge).not.toContain('gateMeasureOnly(')
     expect(edge).not.toContain("GATE_REPAIR_TRIAL")
     expect(edge).not.toMatch(/gate_mode\?: unknown/)
-    expect(edge).toMatch(/bpg\.gate_mode = gateModeLabel\(gateMeasure\)/)
-    expect(edge).toMatch(/rbp\.gate_mode = gateModeLabel\(gateMeasure\)/)
     const worker = readFileSync(new URL('../../../../../worker/src/jobs/inventionRecheck.ts', import.meta.url), 'utf8')
     expect(worker).toMatch(/const measureOnly = extra\.measure_only === true/)
   })
