@@ -13,7 +13,7 @@
 
 const SELFIE_MOVE = /\b(?:chest height|beside (?:your|her) face|next to (?:your|her) (?:face|head)|eye contact|into the lens|to the lens|at the lens|lean(?:s|ing)? in|nods?|smiles? at|palms? up|open (?:both )?hands)\b/i
 const BACK_MOVE = /\b(?:back camera|rear camera|close[- ]?up|over (?:your|her) shoulder|laptop|on (?:the|its|her|your) screen|tap(?:s|ping)? (?:through|on)|scroll(?:s|ing)?)\b/i
-const SHOWS_IT = /\b(?:hold(?:s|ing)?|open(?:s|ing)?|pour(?:s|ing)?|unbox\w*|tip(?:s|ping)?|lift(?:s|ing)?|turn(?:s|ing)? (?:the|it)|show(?:s|ing)? (?:the|it|off)|scroll(?:s|ing)?|tap(?:s|ping)?|taste(?:s|ing)?|appl(?:y|ies|ying)|wear(?:s|ing)?|back camera|close[- ]?up)\b/i
+const SHOWS_IT = /\b(?:hold(?:s|ing)?|open(?:s|ing)?|pour(?:s|ing)?|unbox\w*|tip(?:s|ping)?|twist(?:s|ing)?|cut(?:s|ting)?|bite|spread(?:s|ing)?|press(?:es|ing)?|swatch\w*|rub(?:s|bing)?|plug(?:s|ging)?|switch(?:es|ing)? (?:it )?on|lift(?:s|ing)?|turn(?:s|ing)? (?:the|it)|show(?:s|ing)? (?:the|it|off)|scroll(?:s|ing)?|tap(?:s|ping)?|taste(?:s|ing)?|appl(?:y|ies|ying)|wear(?:s|ing)?|back camera|close[- ]?up)\b/i
 const NOT_ON_PHONE = /\bscreen[\s-]?(?:recording|capture|record)\b|\brecord (?:your|the|my) screen\b|\bb[\s-]?roll\b|\bstock (?:footage|clip)\b|\bcutaway\b/i
 
 const text = (v) => (typeof v === 'string' ? v : '')
