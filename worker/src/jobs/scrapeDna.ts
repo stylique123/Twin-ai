@@ -122,7 +122,7 @@ async function findKeptScan(job: Job, voiceId: string, handle: string, platform:
 // row directly; the frontend's dna-poll just reports that row's status.
 // payload: { brand_voice_id, handle, platform, owner_id }
 export async function handleScrapeDna(job: Job): Promise<Record<string, unknown>> {
-  const p = job.payload as { brand_voice_id?: string; handle?: string; platform?: string; owner_id?: string }
+  const p = job.payload as { brand_voice_id?: string; handle?: string; platform?: string; owner_id?: string; keep_profile?: boolean }
   const voiceId = String(p.brand_voice_id ?? '')
   const handle = String(p.handle ?? '')
   const platform = String(p.platform ?? 'tiktok')
@@ -527,6 +527,21 @@ export async function handleScrapeDna(job: Job): Promise<Record<string, unknown>
     console.log(JSON.stringify({ event: 'packaging_measured', voice: voiceId, ...packaging }))
   }
 
+  // ⚖️ A MONTHLY RE-SCAN (learning loops L3, owner 10 Dec) REFRESHES WHAT TWIN
+  // KNOWS, NOT WHO SHE IS. It is queued with `keep_profile: true` by
+  // accountRescan.ts: posts, knowledge and stats are refreshed, but a voice
+  // profile she already has (and may have edited) and her brand colours stay.
+  let savedProfile: Record<string, unknown> = profile as Record<string, unknown>
+  let kitPatch: Record<string, unknown> = brandKitPatch
+  if (p.keep_profile === true) {
+    const { data: curVoice } = await db.from('brand_voices').select('profile').eq('id', voiceId).maybeSingle()
+    const cur = curVoice?.profile as { niche?: unknown; tone?: unknown; summary?: unknown } | null
+    if (cur && typeof cur === 'object' && (cur.niche || cur.tone || cur.summary)) {
+      savedProfile = cur as Record<string, unknown>
+      kitPatch = {}
+      stage('keep_profile', 'ok', 'monthly re-scan: existing profile and brand kit kept')
+    }
+  }
   const { error: saveErr } = await db.from('brand_voices').update({
     status: 'ready',
     // ⚖️ MERGED, NOT REPLACED. `profile` is the synthesised DNA blob; packaging is
@@ -535,10 +550,10 @@ export async function handleScrapeDna(job: Job): Promise<Record<string, unknown>
     // ⚖️ `scan_target` RIDES BESIDE THE SYNTHESIS, same rule as packaging: it is
     // a measurement ABOUT the scan, not part of the voice, and overwriting the
     // blob to add it would lose the synthesis on every scan.
-    profile: { ...(profile as Record<string, unknown>), packaging, scan_target: target },
+    profile: { ...savedProfile, packaging, scan_target: target },
     stats,
     error: null,
-    ...brandKitPatch,
+    ...kitPatch,
   }).eq('id', voiceId)
   // ⚠️ THIS WRITE'S ERROR WAS NEVER READ. A refused update (a constraint, a
   // policy, a dropped connection) left the row `building`, the job `done`, and
