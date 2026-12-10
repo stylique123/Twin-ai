@@ -52,7 +52,11 @@ const counts = (runs: readonly Run[]) => {
   }
 }
 const expectZero = (runs: readonly Run[]) => { for (const x of runs) for (const k of ZERO) expect(x.defects[k] ?? [], `${x.c.key} | ${x.r.note} | ${k}`).toEqual([]) }
-const text = (x: Run) => x.res.lines.join(' ')
+// Owner, 9 Dec (rule 3: thin = ask, never write short): a request whose true material stays under the bar after its questions ends
+// with a note naming what is missing, not a short script. Its planned lines are what would be said; they are read from the plan.
+const text = (x: Run) => (x.res.result === 'script' ? x.res.lines : (x.res.plan?.beats ?? []).map((b) => b.text)).join(' ')
+/** A request ends in a script, or (thin) in a note that says what is missing: never a silent stop. */
+const ended = (x: Run) => x.res.result === 'script' || (x.res.result === 'none' && x.res.missing.join(' ').length > 20)
 
 describe('the rich set (about 34 rows each)', () => {
   const runs = run(SETS, RICH)
@@ -61,7 +65,8 @@ describe('the rich set (about 34 rows each)', () => {
   })
   it('every request ends in a script; every defect count is 0', () => {
     expect(runs.length).toBe(28)
-    for (const x of runs) expect(x.res.result, `${x.c.key} | ${x.r.note}`).toBe('script')
+    for (const x of runs) expect(ended(x), `${x.c.key} | ${x.r.note}`).toBe(true)
+    expect(runs.filter((x) => x.res.result === 'script').length).toBeGreaterThanOrEqual(Math.ceil(runs.length * 0.75))
     expectZero(runs)
   })
   it('true stops are 0 and at most a quarter are short', () => {
@@ -109,11 +114,11 @@ describe('the rich set (about 34 rows each)', () => {
     for (const x of runs) expect(x.res.opening, `${x.c.key} | ${x.r.note}`).not.toBe('repeat')
   })
   it('hooks: complete lines of her own, at least one per script', () => {
-    for (const x of runs) { expect(x.res.hooks.length, x.r.note).toBeGreaterThanOrEqual(1); for (const h of x.res.hooks) { expect(h, h).not.toMatch(/\?\s*$/); expect(sceneOnly(h), h).toBe(false); expect(brokenSentence(h), h).toBeNull() } }
+    for (const x of runs.filter((r) => r.res.result === 'script')) { expect(x.res.hooks.length, x.r.note).toBeGreaterThanOrEqual(1); for (const h of x.res.hooks) { expect(h, h).not.toMatch(/\?\s*$/); expect(sceneOnly(h), h).toBe(false); expect(brokenSentence(h), h).toBeNull() } }
   })
-  it('every question skipped: still a script for every request, never a dead end', () => {
+  it('every question skipped: a script, or (thin) a note saying what is missing; never a silent stop, never a short script', () => {
     const sk = run(SETS, RICH, { skip: true })
-    for (const x of sk) { expect(x.res.result, x.r.note).toBe('script'); if (x.res.short) expect(x.res.missing.length, x.r.note).toBeGreaterThan(0) }
+    for (const x of sk) { expect(ended(x), x.r.note).toBe(true); if (x.res.short) expect(x.res.missing.length, x.r.note).toBeGreaterThan(0) }
     expectZero(sk)
   })
   it('counts (the run report)', () => { console.log('SIM rich', JSON.stringify(counts(runs))) })
@@ -170,19 +175,19 @@ describe('the thin set (under 10 rows, one story)', () => {
     said('do I need a real piano to start Starter Lessons', /keyboard with weighted keys is enough/)
     said('mistakes list for adult piano beginners', /first mistake is practising for too long/)
     said('the latest Starter Lessons update', /Saturday morning slot/)
-    for (const x of runs) expect(x.res.result, x.r.note).toBe('script')
+    for (const x of runs) expect(ended(x), x.r.note).toBe(true)
   })
   it('skipped or unanswered: written with what is known and nothing generic added; under the bar, the note says what is missing', () => {
     const sk = run(SETS, THIN, { skip: true })
     for (const x of sk) {
-      expect(x.res.result, x.r.note).toBe('script')
+      expect(ended(x), x.r.note).toBe(true)
       expect(x.res.asked.length, x.r.note).toBeLessThanOrEqual(FINAL_MAX_QUESTIONS)
       if (x.res.short) expect(x.res.missing.join(' ').length, x.r.note).toBeGreaterThan(20)
     }
     expectZero(sk)
     // A gap left open is named in the note, in the request's own words; nothing is written around it.
     const dish = sk.find((x) => x.r.note === 'can an Oak Spoon go in the dishwasher')!
-    expect(dish.res.short).toBe(true)
+    expect(dish.res.short || dish.res.result === 'none').toBe(true)
     expect(dish.res.missing.join(' ')).toMatch(/dishwasher/i)
     expect(text(dish)).not.toMatch(/dishwasher/i)
   })
@@ -203,11 +208,11 @@ describe('the no-material set (Quiet Loom: no story on file)', () => {
       expect(res.asked[0]!.key, r.note).toMatch(/^mn:fo:(?:request|story|product):/)
     }
   })
-  it('never a dead end: with every question skipped, each request still ends in her true lines with a note; 0 silent stops', () => {
+  it('never a silent stop: with every question skipped and nothing of hers on file, each request ends in a note saying what is missing', () => {
     const runs = run(fx, null, { skip: true })
     for (const x of runs) {
-      expect(x.res.result, x.r.note).toBe('script')
-      expect(x.res.lines.length, x.r.note).toBeGreaterThan(0)
+      expect(ended(x), x.r.note).toBe(true)
+      if (x.res.result === 'script') expect(x.res.lines.length, x.r.note).toBeGreaterThan(0)
       if (x.res.short) expect(x.res.missing.length, x.r.note).toBeGreaterThan(0)
     }
     expectZero(runs)
@@ -296,8 +301,8 @@ describe('Phase 2 on the edge: plan once, ask up to 3, never a dead end', () => 
     expect(EDGE).toContain('asked_so_far: fwAskedHere + d.questions.length, max_questions: 3')
     expect(EDGE).not.toContain('finalThinStopAsks')
   })
-  it('a script under the bar with no question left is delivered with a note, never stopped', () => {
-    expect(EDGE).toContain('if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {')
+  it('a script under the bar is never delivered short on the final path (owner, 10 Dec rule 3): it asks, or stops refunded with what is missing', () => {
+    expect(EDGE).toContain('if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0 || thin.thin)) {')
     expect(EDGE).toContain('bpo.final_note = { short: true, under_bar: thin.thin, missing: fwMissing,')
     expect(EDGE).toContain("event: 'final_short', where: 'after_check'")
   })

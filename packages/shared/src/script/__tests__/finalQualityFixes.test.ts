@@ -46,7 +46,7 @@ describe('1. answer the request: an off-request script asks instead of shipping'
   it('edge: the off-request case and the plan\'s unanswered request question feed the ask, through the refunded thin stop', () => {
     expect(FW).toContain('offRequest: offRequest || !!fwPlan?.unanswered')
     expect(FW).toContain('mayAsk: finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere })')
-    expect(EDGE).toContain("if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {")
+    expect(EDGE).toContain("if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0 || thin.thin)) {")
     const stop = EDGE.slice(EDGE.indexOf("if ((thin.thin || (finalNow() && !!fwThinQ))"), EDGE.indexOf("if (finalNow() && !isShadowRun) {\n        if (thin.thin && !fwShort)"))
     expect(stop).toContain("await refundOnce('facts_only_thin')")
     expect(stop.match(/refundOnce\(/g)).toHaveLength(1)
@@ -149,12 +149,13 @@ describe('5. answer fragments join their story line', () => {
     expect(timeFragment('That winter I quit my job.')).toBe(false)
     expect(joinFragment('We wrote five saved replies.', 'The spring after we launched.')).toBe('We wrote five saved replies, the spring after we launched.')
   })
-  it('the finish step merges "The spring after we launched." into her story line, never a line of its own', () => {
+  it('the finish step never says "The spring after we launched." as a line of its own, and never glues it to her story line (owner, 10 Dec rule 5)', () => {
     const plan = planOf([pb(1, 'lead', 's1', 'We wrote five saved replies and our inbox halved.', 's1'), { ...pb(2, 'answer', 'a1', 'The spring after we launched.', 's1'), origin: 'her_answer' }, pb(3, 'fact', 'f1', 'Forty percent of our support email was the same five questions.')])
     const fin = finishScript(plan.beats.map((b) => ({ section: 'Body', line: b.text, source_ids: [b.source] })), plan, {})
     const ls = lines(fin.beats)
     expect(ls.some((l) => l.trim() === 'The spring after we launched.')).toBe(false)
-    expect(ls.join(' ')).toContain('inbox halved, the spring after we launched.')
+    expect(ls.join(' ')).toContain('We wrote five saved replies and our inbox halved.')
+    expect(ls.join(' ')).not.toMatch(/the spring after we launched/i)
   })
 })
 
