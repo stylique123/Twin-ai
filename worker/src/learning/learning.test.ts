@@ -6,7 +6,7 @@ vi.mock('../media.js', () => ({ transcribeFreeOnly: vi.fn(), downloadReference: 
 vi.mock('../frameSample.js', () => ({ sampleFrames: vi.fn() }))
 
 import { costOf, capUsd, underCap, priceFor, DEFAULT_CAP_USD } from './spend.js'
-import { normalizeDeepRead, buildPlaybook, beatOrder, measuredWpm, MIN_PLAYBOOK_VIDEOS, type PlaybookInput } from './deepReadParse.js'
+import { normalizeDeepRead, spokenEnglish, DEEP_READ_SCHEMA, buildPlaybook, beatOrder, measuredWpm, MIN_PLAYBOOK_VIDEOS, type PlaybookInput } from './deepReadParse.js'
 import { lookRulesOut, spokenChars, deepReadEnabled } from './deepRead.js'
 import { playbookRows } from './playbooks.js'
 import { vocabularyRows } from './vocabulary.js'
@@ -178,5 +178,16 @@ describe('the old extraction trial jobs are switched off', () => {
     expect(extractionTrialsOn(undefined)).toBe(false)
     expect(extractionTrialsOn('true')).toBe(false)
     expect(extractionTrialsOn('on')).toBe(true)
+  })
+})
+
+describe('deep read keeps only English talking heads', () => {
+  it('asks the model for the language, and anything but an explicit true is not English', () => {
+    expect(DEEP_READ_SCHEMA.required).toContain('spoken_english')
+    expect(spokenEnglish({ spoken_english: true })).toBe(true)
+    expect(spokenEnglish({ spoken_english: false })).toBe(false)
+    expect(spokenEnglish({ spoken_english: 'yes' })).toBe(false)
+    expect(spokenEnglish({})).toBe(false)
+    expect(spokenEnglish(null)).toBe(false)
   })
 })

@@ -23,7 +23,8 @@
 --      normal views (the same score the top-100 corpus uses), then raw reach.
 --
 -- And corpus_ranked (0315) now skips videos the visual pass already called
--- not talking head, so the $50 deep-read budget goes on videos she can copy.
+-- not talking head and videos read as not English, so the $50 deep-read budget
+-- and the niche playbooks only use English talking heads she can copy.
 --
 -- Same signature and return shape as 0269: the Gallery page needs no change.
 
@@ -96,7 +97,7 @@ language sql stable security definer set search_path = public, extensions as $fn
   kept as (
     select * from facts f
      where coalesce((f.g).requires_screen_recording, false) = false
-       and coalesce(f.deep, '') not in ('not_talking_head', 'no_speech')
+       and coalesce(f.deep, '') not in ('not_talking_head', 'no_speech', 'not_english')
        and (f.pm is null or f.pm = 'talking_head' or f.deep = 'done')
   ),
   acct as (
@@ -133,8 +134,16 @@ $fn$;
 revoke all on function public.gallery_for_me(text, text, text, int) from public, anon;
 grant execute on function public.gallery_for_me(text, text, text, int) to authenticated;
 
--- corpus_ranked (0315) plus one rule: skip videos the visual pass already called
--- not talking head. Everything else is unchanged.
+-- The deep read now also says whether the speech is English; a non-English
+-- talking head is kept out of the top 100 and the playbooks (owner, 10 Dec:
+-- the "top" videos were songs, skits and other languages).
+alter table public.corpus_deep_reads drop constraint if exists corpus_deep_reads_status;
+alter table public.corpus_deep_reads add constraint corpus_deep_reads_status
+  check (status in ('done','not_talking_head','not_english','no_speech','no_free_transcript','failed'));
+
+-- corpus_ranked (0315) plus two rules: skip videos the visual pass already called
+-- not talking head, and videos read as not English (caption read or deep read).
+-- Everything else is unchanged.
 create or replace function public.corpus_ranked(p_per_niche integer default 100)
 returns table (gallery_item_id uuid, niche_key text, niche text, platform text, url text, title text,
                rnk integer, score numeric, real_niche boolean, read_status text)
@@ -149,6 +158,8 @@ language sql stable security definer set search_path = public, auth as $$
       left join public.corpus_deep_reads d on d.gallery_item_id = g.id
      where g.platform in ('tiktok', 'youtube')
        and coalesce(g.requires_screen_recording, false) = false
+       and not exists (select 1 from public.corpus_reads cr
+                        where cr.gallery_item_id = g.id and coalesce(cr.language, '') <> '' and cr.language !~* '^en')
        and not exists (select 1 from public.reference_content_profiles r
                         where r.url = g.url and r.visual_profile is not null
                           and coalesce(r.visual_profile->'primaryMode'->>'value', 'talking_head') <> 'talking_head')
@@ -156,7 +167,7 @@ language sql stable security definer set search_path = public, auth as $$
   ), eligible as (
     select * from base
      where k <> '' and coalesce(views, 0) > 0
-       and coalesce(read_status, 'none') not in ('not_talking_head', 'no_speech', 'no_free_transcript')
+       and coalesce(read_status, 'none') not in ('not_talking_head', 'no_speech', 'no_free_transcript', 'not_english')
        and not coalesce(read_status = 'failed' and attempts >= 2, false)
   ), acct as (
     select platform, who, percentile_cont(0.5) within group (order by views) as med, count(*) as n
