@@ -166,6 +166,15 @@ export async function handleScrapeDna(job: Job): Promise<Record<string, unknown>
       ...why,
       ...(kept ? { kept_scan: kept } : {}),
     }
+    // ⚠️ THE ALERT THE 26 OCT QUOTA FAILURES NEVER RAISED (learning loops, 10 Dec).
+    // Four real scans died on a Gemini 429 and settled `done` with ok:false;
+    // nothing anywhere said so. One line per failed scan, with its class, so a
+    // quota wall is visible the day it happens. The account re-scan picker
+    // (0311, reason quota_retry) queues it again after 24 h.
+    console.error(JSON.stringify({
+      event: 'scan_failed', voice: voiceId, attempt: job.attempts, of: job.max_attempts,
+      scan_cause: diag.scan_cause, failure_class: (why as { failure_class?: string }).failure_class ?? null,
+    }))
     const { data: cur } = await db.from('brand_voices').select('profile').eq('id', voiceId).maybeSingle()
     const vp = cur?.profile as { niche?: unknown; tone?: unknown; summary?: unknown } | null
     // ⚖️ BOTH CONDITIONS, AND IN THIS ORDER. The profile check still guards the
