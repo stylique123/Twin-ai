@@ -1,0 +1,39 @@
+# full-loop-check: the whole product on a THROWAWAY backend built inside the
+# runner from every migration in this checkout. Never touches the hosted
+# staging project or production; nothing is shared between runs, so runs
+# need no queue and leave nothing behind.
+#
+# Step 1 (this version): prove all migrations build a fresh database.
+name: full-loop-check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/full-loop-*']
+
+concurrency:
+  group: full-loop-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.109.1
+      - name: Start a throwaway backend from ALL migrations
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          supabase start -x studio,imgproxy,inbucket,vector,logflare,supavisor,realtime,postgres-meta,edge-runtime 2>&1 | tee /tmp/start.log
+          echo "started in $(( $(date +%s) - start )) s"
+      - name: Report what was built
+        if: always()
+        run: |
+          DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          psql "$DB" -At -c "select count(*) from supabase_migrations.schema_migrations" | sed 's/^/migrations recorded: /' || true
+          psql "$DB" -At -c "select count(*) from pg_tables where schemaname='public'" | sed 's/^/public tables: /' || true
+          grep -nE "ERROR|error:|failed" /tmp/start.log | head -40 || true
