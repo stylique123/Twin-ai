@@ -138,7 +138,9 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           set -euo pipefail
-          RETIRED="enqueue-autoedit"
+          # pilot-start, pilot-review, watched-session: source removed 2026-12-10
+          # (#1457, clean-up: one flow). Owner deletes the deployed copies.
+          RETIRED="enqueue-autoedit pilot-start pilot-review watched-session"
           # `|| true` on BOTH halves is load-bearing. Under `set -euo pipefail` a
           # CLI that errored — an expired token, a rate limit, a flag that moved
           # in a new release — would fail this step and block every deploy on a
