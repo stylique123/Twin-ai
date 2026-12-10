@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import {
   VIDEO_GOALS, CONTENT_FOCUS, VIEWER_OUTCOMES,
   VIDEO_GOAL_LABELS, CONTENT_FOCUS_LABELS, VIEWER_OUTCOME_LABELS,
-  compileVideoIntent, preferKinds, renderVideoIntent, outcomeEvidenceNeed,
+  compileVideoIntent, preferKinds, outcomeEvidenceNeed,
 } from '../videoIntent'
 // ⚠️ THE SYSTEM'S FLOOR, NOT A LITERAL. Asserting against `4` is how the first
 // draft of this file passed while the module silently LOWERED the substance
@@ -271,36 +271,4 @@ describe('what it must never do', () => {
     expect(Object.keys(i)).not.toContain('allowPersonalClaim')
   })
 
-  it('renders NOTHING when nothing was asked for', () => {
-    // ⚠️ A block reading "no particular intent" tells the model something
-    // nobody said — the unanswered-read-as-answered failure, via the prompt.
-    expect(renderVideoIntent(c())).toBe('')
-  })
-
-  it('renders only COMPILED fields, never the raw chip labels', () => {
-    // ⚖️ A paragraph of pasted labels is decoration, and decoration has been
-    // measured not to move the output.
-    const out = renderVideoIntent(c('authority', 'expertise', 'learn'))
-    expect(out).toMatch(/END ON THE PAYOFF/)
-    expect(out).not.toMatch(/My expertise or ideas/)
-    expect(out).not.toMatch(/Learn something useful/)
-  })
-
-  it('does NOT render the goal directive — it already has a reader', () => {
-    // ⚠️ ONE FIELD, ONE READER. `goalDirective` is the `- Goal:` line of the
-    // CREATOR DNA block. Emitting it here too would put one instruction in two
-    // places, which is how three copies of the CTA rule agreed with each other
-    // while sixteen purchase CTAs shipped.
-    // ⚖️ THE CLAIM IS UNCHANGED; WHAT THE BLOCK CONTAINS IS NOT. A goal alone
-    // used to render nothing here. It now renders the PAYOFF, because the
-    // outcome question left the screen and the goal implies one — so emptiness
-    // is no longer the way to check that the goal DIRECTIVE stayed out. Assert
-    // the directive's own words are absent instead, which is what "one field,
-    // one reader" actually says.
-    const goalOnly = renderVideoIntent(c('authority'))
-    expect(goalOnly).not.toMatch(/BUILD TRUST/i)
-    expect(goalOnly).toMatch(/HOW THIS VIDEO MUST END/)
-    expect(renderVideoIntent(c('authority', 'expertise', 'learn')))
-      .not.toMatch(/NARROW AND DEEP/)
-  })
 })

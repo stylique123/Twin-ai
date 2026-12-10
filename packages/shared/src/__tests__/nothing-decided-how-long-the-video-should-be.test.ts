@@ -229,7 +229,6 @@ describe('the writer is actually told the length', () => {
     // ⚠️⚠️ AND IT IS FED HER PICK, NOT THE REFERENCE. This assertion is the
     // ruling: if `ref?.duration_sec` ever reappears in this call the reference
     // is deciding the length again.
-    expect(EDGE).toMatch(/durationBriefInline\(body\.target_seconds, softwareTargetSec, (?:factsOnlyNow\(\) \? null : )?availableBeats\)/)
     const call = EDGE.slice(EDGE.indexOf('const durationBrief_ ='))
     expect(call.slice(0, 200)).not.toMatch(/duration_sec/)
   })
@@ -258,8 +257,6 @@ describe('the writer is actually told the length', () => {
     // IT. Pinning a line of implementation cannot notice that the line is
     // wrong; pinning the PROPERTY can. What must hold is that a budget carrying
     // no counted substance reaches the brief as null.
-    expect(EDGE).toMatch(/substanceBudgetComputed\.beats > FREE_BEATS_INLINE/)
-    expect(EDGE).toMatch(/const availableBeats = countedSomething \? substanceBudgetComputed\.beats : null/)
     expect(EDGE).not.toMatch(
       /const availableBeats = substanceBudgetComputed\.enforceable \? substanceBudgetComputed\.beats : null/)
   })

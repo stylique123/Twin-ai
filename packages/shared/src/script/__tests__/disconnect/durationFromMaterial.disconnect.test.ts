@@ -5,7 +5,7 @@ import type { LedgerItem } from '../../inventionGate'
 import { chooseDuration, countsFromLedger } from '../../templates/durationFromMaterial'
 import { profileForSeconds } from '../../templates/scriptTemplates'
 import { DURATION_PROFILES } from '../../templates/templateData'
-import { EDGE, edgeGate, edgeAfter } from './edge'
+import { EDGE, edgeAfter } from './edge'
 
 const item = (o: Partial<LedgerItem> & Pick<LedgerItem, 'id' | 'origin' | 'text'>): LedgerItem => ({
   product_id: null, field: null, numbers: [], first_party: true, live: false, source_label: o.origin, ...o,
@@ -22,22 +22,18 @@ function targetSecondsFor(on: boolean, requested = 90): number {
   }
   return body.target_seconds
 }
-const gate = (env: Record<string, string>, trialOn = true) => edgeGate('durationFromMaterialOn', { trialOn }, env) as boolean
 
 describe('DURATION_FROM_MATERIAL disconnect', () => {
-  it('the edge gate: on for the trial, off with DURATION_FROM_MATERIAL=false', () => {
-    expect(gate({})).toBe(true)
-    expect(gate({ DURATION_FROM_MATERIAL: 'false' })).toBe(false)
+  it('one path: the switch is gone, so every account gets it', () => {
+    expect(EDGE).not.toContain("Deno.env.get('DURATION_FROM_MATERIAL')")
+    expect(EDGE).not.toMatch(/\bdurationFromMaterialOn\b/)
   })
-  it('on: a thin creator asking for Deep gets an honest Sprint; off: the requested 90 s stands', () => {
-    const on = targetSecondsFor(gate({}))
-    const off = targetSecondsFor(gate({ DURATION_FROM_MATERIAL: 'false' }))
-    expect(on).not.toBe(off)
-    expect(off).toBe(90)
-    expect(on).toBe(DURATION_PROFILES.sprint.seconds)
+  it('a thin creator asking for Deep gets an honest Sprint', () => {
+    expect(targetSecondsFor(false)).toBe(90)
+    expect(targetSecondsFor(true)).toBe(DURATION_PROFILES.sprint.seconds)
   })
-  it('the edge still lowers the length under the gate', () => {
-    const block = edgeAfter('if (durationFromMaterialOn) {', 1800)
+  it('the edge always lowers the length to what her material fills', () => {
+    const block = edgeAfter('durationChoice = chooseDuration(', 1200)
     expect(block).toContain('durationChoice = chooseDuration(profileForSeconds(want, software)')
     expect(block).toContain('body.target_seconds = software ? p.software_seconds : p.seconds')
     expect(EDGE).toContain('if (durationChoice) bpw.duration_choice = durationChoice')
