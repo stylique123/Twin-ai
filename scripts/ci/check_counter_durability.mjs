@@ -296,6 +296,10 @@ const EVENTS = {
       + '`brain_notes` (used/filmed/posted/outcome_views) and recomputed from '
       + '`brain_note_uses`, so the count is derivable.',
   },
+  account_rescan: {
+    kind: 'counter_ephemeral',
+    why: 'Learning loops L3: re-scans queued this cycle (monthly / quota_retry counts only). Durable as the scrape_dna jobs rows themselves (payload.reason, keep_profile), so every count is a query.',
+  },
   moments: {
     kind: 'counter_ephemeral',
     why: 'One bucket\'s daily grounded search for world moments. Durable in `brain_moments` '
