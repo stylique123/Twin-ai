@@ -62,6 +62,10 @@ jobs:
             echo "FINAL_WRITER=all"
           } > /tmp/fn.env
           nohup supabase functions serve --workdir /tmp/fl --env-file /tmp/fn.env > /tmp/functions.log 2>&1 &
+          # Wait for OUR serve (with the env file), not the stack's default
+          # edge runtime, which answers first without GEMINI_API_KEY.
+          for i in $(seq 1 60); do grep -q "Serving functions on" /tmp/functions.log && break; sleep 2; done
+          sleep 3
           for i in $(seq 1 60); do
             code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS http://127.0.0.1:54321/functions/v1/generate-blueprint || true)
             [ "$code" != "000" ] && [ "$code" != "502" ] && [ "$code" != "503" ] && { echo "functions up ($code) after ${i}x2 s"; break; }
