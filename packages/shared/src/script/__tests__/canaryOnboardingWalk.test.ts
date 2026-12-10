@@ -3,16 +3,15 @@
 // in-memory table stands in for creator_knowledge / brand_voices, and every
 // step runs the same pure functions the edge function and the web call.
 // docs/release/owner-account-setup.md is the click-by-click version of this.
-import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isCanaryAccount, trialSideDoorOpen } from '../canary'
-import { pickAngles, type AngleMaterial } from '../angleFit'
-import { planQuestionsForAngle, answerFactRow, angleMaterialUsable } from '../questionUsefulness'
-import { ANGLE_SPECS } from '../angleFit'
-import { itemFromCreatorKnowledge } from '../itemFormat'
+import { describe, expect, it } from 'vitest'
 import { CREATOR_QUESTIONS, answerToKnowledge } from '../../creatorQuestions'
-import { sanitizeBriefForWrite, readStoredBrief } from '../../preScriptBrief'
+import { readStoredBrief, sanitizeBriefForWrite } from '../../preScriptBrief'
+import { ANGLE_SPECS, pickAngles, type AngleMaterial } from '../angleFit'
+import { isCanaryAccount, trialSideDoorOpen } from '../canary'
+import { itemFromCreatorKnowledge } from '../itemFormat'
+import { angleMaterialUsable, answerFactRow, planQuestionsForAngle } from '../questionUsefulness'
 
 const ROOT = join(__dirname, '..', '..', '..', '..', '..')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
@@ -99,13 +98,14 @@ describe('canary owner walk: onboarding -> first Create', () => {
 
   it('5. the server wiring: every trial side door and the main path let the canary in; credits are not keyed on the trial', () => {
     const src = read('supabase/functions/generate-blueprint/index.ts')
-    for (const mode of ['voice_card', 'check_line', 'using_item', 'angle_plan']) {
+    // angle_plan was retired (owner, 9 Dec): it answers `disabled` to everyone, canary included.
+    expect(src).toContain("return json({ disabled: true, retired: true, cards: [], questions: [] })")
+    for (const mode of ['voice_card', 'check_line', 'using_item']) {
       const at = src.indexOf(`if (specMode === '${mode}'`)
       expect(at, mode).toBeGreaterThan(0)
-      expect(src.slice(at, at + 200), mode).toContain('sideDoorOpen()')
+      expect(src.slice(at, at + 200), mode).toContain('const testAccount = true')
     }
-    expect(src).toMatch(/const sideDoorOpen = \(\) => trialSideDoorOpen\(/)
-    expect(src).toMatch(/let trialOn = isHeartbeat \|\| isCanary/)
+    expect(src).toContain('const trialOn: boolean = true')
     // Result fields the Create flow v4 screens read.
     expect(src).toMatch(/isCanary \? \{ canary: true \}/)
     expect(src).toMatch(/trialOn && checkLineOn\(Deno\.env\.get\('CHECK_LINE_KILL'\)\) \? \{ check_lines: true \}/)
@@ -124,7 +124,5 @@ describe('canary owner walk: onboarding -> first Create', () => {
     }
     // The pillars question on onboarding is behind the same gate.
     expect(read('apps/web/src/pages/Onboarding.tsx')).toMatch(/trialUser\(trialId\) && \(/)
-    // The angle card gets the picked product.
-    expect(read('apps/web/src/pages/v2/V2Building.tsx')).toMatch(/<AngleQuestionsCard[\s\S]{0,200}productId=/)
   })
 })

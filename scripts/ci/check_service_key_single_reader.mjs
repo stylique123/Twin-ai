@@ -33,7 +33,9 @@ const RESOLVER = '_shared/serviceKey.ts'
 const RAW = /\b(?:Deno\.env\.get|env)\s*\(\s*['"`]SUPABASE_SERVICE_ROLE_KEY['"`]\s*\)/
 // 25 call sites at the time of the migration. A floor, not a ceiling: adding a
 // function is fine, quietly losing them all is not.
-const MIN_CALL_SITES = 25
+// 22 since 2026-12-10: pilot-start, pilot-review and watched-session were
+// deleted (clean-up PR 1, one flow), each with its serviceKeyFrom call.
+const MIN_CALL_SITES = 22
 
 function walk(dir) {
   const out = []

@@ -13,11 +13,11 @@
 // look like a URL" — both arrive with no link. That distinction is what
 // `entryDoor.ts` exists for, so a derived column would answer a different
 // question than its name.
-import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { dirname, resolve } from 'node:path'
 import { transformSync } from 'esbuild'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 import { readEntryDoor } from '../entryDoor'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
@@ -79,20 +79,6 @@ describe('the value reaches the row', () => {
     .filter((l) => !l.trim().startsWith('//') && !l.trim().startsWith('*')
       && !l.trim().startsWith('/*')).join('\n')
 
-  it('every call site passes it — the rescue path included', () => {
-    // Checked inside each argument object rather than by counting: the
-    // interface declares the field too, so a count passes against
-    // declaration-plus-one-pass. (That mistake was made in #847 and caught.)
-    const calls = [...code.matchAll(/recordWhatWasChosen\(admin, \{/g)]
-    expect(calls.length).toBeGreaterThanOrEqual(2)
-    for (const c of calls) {
-      const args = code.slice(c.index!, c.index! + 1400)
-      const close = args.indexOf('})')
-      expect(close).toBeGreaterThan(-1)
-      expect(args.slice(0, close)).toMatch(/entryDoor:\s*entryDoorInline\(body\.door\)/)
-    }
-  })
-
   it('it is validated on the way in, never stored as sent', () => {
     // A raw `body.door` reaching the insert would let any string become a fifth
     // door — and the CHECK would then reject the whole row, not just the field.
@@ -106,28 +92,7 @@ describe('the value reaches the row', () => {
 })
 
 describe('the client says which door, and only when she said', () => {
-  const WEB = readFileSync(
-    resolve(ROOT, 'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
   const API = readFileSync(resolve(ROOT, 'packages', 'shared', 'src', 'api.ts'), 'utf8')
-
-  it('the build request carries the door from nav state', () => {
-    // ⚠️ ASSERTED INSIDE THE generateBlueprint ARGUMENT OBJECT. `state.door` is
-    // read elsewhere on this screen (`isProductSubject`), so a bare grep for it
-    // passed before this change shipped and would pass again if the field were
-    // removed from the request.
-    const call = WEB.indexOf('const gen = await generateBlueprint({')
-    expect(call).toBeGreaterThan(-1)
-    const args = WEB.slice(call, WEB.indexOf('\n        })', call))
-    expect(args).toMatch(/\.\.\.\(state\.door \? \{ door: state\.door \} : \{\}\)/)
-  })
-
-  it('and an absent door is omitted, not defaulted', () => {
-    const call = WEB.indexOf('const gen = await generateBlueprint({')
-    const args = WEB.slice(call, WEB.indexOf('\n        })', call))
-    // Any of these would put an invented answer into the record.
-    expect(args).not.toMatch(/door: state\.door \?\? ['"]/)
-    expect(args).not.toMatch(/door: ['"](reference|idea|product|browse)['"]/)
-  })
 
   it('the wire type names the door as the shared enum, not a string', () => {
     expect(API).toMatch(/door\?: EntryDoor/)

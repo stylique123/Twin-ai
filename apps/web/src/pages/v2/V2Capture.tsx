@@ -889,6 +889,7 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
         sizeBytes={reviewBlobRef.current?.size ?? 0}
         durationSec={activeMsRef.current / 1000}
         segments={segmentsRef.current}
+        generationId={genId}
         onBack={onBack}
         onRetry={retrySave}
         onTurnIntoVideo={() => nav(`/result/${genId}`)}

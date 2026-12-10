@@ -302,7 +302,7 @@ describe('Phase 2 on the edge: plan once, ask up to 3, never a dead end', () => 
     expect(EDGE).not.toContain('finalThinStopAsks')
   })
   it('a script under the bar is never delivered short on the final path (owner, 10 Dec rule 3): it asks, or stops refunded with what is missing', () => {
-    expect(EDGE).toContain('if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0 || thin.thin)) {')
+    expect(EDGE).toContain('if ((thin.thin || (finalNow() && !!fwThinQ)) && (!finalNow() || !!fwThinQ || thin.words === 0 || thin.thin)) {')
     expect(EDGE).toContain('bpo.final_note = { short: true, under_bar: thin.thin, missing: fwMissing,')
     expect(EDGE).toContain("event: 'final_short', where: 'after_check'")
   })

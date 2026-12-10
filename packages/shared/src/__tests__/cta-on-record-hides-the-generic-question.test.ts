@@ -1,13 +1,12 @@
 // ITEM 28: the generic CTA question is not asked when the product has one on
 // record; the value is shown, editable, instead.
-import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
 import { productCtaOnRecord } from '../cta'
 import { assessReadiness } from '../generationReadiness'
 
 const ROOT = join(__dirname, '..', '..', '..', '..')
-const BUILDING = readFileSync(join(ROOT, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
 const EDGE = readFileSync(join(ROOT, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
 
 describe('productCtaOnRecord', () => {
@@ -34,10 +33,6 @@ describe('the generic CTA question', () => {
   it('is not asked when the product CTA is supplied', () => {
     const v = assessReadiness({ ...base, cta: productCtaOnRecord({ offer: 'Shop the spring drop' }) } as never)
     expect(v.fields.find((f) => f.field === 'cta')?.state).toBe('RESOLVED')
-  })
-  it('the card feeds the product CTA to readiness and shows it prefilled', () => {
-    expect(BUILDING).toMatch(/cta: productCta \?\? str\(vBrief\.defaultCta\)/)
-    expect(BUILDING).toMatch(/answer\('cta', productCta\)/)
   })
   it('the server gate counts the product CTA too', () => {
     expect(EDGE).toMatch(/brief\.cta \?\? readyProductCta\)/)

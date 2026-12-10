@@ -120,13 +120,16 @@
 @media (pointer: coarse) {
   .lp-root a, .lp-root button { min-height: 44px; }
 }
-/* 768-1023: the phone-board pieces shown in the desktop page keep text at 12px
-   or more (owner decision); at phone width they stay at the board's sizes. */
-.lp-min12 .\[font-size\:9px\]{font-size:12px}
-.lp-min12 .\[font-size\:9.5px\]{font-size:12px}
-.lp-min12 .\[font-size\:10px\]{font-size:12px}
-.lp-min12 .\[font-size\:10.5px\]{font-size:12px}
-.lp-min12 .\[font-size\:11px\]{font-size:12px}
-.lp-min12 .\[font-size\:11.5px\]{font-size:12px}
+/* Text is never under 12px, at any width: every board size below 12px
+   (mostly the app mockups inside the illustrations) is raised to 12px. */
+.lp-root .\[font-size\:8\.5px\],
+.lp-root .\[font-size\:9px\],
+.lp-root .\[font-size\:9\.5px\],
+.lp-root .\[font-size\:10px\],
+.lp-root .\[font-size\:10\.5px\],
+.lp-root .\[font-size\:11px\],
+.lp-root .\[font-size\:11\.5px\]{font-size:12px}
+/* Safe-area insets: keep content clear of a notch in landscape. */
+.lp-root{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 /* 768-1023: the tour mockup is dropped, so its animated cursor goes too. */
 @media (max-width: 1023px) { .lp-tcur { display: none; } }

@@ -21,9 +21,7 @@ import { ownerConsole, type OwnerConsoleView, type OwnerCard } from '../lib/api'
 // "job type" in its title; the detail line explains the consequence instead.
 const TITLES: Record<OwnerCard['card'], string> = {
   production_schema: 'The live database',
-  visual_pilot: 'The video-frames check',
   recordings: 'Two real recordings',
-  watched_session: 'Watching one creator',
   key_rotation: 'Replacing the exposed key',
 }
 

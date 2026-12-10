@@ -11,9 +11,9 @@
 // (`answers.claims`). A new field would have needed a new server reader and a
 // migration, and would have been this repo's standing defect — something
 // written that nothing reads.
-import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
 import { assessReadiness, claimsQuestionFor } from '../generationReadiness'
 import { OBJECTIVE_QUESTIONS, objectiveQuestion } from '../productObjectiveQuestion'
 import { PRODUCT_OBJECTIVES } from '../videoIntent'
@@ -115,22 +115,6 @@ describe('falling back is a real question, not a hole', () => {
     expect(objectiveQuestion(null)).toBeNull()
     expect(objectiveQuestion('')).toBeNull()
     expect(objectiveQuestion('   ')).toBeNull()
-  })
-})
-
-describe('the caller passes it, and only in the product door', () => {
-  const src = readFileSync(join(repo, 'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
-
-  it('passes the objective into assessReadiness', () => {
-    expect(src).toMatch(/objective:\s*isProductSubject\s*\?/)
-  })
-
-  // ⚠️ THE GATE IS THE POINT, NOT DECORATION. `intentQuestionsFor` substitutes
-  // PRODUCT_OBJECTIVES onto the SAME `video_goal` field, so an ungated read
-  // would hand a product question to a creator who picked a generic goal that
-  // happens to spell `educate`.
-  it('never reads video_goal as an objective outside the product door', () => {
-    expect(src).not.toMatch(/objective:\s*answersRef\.current\.video_goal/)
   })
 })
 
