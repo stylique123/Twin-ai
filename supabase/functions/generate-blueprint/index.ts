@@ -106,7 +106,6 @@ import { factsOnlyKeepsRow, closedKeysFrom, chooseStory, assembleFromMaterial, T
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
 import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, playbookKeys, pickPlaybook, type PlaybookRow, type WriterGoal } from '../_shared/createFlowV1.ts'
 import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
-import { herVoice, renderHerVoice } from '../_shared/herVoice.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -12952,10 +12951,6 @@ This is the video's position. Every field below must serve it. If the reference'
           const state = renderRequestState({ goal: typeof body.goal === 'string' ? body.goal : null, product: ownedEntity ? String((ownedEntity as { name?: unknown }).name ?? '') : null, angle: pickedAngle ? { kind: String(pickedAngle.kind ?? ''), gist: String(pickedAngle.gist ?? '') } : null, selectedCount: Array.isArray(body.use_knowledge_ids) ? body.use_knowledge_ids.length : 0, targetSeconds: typeof body.target_seconds === 'number' ? body.target_seconds : null, flow: fwFlow, answered: ansF.length })
           const plan = renderBeatPlan(fwPlan)
           factsOnlyBlock += `\n\n${state}${plan ? `\n\n${plan}` : ''}`
-          // IN HER VOICE (owner, 11 Dec): her sentence length and her own phrases, counted from her transcripts by the worker
-          // (profile.voice_mined, PR 1500). Fail-open: no mined profile yet, no line.
-          const fwVoiceLine = renderHerVoice(herVoice((vp as { voice_mined?: unknown } | null)?.voice_mined as Parameters<typeof herVoice>[0] ?? null))
-          if (fwVoiceLine) factsOnlyBlock += `\n\n${fwVoiceLine}`
           if (fwFrom === 'product_facts') factsOnlyBlock += '\nNo story of hers is on file for this request, and she skipped the story question: write from her product facts only. No personal story and no first-person event.'
           console.log(JSON.stringify({ event: 'final_writer_plan', lead: !!fwSel.lead, support: !!fwPlan.support, link: fwSel.link, others: fwSel.others.length, flow: fwFlow, from: fwFrom, beats: fwPlan.beats.length, plan_words: fwPlan.words, budget: fwPlan.budget.words, product_switched: (fwPlan.product ?? null) !== (pid ?? null), request_unanswered: !!fwPlan.unanswered, rested_fillers: fwRested.length, recent_openings: fwOpenings.length }))
         }
