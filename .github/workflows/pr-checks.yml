@@ -1126,6 +1126,10 @@ jobs:
       # a database as in sync precisely about the file nobody checked.
       - name: migration-presence (parser selftest against the real migrations tree)
         run: node scripts/db-tests/migration-presence/probe.mjs --selftest
+      # deploy-drift (.github/workflows/deploy-drift.yml) compares production with
+      # main hourly. Its judging logic is offline; this keeps it honest on PRs.
+      - name: deploy-drift (offline selftest of the live-vs-main judge)
+        run: node scripts/ops/deploy_drift.mjs --selftest
 
   # Phase-7 Gate 0 MANDATORY real-token evidence: run the provider countTokens on
   # the EXACT maximum-legal Director envelope and FAIL CLOSED if GEMINI_API_KEY is

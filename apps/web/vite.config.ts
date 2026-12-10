@@ -1,8 +1,24 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// WHICH COMMIT IS THE LIVE SITE? Writes /version.json into the build so the
+// hourly deploy-drift check (.github/workflows/deploy-drift.yml) can compare the
+// live website with main without a Vercel token. Vercel sets
+// VERCEL_GIT_COMMIT_SHA for git and deploy-hook builds; a local build says
+// "unknown", which the drift check reports instead of guessing.
+function versionFile(): Plugin {
+  return {
+    name: 'twin-version-file',
+    apply: 'build',
+    generateBundle() {
+      const commit = process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || 'unknown'
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ commit }) + '\n' })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), versionFile()],
   server: { port: 5173 },
   build: {
     rollupOptions: {
