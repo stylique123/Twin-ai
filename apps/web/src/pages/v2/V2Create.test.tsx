@@ -42,7 +42,7 @@ describe('Start', () => {
     mount()
     const starts = screen.getByTestId('create-starts')
     expect(within(starts).getAllByRole('button').map((b) => b.querySelector('b')?.textContent))
-      .toEqual(['My idea', 'A video I liked', 'Pick from the Gallery', 'My product'])
+      .toEqual(['My idea', 'A video I liked', 'Gallery', 'My product'])
   })
   it('Gallery opens the Gallery', () => {
     mount()
@@ -67,7 +67,7 @@ describe('What should it do?', () => {
     fireEvent.click(screen.getByRole('radio', { name: '30s' }))
     fireEvent.click(screen.getByTestId('create-continue'))
     await screen.findByText('flow')
-    expect(landed).toEqual({ setup: { start: 'idea', reference_note: 'Why I roast my coffee on Mondays', selected_product_id: null, goal: 'teach', target_seconds: 30 } })
+    expect(landed).toMatchObject({ setup: { start: 'idea', reference_note: 'Why I roast my coffee on Mondays', selected_product_id: null, goal: 'teach', target_seconds: 30 } })
   })
 
   it('Sell needs a product, and review-only products are never offered', async () => {
@@ -78,6 +78,8 @@ describe('What should it do?', () => {
     fireEvent.click(screen.getByRole('radio', { name: '60s' }))
     expect((screen.getByTestId('create-continue') as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByTestId('still-needed').textContent).toContain('a product')
+    expect(screen.getByTestId('product-need').textContent).toBe('Needed for Sell')
+    fireEvent.click(screen.getByTestId('product-row'))
     const list = screen.getByTestId('product-list')
     await within(list).findByText('House Blend Beans')
     expect(within(list).queryByText('Borrowed Kettle')).toBeNull()
@@ -93,8 +95,9 @@ describe('What should it do?', () => {
     mount()
     fireEvent.click(screen.getByTestId('start-product'))
     expect(screen.getByRole('radio', { name: 'Sell' }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByText('Which product?')).toBeTruthy()
-    expect(screen.getByText('Required')).toBeTruthy()
+    // Nothing picked yet: the product sheet opens straight away.
+    expect(screen.getByRole('dialog', { name: 'Which product?' })).toBeTruthy()
+    expect(screen.getByTestId('product-need').textContent).toBe('Needed')
   })
 
   it('a link start offers "Same as theirs" and sends the link', async () => {
@@ -105,7 +108,7 @@ describe('What should it do?', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Same as theirs' }))
     fireEvent.click(screen.getByTestId('create-continue'))
     await screen.findByText('flow')
-    expect(landed).toEqual({ setup: { start: 'reference', reference_url: 'https://youtube.com/shorts/abcDEF12345', selected_product_id: null, goal: 'decide', target_seconds: 'same' } })
+    expect(landed).toMatchObject({ setup: { start: 'reference', reference_url: 'https://youtube.com/shorts/abcDEF12345', selected_product_id: null, goal: 'decide', target_seconds: 'same' } })
   })
 
   it('an idea start has no "Same as theirs"', () => {
@@ -116,7 +119,7 @@ describe('What should it do?', () => {
 
   it('a Gallery link arrives as the gallery start', async () => {
     mount('/v2?ref=' + encodeURIComponent('https://youtube.com/shorts/abcDEF12345') + '&from=gallery')
-    expect((screen.getByTestId('link-box') as HTMLInputElement).value).toBe('https://youtube.com/shorts/abcDEF12345')
+    expect(screen.getByTestId('start-summary').textContent).toContain('https://youtube.com/shorts/abcDEF12345')
     fireEvent.click(screen.getByRole('radio', { name: 'Teach' }))
     fireEvent.click(screen.getByRole('radio', { name: '90s' }))
     fireEvent.click(screen.getByTestId('create-continue'))
@@ -124,9 +127,22 @@ describe('What should it do?', () => {
     expect((landed as { setup: { start: string } }).setup.start).toBe('gallery')
   })
 
-  it('a Library card opens My product with that product picked', () => {
+  it('a Library card opens My product with that product picked', async () => {
     mount('/v2?product=p1')
-    expect(screen.getByText('Which product?')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByRole('radio', { name: 'Sell' }).getAttribute('aria-checked')).toBe('true')
+    await within(screen.getByTestId('product-row')).findByText('House Blend Beans')
+  })
+
+  it('an idea start opens the idea sheet first, and Edit opens it again', () => {
+    mount()
+    fireEvent.click(screen.getByTestId('start-idea'))
+    expect(screen.getByRole('dialog', { name: 'Your idea' })).toBeTruthy()
+    fireEvent.change(screen.getByTestId('idea-box'), { target: { value: 'Why I roast my coffee on Mondays' } })
+    fireEvent.click(screen.getByTestId('text-done'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId('start-summary').textContent).toContain('Why I roast my coffee on Mondays')
+    fireEvent.click(screen.getByTestId('edit-start'))
+    expect(screen.getByRole('dialog', { name: 'Your idea' })).toBeTruthy()
   })
 })

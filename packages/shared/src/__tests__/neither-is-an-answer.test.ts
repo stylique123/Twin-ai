@@ -188,7 +188,7 @@ describe('the studio product door is not a dead end', () => {
     // the product is picked in place, on the Goal screen, and a new one is added
     // there too (AddProductDialog), so nothing navigates away to pick.
     expect(CREATE).not.toMatch(/\/products\?from=studio/)
-    expect(CREATE).toMatch(/onClick=\{\(\) => setProductId\(/)
+    expect(CREATE).toMatch(/onClick=\{\(\) => \{ setProductId\(/)
     expect(CREATE).toMatch(/<AddProductDialog/)
   })
 })

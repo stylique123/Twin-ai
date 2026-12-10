@@ -37,10 +37,12 @@ export interface FlowDirection {
   hook: string | null
   uses: Array<{ id: string; text: string }>
   needs: string[]
+  /** How many niche videos the card's playbook was built from; null until the niche has one. */
+  playbookVideos: number | null
 }
 
 export type FlowReply =
-  | { step: 'questions'; questions: FlowQuestion[]; goalResolved: string | null }
+  | { step: 'questions'; questions: FlowQuestion[]; goalResolved: string | null; have: Ingredient[]; missing: Ingredient[] }
   | { step: 'directions'; directions: FlowDirection[]; goalResolved: string | null }
   | { step: 'write'; id: string; body: Record<string, unknown> }
   | { step: 'stop'; reason: string; missing: string[]; questions: FlowQuestion[]; refunded: boolean }
@@ -108,6 +110,12 @@ function readQuestions(v: unknown): FlowQuestion[] {
   }).slice(0, 3)
 }
 
+const ingredients = (v: unknown): Ingredient[] => arr(v).map(str).filter((x): x is Ingredient => INGREDIENTS.includes(x))
+function playbookVideos(v: unknown): number | null {
+  const n = (v ?? {}) as Record<string, unknown>
+  return typeof n.videos === 'number' && n.videos > 0 ? Math.round(n.videos) : null
+}
+
 function readDirections(v: unknown): FlowDirection[] {
   return arr(v).flatMap((d) => {
     const o = (d ?? {}) as Record<string, unknown>
@@ -122,6 +130,7 @@ function readDirections(v: unknown): FlowDirection[] {
         return str(x.text) ? [{ id: str(x.id), text: str(x.text) }] : []
       }),
       needs: arr(o.needs).map(str).filter(Boolean),
+      playbookVideos: playbookVideos(o.playbook),
     }]
   }).slice(0, 3)
 }
@@ -131,7 +140,7 @@ export function readFlowReply(body: unknown): FlowReply | null {
   const o = (body ?? {}) as Record<string, unknown>
   const goalResolved = str(o.goal_resolved) || null
   switch (o.flow_step) {
-    case 'questions': return { step: 'questions', questions: readQuestions(o.questions), goalResolved }
+    case 'questions': return { step: 'questions', questions: readQuestions(o.questions), goalResolved, have: ingredients(o.have), missing: ingredients(o.missing) }
     case 'directions': return { step: 'directions', directions: readDirections(o.directions), goalResolved }
     case 'write': return str(o.id) ? { step: 'write', id: str(o.id), body: o } : null
     case 'stop': return {
@@ -148,7 +157,7 @@ export function readFlowReply(body: unknown): FlowReply | null {
   // written script is never shown as an error.
   if (str(o.id) && (o.blueprint !== undefined || o.final_writer === true)) return { step: 'write', id: str(o.id), body: o }
   if (o.code === 'NEEDS_STORY' && arr(o.questions).length > 0) {
-    return { step: 'questions', questions: readQuestions(arr(o.questions).map((q) => ({ can_skip: o.can_skip, ...(q as object) }))), goalResolved }
+    return { step: 'questions', questions: readQuestions(arr(o.questions).map((q) => ({ can_skip: o.can_skip, ...(q as object) }))), goalResolved, have: [], missing: [] }
   }
   if (typeof o.stop_reason === 'string' || o.code === 'NEEDS_STORY') {
     const missing = arr(o.missing).map(str).filter(Boolean)

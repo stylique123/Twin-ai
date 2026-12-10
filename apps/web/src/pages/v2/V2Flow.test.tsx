@@ -53,7 +53,7 @@ const bodies = () => call.mock.calls.map((c) => c[0] as Record<string, unknown>)
 describe('the order', () => {
   it('asks one question per screen, then shows three directions, then writes once', async () => {
     call
-      .mockResolvedValueOnce(ok({ step: 'questions', questions: [Q(1), Q(2)], goalResolved: 'educate' }))
+      .mockResolvedValueOnce(ok({ step: 'questions', questions: [Q(1), Q(2)], goalResolved: 'educate', have: ['hook'], missing: ['proof'] }))
       .mockResolvedValueOnce(ok({ step: 'questions', questions: [], goalResolved: 'educate' }))
       .mockResolvedValueOnce(ok({ step: 'directions', directions: D, goalResolved: 'educate' }))
       .mockResolvedValueOnce(ok({ step: 'write', id: 'g1', body: { id: 'g1', blueprint: {} } }))
@@ -61,6 +61,10 @@ describe('the order', () => {
     await screen.findByTestId('flow-questions')
     expect(screen.getByTestId('question-count').textContent).toBe('Question 1 of 2')
     expect(screen.getAllByTestId('question-text')).toHaveLength(1)
+    const parts = screen.getAllByTestId('script-parts')[0]
+    expect(parts.querySelector('[data-part="hook"]')?.getAttribute('data-state')).toBe('have')
+    expect(parts.querySelector('[data-part="proof"]')?.getAttribute('data-state')).toBe('now')
+    expect(screen.getByText('Twin needs one real result from you. It never makes one up.')).toBeTruthy()
     fireEvent.change(screen.getByTestId('question-answer'), { target: { value: 'Gone by nine.' } })
     fireEvent.click(screen.getByTestId('question-next'))
     expect(screen.getByTestId('question-count').textContent).toBe('Question 2 of 2')
@@ -68,8 +72,9 @@ describe('the order', () => {
     fireEvent.click(screen.getByTestId('question-next'))
     await screen.findByTestId('flow-directions')
     expect(screen.getAllByRole('radio')).toHaveLength(3)
-    expect(screen.getByText('Opens with: “We sold out by nine.”')).toBeTruthy()
-    expect((screen.getByTestId('direction-write') as HTMLButtonElement).disabled).toBe(true)
+    // The first card is picked by default and shows its opening line.
+    expect(screen.getByTestId('direction-result_first').getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByText('“We sold out by nine.”')).toBeTruthy()
     fireEvent.click(screen.getByTestId('direction-feeling_story'))
     fireEvent.click(screen.getByTestId('direction-write'))
     await screen.findByText('script ready')
@@ -94,6 +99,18 @@ describe('the order', () => {
     fireEvent.click(screen.getByTestId('let-twin-pick'))
     await screen.findByText('script ready')
     expect(bodies()[2].direction).toEqual({ kind: 'result_first', gist: 'Lead with the sell-out.' })
+  })
+
+  it('an empty answer to a skippable question still moves on, and sends nothing for it', async () => {
+    call
+      .mockResolvedValueOnce(ok({ step: 'questions', questions: [Q(1)], goalResolved: null, have: [], missing: [] }))
+      .mockResolvedValueOnce(ok({ step: 'directions', directions: D, goalResolved: null }))
+    mount()
+    await screen.findByTestId('flow-questions')
+    expect(screen.getByTestId('question-next').textContent).toBe('See directions')
+    fireEvent.click(screen.getByTestId('question-next'))
+    await screen.findByTestId('flow-directions')
+    expect(bodies()[1].readiness_answers).toEqual({})
   })
 
   it('a lost write is re-sent once with the same key', async () => {
