@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   creatorStateClaim, stripPersonalClaim,
-  creatorStateQuestion, CREATOR_STATE_KINDS, entityEvidence, rewriteSafety, creatorStateAction,
+  CREATOR_STATE_KINDS, entityEvidence, rewriteSafety, creatorStateAction,
 } from '../creatorState'
 
 describe('what the sentence asserts about their life', () => {
@@ -84,13 +84,6 @@ describe('rewrite before asking — the field that keeps this from being immigra
     // a rewrite that looks like a fix and is not one.
     const c = creatorStateClaim("I've been using my WHOOP for six months.")!
     expect(c.rewritable).toBe(false)
-  })
-
-  it('asks a question only the creator can answer', () => {
-    const c = creatorStateClaim("I've been using my WHOOP for six months.")!
-    expect(creatorStateQuestion(c)).toMatch(/how long have you really used/i)
-    expect(creatorStateQuestion(creatorStateClaim('The third item is my WHOOP.')!))
-      .toMatch(/do you personally own/i)
   })
 })
 

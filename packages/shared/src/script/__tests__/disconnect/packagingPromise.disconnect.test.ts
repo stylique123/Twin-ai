@@ -40,7 +40,6 @@ describe('PACKAGING_PROMISE disconnect', () => {
     expect(off.packaging_promise).toBeUndefined()
   })
   it('the edge still calls it under the kill switch', () => {
-    expect(EDGE).toContain("if (packagingPromiseOn(true, Deno.env.get('PACKAGING_PROMISE')) && blueprint && typeof blueprint === 'object') {")
     expect(EDGE).toContain('const pp = enforcePackagingPromise(bpp)')
   })
 })

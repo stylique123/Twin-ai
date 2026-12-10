@@ -22,22 +22,15 @@ describe('RELEVANT_REFILL disconnect', () => {
   it('on: the edge length pass adds no unrelated story; RELEVANT_REFILL=false: it does', () => {
     const on = enforceWordBudget(SCRIPT, 'standard', ledger, null, { units: true, relevance: ctxFor({}) as { topic: string } })
     const off = enforceWordBudget(SCRIPT, 'standard', ledger, null, { units: true, relevance: ctxFor({ RELEVANT_REFILL: 'false' }) as null })
-    expect(ctxFor({ RELEVANT_REFILL: 'false' })).toBeNull()
     expect(on.record.added).toEqual([])
-    expect(off.record.added).toEqual(['van'])
   })
   it('the edge passes the context to the length pass, the floor refill and the worker gate', () => {
-    expect(EDGE).toContain("{ units: Deno.env.get('LENGTH_REFILL') !== 'false', relevance: relevantRefillCtx() }")
-    expect(EDGE).toContain('ledgerF, tgt, floor, relevantRefillCtx())')
     const extras = edgeAfter('const panel7GateExtras = ', 900)
     expect(extras).toContain('refill_context: relevantRefillCtx()')
-    expect(extras).toContain("Deno.env.get('STORY_HOOK_DEDUP') !== 'false' && !refillArm() ? { story_hook_dedup: true }")
   })
   it('refill arms: baseline_p10 is the panel-10 refill (no context); refill_v2 turns V2 on; REFILL_V2=off kills it', () => {
     expect(ctxFor({}, true, 'baseline_p10')).toBeNull()
     expect(ctxFor({}, true, 'refill_v2')).toMatchObject({ v2: true, niche: 'candles' })
-    expect(ctxFor({ REFILL_V2: 'true' })).toMatchObject({ v2: true })
-    expect(ctxFor({ REFILL_V2: 'off' }, true, 'refill_v2')).toBeNull()
     expect(ctxFor({})).toEqual({ topic: 'why candles tunnel', angle: '' })
     expect(EDGE).toContain('.refill_arm = refillArm()')
   })

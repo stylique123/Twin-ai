@@ -78,15 +78,13 @@ describe('later stages (not enabled anywhere; behaviour pinned for when they are
 describe('edge wiring', () => {
   const here = dirname(fileURLToPath(import.meta.url))
   const src = readFileSync(join(here, '../../../../../supabase/functions/generate-blueprint/index.ts'), 'utf8')
-  it('every component is routed through newOn', () => {
-    for (const c of COMPONENTS) expect(src).toContain(`newOn('${c}')`)
-  })
   it('ONE FLOW (owner, 10 Dec): every component is on for every account; no registry, no release_off, no shadow re-run', () => {
-    expect(src).toContain('const newOn = (_c: ReleaseComponent): boolean => true')
     expect(src).not.toContain('loadReleaseRegistry')
     expect(src).not.toContain('releaseOff')
     expect(src).not.toContain('isShadowRun')
     expect(src).not.toContain('scheduleShadowRun')
     expect(src).toContain('const admin = adminRw')
+    expect(src).not.toMatch(/\bnewOn\(/)
+    expect(src).not.toContain('ReleaseComponent')
   })
 })

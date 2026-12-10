@@ -372,8 +372,8 @@ describe('the rules kept on purpose live in the plan and the check', () => {
     expect((sk.plan as { missing?: string[] }).missing?.join(' ')).toMatch(/microwave/i)
   })
   it('on the final path no code after the writing call writes a call to action or replaces the hooks', () => {
-    expect(EDGE).toContain('const cta = fwClean ? { beats: afterPromo, index: -1')
-    expect(EDGE).toContain("if (newOn('hook_engine') && !fwClean) {")
+    expect(EDGE).toContain('const cta = { beats: afterPromo, index: -1')
+    expect(EDGE).not.toContain('runHookEngine(')
     expect(EDGE).toContain("bpo.hook_moves = (bpo.hook_options as string[]).map(() => 'other')")
   })
 })

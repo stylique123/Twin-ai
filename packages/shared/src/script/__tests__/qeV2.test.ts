@@ -128,7 +128,7 @@ describe('angleInputs (design 5): the gap step, the outside picker and the write
   })
   it('the edge passes the picture from finalGapStep to the outside picker on the final path only', () => {
     expect(EDGE).toContain('fwPicture = gs.picture ?? null')
-    expect(EDGE).toContain("finalNow() && fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle)")
+    expect(EDGE).toContain("fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle)")
   })
 })
 
@@ -221,8 +221,9 @@ describe('the realistic mix (design 13, Proof 2 shape, offline): counts reported
 })
 
 describe('disconnects', () => {
-  it('requestPicture: the edge gives finalGapStep the qe input, on unless QUESTION_ENGINE_V2=off', () => {
-    expect(EDGE).toContain("if (Deno.env.get('QUESTION_ENGINE_V2') !== 'off') {")
+  it('requestPicture: the edge always gives finalGapStep the qe input (one path, no switch)', () => {
+    expect(EDGE).not.toContain("Deno.env.get('QUESTION_ENGINE_V2')")
+    expect(EDGE).toContain('qeIn = { request: { note: String(foReq.note ?? \'\'), product: foReq.product ?? null,')
     expect(EDGE).toContain('const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads,')
   })
   it('questionStep: the 409 carries the step\'s questions; each link row carries the QE tier', () => {
