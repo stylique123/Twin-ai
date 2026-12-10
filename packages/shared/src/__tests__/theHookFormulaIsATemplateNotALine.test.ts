@@ -23,7 +23,6 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { transformSync } from 'esbuild'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const EDGE = readFileSync(join(root, 'supabase', 'functions', 'generate-blueprint', 'index.ts'), 'utf8')
@@ -45,66 +44,5 @@ describe('the contradiction this fixes is real, and both halves are asserted', (
   })
 })
 
-// ── THE RULE, EXECUTED ────────────────────────────────────────────────────
-function loadRule(): (hookStyle: unknown) => string {
-  const start = EDGE.indexOf('const hookFormulaRule =')
-  expect(start, 'the hook formula rule must exist').toBeGreaterThan(-1)
-  const end = EDGE.indexOf('\n\n', start)
-  expect(end).toBeGreaterThan(start)
-  const js = transformSync(
-    `function rule(vp) {\n${EDGE.slice(start, end)}\n return hookFormulaRule }`,
-    { loader: 'ts', format: 'cjs' },
-  ).code
-  // eslint-disable-next-line no-new-func
-  const fn = new Function(`${js}; return rule`)() as (vp: unknown) => string
-  return (hookStyle) => fn({ hook_style: hookStyle })
-}
-
-const rule = loadRule()
-const FORMULA = '[surprising number] + [who it is for] + comment [KEYWORD]'
-
-describe('the template is named as a template, with its fills sourced', () => {
-  it('says the line is a template and the brackets are slots', () => {
-    const out = rule(FORMULA)
-    expect(out).toMatch(/TEMPLATE, NOT A SENTENCE TO REPRODUCE/i)
-    expect(out).toMatch(/\[square brackets\] is a SLOT/i)
-  })
-
-  it('names where a fill may come from, rather than saying "fill it in"', () => {
-    // ⚖️ "FILL IT IN" WITH NO SOURCE IS AN INVITATION TO INVENT ONE, which is the
-    // failure every claim rule in this file exists to prevent.
-    const out = rule(FORMULA)
-    expect(out).toMatch(/drawn\s+from THIS prompt/i)
-    expect(out).toMatch(/her own numbers/i)
-    expect(out).toMatch(/call to action/i)
-  })
-
-  it('and a slot with no available fact is DROPPED, not shipped as a bracket', () => {
-    // ⚠️ THE HONEST THIRD OPTION. Without it the model's only way to obey both
-    // rules is to invent a specific — worse than a bracket, because a bracket is
-    // visibly wrong and an invented number is not.
-    expect(rule(FORMULA)).toMatch(/rewrite the opener without it/i)
-  })
-
-  it('restates the prohibition across every surface a creator reads aloud', () => {
-    const out = rule(FORMULA)
-    expect(out).toMatch(/NEVER write a bracket into a hook, a script line or a shot/i)
-  })
-
-  it('is SILENT when there is no formula', () => {
-    // ⚖️ A RULE ABOUT A TEMPLATE THAT DOES NOT EXIST IS SPENT PROMPT. 1 of 52
-    // voices has no hook_style, and they get no line rather than an empty one.
-    expect(rule('')).toBe('')
-    expect(rule('   ')).toBe('')
-    expect(rule(null)).toBe('')
-    expect(rule(undefined)).toBe('')
-  })
-})
-
-describe('it reaches the prompt, beside the formula it is about', () => {
-  it('is interpolated directly after hook_style', () => {
-    // ⚖️ A COMPUTED STRING THAT NEVER REACHES THE TEMPLATE is the shape
-    // `creator_summary` had for a whole release.
-    expect(EDGE).toContain("- Hook formula (A FILL-IN TEMPLATE, NOT A LINE TO COPY): ${vp.hook_style ?? ''}${hookFormulaRule}")
-  })
-})
+// The edge-side hook formula rule lived only in the old writer prompt (never sent on the
+// final path) and was removed with it on 10 Dec. The scan-side premise above stays pinned.

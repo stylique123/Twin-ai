@@ -48,12 +48,11 @@ describe('nichePackReport — report only, behind NICHE_PACKS', () => {
   it('the fictional pack is never picked for a real creator', () => {
     expect(pickNichePack([pack], 'hand-poured candles', 'maker')).toBeNull()
   })
-  it('generate-blueprint calls it on the shipped script, after the last edit, behind NICHE_PACKS, report only', () => {
+  // NICHE_PACKS was off for every account (prod, 10 Dec), so the edge's report
+  // never ran. ONE FLOW: the dead call is removed; the helper stays for the pack tests.
+  it('generate-blueprint no longer calls it (NICHE_PACKS was off for everyone)', () => {
     const src = readFileSync(join(repo, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-    const at = src.indexOf('nichePackReport(')
-    expect(at).toBeGreaterThan(src.indexOf("traceBeats('shipped'"))
-    const call = src.slice(at, at + 400)
-    expect(call).toContain("Deno.env.get('NICHE_PACKS')")
-    expect(call).not.toMatch(/\.script\s*=/)
+    expect(src).not.toContain('nichePackReport(')
+    expect(src).not.toContain("Deno.env.get('NICHE_PACKS')")
   })
 })

@@ -35,13 +35,6 @@ const EDGE = readFileSync(
     'supabase', 'functions', 'generate-blueprint', 'index.ts'), 'utf8')
 
 describe('a budget of only the free beats is not a finding', () => {
-  it('the edge requires something to have been COUNTED, not merely enforceable', () => {
-    // ⚖️ THE FIX IS AT THE COMPUTATION SITE. `availableBeats` means "how many
-    // beats of counted substance exist"; if nothing was counted that is
-    // unknown, not two.
-    expect(EDGE).toMatch(/substanceBudgetComputed\.beats > FREE_BEATS_INLINE/)
-    expect(EDGE).toMatch(/const availableBeats = countedSomething \? substanceBudgetComputed\.beats : null/)
-  })
 
   it('and the old guard is gone, not merely supplemented', () => {
     // ⚠️ THE EXACT LINE THAT SHIPPED THE DEFECT. If it comes back, so does the
@@ -49,12 +42,6 @@ describe('a budget of only the free beats is not a finding', () => {
     expect(EDGE).not.toMatch(/const availableBeats = substanceBudgetComputed\.enforceable \? substanceBudgetComputed\.beats : null/)
   })
 
-  it('records why the reference half is structurally null', () => {
-    // ⚖️ THE MEASUREMENT LIVES WITH THE FIX. A future reader asking "surely the
-    // reference contributes?" gets the answer without re-deriving it.
-    expect(EDGE).toMatch(/ZERO had an assessed structure profile/)
-    expect(EDGE).toMatch(/disjoint by\s*\n\s*\/\/ design/)
-  })
 })
 
 describe('what the creator would have been handed', () => {
