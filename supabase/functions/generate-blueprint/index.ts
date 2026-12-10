@@ -6696,6 +6696,20 @@ async function ideaQuestionsMode(apiKey: string, paragraph: string, audience: re
 
 installUsageTracking()
 // Ops audit: every request's model calls also go to ai_usage_ledger (fail-open).
+// ⚖️ SWITCH STATE AT BOOT (one path, 10 Dec): one log line per isolate with the
+// effective value of every behaviour switch, so each can be locked to its real
+// production value and removed. Only on/off-style values are printed; anything
+// else (ids, text) prints 'set', never the value.
+const SWITCH_NAMES = ['ANGLE_FIT_KILL', 'ASYNC_POLISH', 'BEST_OF_N_JUDGE', 'CANARY_ACCOUNT_IDS', 'CANARY_KILL', 'CHECK_LINE_KILL', 'CREATOR_TYPE_RULES', 'DURATION_FROM_MATERIAL', 'HOOK_BARE_FACT', 'HOOK_BARE_FACT_GEN', 'HOOK_CLAIM_CHECK', 'HOOK_CLAIM_GATE', 'LENGTH_BUDGET', 'LENGTH_REFILL', 'MANUAL_VOICE_CARD', 'MATERIAL_FLOOR_ENABLED', 'NARROW_REPAIR', 'NICHE_PACKS', 'OUTSIDE_MIN_RELEVANCE', 'PACKAGING_PROMISE', 'PLAN_B_ASSEMBLY', 'PLAN_B_POLISH', 'POLISH_REORDER', 'QUALITY_PROFILE', 'QUESTION_ENGINE_V2', 'REFILL_V2', 'RELEVANT_REFILL', 'REPAIR_CAL_KILL', 'SCRIPT_ADVISORY_ENABLED', 'SCRIPT_CLEANUP_V1', 'SCRIPT_HYGIENE', 'SELF_REVIEW', 'SEMANTIC_REPETITION_JUDGE_ENABLED', 'SPINE_COMPLETE', 'SPINE_FILL_KILL', 'SPOKEN_DEDUP', 'STORY_DEDUP', 'STORY_FIRST', 'STORY_HOOK_DEDUP', 'STORY_RETELL_DEDUP', 'TARGETED_FLAGS_V2', 'TEMPLATE_RANK_V2', 'USING_ITEM_KILL', 'VOICE_CARD_ENABLED', 'VOICE_CARD_RICH_SAMPLES', 'VOICE_CARD_THIN_FLOOR', 'VOICE_POLISH', 'WRITER_DEADLINE', 'WRITER_DEGRADE', 'WRITER_HEDGE', 'WRITER_LOOP', 'WRITER_LOOP_ACCOUNTS', 'WRITER_RAW_RECORD', 'WRITER_TIMEOUT_FALLBACK', 'WRONG_PRODUCT_BLOCK', 'HOOK_GATE_V2', 'POLISH_CHECK_V2', 'VOICE_BARE_LINES', 'QUALITY_CONTROLLER'] as const
+try {
+  const norm = (v: string | undefined): string => {
+    if (v === undefined) return 'unset'
+    const t = v.trim().toLowerCase()
+    return ['', 'true', 'false', '1', '0', 'on', 'off'].includes(t) ? t : 'set'
+  }
+  console.log(JSON.stringify({ event: 'switch_state', fn: 'generate-blueprint', switches: Object.fromEntries(SWITCH_NAMES.map((n) => [n, norm(Deno.env.get(n))])) }))
+} catch { /* a log line never blocks boot */ }
+
 Deno.serve((req: Request) => trackUsage(() => withScriptLedger(() => handle(req), () => {
   const url = Deno.env.get('SUPABASE_URL'); const key = serviceKeyFrom(Deno.env)
   if (!url || !key) return null

@@ -83,6 +83,10 @@ const EVENTS = {
   // legacy key" means the migration is unfinished; "found no credential at
   // all" means the function cannot work. Pooling them would hide an outage
   // inside a migration signal.
+  switch_state: {
+    kind: 'counter_ephemeral',
+    why: 'Per edge isolate boot: the effective on/off value of each writer switch (never secret text), read once from the function logs to lock each switch to its production value before it is removed.',
+  },
   knowledge_off_purpose: {
     kind: 'counter_ephemeral',
     why: 'Per generation: facts held back because their purpose label does not serve this objective. Recomputable from creator_knowledge.serves and the generation goal.',
