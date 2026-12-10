@@ -82,7 +82,8 @@ describe('the beat plan', () => {
       const q = panel.requests[r]!
       const w = world(q.creator, q.product ?? null, q.note)
       expect(w.plan.words, `request ${r}`).toBeLessThanOrEqual(BUDGET.max + 45)
-      expect(renderBeatPlan(w.plan)).toMatch(/LENGTH: about \d+ spoken words/)
+      expect(renderBeatPlan(w.plan)).toMatch(/LENGTH: the plan holds about \d+ spoken words/)
+      expect(renderBeatPlan(w.plan)).toMatch(/never add a line to reach a length/i)
     }
   })
   it('no story on file, question skipped: product facts and the offer only', () => {
@@ -132,9 +133,9 @@ describe('the single check', () => {
     expect(said).toContain('I was crushed every time a jar split.')
     expect(r.record.restored).toBeGreaterThan(0)
   })
-  it('under the budget, her unused planned beats are added; never anything else', () => {
+  it('under the budget, nothing is added to reach a length: the budget is a ceiling only (owner, 10 Dec rule 1)', () => {
     const r = w.check(w.plan.beats.filter((b) => b.role === 'lead').map((b) => ({ section: 'Story', line: b.text, source_ids: [b.ref] })))
-    expect(r.record.lengthened).toBeGreaterThan(0)
+    expect(r.record.lengthened).toBe(0)
     const planTexts = new Set(w.plan.beats.map((b) => b.text))
     for (const l of r.record.lines.filter((x) => x.why === 'lengthened')) expect(planTexts.has(l.line)).toBe(true)
   })

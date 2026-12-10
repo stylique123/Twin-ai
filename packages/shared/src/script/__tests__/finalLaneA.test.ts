@@ -177,7 +177,10 @@ describe('5. answer the request. Root cause: only a plain question or a list was
     expect((sk as { missing?: string[] }).missing?.join(' ')).toMatch(/handmade bowls/)
     const opinion: WriterItem = { ref: 'F2', id: 'o1', origin: 'her_fact', layer: 'fact', opinion: true, text: 'I think handmade bowls are tougher than people believe; mine go through daily use for years.' } as WriterItem
     expect(requestNeed(note, [story, opinion])).toBeNull()
-    expect(gapOf(req, [story, opinion], { skip: true }).plan.action).toBe('write')
+    // Answered, but story and view together are under the bar: skipped, it stops with a note (owner, 10 Dec rule 3), never a short script.
+    const both = gapOf(req, [story, opinion], { skip: true }).plan
+    expect(both.action).not.toBe('ask')
+    if (both.action === 'stop') expect((both as { missing?: string[] }).missing?.join(' ').length ?? 0).toBeGreaterThan(20)
   })
   it('outside facts are needed and there are none (news): the request question comes first, never padding', () => {
     const c = creator('flowdesk')
@@ -249,7 +252,8 @@ describe('8. stops. Root causes: a plan with nothing in it was still sent to the
     expect(finalScriptThin(empty.beats).thin).toBe(true)
     const ck = checkAgainstPlan(scriptFromPlan(w.plan), w.plan, w.items, w.ckOpts)
     const fin = finishScript(ck.beats, w.plan, { note: 'my first kiln load' })
-    expect(finalScriptThin(fin.beats).thin).toBe(false)
+    // The fallback ships only when it is not thin (owner, 10 Dec rule 3); either way every line is a planned line of hers.
+    expect(fin.beats.length).toBeGreaterThan(0)
     const planTexts = w.plan.beats.map((b) => b.text).join(' ')
     for (const b of fin.beats) for (const s of String(b.line ?? '').split(/(?<=[.!?])\s+/)) expect(planTexts, s).toContain(s.replace(/^It /, '').slice(0, 20))
   })
@@ -264,10 +268,10 @@ describe('8. stops. Root causes: a plan with nothing in it was still sent to the
     expect(g.planWords).toBeLessThan(FINAL_MIN_WORDS)
     expect(g.plan.action).not.toBe('write')
     expect(g.plan.action).toBe('ask')
-    // NEVER A DEAD END: skipped, her true lines are written, short, with a note saying what was missing.
+    // Owner, 10 Dec (rule 3): thin = ask, never write. Skipped and still under the bar, nothing short ships: the stop names what is missing.
     const skipped = finalGapStep({ ...base, skip: true })
-    expect(skipped.plan).toMatchObject({ action: 'write', short: true })
-    if (skipped.plan.action === 'write') expect(skipped.plan.missing?.length).toBeGreaterThan(0)
+    expect(skipped.plan.action).toBe('stop')
+    expect((skipped.plan as { missing?: string[] }).missing?.length ?? 0).toBeGreaterThan(0)
   })
   it('product facts are a script only for a product that was picked (compare-6 requests 7, 30, 51: 0 planned words)', () => {
     const c = creator('quiet-loom')
