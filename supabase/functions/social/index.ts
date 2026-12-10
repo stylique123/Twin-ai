@@ -7,6 +7,9 @@
 //   GET  ?action=callback&code&state      -> 302 redirect to APP_URL/calendar?connected=…
 //   POST { action:"publish", post_id }    -> { ok, external_url } | { error }        (auth required)
 //   POST { action:"disconnect", platform }-> { ok }                                  (auth required)
+//   POST { action:"calendar", from?, to? }-> { posts: CalendarPost[] }               (auth required)
+//   POST { action:"move", post_ids, scheduled_for } -> { ok, scheduled_for } | 409   (auth required)
+//   POST { action:"results", since? }     -> { videos: ResultVideo[] }               (auth required)
 //
 // verify_jwt = false (set in config.toml): the OAuth callback is hit by the
 // browser with no Supabase JWT, so we authenticate start/publish/disconnect
@@ -29,6 +32,7 @@ import { isPanelAccount } from '../_shared/testAccount.ts'
 import { OUTSTAND_API, OUTSTAND_NETWORKS, OUTSTAND_MARKER, outstandAuthUrl, outstandAccounts, pickAccounts, outstandPostBody, outstandPostResult, outstandMetrics, outstandComments, outstandStatus, insightStyle, queueWindow, type OutstandMetricSet } from '../_shared/outstand.ts'
 import { herAnswers, unansweredQuestions, type PlatformComment, type PostQuestion } from '../_shared/postQuestions.ts'
 import { youtubeId, samePermalink, matchTikTokByTime, outcomeWindow, statsFrom, type PostStats } from '../_shared/socialStats.ts'
+import { calendarPosts, checkMove, igInsights, outstandAvgWatchSeconds, resultVideos, retentionPct, MOVABLE_STATUSES, type PostRow } from '../_shared/postCalendar.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -73,7 +77,7 @@ interface Adapter {
   publish: (a: { accessToken: string; accountId: string; videoUrl: string; title: string; caption: string }) => Promise<{ external_url: string }>
   /** Views/likes/comments for a post Twin published. Null when it cannot be
    *  matched — never a guess. */
-  stats?: (a: { accessToken: string; accountId: string; externalUrl: string | null; postedAt: string }) => Promise<PostStats | null>
+  stats?: (a: { accessToken: string; accountId: string; externalUrl: string | null; postedAt: string }) => Promise<(PostStats & { avg_watch_seconds?: number | null }) | null>
   /** Top-level comments with whether she replied. Null when the post cannot
    *  be matched. TikTok has none: its creator API does not list comments. */
   comments?: (a: { accessToken: string; accountId: string; externalUrl: string | null }) => Promise<PlatformComment[] | null>
@@ -292,10 +296,14 @@ const ADAPTERS: Record<string, Adapter> = {
         .then((x) => x.json()).catch(() => null)
       const m = ((list?.data ?? []) as Array<Record<string, unknown>>).find((x) => samePermalink(String(x.permalink ?? ''), externalUrl))
       if (!m?.id) return null
-      const ins = await fetch(`https://graph.facebook.com/v21.0/${m.id}/insights?metric=views&access_token=${accessToken}`)
+      // T22: average watch time rides the same insights call (instagram_manage_insights, already granted).
+      let ins = await fetch(`https://graph.facebook.com/v21.0/${m.id}/insights?metric=views,ig_reels_avg_watch_time&access_token=${accessToken}`)
         .then((x) => x.json()).catch(() => null)
-      const views = (ins?.data ?? []).find((d: { name?: string }) => d?.name === 'views')?.values?.[0]?.value
-      return statsFrom({ ...m, views }, { views: 'views', likes: 'like_count', comments: 'comments_count' })
+      // Non-reel media rejects the reels metric for the whole call; fall back to views alone.
+      if (ins?.error) ins = await fetch(`https://graph.facebook.com/v21.0/${m.id}/insights?metric=views&access_token=${accessToken}`).then((x) => x.json()).catch(() => null)
+      const read = igInsights(ins)
+      const st = statsFrom({ ...m, views: read.views }, { views: 'views', likes: 'like_count', comments: 'comments_count' })
+      return st ? { ...st, avg_watch_seconds: read.avg_watch_seconds } : null
     },
   },
   linkedin: {
@@ -501,9 +509,21 @@ async function syncQuestions(admin: Db): Promise<{ posts: number; questions: num
 // windows) — the table the niche brain's learner already reads. A token that
 // cannot be decrypted or a post that cannot be matched is skipped, never guessed.
 /** Writes one reading onto the post and into generation_outcomes (24h / 7d). */
-async function recordStats(admin: Db, p: { id: string; generation_id?: string | null; posted_at: string }, st: PostStats): Promise<void> {
+/** The video's length, from the finished render Twin published (media_assets.duration_ms). */
+async function videoSeconds(admin: Db, outputAssetId: string | null | undefined): Promise<number | null> {
+  if (!outputAssetId) return null
+  const { data } = await admin.from('media_assets').select('duration_ms').eq('id', outputAssetId).maybeSingle()
+  const ms = Number(data?.duration_ms)
+  return Number.isFinite(ms) && ms > 0 ? ms / 1000 : null
+}
+
+async function recordStats(admin: Db, p: { id: string; generation_id?: string | null; posted_at: string; output_asset_id?: string | null }, st: PostStats & { avg_watch_seconds?: number | null }): Promise<{ avg_watch_seconds: number | null; retention_pct: number | null }> {
+  const avg = st.avg_watch_seconds ?? null
+  const retention = avg === null ? null : retentionPct(avg, await videoSeconds(admin, p.output_asset_id))
   await admin.from('posts').update({
     views: st.views, likes: st.likes, comments: st.comments, stats_synced_at: new Date().toISOString(),
+    // Only overwrite retention with a real reading; a reading without one keeps the last.
+    ...(avg !== null ? { avg_watch_seconds: avg, retention_pct: retention } : {}),
   }).eq('id', p.id)
   if (p.generation_id && st.views !== null) {
     const w = outcomeWindow(p.posted_at)
@@ -514,17 +534,18 @@ async function recordStats(admin: Db, p: { id: string; generation_id?: string | 
     if (existing) await admin.from('generation_outcomes').update(patch).eq('id', existing.id)
     // Every generation already has an outcome row (0191); none means it is not ours to invent.
   }
+  return { avg_watch_seconds: avg, retention_pct: retention }
 }
 
 async function syncStats(admin: Db): Promise<{ read: number; skipped: number }> {
   const since = new Date(Date.now() - 30 * 86_400_000).toISOString()
   const stale = new Date(Date.now() - 6 * 3_600_000).toISOString()
   const { data: rows } = await admin.from('posts')
-    .select('id, owner_id, platform, generation_id, external_url, external_post_id, posted_at, stats_synced_at')
+    .select('id, owner_id, platform, generation_id, output_asset_id, external_url, external_post_id, posted_at, stats_synced_at')
     .eq('status', 'posted').gte('posted_at', since)
     .or(`stats_synced_at.is.null,stats_synced_at.lt.${stale}`)
     .limit(25)
-  let read = 0, skipped = 0
+  let read = 0, skipped = 0, retention = 0
   for (const p of rows ?? []) {
     const ad = ADAPTERS[p.platform as string]
     const stamp = () => admin.from('posts').update({ stats_synced_at: new Date().toISOString() }).eq('id', p.id)
@@ -534,14 +555,16 @@ async function syncStats(admin: Db): Promise<{ read: number; skipped: number }> 
       if (conn.provider === OUTSTAND_MARKER) {
         const pid = (p as { external_post_id?: string | null }).external_post_id
         if (!pid || !OUTSTAND_KEY()) { skipped++; await stamp(); continue }
-        const m = outstandMetrics(await outstand(`/posts/${encodeURIComponent(pid)}/analytics`))
+        const raw = await outstand(`/posts/${encodeURIComponent(pid)}/analytics`)
+        const m = outstandMetrics(raw)
         if (!p.external_url) {
           const u = outstandPostResult(await outstand(`/posts/${encodeURIComponent(pid)}`).catch(() => null)).url
           if (u) await admin.from('posts').update({ external_url: u }).eq('id', p.id)
         }
         if (!m) { skipped++; await stamp(); continue }
-        await recordStats(admin, p, m)
-        await admin.from('post_stat_snapshots').insert({ post_id: p.id, owner_id: p.owner_id, ...m })
+        const r = await recordStats(admin, p, { ...m, avg_watch_seconds: outstandAvgWatchSeconds(raw) })
+        if (r.avg_watch_seconds !== null) retention++
+        await admin.from('post_stat_snapshots').insert({ post_id: p.id, owner_id: p.owner_id, ...m, ...(r.avg_watch_seconds !== null ? r : {}) })
         read++
         continue
       }
@@ -549,13 +572,16 @@ async function syncStats(admin: Db): Promise<{ read: number; skipped: number }> 
       const accessToken = await decryptToken(conn.access_token as string, TOKEN_KEY(), p.owner_id as string, p.platform as string)
       const st = await ad.stats({ accessToken, accountId: conn.external_account_id ?? '', externalUrl: p.external_url as string | null, postedAt: p.posted_at as string })
       if (!st) { skipped++; await stamp(); continue }
-      await recordStats(admin, p, st)
+      const r = await recordStats(admin, p, st)
+      if (r.avg_watch_seconds !== null) retention++
+      // A history point for native rows too, so Results can chart them.
+      await admin.from('post_stat_snapshots').insert({ post_id: p.id, owner_id: p.owner_id, views: st.views, likes: st.likes, comments: st.comments, ...(r.avg_watch_seconds !== null ? r : {}) })
       read++
     } catch {
       skipped++; await stamp()
     }
   }
-  if (read || skipped) console.log(JSON.stringify({ event: 'social_stats_sync', read, skipped }))
+  if (read || skipped) console.log(JSON.stringify({ event: 'social_stats_sync', read, skipped, retention }))
   return { read, skipped }
 }
 
@@ -1073,6 +1099,65 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true, external_url: r.external_url })
   }
 
+  // ---- CALENDAR: her posts in a window, grouped per video, with a state per platform.
+  if (action === 'calendar') {
+    const b = body as { from?: string; to?: string }
+    const from = Date.parse(String(b.from ?? '')), to = Date.parse(String(b.to ?? ''))
+    const fromIso = new Date(Number.isFinite(from) ? from : Date.now() - 31 * 86_400_000).toISOString()
+    const toIso = new Date(Number.isFinite(to) ? to : Date.now() + 62 * 86_400_000).toISOString()
+    const { data: rows, error } = await admin.from('posts')
+      .select('id, platform, status, scheduled_for, posted_at, caption, title, error, external_url, generation_id, edit_project_id, output_asset_id, media_path, created_at')
+      .eq('owner_id', user.id)
+      // A post published straight away has no scheduled_for; place it by posted_at.
+      .or(`and(scheduled_for.gte.${fromIso},scheduled_for.lte.${toIso}),and(scheduled_for.is.null,posted_at.gte.${fromIso},posted_at.lte.${toIso})`)
+      .order('scheduled_for').limit(500)
+    if (error) return json({ error: 'Could not load the calendar' }, 500)
+    return json({ from: fromIso, to: toIso, posts: calendarPosts((rows ?? []) as PostRow[]) })
+  }
+
+  // ---- MOVE: reschedule every platform row of one post, or none of them.
+  if (action === 'move') {
+    const b = body as { post_ids?: unknown; scheduled_for?: unknown }
+    const ids = Array.isArray(b.post_ids) ? [...new Set(b.post_ids.filter((x): x is string => typeof x === 'string'))].slice(0, 10) : []
+    if (!ids.length) return json({ error: 'Missing post_ids', code: 'NOT_FOUND' }, 400)
+    const { data: rows } = await admin.from('posts').select('id, platform, status, scheduled_for').eq('owner_id', user.id).in('id', ids)
+    const check = checkMove((rows ?? []) as PostRow[], ids, b.scheduled_for)
+    if (!check.ok) {
+      console.log(JSON.stringify({ event: 'post_move_refused', code: check.code, platforms: (check.refused ?? []).map((r) => `${r.platform}:${r.reason}`) }))
+      return json({ error: check.error, code: check.code, refused: check.refused ?? [] }, check.code === 'NOT_FOUND' ? 404 : check.code === 'BAD_TIME' ? 400 : 409)
+    }
+    // Guarded write: only rows STILL scheduled/failed move. The publish cron
+    // claims a row by flipping it to 'posting', so a race loses cleanly here.
+    const { data: moved } = await admin.from('posts')
+      .update({ scheduled_for: check.scheduled_for, status: 'scheduled', error: null })
+      .eq('owner_id', user.id).in('id', ids).in('status', MOVABLE_STATUSES as string[]).select('id')
+    const movedIds = (moved ?? []).map((r: { id: string }) => r.id)
+    if (movedIds.length !== ids.length) {
+      // Lost a race on some row: put the ones that moved back so the post stays whole.
+      const back = (rows ?? []).filter((r: { id: string }) => movedIds.includes(r.id))
+      for (const r of back) await admin.from('posts').update({ scheduled_for: r.scheduled_for, status: r.status }).eq('id', r.id).eq('status', 'scheduled')
+      console.log(JSON.stringify({ event: 'post_move_refused', code: 'RACE', platforms: [] }))
+      return json({ error: 'This post started publishing and cannot be moved', code: 'NOT_MOVABLE', refused: [] }, 409)
+    }
+    return json({ ok: true, post_ids: movedIds, scheduled_for: check.scheduled_for })
+  }
+
+  // ---- RESULTS (T22): her posted videos with views and retention, newest first.
+  if (action === 'results') {
+    const b = body as { since?: string }
+    const since = Date.parse(String(b.since ?? ''))
+    const sinceIso = new Date(Number.isFinite(since) ? since : Date.now() - 90 * 86_400_000).toISOString()
+    const [{ data: rows, error }, { data: conns }] = await Promise.all([
+      admin.from('posts')
+        .select('id, platform, status, scheduled_for, posted_at, caption, external_url, generation_id, views, likes, comments, avg_watch_seconds, retention_pct, stats_synced_at')
+        .eq('owner_id', user.id).eq('status', 'posted').gte('posted_at', sinceIso).order('posted_at', { ascending: false }).limit(200),
+      admin.from('platform_connections').select('platform, provider').eq('owner_id', user.id),
+    ])
+    if (error) return json({ error: 'Could not load results' }, 500)
+    const providers = Object.fromEntries((conns ?? []).map((c: { platform: string; provider: string | null }) => [c.platform, c.provider]))
+    return json({ since: sinceIso, videos: resultVideos((rows ?? []) as PostRow[], providers) })
+  }
+
   // ---- INSIGHTS: one post's numbers and comments, shaped by what the network gives.
   if (action === 'insights') {
     const postId = body.post_id
@@ -1082,7 +1167,7 @@ Deno.serve(async (req: Request) => {
     if (!p) return json({ error: 'Post not found' }, 404)
     const style = insightStyle(p.platform as string)
     const { data: history } = await admin.from('post_stat_snapshots')
-      .select('taken_at, views, likes, comments, shares, saves, impressions').eq('post_id', p.id).order('taken_at').limit(200)
+      .select('taken_at, views, likes, comments, shares, saves, impressions, avg_watch_seconds, retention_pct').eq('post_id', p.id).order('taken_at').limit(200)
     let latest: OutstandMetricSet | null = null
     let comments: unknown[] | null = null
     const { data: conn } = await admin.from('platform_connections').select('provider').eq('owner_id', user.id).eq('platform', p.platform).maybeSingle()
