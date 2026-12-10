@@ -229,14 +229,6 @@ export async function getProfileStrict(): Promise<Profile> {
   return data as Profile
 }
 
-export async function getProfile(): Promise<Profile | null> {
-  try {
-    return await getProfileStrict()
-  } catch {
-    return null
-  }
-}
-
 // Record that this account has seen the first-run product tour (column-granted
 // self-update; best-effort — a failed write just means one more showing later).
 export async function markTourSeen(): Promise<void> {

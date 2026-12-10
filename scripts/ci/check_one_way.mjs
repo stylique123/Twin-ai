@@ -30,6 +30,11 @@ export const BANNED = [
   { needle: 'enqueue-autoedit', why: 'old AI editor removed (autoedit is blocked at the database)' },
   { needle: 'autoEditTake', why: 'old AI editor removed' },
   { needle: 'pollEditJob', why: 'old AI editor removed' },
+  { needle: 'OwnAccountFitCard', why: 'unreached card removed 2026-12-10 (old-path sweep)' },
+  { needle: 'WhatWorksCard', why: 'unreached card removed 2026-12-10 (old-path sweep)' },
+  { needle: 'IdeasForYou', why: 'unreached card removed 2026-12-10 (old-path sweep)' },
+  { needle: 'NameTheReference', why: 'unreached component removed 2026-12-10 (old-path sweep)' },
+  { needle: 'components/v2/', why: 'unused v2 primitives removed 2026-12-10 (old-path sweep)' },
 ]
 
 // Measured on main when this guard landed. Lower them as the copies go.

@@ -121,6 +121,16 @@ export const REGISTRY = {
     why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
       + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
   },
+  'gate/talkingHeadFit.ts': {
+    symbols: ['messageForOwnAccount', 'sampleCanBeSilent'],
+    why: 'Their one screen reader was OwnAccountFitCard, unreached and removed 2026-12-10 (old-path sweep). The worker still writes the own-sample row. '
+      + 'Changes when the own-account sample job is retired or a screen reads it again: delete or wire them then.',
+  },
+  'gate/ownSampleRow.ts': {
+    symbols: ['ownSampleCounts'],
+    why: 'Its one screen reader was lib/ownSampleLoad.ts, unreached and removed 2026-12-10 (old-path sweep). Pinned by the gate tests. '
+      + 'Changes when the own-account sample job is retired or a screen reads it again: delete or wire it then.',
+  },
   'pilot/claimNote.ts': {
     symbols: ['claimNote'],
     why: 'Its one production reader was the visual pilot labelling page, removed 2026-12-10 (clean-up PR 1, one flow). Still pinned by the knownLimitations and fieldMeaningUpgrades tests. '
