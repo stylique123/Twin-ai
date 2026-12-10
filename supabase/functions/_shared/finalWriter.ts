@@ -656,6 +656,12 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
       if (i.qe.nag) askNow = false
     }
   }
+  // A LEADS SCRIPT NEEDS HER NEXT STEP (coordinator, 10 Dec): with no call to action on file for it, she is asked for one first
+  // (the blind grader marked leads scripts with no next step as failing their goal). Her answer is the script's call to action.
+  if (/\blead/i.test(String(i.req.goal ?? '')) && !beatPlan.beats.some((b) => b.role === 'cta') && left > 0 && askedHere === 0 && !i.regenerate && !i.answeredHere && !i.skip) {
+    const q = leadsNextStepQuestion(i.req)
+    if (!asked.has(q.key) && !qs.some((x) => x.key === q.key)) { qs.unshift(q); askNow = true; nAsk = Math.max(1, Math.min(Math.max(nAsk, 1), left, FINAL_MAX_QUESTIONS)) }
+  }
   // CHECK THE PLAN, NOT THE SCRIPT (owner, 8 Dec): the checks the after-check ran on the written script (off-request, a
   // story one of her last 3 scripts led on, too thin, under the floor after the fill) run here, on the plan, before the
   // writing call. A question asked here costs no paid call and no refund. The after-check stays only as a safety net.
@@ -1279,6 +1285,12 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
   const offers = opts.noOffer ? [] : items.filter((it) => usable(it) && it.origin === 'offer')
   const offer = targetId ? offers.find((it) => it.productId === targetId) ?? (prods.length <= 1 ? offers.find((it) => !it.productId) : undefined) : offers.find((it) => !opts.product || !it.productId || it.productId === opts.product.id)
   if (offer && targetId && opts.product && sellGoal) add('cta', offer, offer.text.replace(/\s+/g, ' ').trim(), false, null, 5)
+  // A leads script with no offer on file ends on the next step she gave when asked (leadsNextStepQuestion).
+  else if (/\blead/i.test(String(opts.goal ?? '')) && !opts.noOffer) {
+    // Her own answer for THIS request: it may name her product even when the script picked none.
+    const next = items.find((it) => NEXT_STEP_KEY.test(it.id) && !!it.text.trim() && !metaInstruction(it.text))
+    if (next) add('cta', next, next.text.replace(/\s+/g, ' ').trim(), false, null, 5)
+  }
   // A "CONVERSATIONS" GOAL ENDS ON ONE QUESTION TO THE VIEWER (owner, 10 Dec). Fact-free, built in code, said last, as the close.
   const convo = conversationQuestion(opts.goal, note, !!lead)
   if (convo && !beats.some((b) => b.role === 'cta')) beats.push({ n: 0, role: 'cta', source: CONVERSATION_SOURCE, ref: 'Q1', origin: 'craft', text: convo, story: null, must: false, g: 5 })
@@ -1362,6 +1374,8 @@ export function widenPlan(plan: BeatPlan, items: readonly WriterItem[], opts: { 
     if (said(it.text) || texts.some((t) => t === normT(it.text))) return false
     return true
   })
+  // (Tried 10 Dec: offering only lines that share words with the request or the lead story made scripts shorter and scored lower
+  // offline, 6.43 → 5.45. The writer picks the thread from the full set.)
   const ranked = pool.map((it, i) => ({ it, i, o: overlap(it.text, opts.note ?? '') })).sort((a, b) => b.o - a.o || a.i - b.i).slice(0, opts.max ?? 24).map((x) => x.it)
   if (!ranked.length) return plan
   const tail = plan.beats.filter((b) => b.role === 'product' || b.role === 'cta')
@@ -2106,6 +2120,12 @@ export function requestMoment(note: unknown): { key: string; what: string; test:
   const m = MOMENTS.find((x) => x.ask.test(n))
   return m ? { key: m.key, what: m.what, test: (t: string) => m.has.test(String(t ?? '')) } : null
 }
+/** The question for a leads script with no call to action on file: her next step for the viewer, in her exact words. */
+export function leadsNextStepQuestion(req: FoRequest): FoQuestion {
+  return { key: `mn:fo:request:${foSlug(String(req.note ?? ''))}:next_step`, kind: 'product_fact', question: `For "${String(req.note ?? '').replace(/\s+/g, ' ').trim()}": what should a viewer do next to work with you (for example book a call, start a free trial, or message you)? Write the exact words and where they find it.` }
+}
+/** Her answer to the next-step question: the call to action of a leads script. */
+export const NEXT_STEP_KEY = /^mn:fo:request:.*:next_step$/
 /** The one question for a moment the request names and nothing of hers tells. */
 export function requestMomentQuestion(req: FoRequest): FoQuestion | null {
   const m = requestMoment(req.note)
