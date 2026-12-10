@@ -15,6 +15,9 @@
 //   - never a file that controls its own transaction (BEGIN/COMMIT/ROLLBACK at
 //     the top level) or needs to run outside one (CONCURRENTLY, VACUUM): such a
 //     file could commit during the DRY RUN, which must change nothing
+//   - never a file whose function a LATER migration redefines, unless that
+//     later file is in the same batch: re-running 0031 today would put back
+//     the 0031 kick_discovery_on_new_niche that 0259 replaced
 //   - the dry run is the WHOLE batch in one BEGIN … ROLLBACK, in order, so a
 //     file that needs an earlier one in the same batch is tested correctly
 //   - the apply is BEGIN; file; ledger row; COMMIT — all or nothing per file
@@ -23,7 +26,7 @@
 //   node scripts/ops/apply_migrations.mjs --plan "0292,0309" --ledger ledger.json --out plan.json
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { stripSqlComments, MIGRATIONS_DIR } from '../db-tests/migration-presence/probe.mjs'
+import { stripSqlComments, parseFunctionEvents, MIGRATIONS_DIR } from '../db-tests/migration-presence/probe.mjs'
 import { loadConfig, inLedger } from './deploy_drift.mjs'
 
 /** SQL with comments, string literals and dollar-quoted bodies removed: only top-level statements remain. */
@@ -77,6 +80,14 @@ export function applySql(sql, file) {
  * Turn "0292, 0309" into an ordered plan, or a list of errors. Errors stop the
  * whole run before anything is sent — a half-valid list is not applied in part.
  */
+/** Later files (not in `batch`) that redefine a function this file defines. */
+export function laterRedefiners(file, files, read, batch = []) {
+  const mine = new Set(parseFunctionEvents(read(file)).filter((e) => e.kind === 'create').map((e) => `${e.name}/${e.nargs}`))
+  if (!mine.size) return []
+  return files.filter((f) => f > file && !batch.includes(f)
+    && parseFunctionEvents(read(f)).some((e) => e.kind === 'create' && mine.has(`${e.name}/${e.nargs}`)))
+}
+
 export function plan({ input, files, held, ledger, read }) {
   const errors = []
   const nums = String(input ?? '').split(/[\s,]+/).filter(Boolean)
@@ -93,6 +104,11 @@ export function plan({ input, files, held, ledger, read }) {
     const bad = unsafeReasons(sql)
     if (bad.length) { errors.push(`${file} ${bad.join('; ')}: apply it by hand`); continue }
     if (!picked.some((p) => p.file === file)) picked.push({ file, sql })
+  }
+  const batch = picked.map((p) => p.file)
+  for (const p of picked) {
+    const later = laterRedefiners(p.file, files.filter((f) => f.endsWith('.sql')).sort(), read, batch)
+    if (later.length) errors.push(`${p.file} would undo a newer version of its functions from ${later.join(', ')}: write a new migration instead`)
   }
   picked.sort((a, b) => a.file.localeCompare(b.file))
   return {
@@ -132,6 +148,17 @@ function selftest() {
   check('an empty list is refused', plan({ ...base, input: '' }).errors.length === 1)
   check('a file that commits itself is refused',
     plan({ ...base, read: () => 'begin; select 1; commit;', input: '0292' }).errors.some((e) => e.includes('transaction')))
+  const fread = (f) => ({
+    '0031_old.sql': 'create or replace function public.k() returns int language sql as $$ select 1 $$;',
+    '0259_new.sql': 'create or replace function public.k() returns int language sql as $$ select 2 $$;',
+    '0292_x.sql': 'alter table t add column y int;',
+  })[f]
+  const rfiles = ['0031_old.sql', '0259_new.sql', '0292_x.sql']
+  check('re-running an old file whose function was replaced later is refused (0031 → 0259)',
+    plan({ files: rfiles, held: [], ledger: [], read: fread, input: '0031' }).errors.some((e) => e.includes('0259_new.sql')))
+  check('...but allowed when the newer file is in the same batch, applied after it',
+    plan({ files: rfiles, held: [], ledger: [], read: fread, input: '0031,0259' }).errors.length === 0)
+  check('a file with no functions is never blocked by this', plan({ files: rfiles, held: [], ledger: [], read: fread, input: '0292' }).errors.length === 0)
   const real = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql'))
   check('0292 on this tree is safe to dry-run', unsafeReasons(readFileSync(`${MIGRATIONS_DIR}/${real.find((f) => f.startsWith('0292_'))}`, 'utf8')).length === 0)
   if (fails.length) { console.error(`selftest FAILED (${fails.length}):`); for (const f of fails) console.error(`  - ${f}`); process.exit(1) }

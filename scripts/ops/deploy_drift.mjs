@@ -197,7 +197,19 @@ export function formatReport(results, mainSha) {
   for (const r of results) {
     const extra = []
     if (r.commits?.length) extra.push(...r.commits.slice(0, 15).map((c) => `- \`${short(c)}\``))
-    if (r.notApplied?.length) extra.push(...r.notApplied.map((f) => `- \`${f}\``))
+    if (r.notApplied?.length) {
+      const why = (f) => {
+        const d = r.diag
+        if (!d) return ''
+        const objs = [
+          ...d.missingTables.filter((m) => m.file === f).map((m) => `table ${m.name} missing`),
+          ...d.absentFunctions.filter((m) => m.file === f).map((m) => `${m.name}() missing`),
+          ...d.staleFunctions.filter((m) => m.file === f).map((m) => `${m.name}() is an older version`),
+        ]
+        return objs.length ? ` (${objs.join(', ')})` : ''
+      }
+      extra.push(...r.notApplied.map((f) => `- \`${f}\`${why(f)}`))
+    }
     if (r.notes?.length) extra.push(...r.notes.map((n) => `- note: ${n}`))
     if (r.held?.length) extra.push(...r.held.map((f) => `- held on purpose: \`${f}\``))
     if (!extra.length) continue
