@@ -1,4 +1,4 @@
-// T41 (owner, 9 Dec): after a skip, never deliver a repeat or a script that does not answer the request; cut lines that
+// T41 (owner, 10 Dec): after a skip, never deliver a repeat or a script that does not answer the request; cut lines that
 // repeat meaning inside a script; a yes-or-no request is answered plainly from her facts (or she is told it is not yet).
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -65,7 +65,8 @@ describe('2. a line that repeats meaning inside a script is cut (at the plan)', 
     ]
     const plan = buildBeatPlan(items, { sel: { lead: 's1', support: null, link: null, others: [] }, note: 'saved replies', budget: { words: 140, min: 119, max: 154 }, anyTopic: true })
     const text = plan.beats.map((b) => b.text).join(' ')
-    expect(text).toContain('My partner counted.')
+    // Owner, 9 Dec rule 5: what is left ("My partner counted.") is a stand-alone beat under 6 words, so it is not planned either.
+    expect(text).not.toContain('My partner counted.')
     expect(text).not.toContain('I wrote the replies.')
     expect(text).toContain('Every new customer gets a call now.')
     expect(plan.cuts?.repeat).toBeGreaterThanOrEqual(1)

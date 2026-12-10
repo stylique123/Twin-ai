@@ -41,10 +41,10 @@ describe('one screen, never two', () => {
     expect(BUILDING).toMatch(/\{plan \? \([\s\S]{0,2000}?\) : askQuestions \? \(/)
   })
 
-  it('sets the plan only where the question list came back empty', () => {
-    // The pause sits AFTER the `ask.length` early return, so reaching it means
-    // there is nothing left to ask.
-    const askReturn = BUILDING.indexOf('if (ask.length && alive)')
+  it('sets the plan only where no direction screen was shown', () => {
+    // Create flow v5: the pre-check asks nothing. The pause sits AFTER the
+    // "Pick a direction" early return, so the two are never both on screen.
+    const askReturn = BUILDING.indexOf('if (wantDirections && angles.length >= 2)')
     const planSet = BUILDING.indexOf('if (alive && !planShown(key))')
     expect(askReturn).toBeGreaterThan(-1)
     expect(planSet).toBeGreaterThan(askReturn)

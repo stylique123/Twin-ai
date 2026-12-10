@@ -13,6 +13,7 @@ import { BRAND_CHOICE_PREFIX, selectProduct } from '../productSelection'
 const REPO = join(import.meta.dirname, '..', '..', '..', '..')
 const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
 const WEB = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
+const CREATE = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Create.tsx'), 'utf8')
 
 describe('a video about the whole brand', () => {
   it('uses one prefix on both sides', () => {
@@ -27,8 +28,12 @@ describe('a video about the whole brand', () => {
   })
 
   it('offers only brands she confirmed, first, in the same question', () => {
-    expect(WEB).toMatch(/loadBrands\(\)\.then\(\(b\) => b\.filter\(\(x\) => x\.confirmed\)\)/)
-    expect(WEB).toMatch(/\.\.\.brandChoices,\s*\n\s*\.\.\.ownedProducts/)
+    // (a) RE-POINTED TO CREATE. Create flow v5 (owner, 2026-12-09): the subject
+    // is picked on the Create screen now, not in the build screen's pre-check.
+    // Confirmed-only, brands before products, one radiogroup.
+    expect(CREATE).toMatch(/loadBrands\(\)\.then\(\(b\) => b\.filter\(\(x\) => x\.confirmed\)\)/)
+    expect(CREATE).toMatch(/aria-label="Which one is this video about\?"[\s\S]{0,400}\{myBrands\.map\(/)
+    expect(CREATE.indexOf('{myBrands.map(')).toBeLessThan(CREATE.indexOf('{own.length > 0'))
     expect(EDGE).toMatch(/from\('brands'\)\.select\('id, name'\)\.eq\('owner_id', ownerId\)\.eq\('confirmed', true\)/)
   })
 

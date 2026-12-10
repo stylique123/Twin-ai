@@ -41,15 +41,6 @@ describe('D3: the courtesy pre-check resolves offer facts from Product Library',
   // the product the creator actually picked, which is resolved by id rather than
   // by a name the brief never carries. Pinning the whole expression failed
   // against strictly better code.
-  it('feeds libraryFacts into assessReadiness alongside libraryRelationship', () => {
-    const line = WEB.slice(WEB.indexOf('productFacts:'), WEB.indexOf('})', WEB.indexOf('productFacts:')))
-    const byId = line.indexOf('factsOfProduct(chosen)')
-    const byName = line.indexOf('libraryFacts(libraryProducts, str(vBrief.offer))')
-    expect(byId, 'the picked product\u2019s own facts are not consulted').toBeGreaterThan(-1)
-    expect(byName, 'libraryFacts is no longer the fallback').toBeGreaterThan(-1)
-    expect(byId).toBeLessThan(byName)
-  })
-
   it('libraryFacts mirrors the server\'s evidence.sections derivation, not `knowledge`', () => {
     expect(WEB).toMatch(/function libraryFacts\(/)
     const start = WEB.indexOf('function libraryFacts(')

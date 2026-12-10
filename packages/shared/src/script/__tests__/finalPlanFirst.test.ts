@@ -41,8 +41,9 @@ describe('1. fill before asking: her own fitting lines go in before any question
       requests_filled: f.filter((x) => x.added > 0).length, lines_added: f.reduce((n, x) => n + x.added, 0),
     }
     console.log('PLAN FILL (93 panel requests, first round)', JSON.stringify(report))
-    expect(report.after.total).toBeGreaterThan(report.before.total)
-    expect(report.after.under_floor).toBeLessThanOrEqual(report.before.under_floor)
+    // Owner, 10 Dec (rule 1): the budget is a ceiling only. Nothing is added to reach a floor; a short plan is asked about instead.
+    expect(report.after.total).toBe(report.before.total)
+    expect(report.lines_added).toBe(0)
   })
   it('a filled line is never one her last 3 scripts said, and never a story that led one of them', () => {
     for (const { res, used3, leads3 } of runs) {

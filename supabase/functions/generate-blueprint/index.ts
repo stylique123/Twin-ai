@@ -71,8 +71,8 @@ import { applyCheckLineDecision, checkLineOn, CHECK_LINE_SOURCE } from '../_shar
 import { decideBeatCameras } from '../_shared/beatCamera.ts'
 import { auditSoftwareClose } from '../_shared/softwareClose.ts'
 import { itemFromCreatorKnowledge, itemFromProductFact, slotCoverage, groupProductFactLines, kindReadiness, needCheck } from '../_shared/itemFormat.ts'
-import { pickAngleCards, angleCardsRecord, ANGLE_SPECS, pickAngles, anglePickRecord, type AngleMaterial } from '../_shared/angleFit.ts'
-import { planQuestionsForAngle, questionPlanRecord, answerFactRow, painItemsFromMap, angleMaterialUsable, type OutsideItem } from '../_shared/questionUsefulness.ts'
+import { pickAngleCards, angleCardsRecord, ANGLE_SPECS, type AngleMaterial } from '../_shared/angleFit.ts'
+import { questionPlanRecord, answerFactRow, painItemsFromMap, type OutsideItem } from '../_shared/questionUsefulness.ts'
 import { inferShowability as inferShowabilityFromProduct } from '../_shared/inferShowability.ts'
 import { SCREEN_KINDS as SHOW_SCREEN_KINDS, enforceShowItBeat, applyCloseUpShots, productWords, trialSoftwareBlockExtends, trialSoftwareTarget,
   CLOSE_UP_SHOT_RULE, CLOSE_UP_SHOT_LIST_RULE } from '../_shared/showItBeat.ts'
@@ -93,11 +93,9 @@ import { asyncPolishOn, asyncDeadlineTimeout, isDeferredStep, runHedged, writerH
 import { bestOfNOn, pickEligible, checkCandidate, keepWriterOverPlanB, blueprintLines, BEST_OF_N_GRACE_MS, type BestOfNFlagCtx, type CandidateCheck } from '../_shared/craftJudge.ts'
 import { degradedBlueprint, writerTimeoutFallbackOn } from '../_shared/writerTimeout.ts'
 import { isPanelAccount, gateMeasureOnly, gateRepairTrialOn, gateModeLabel } from '../_shared/testAccount.ts'
-import { resolveCostMode, usablePainMap, painItemsForQuestions, buildRealisticContext, withRealisticContext, type PanelExtras, type RealisticContext } from '../_shared/realisticPanel.ts'
-import { COMPONENTS as RELEASE_COMPONENTS, componentOn, type Component as ReleaseComponent } from '../_shared/releaseFlags.ts'
-import { isCanaryAccount, trialSideDoorOpen } from '../_shared/canary.ts'
-import { loadReleaseRegistry, scheduleShadowRun, SHADOW_HEADER, SHADOW_OWNER_HEADER } from '../_shared/shadowRun.ts'
-import { readOnlyClient } from '../_shared/readOnlyClient.ts'
+import { resolveCostMode, usablePainMap, buildRealisticContext, withRealisticContext, type PanelExtras, type RealisticContext } from '../_shared/realisticPanel.ts'
+import { type Component as ReleaseComponent } from '../_shared/releaseFlags.ts'
+import { isCanaryAccount } from '../_shared/canary.ts'
 // WRITER RAW (record only, test accounts; kill WRITER_RAW_RECORD=off) — see _shared/writerRaw.ts.
 import { captureWriterRaw, writerRawRecordOn } from '../_shared/writerRaw.ts'
 import { buildLedger as buildInventionLedger, uncheckedRecord as inventionUncheckedRecord, compactLedger as compactInventionLedger, resolveTargetProduct as resolveInventionTarget, writerSupply as buildWriterSupply, blockSpokenPlaceholders, reconcileHookPick, dedupeSpokenLines, dedupByStoryItem, holdSpokenFloor, refillToFloor, refillContextFor, refillArmOf, type RefillArm, type RefillContext, type UncheckedReason, type LedgerItem as InventionLedgerItem } from '../_shared/inventionGate.ts'
@@ -106,15 +104,14 @@ import { renderTemplateSkeleton, TEMPLATE_SKELETON_MODE } from '../_shared/templ
 // PLANNER SPINE (Phase 4.1, trial only) — see _shared/spinePlanner.ts.
 import { planSpine, renderPlanBlock, planRecord, checkPlanAdherence, mergeQuestions, type SpinePlan } from '../_shared/spinePlanner.ts'
 // SPINE CONTRACT (A6, trial only) — spine beats, objection move, title inherits the hook.
-import { pickTwo, enginePlanRecord, questionEngineOn } from '../_shared/questionEngine.ts'
 import { hygieneBeats } from '../_shared/scriptHygiene.ts'
 import { dropUnbackedFeatures } from '../_shared/featureClaims.ts'
 import { dropWrongProductFacts, needsStoryAsk, storyQuestion } from '../_shared/productFactScope.ts'
 import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
-import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
+import { factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { finalWriterOn, writerOldAllowed, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -6716,38 +6713,20 @@ async function handle(req: Request): Promise<Response> {
   // Service client — used to spend credits and insert the generation.
   const adminRw = createClient(supabaseUrl, serviceKey)
 
-  // RELEASE S1 SHADOW RE-RUN (docs/release/shadow-and-flags.md §3; _shared/shadowRun.ts).
-  // Only the shadow runner can send this: it needs the SERVICE KEY as the bearer
-  // and names one release component. The re-run acts as that owner with a
-  // READ-ONLY service client, so it saves no generation, spends no credit and
-  // writes nothing; it returns its blueprint to the runner instead.
-  const shadowHeader = req.headers.get(SHADOW_HEADER)
-  const shadowComponent: ReleaseComponent | null = shadowHeader != null && serviceKey !== '' && authHeader === `Bearer ${serviceKey}`
-    && (RELEASE_COMPONENTS as readonly string[]).includes(shadowHeader) ? shadowHeader as ReleaseComponent : null
-  const isShadowRun = shadowComponent !== null
-  const admin = isShadowRun ? readOnlyClient(adminRw) : adminRw
-
-  const user = isShadowRun
-    ? await (async () => {
-      const owner = req.headers.get(SHADOW_OWNER_HEADER) ?? ''
-      if (!/^[0-9a-f-]{36}$/i.test(owner)) return null
-      const { data } = await adminRw.auth.admin.getUserById(owner)
-      return data?.user ?? null
-    })()
-    : (await userClient.auth.getUser()).data.user
+  const admin = adminRw
+  const user = (await userClient.auth.getUser()).data.user
   if (!user) return json({ error: 'Not authenticated' }, 401)
   // Panel 13 (owner 5 Nov): WRITER_LOOP_ACCOUNTS lists the accounts that get
   // the whole stack on the real path. Default empty; everyone else reads the env.
   const writerLoopFlag = loopFlagFor(Deno.env.get('WRITER_LOOP'), Deno.env.get('WRITER_LOOP_ACCOUNTS'), user.id)
   const voiceCardFlag = loopFlagFor(Deno.env.get('VOICE_CARD_ENABLED'), Deno.env.get('WRITER_LOOP_ACCOUNTS'), user.id)
-  if (!isShadowRun) {
+  {
     const testTraffic = ((Deno.env.get('HEARTBEAT_USER_ID') ?? '') !== '' && user.id === Deno.env.get('HEARTBEAT_USER_ID')) || isPanelAccount(user)
     setLedgerContext({ ownerId: user.id, traffic: testTraffic ? 'test' : 'real' })
   }
 
   // Idea Mode questions: no credit, no build, its own light rate limit.
   const peek = await req.clone().json().catch(() => null) as { mode?: unknown; paragraph?: unknown } | null
-  if (isShadowRun && peek?.mode != null) return json({ error: 'shadow runs build scripts only', code: 'SHADOW_MODE' }, 400)
   if (peek?.mode === 'idea_questions') {
     const { data: ok } = await createClient(supabaseUrl, serviceKey).rpc('check_rate_limit', {
       p_user: user.id, p_action: 'idea_questions', p_max: 20, p_window_secs: 60,
@@ -6795,10 +6774,10 @@ async function handle(req: Request): Promise<Response> {
   // only when it is verbatim in her own material. Logs: counts only.
   // 🐤 Trial side doors (voice_card, check_line, using_item, angle_plan/answer):
   // the heartbeat/panel test accounts AND the canary (CANARY_ACCOUNT_IDS, kill CANARY_KILL).
-  const sideDoorOpen = () => trialSideDoorOpen({ userId: user.id, heartbeatUserId: Deno.env.get('HEARTBEAT_USER_ID'), isPanel: isPanelAccount(user), canaryAccountsRaw: Deno.env.get('CANARY_ACCOUNT_IDS'), canaryKillRaw: Deno.env.get('CANARY_KILL') })
+  // ONE FLOW (owner, 10 Dec): voice_card, check_line and using_item are open to every account (angle_plan is retired, #1432).
   if (specMode === 'voice_card') {
     // Plan v7.1 ramp: her voice card screen follows VOICE_CARD_ENABLED (all, or 1-99).
-    const testAccount = sideDoorOpen() || voiceCardOn(false, false, voiceCardFlag, user.id)
+    const testAccount = true
     if (!testAccount || String(voiceCardFlag ?? '').trim().toLowerCase() === 'false') return json({ disabled: true })
     const sb = createClient(supabaseUrl, serviceKey)
     const b = (peek ?? {}) as { action?: unknown; edits?: unknown }
@@ -6822,7 +6801,7 @@ async function handle(req: Request): Promise<Response> {
     return json({ card: card ? voiceCardView(card) : null, reason: built.reason, material: built.material, edits: savedEdits })
   }
   if (specMode === 'check_line') {
-    const testAccount = sideDoorOpen()
+    const testAccount = true
     if (!testAccount || !checkLineOn(Deno.env.get('CHECK_LINE_KILL'))) return json({ disabled: true })
     const sb = createClient(supabaseUrl, serviceKey)
     const b = (peek ?? {}) as { generation_id?: unknown; line_index?: unknown; decision?: unknown; text?: unknown }
@@ -6885,7 +6864,7 @@ async function handle(req: Request): Promise<Response> {
   //       default voice); a stored fact is also switched off (creator_excluded_at).
   // Logs: ids, kinds and counts only, never her text.
   if (specMode === 'using_item') {
-    const testAccount = sideDoorOpen()
+    const testAccount = true
     if (!testAccount || Deno.env.get('USING_ITEM_KILL') === '1') return json({ disabled: true })
     const sb = createClient(supabaseUrl, serviceKey)
     const b = (peek ?? {}) as { generation_id?: unknown; item?: unknown; action?: unknown }
@@ -6961,113 +6940,12 @@ async function handle(req: Request): Promise<Response> {
     console.log(JSON.stringify({ event: 'spec_confirm', yes: b2.yes === true }))
     return json({ ok: true })
   }
-  // ⚖️ PLAN v5.1 M+N: ANGLES, THEN QUESTIONS UNDER THE PICKED ANGLE, BEFORE
-  // WRITING (angleFit.ts pickAngles, questionUsefulness.ts planQuestionsForAngle).
-  // TRIAL ONLY: test accounts (heartbeat or panel, from identity, never the
-  // body); kill switch ANGLES_QUESTIONS_KILL=1 returns `disabled` to everyone.
-  //   angle_plan   {objective, goal?, product_id?, angle?} → {cards, questions}
-  //   angle_answer {key, piece, ask_id?, product_id?, answer?|skip:true}
-  // Answers become her confirmed facts in creator_knowledge (source 'asked',
-  // source_ref 'asked:mn:…'); a skip is recorded in question_asks
-  // (option_id 'mn') and that key is never asked again. Logs: counts and ids.
+  // RETIRED (owner, 9 Dec): the angle-plan question trial (angles, then questions under the picked angle). Only QE v2, the
+  // final path's question step, asks questions now. Both modes answer `disabled` for everyone, so an old page draws nothing
+  // and sends nothing. Her answers to QE v2 still go through storeAngleAnswer.
   if (specMode === 'angle_plan' || specMode === 'angle_answer') {
-    // Plan v7.1 ramp: the question step follows WRITER_LOOP (5/25/50/all) for real creators.
-    const testAccount = sideDoorOpen() || writerLoopOn(writerLoopFlag, false, user.id)
-    if (!testAccount || Deno.env.get('ANGLES_QUESTIONS_KILL') === '1') return json({ disabled: true, cards: [], questions: [] })
-    const sb = createClient(supabaseUrl, serviceKey)
-    const b = (peek ?? {}) as { objective?: unknown; goal?: unknown; product_id?: unknown; angle?: unknown; key?: unknown; piece?: unknown; ask_id?: unknown; answer?: unknown; skip?: unknown; door?: unknown; idea?: unknown; cost_mode?: unknown; panel_pain_map?: unknown }
-    const pid = typeof b.product_id === 'string' && /^[0-9a-f-]{36}$/.test(b.product_id) ? b.product_id : null
-    if (specMode === 'angle_answer') {
-      const key = String(b.key ?? '').slice(0, 160)
-      const piece = String(b.piece ?? '').slice(0, 40)
-      if (!/^mn:[a-z0-9:_-]+$/i.test(key) || !piece) return json({ error: 'key and piece are required' }, 400)
-      const { outcome, saved } = await storeAngleAnswer(sb, user, b, pid)
-      return json({ ok: true, outcome, saved })
-    }
-    const [{ data: kRows }, { data: prod }, { data: hist }, { data: v }] = await Promise.all([
-      (() => {
-        let q = sb.from('creator_knowledge').select('id, kind, text, source, basis, sensitive, product_entity_id, creator_confirmed_at')
-          .eq('owner_id', user.id).is('creator_excluded_at', null).is('superseded_at', null).limit(400)
-        if (pid) q = q.or(`product_entity_id.eq.${pid},product_entity_id.is.null`)
-        return q
-      })(),
-      pid ? sb.from('product_entities').select('id,name,offer,type').eq('id', pid).eq('owner_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
-      sb.from('question_asks').select('slot_id, outcome, wording').eq('owner_id', user.id).eq('option_id', 'mn').limit(500),
-      sb.from('brand_voices').select('profile, pre_script_brief').eq('owner_id', user.id).eq('status', 'ready').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
-    ])
-    const material: AngleMaterial[] = []
-    for (const r of (kRows ?? []) as Array<Record<string, unknown>>) {
-      const it = itemFromCreatorKnowledge(r)
-      // Her typed-and-confirmed answers count (angleMaterialUsable); sensitive rows never do.
-      if (!it || !angleMaterialUsable(r, it.status)) continue
-      material.push({ id: it.id, slot: it.slot_hint, text: it.text, source: r.product_entity_id ? 'product' : 'her_material' })
-    }
-    const p = prod as { id?: string; name?: unknown; knowledge?: unknown; offer?: unknown } | null
-    const offerText = typeof p?.offer === 'string' ? p.offer.trim() : ''
-    if (p && offerText) material.push({ id: p.id ?? null, slot: 'close', text: offerText, source: 'product' })
-    const prof = (v?.profile ?? null) as { niche?: unknown; audience?: unknown } | null
-    // ⚠️ NO TIER-2 INPUT: automated Reddit data (Tier 2) is OFF until
-    // counsel's conditions arrive, and is never read here. Audience questions
-    // come from her own "Viewers ask…" rows; pains only from the Tier-1
-    // hand-written map (audience_pain_map, 0289). A missing table yields nothing.
-    const audienceItems: OutsideItem[] = material.filter((m) => /^Viewers (ask|request)/i.test(m.text)).slice(0, 3)
-      .map((m) => ({ id: String(m.id ?? m.text).slice(0, 40), text: m.text.replace(/^Viewers (asks?|requests?)\s*(?:about|for|:)?\s*/i, ''), origin: 'her_material' }))
-    const painNiche = String(prof?.niche ?? '').trim()
-    const painRes = painNiche ? await sb.from('audience_pain_map').select('id,niche,pain_sentence,status,origin,expiry').eq('status', 'active').limit(50).then((r) => r, () => ({ data: null })) : { data: null }
-    // ⚖️ REALISTIC PANEL MODE (plan v6.8 §34.2): this route is test-account only (above).
-    // With cost_mode 'full' a panel run may pass its own pain map (the FICTIONAL one for the
-    // test creators): validated here (topics/counts/links/dates; ≥5 threads, ≥2 communities,
-    // ≤90 days), used only as question seeds, never as proof or her experience.
-    const panelPain = usablePainMap(b.panel_pain_map, { decision: resolveCostMode({ account: 'test', requested: b.cost_mode }), today: new Date().toISOString().slice(0, 10), niche: painNiche })
-    const painItems = panelPain.entries.length ? painItemsForQuestions(panelPain) : painItemsFromMap((painRes as { data?: unknown[] | null }).data ?? [], painNiche, new Date().toISOString().slice(0, 10))
-    const cards = pickAngles({ objective: b.objective, goal: b.goal, hasProduct: !!p, hasOffer: p ? !!offerText : undefined, material })
-    const picked = typeof b.angle === 'string' && cards.some((c) => c.angle === b.angle) ? b.angle as keyof typeof ANGLE_SPECS : null
-    let questions: Array<{ ask_id: string | null; key: string; piece: string; kind: string; source: string; text: string; skippable: true }> = []
-    if (picked) {
-      const rows = (hist ?? []) as Array<{ slot_id?: unknown; outcome?: unknown }>
-
-      // ⚖️ THE QUESTION ENGINE (plan v7.1 §3; QUESTION_ENGINE=off is the kill
-      // switch): two questions about THIS request's gaps — a niche pain asking
-      // for her example, then the biggest missing slot worded for her door —
-      // never a closed key, never what she already answered in meaning.
-      const engineOn = questionEngineOn(Deno.env.get('QUESTION_ENGINE'))
-      const engineInput = engineOn ? {
-        door: b.door, angleNeeds: ANGLE_SPECS[picked].needs, ideaText: typeof b.idea === 'string' ? b.idea.slice(0, 400) : null,
-        productName: typeof p?.name === 'string' ? p.name : null,
-        productKind: typeof (p as { type?: unknown } | null)?.type === 'string' ? String((p as { type?: unknown }).type) : null,
-        material: material.map((m) => ({ slot: m.slot, text: m.text, source: m.source === 'product' ? 'product' as const : 'her_material' as const })),
-        pillars: pillarsFrom((v as { pre_script_brief?: unknown } | null)?.pre_script_brief ?? null),
-        painThemes: painItems.map((x) => ({ id: x.id, text: x.text })),
-        closedKeys: rows.filter((r) => r.outcome === 'skipped' || r.outcome === 'filler' || r.outcome === 'answered').map((r) => String(r.slot_id)),
-        savedAnswers: ((kRows ?? []) as Array<Record<string, unknown>>).filter((r) => r.source === 'asked').map((r) => String(r.text ?? '')),
-        profileMissing: !String(prof?.audience ?? '').trim() && !rows.some((r) => r.slot_id === 'mn:profile'),
-        voiceCard: false,
-        // FACTS_ONLY_WRITER (default off; test/panel accounts): only gap questions, up to 3, no sharpeners.
-        factsOnly: factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), isPanelAccount(user) || (Deno.env.get('HEARTBEAT_USER_ID') ?? '') === user.id),
-      } : null
-      // The engine replaces the older planner; with QUESTION_ENGINE=off the
-      // planner asks instead.
-      const plan = engineInput ? pickTwo(engineInput) : planQuestionsForAngle({
-        angle: picked, angleNeeds: ANGLE_SPECS[picked].needs, onFile: [...new Set(material.map((m) => m.slot))],
-        hasProduct: !!p, entityKey: p ? `product:${p.id}` : 'none',
-        audience: audienceItems, painMap: painItems,
-        // An ANSWERED key is closed too: her answer is on file under that key.
-        skippedKeys: rows.filter((r) => r.outcome === 'skipped' || r.outcome === 'filler' || r.outcome === 'answered').map((r) => String(r.slot_id)),
-        profileAskedEver: rows.some((r) => r.slot_id === 'mn:profile'),
-        profileMissing: !String(prof?.audience ?? '').trim(),
-        // ANGLE_TEMPLATES=on (default OFF; this path is test/panel accounts only):
-        // her missing-slot question uses the picked angle's template.
-        ...(Deno.env.get('ANGLE_TEMPLATES') === 'on' ? { angleWording: { topic: String(p?.name ?? prof?.niche ?? '').trim() } } : {}),
-      })
-      for (const q of plan) {
-        const { data: ins } = await sb.from('question_asks').insert({ owner_id: user.id, entity_key: p ? `product:${p.id}` : 'none', option_id: 'mn', slot_id: q.key, angle: 'first', wording: q.text })
-          .select('id').maybeSingle()
-        questions.push({ ask_id: (ins as { id?: string } | null)?.id ?? null, ...q })
-      }
-      console.log(JSON.stringify({ event: 'mn_questions', angle: picked, ...(engineInput ? { engine: enginePlanRecord(engineInput, plan) } : questionPlanRecord(plan)) }))
-    } else questions = []
-    console.log(JSON.stringify({ event: 'mn_angles', cards: anglePickRecord(cards) }))
-    return json({ cards, questions })
+    console.log(JSON.stringify({ event: 'angle_plan_retired', mode: specMode }))
+    return json({ disabled: true, retired: true, cards: [], questions: [] })
   }
   if (specMode === 'spec_questions' || specMode === 'spec_answer') {
     const sb = createClient(supabaseUrl, serviceKey)
@@ -7211,24 +7089,10 @@ async function handle(req: Request): Promise<Response> {
   setUrlSafeSplitting(cleanupV1)
   factsOnlySchemaOn = false
   finalSchemaOn = false
-  // FACTS_ONLY_WRITER (panel 14; default OFF, exactly 'on' + test/panel accounts
-  // only): four layers, her whole material, every line traced, stop and ask.
-  // Off = every branch below is skipped and the request is unchanged.
-  // FINAL_WRITER (default OFF, exactly 'on' + test/panel accounts only): the one
-  // final writer. It runs on the facts-only wiring (so `factsOnlyNow()` is true
-  // under it) and every difference from that path is behind that switch.
-  // Off = nothing below changes for anyone.
-  // `writer: 'old'` (panel compare runs): a TEST account may ask for the old
-  // writer on one request, so both sides of a blind pack run without the owner
-  // flipping the flag. It can only turn the new writers OFF, never on, and is
-  // read only where the flags already apply (trialOn), so it does nothing for
-  // a real creator — except while FINAL_WRITER=all, when a real creator may
-  // ask for it too (the rollback).
-  // FINAL_WRITER=all: the final writer (and QE v2 on its path) for every
-  // creator; trialOn is not changed, so no other trial-only feature turns on.
-  const writerOld = (): boolean => writerOldAllowed(Deno.env.get('FINAL_WRITER'), trialOn, (body as { writer?: unknown }).writer)
-  const finalNow = (): boolean => finalWriterOn(Deno.env.get('FINAL_WRITER'), trialOn) && !writerOld()
-  const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn) && !writerOld())
+  // ⚖️ ONE FLOW (owner, 10 Dec): the final writer is the only writer, for every account. No switch, no rollback,
+  // no `writer: 'old'`: nothing routes to the old writer (its files go with #1441 on 16 Dec).
+  const finalNow = (): boolean => true
+  const factsOnlyNow = (): boolean => true
   // Final writer: the stories that led her recent scripts (rotation at the story choice).
   let fwRecentLeads = new Map<string, number>()
   // Owner, 8 Dec: the stories that led her last 3 scripts (a lead rests for 3), and the format the request or its reference asks for (C14).
@@ -7294,19 +7158,15 @@ async function handle(req: Request): Promise<Response> {
   let foStyle: WriterItem[] = []
   let foBackground: WriterItem[] = []
   const isHeartbeat = (heartbeatUserId !== '' && user.id === heartbeatUserId) || isPanel
-  // ⚖️ TRIAL FIRST (owner 2026-10-04: "fix and keep re-running before it goes
-  // to everyone"). A writing change under trial runs for the test account
-  // only; it reaches every creator once a round shows +0.5 with no test
-  // dropping a point below its best.
-  // Paired test (owner 2026-10-06): the test account may switch the trial off
-  // for one request (`trial_off: true`) so enforced and plain scripts are
-  // compared from the same facts. Real creators never have the trial.
   // 🐤 THE CANARY (Fast Path v1, Track B): ONE named real account (the owner's)
   // gets exactly the test accounts' path. Server env only (CANARY_ACCOUNT_IDS),
   // at most one id, kill switch CANARY_KILL=1 → the old flow for everyone.
   // Its generations stay REAL data (is_heartbeat stays false). _shared/canary.ts.
   const isCanary = !isHeartbeat && isCanaryAccount(user.id, Deno.env.get('CANARY_ACCOUNT_IDS'), Deno.env.get('CANARY_KILL'))
-  let trialOn = isHeartbeat || isCanary
+  // ⚖️ ONE FLOW (owner, 10 Dec): there is one writer path and every account gets it. The new path is no longer
+  // a trial: `trialOn` is true for every account, so test, panel and live-38 accounts run exactly what creators run.
+  // Test tooling (billing, the quality judge) keys on `isHeartbeat`/`isPanel`, never on this.
+  const trialOn: boolean = true
   // Realistic panel mode use report (counts only), recorded on the blueprint when set.
   let realisticUse: RealisticContext | null = null
   // SOFTWARE (trial 2026-10-08): the ~25s target for app/software/course/community videos, set once the product is known.
@@ -7430,7 +7290,6 @@ async function handle(req: Request): Promise<Response> {
   let body: { reference_url?: string; reference_note?: string; fidelity?: string; tone?: string; target_seconds?: unknown; transcript_id?: string; idempotency_key?: string; goal?: string; focus?: string; outcome?: string; reference_use?: string; readiness_answers?: Record<string, string>; selected_product_id?: string; mentioned_product_id?: string; door?: string; exclude_knowledge_ids?: string[]; use_knowledge_ids?: string[]; excluded_by_her_ids?: string[]; on_by_her_ids?: string[] }
   try {
     body = await req.json()
-    if (isHeartbeat && (body as { trial_off?: unknown }).trial_off === true) trialOn = false
     // QUALITY PROFILE → REFILL (test and panel accounts only; plan v6.8 §33): the
     // profile's refill is applied as the request's refill arm, so the existing
     // refill switch reads it unchanged. An explicit panel refill_arm wins.
@@ -7450,27 +7309,11 @@ async function handle(req: Request): Promise<Response> {
   // final path. Off = every prompt string below is what it was, byte for byte.
   const fwClean = finalNow()
   const oldBrief = (s: string): string => (fwClean ? '' : s)
-  // RELEASE FLAGS (docs/release/shadow-and-flags.md). Each new component asks the
-  // registry; the default registry is S0 everywhere, so `newOn(c) === trialOn`
-  // for every component and every account. No registry is read here yet: real
-  // creators cannot get any component until a gate is passed and this is wired.
-  // The registry is read only when RELEASE_REGISTRY_SOURCE=table (_shared/shadowRun.ts);
-  // otherwise `releaseRegistry` is undefined and the default (S0) applies.
-  // A shadow re-run serves the old path for everything except its one component.
-  const releaseAccount = { userId: user.id, isTestAccount: isHeartbeat || isCanary, isCanary, trialOff: isHeartbeat && !trialOn }
-  const releaseRegistry = isShadowRun ? undefined : await loadReleaseRegistry(adminRw, Deno.env)
-  // Golden set (scripts/ops/goldenSet.mjs): a TEST account may send `release_off`
-  // naming components to run on the old path for this request (the per-component
-  // twin of `trial_off`). Ignored for real creators.
-  const releaseOff = new Set(isHeartbeat && Array.isArray((body as { release_off?: unknown }).release_off)
-    ? ((body as { release_off: unknown[] }).release_off).map(String) : [])
-  const newOn = (c: ReleaseComponent): boolean =>
-    isShadowRun ? c === shadowComponent || componentOn(c, releaseAccount, releaseRegistry)
-    : releaseOff.has(c) ? false
-    : componentOn(c, releaseAccount, releaseRegistry)
+  // ONE FLOW (owner, 10 Dec): every new writer part is on for every account; no registry, no rollout share.
+  const newOn = (_c: ReleaseComponent): boolean => true
   // The invention gate also covers the WRITER_LOOP share of real creators, so
   // the new writer never ships without it; its kill switch still wins.
-  const inventionOn = inventionGateOn(newOn('invention_gate'), releaseOff.has('invention_gate') || releaseRegistry?.invention_gate?.killed === true, writerLoopFlag, user.id)
+  const inventionOn = inventionGateOn(newOn('invention_gate'), false, writerLoopFlag, user.id)
   // ANGLE-FIT and QUESTION-USEFULNESS (Master Prompt v3, 15 Oct): trial only,
   // each with its own kill switch (request flag or env). Real creators never reach them.
   // SPINE FILL (Twin plan v5.1 item H): trial only, kill switch SPINE_FILL_KILL=1.
@@ -7980,6 +7823,16 @@ async function storeAngleAnswer(sb: ReturnType<typeof createClient>, user: { id:
         saved = !error || error.code === '23505'
         const id = (data as { id?: unknown } | null)?.id
         knowledgeId = typeof id === 'string' ? id : null
+        // ALREADY HERS (10 Dec audit: 29 answers "answered" with no link): the same words are on file already (one_per_claim),
+        // so the answer is linked to that row instead of to nothing.
+        if (final && !knowledgeId && error?.code === '23505') {
+          try {
+            const { data: same } = await sb.from('creator_knowledge').select('id').eq('owner_id', user.id).eq('kind', String((row as { kind?: unknown }).kind ?? ''))
+              .ilike('text', String((row as { text?: unknown }).text ?? '').trim().replace(/[%_\\]/g, (c) => `\\${c}`)).limit(1).maybeSingle()
+            const sid = (same as { id?: unknown } | null)?.id
+            if (typeof sid === 'string') knowledgeId = sid
+          } catch { /* a link never fails a build */ }
+        }
       }
       const outcome = askOutcomeAfterSave({ answer: herAnswer, gated: !!gate, row: !!row, saved })
       const failed = !!row && !saved
@@ -9056,7 +8909,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // regenerate: a new script and a new charge on purpose, never a replay.
   const requestFp = finalNow() ? requestFingerprint(body as Record<string, unknown>) : null
   const regenerateAsked = isRegenerate(body as Record<string, unknown>)
-  if (requestFp && !regenerateAsked && !isPanel && !isShadowRun) {
+  if (requestFp && !regenerateAsked && !isPanel) {
     try {
       const since = new Date(Date.now() - SAME_REQUEST_WINDOW_MS).toISOString()
       const { data: recent, error: lookupErr } = await admin
@@ -9086,7 +8939,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // request saves, a charged row for the same request saved since it STARTED
   // means the other one finished first: this one is the duplicate.
   const overlapRow = async (): Promise<Record<string, unknown> | null> => {
-    if (!requestFp || regenerateAsked || isPanel || isShadowRun) return null
+    if (!requestFp || regenerateAsked || isPanel) return null
     try {
       const { data: rows, error: lookupErr } = await admin
         .from('generations')
@@ -9762,6 +9615,18 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     }
     const d = dFinal ?? planAskFirst(foReq, foItemsGap, { ledger: gapLedger, closedKeys, savedAnswers: savedRows.map((r) => String(r.text ?? '')), askedKeys, askedTexts, storiesOnFile, skip, answeredHere, namedStoryId: namedGap?.id ? String(namedGap.id) : null, restingIds: restingGap, savedByStory })
     foGapCtx = { closedKeys, saved: savedRows.map((r) => String(r.text ?? '')), product: foReq.product, askedKeys, askedTexts, optional: null }
+    // QUESTIONS → DIRECTIONS → WRITE (owner, 9 Dec), final path only, both steps free (they return here, above `spend_credits`).
+    // Her answers were saved at the top of this step, so the directions and the write that follow reuse them.
+    const fwStep = finalNow() ? flowStepOf(body as { flow_step?: unknown; angle?: unknown }) : null
+    if (finalNow() && fwStep === 'directions') {
+      const directions = directionCards({ note: String(foReq.note ?? ''), items: foItemsGap, lead: fwLead ?? null, productNames: ((libraryRows ?? []) as Array<{ name?: unknown }>).map((x) => String(x.name ?? '')).filter((x) => x.trim()), missing: d.action === 'write' ? (d as { missing?: string[] }).missing ?? [] : [] })
+      console.log(JSON.stringify({ event: 'final_flow_step', step: 'directions', cards: directions.length, ready: directions.filter((c) => !c.needs.length).length, action: d.action }))
+      return json({ flow_step: 'directions', directions, final_writer: true })
+    }
+    if (finalNow() && fwStep === 'questions' && d.action === 'write') {
+      console.log(JSON.stringify({ event: 'final_flow_step', step: 'questions', questions: 0, action: d.action }))
+      return json({ flow_step: 'questions', questions: [], final_writer: true })
+    }
     console.log(JSON.stringify({ event: 'facts_only_gap', action: d.action, tier: d.action === 'ask' ? d.tier : null, questions: d.action === 'ask' ? d.questions.length : 0, skip, answered_here: answeredHere }))
     if (d.action === 'stop') {
       // Almost nothing real fits. Stop with a clear next step (#1374).
@@ -9792,7 +9657,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         const qc = fwQeCtx(String(foReq.note ?? ''), foReq.product ?? null, fwAngleGist || null)
         await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, qc, (d as { qe_tier?: string }).qe_tier ?? d.tier) })))
       } else await admin.from('question_asks').insert(d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }))).then(() => {}, () => {})
-      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : d.tier === 'first_story' ? 'One question first: a real story of yours for this script. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, kind: q.kind, question: q.question, ...((q as { quick?: readonly string[] }).quick?.length ? { quick: (q as { quick?: readonly string[] }).quick } : {}) })), ...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {}) }, 409)
+      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : d.tier === 'first_story' ? 'One question first: a real story of yours for this script. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, kind: q.kind, question: q.question, ...((q as { quick?: readonly string[] }).quick?.length ? { quick: (q as { quick?: readonly string[] }).quick } : {}) })), ...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {}), ...(finalNow() && fwStep === 'questions' ? { flow_step: 'questions' } : {}) }, finalNow() && fwStep === 'questions' ? 200 : 409)
     }
   }
   // The panel final pass's view of her material (panel 13b; read at the end).
@@ -10130,7 +9995,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // A panel account spent nothing (see spend above), so every refund path is a
   // no-op: the one-refund latch starts closed for it.
   if (isPanel) refunded = true
-  if (isShadowRun) refunded = true // a shadow re-run spends nothing (read-only client)
   const refundOnce = async (reason: string) => {
     if (refunded) return
     refunded = true
@@ -17275,8 +17139,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     })
     const unbillable = isPanel
       ? 'panel_test_account'
-      : isShadowRun
-      ? 'shadow_run'
       : asksCreator
       ? 'script_asks_creator_for_context'
       : (finalBeats.length > 0 && askedBeats / finalBeats.length >= 0.4)
@@ -18460,7 +18322,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           .concat(Object.values(((body as { mn_answers?: unknown }).mn_answers ?? {}) as Record<string, unknown>).map(String))
         // Panel accounts (7 Nov): also the same idea in new words, and "I mean",
         // "so yeah", a filler "like" wherever they stand.
-        const h = hygieneBeats(beats, { outside, hers, strict: isPanel })
+        const h = hygieneBeats(beats, { outside, hers, strict: true })
         if (h.copied || h.repeats || h.filler) {
           if (h.beats.length >= 2) bph.script = h.beats
           console.log(JSON.stringify({ event: 'feature_fired', feature: 'script_hygiene', copied: h.copied, repeats: h.repeats, filler: h.filler, beats_before: beats.length, beats_after: h.beats.length }))
@@ -18484,7 +18346,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         // only): each product fact belongs to one product. A sentence about
         // product A that says product B's fact, or mixes two products' facts,
         // is cut. The honesty check passed these: every fact was true.
-        if (isPanel && Array.isArray(bph.script)) {
+        if (Array.isArray(bph.script)) {
           const scoped = ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown; knowledge?: unknown }>).map((r) => ({
             id: String(r.id ?? ''), name: String(r.name ?? ''),
             facts: (Array.isArray(r.knowledge) ? r.knowledge : []).map((f) => String((f as { value?: unknown })?.value ?? '')).filter((v) => v.trim()),
@@ -18653,7 +18515,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         }
       }
       // Panel 13b: the worker re-runs the panel final pass after its QC and polish.
-      if (isPanel) (inventionRecheck.ledger as Record<string, unknown>).panel_final_pass = { request: String(reference_note ?? '').slice(0, 300) }
+      ;(inventionRecheck.ledger as Record<string, unknown>).panel_final_pass = { request: String(reference_note ?? '').slice(0, 300) }
       if (cleanupV1) (inventionRecheck.ledger as Record<string, unknown>).script_cleanup_v1 = true
       bpg.gate_mode = gateModeLabel(gateMeasure)
       console.log(JSON.stringify({ event: 'invention_gate_queued' }))
@@ -18712,7 +18574,9 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // line, invented pressure / customer behaviour / false cause, the "one
     // change" request carries her change, a story or fact said again. Cuts and
     // splits only (plus her own change sentence). Counts only in logs.
-    if (isPanel && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
+    // Owner, 10 Dec (rule 4): CLEAN-UP RUNS LAST. On the final path these passes run after the final writer's check (below), never before it.
+    const fwCleanLater = factsOnlyNow() && finalNow() && !!fwPlan
+    if (!fwCleanLater && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
       try {
         const bpf = blueprint as Record<string, unknown>
         const fp = panelFinalPass(bpf.script as Array<Record<string, unknown>>, panelFinalCtx())
@@ -18729,7 +18593,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // any account once on): cut a dangling last line, a fact said twice and the
     // weaker of two tellings of one story. Cuts only; hook, CTA and questions
     // never cut; at most 2 cuts and ~30% of words. Counts only in logs.
-    if (cleanupV1 && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
+    if (cleanupV1 && !fwCleanLater && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
       try {
         const bpc = blueprint as Record<string, unknown>
         const c = panelFinalCtx()
@@ -18797,6 +18661,27 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           // NEVER EMPTY: with nothing left of the script, the last valid version is the plan itself.
           if (fwWords(fin.beats) === 0 && fwPlan.beats.length) { fin = { ...fin, beats: scriptFromPlan(fwPlan) as unknown as typeof fin.beats }; fwFromPlan = true; fwFallback('empty_after_check', { plan_beats: fwPlan.beats.length }) }
           bpo.script = fin.beats
+          // ⚖️ CLEAN-UP RUNS LAST (owner, 10 Dec rule 4), for every account, and nothing refills after it: one event is told once
+          // (no cap on story repeats), a sentence said twice goes; then the panel pass and cleanup v1 (dangling line, fact said twice).
+          // A script this leaves under the bar is never shipped: the thin stop below asks or stops (rule 3).
+          try {
+            const rc = finalRepeatCleanup(bpo.script as Array<Record<string, unknown>>, fwPlan, foItems, fwProducts.map((p) => p.name))
+            if (rc.record.repeat + rc.record.story_repeat) bpo.script = rc.beats
+            bpo.final_cleanup = rc.record
+            {
+              const fp = panelFinalPass(bpo.script as Array<Record<string, unknown>>, panelFinalCtx())
+              if (Object.values(fp.cut).reduce((a, b) => a + b, 0)) bpo.script = fp.beats
+              bpo.panel_final_pass = fp.cut
+            }
+            if (cleanupV1) {
+              const c = panelFinalCtx()
+              const r = scriptCleanupV1(bpo.script as Array<Record<string, unknown>>, { products: c.products, stories: c.stories, offers: c.offers }, 3, { priorCuts: finalPassCuts(bpo.panel_final_pass) })
+              if (r.cut.dangling_last + r.cut.fact_repeat + r.cut.story_repeat) bpo.script = r.beats
+              bpo.script_cleanup_v1 = r.cut
+              bpo.script_cuts_total = r.cut.total
+            }
+            console.log(JSON.stringify({ event: 'final_cleanup_last', ...rc.record, panel: !!isPanel, cleanup_v1: !!cleanupV1 }))
+          } catch { /* a cleanup never fails a build */ }
           // Hook options: built in code from her planned beats (plus the writing call's own, under the same rules), each through the same check. No model call.
           const fwModelHooks = Array.isArray(bpo.hook_options) ? (bpo.hook_options as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim()) : []
           // Owner, 8 Dec: never a copy of the script's own first line; three kinds of hook first.
@@ -18939,18 +18824,20 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       // Owner, 8 Dec (final path): a script that does not answer the request, is under the length floor (2 words a second), leads on
       // a story one of her last 3 scripts led on, or says what her recent scripts said is not delivered while this request may still
       // ask: one question, through this same thin stop (refunded as today). Only when asking is no longer allowed is it delivered with its note.
-      const fwAsk = finalNow() && !isShadowRun ? finalAfterCheckAsk({ words: thin0.words, thin: thin.thin, offRequest: offRequest || !!fwPlan?.unanswered, floor: finalFloorWords(body.target_seconds, softwareTargetSec != null), mayAsk: finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere }), leadReused: !!fwPlan?.lead && fwLeads3.has(fwPlan.lead), repeats: scriptRepeatsRecent(bpo.script as Array<{ line?: unknown; section?: unknown }>, fwRecentLines) }) : null
+      const fwAsk = finalNow() ? finalAfterCheckAsk({ words: thin0.words, thin: thin.thin, offRequest: offRequest || !!fwPlan?.unanswered, floor: finalFloorWords(body.target_seconds, softwareTargetSec != null), mayAsk: finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere }), leadReused: !!fwPlan?.lead && fwLeads3.has(fwPlan.lead), repeats: scriptRepeatsRecent(bpo.script as Array<{ line?: unknown; section?: unknown }>, fwRecentLines) }) : null
       const fwThinQ = finalNow() && fwAsk ? finalAfterCheckQuestion(fwAsk, foReqT, fwLead ?? null, { askedKeys: fwAskedKeys, picture: fwPicture, items: foItems, productNames: ((libraryRows ?? []) as Array<{ name?: unknown }>).map((p) => String(p.name ?? '')).filter((n) => n.trim()) }) : null
       // T41 (owner): after a skip (or once asking is used up), a script that repeats one of her last 3 or does not answer the
       // request is never delivered: a stop that says plainly what is missing (refunded like every stop).
-      const fwNoAsk = finalNow() && !isShadowRun && !fwAsk ? finalNoAskStop({ mayAsk: finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere }), offRequest: offRequest || !!fwPlan?.unanswered, repeats: scriptRepeatsRecent(bpo.script as Array<{ line?: unknown; section?: unknown }>, fwRecentLines3), words: thin0.words }, reference_note) : null
+      const fwNoAsk = finalNow() && !fwAsk ? finalNoAskStop({ mayAsk: finalMayAsk({ skip: fwSkip, askedHere: fwAskedHere }), offRequest: offRequest || !!fwPlan?.unanswered, repeats: scriptRepeatsRecent(bpo.script as Array<{ line?: unknown; section?: unknown }>, fwRecentLines3), words: thin0.words }, reference_note) : null
       if (finalNow() && fwNoAsk) {
         console.log(JSON.stringify({ event: 'final_stop', where: 'after_check', reason: fwNoAsk.reason, asked: false, words: thin0.words, plan_words: fwPlan?.words ?? 0, skip: fwSkip, answered_here: fwAnsweredHere }))
         await refundOnce('facts_only_thin')
         return json(finalStopBody(finalNextSteps(foReqT, fwLead ?? (foItems.find((it) => it.id === fwPlan?.lead) ?? null), foItems, fwPlan?.words ?? 0), { reason: fwNoAsk.reason, missing: [fwNoAsk.missing] }), 409)
       }
       if (finalNow() && fwAsk) console.log(JSON.stringify({ event: 'final_after_check_ask', where: 'safety_net', reason: fwAsk, asked: !!fwThinQ, words: thin0.words, floor: finalFloorWords(body.target_seconds, softwareTargetSec != null), asked_here: fwAskedHere }))
-      if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {
+      // Owner, 10 Dec (rule 3): THIN = ASK, NOT WRITE. On the final path a script under the bar is never shipped short: it asks while
+      // asking is allowed, else it stops (refunded) with what is missing.
+      if ((thin.thin || (finalNow() && !!fwThinQ)) && (!finalNow() || !!fwThinQ || thin.words === 0 || thin.thin)) {
         const q = finalNow() ? fwThinQ : thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null
         console.log(JSON.stringify({ event: 'facts_only_thin_stop', words: thin.words, lines: thin.lines, asked: !!q }))
         const fwThinSteps = finalNow() ? finalNextSteps(foReqT, fwLead ?? (foItems.find((it) => it.id === fwPlan?.lead) ?? null), foItems, fwPlan?.words ?? 0) : []
@@ -18963,7 +18850,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           ? { code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, thin: true, error: 'One specific question first: what you have told Twin is not enough for this script yet.', questions: [{ field: q.key, kind: q.kind, question: q.question }], ...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true } : {}) }
           : finalNow() ? finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }) : thinStopBody(thinNextSteps(foReqT), true), 409)
       }
-      if (finalNow() && !isShadowRun) {
+      if (finalNow()) {
         if (thin.thin && !fwShort) { fwShort = true; fwFallback('short_after_check', { words: thin.words, plan_words: fwPlan?.words ?? 0 }) }
         if (fwShort && !fwMissing.length) fwMissing.push(`Only about ${thin.words} words of your own fit this request. Tell one real story for it, or add a fact, and it will be longer.`)
         if (fwShort) {
@@ -19027,10 +18914,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         console.log(JSON.stringify({ event: 'script_below_floor', spoken: spoken.length, floor }))
         throw new Error(`${SCRIPT_EMPTIED}: ${spoken.length} spoken lines left after the checks`)
       }
-    }
-    // A SHADOW RE-RUN STOPS HERE: nothing is saved; the runner gets the blueprint.
-    if (isShadowRun) {
-      return json({ shadow: true, component: shadowComponent, blueprint, ai_usage: currentUsage(), latency_ms: Date.now() - reqStartedAt })
     }
     {
       const won = await overlapRow()
@@ -19206,17 +19089,14 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       .insert({ user_id: user.id, event: 'blueprint_generated', time_saved_minutes: 30, props: { generation_id: gen.id, brand_voice_id: voice?.id ?? null, fidelity, tone_requested: tone, tone_applied: appliedTone, cta_sell_intent: sellIntent, real_video: !!transcript_id, links_stripped: linkRemovals.length, links_stripped_kinds: [...new Set(linkRemovals.map((r) => r.kind))], links_stripped_paths: linkRemovals.slice(0, 20).map((r) => r.path), placeholder_hooks_dropped: templated.hooksDropped, placeholder_lines: templated.linesAffected, contentless_unit: weakUnit } })
       .then(() => {}, () => {})
 
-    // RELEASE S1: a silent re-run with one shadowed component, after this response
-    // (EdgeRuntime.waitUntil). A no-op unless the registry is loaded and a component is past S0.
-    if (!isShadowRun) scheduleShadowRun({ admin: adminRw, env: Deno.env, supabaseUrl, serviceKey, account: releaseAccount, registry: releaseRegistry, body: body as Record<string, unknown>, generationId: gen?.id ?? null, liveLatencyMs: Date.now() - reqStartedAt, liveBlueprint: gen?.blueprint ?? null })
 
     // QE v2 (design 9): the answers saved for this request are linked to the script they led to.
-    if (finalNow() && !isShadowRun && (gen as { id?: unknown } | null)?.id) {
+    if (finalNow() && (gen as { id?: unknown } | null)?.id) {
       const keys = Object.keys((body.readiness_answers ?? {}) as Record<string, unknown>).filter((k) => /^mn:(?:fo|qc):/.test(k)).slice(0, 20)
       if (keys.length) await admin.from('question_asks').update({ generation_id: (gen as { id: string }).id }).eq('owner_id', user.id).in('slot_id', keys).eq('outcome', 'answered').is('generation_id', null).then(() => {}, () => {})
     }
     // QE v2 (contract 6): the final path says so on the 200 too, not only inside the blueprint.
-    return json(finalNow() && !isShadowRun ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)
+    return json(finalNow() ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)
   } catch (err) {
     // ── THE PAID SCRIPT IS SAVED BEFORE ANYTHING IS REFUNDED ─────────────────
     //

@@ -26,13 +26,12 @@ describe('item 25: which product, when there are several', () => {
       .toEqual({ kind: 'chosen', productId: 'b' })
   })
   it('the picker is not decided before the goal chip is tapped', () => {
-    // It rides along flagged `whenCommercial` while the intent is open, and the
-    // card shows it from the LIVE answers.
-    expect(BUILDING).toMatch(/intentStillOpen/)
-    expect(BUILDING).toMatch(/whenCommercial: true/)
-    expect(BUILDING).toMatch(/const visibleAsk = \(askQuestions \?\? \[\]\)\.filter\(\(q\) => !q\.whenCommercial \|\| liveCommercial\)/)
-    // and the build button requires an answer to what is visible
-    expect(BUILDING).toMatch(/disabled=\{visibleAsk\.some\(/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    // The product is picked on Create, before this screen opens; nothing here
+    // decides or hides a picker.
+    expect(BUILDING).not.toMatch(/whenCommercial: true/)
+    expect(BUILDING).not.toMatch(/mustAskWhichProduct\(\{/)
   })
   it('the writer is handed only the chosen entity\'s facts', () => {
     expect(EDGE).toMatch(/if \(!nameableEntityIds\.has\(id\)\) continue/)

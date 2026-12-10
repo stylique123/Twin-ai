@@ -250,7 +250,7 @@ describe('the edge follows the same order', () => {
   })
   it('the same-request check is final-writer only, skips panel and shadow runs, and wants a charged row', () => {
     expect(EDGE).toContain('const requestFp = finalNow() ? requestFingerprint(body as Record<string, unknown>) : null')
-    expect(EDGE).toContain('if (requestFp && !regenerateAsked && !isPanel && !isShadowRun) {')
+    expect(EDGE).toContain('if (requestFp && !regenerateAsked && !isPanel) {')
     // Scoped to the creator: another creator's script can never come back.
     const q = EDGE.slice(at("const { data: recent, error: lookupErr } = await admin"), at("event: 'same_request_replay'"))
     expect(q).toContain(".eq('user_id', user.id)")
@@ -364,7 +364,7 @@ describe('overlapping requests (a second submit while the first is still writing
       expect(before).toContain("await refundOnce('blueprint_refund_duplicate')")
       expect(before).toContain('return json(won)')
     }
-    expect(EDGE).toContain("if (!requestFp || regenerateAsked || isPanel || isShadowRun) return null")
+    expect(EDGE).toContain("if (!requestFp || regenerateAsked || isPanel) return null")
     expect(EDGE).toContain(".gte('created_at', new Date(reqStartedAt).toISOString())")
     const q = EDGE.slice(EDGE.indexOf('const overlapRow = async'), EDGE.indexOf('const won = overlapWinner('))
     expect(q).toContain(".eq('user_id', user.id)")
@@ -412,7 +412,12 @@ describe('a realistic captured body', () => {
     const call = BUILD.slice(from, BUILD.indexOf('\n        })\n', from)).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')
     expect(call).toContain('idempotency_key: key,')
     const sent = [...call.matchAll(/(?:^|[\s{(,])([a-z_]+):/gm)].map((m) => m[1])
-    const known = ['mentioned_product_id', 'reference_url', 'reference_note', 'fidelity', 'tone', 'target_seconds', 'goal', 'focus', 'outcome', 'reference_use', 'door', 'angle', 'kind', 'gist', 'offered', 'readiness_answers', 'skip_questions', 'mn_answers', 'idempotency_key', 'regenerate', 'exclude_knowledge_ids', 'use_knowledge_ids', 'excluded_by_her_ids', 'on_by_her_ids', 'transcript_id', 'selected_product_id']
+    const known = ['mentioned_product_id', 'reference_url', 'reference_note', 'fidelity', 'tone', 'target_seconds', 'goal', 'focus', 'outcome', 'reference_use', 'door', 'angle', 'kind', 'gist', 'offered', 'readiness_answers', 'skip_questions', 'mn_answers', 'idempotency_key', 'regenerate', 'exclude_knowledge_ids', 'use_knowledge_ids', 'excluded_by_her_ids', 'on_by_her_ids', 'transcript_id', 'selected_product_id',
+      // Create flow v5: fixed per build by the server's switch, not per click.
+      'angle_after_answers',
+      // Arguments to angleRequestFields (apps/web/src/lib/createFlow.ts), which
+      // emits only `angle` or `angle_after_answers`; none of them is per click.
+      'angles', 'picked', 'declined']
     for (const f of new Set(sent)) expect(known, `new field "${f}": check whether it changes per click`).toContain(f)
     expect(call).not.toMatch(/Date\.now|new Date|randomUUID|Math\.random|performance\.now/)
   })

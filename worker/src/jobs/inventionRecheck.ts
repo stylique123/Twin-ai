@@ -38,7 +38,7 @@ import { panelFinalPass } from '../generated/panelFinalPass.js'
 import { setUrlSafeSplitting } from '../generated/urlSafe.js'
 import { scriptCleanupV1, finalPassCuts } from '../generated/scriptCleanupV1.js'
 import { writerItems, styleItems, backgroundItems, traceAndCut, traceHooks, polishFactsOnly, scriptThin, finalCheck } from '../generated/factsOnly.js'
-import { checkAgainstPlan, finalScriptThin, finishScript, type BeatPlan } from '../generated/finalWriter.js'
+import { buildHooks, checkAgainstPlan, finalRepeatCleanup, finalScriptThin, finishScript, type BeatPlan } from '../generated/finalWriter.js'
 
 const PANEL_STORY_ORIGINS = new Set(['her_story', 'her_answer'])
 /** ⚖️ PANEL FINAL PASS (panel 13b, 9 Nov). Runs right after the QC, only when
@@ -94,6 +94,20 @@ export function applyScriptCleanupV1(bp: Record<string, unknown>, extra: Record<
   }
 }
 
+/** The worker's passes, in order. Owner, 10 Dec (rule 4): CLEAN-UP RUNS LAST. On the final path the final writer's check runs
+ *  first and the panel pass and cleanup v1 run after it (cuts only, nothing refills after them); off the final path, as before. */
+export function applyPasses(bp: Record<string, unknown>, extra: Record<string, unknown>, ledger: Parameters<typeof applyFactsOnly>[2], generationId: string, products: Array<{ id: string; name: string }>, target: string | null, approved: { script: unknown[]; shot_list: unknown } | null): void {
+  applyQualityController(bp, extra, ledger, products, target, generationId)
+  if (extra.final_writer === true) {
+    applyFactsOnly(bp, extra, ledger, generationId, products, target, approved)
+    applyPanelFinalPass(bp, extra, ledger, products, target, generationId)
+    applyScriptCleanupV1(bp, extra, ledger, products, generationId)
+    return
+  }
+  applyPanelFinalPass(bp, extra, ledger, products, target, generationId)
+  applyScriptCleanupV1(bp, extra, ledger, products, generationId)
+  applyFactsOnly(bp, extra, ledger, generationId, products, target, approved)
+}
 /** ⚖️ FACTS_ONLY_WRITER (default OFF). Runs last, only when the edge put
  *  `facts_only: true` on the job: the polish, the QC and the gate's refills can
  *  add a line after the edge's pass, so every sentence is traced to the facts
@@ -136,9 +150,18 @@ export function applyFactsOnly(bp: Record<string, unknown>, extra: Record<string
         if (useServer) { ck = ckS; checked = serverChecked }
         rechecked = { worker_words: thinW.words, worker_lines: thinW.lines, server_lines: approvedW.lines, used: useServer ? 'server_rechecked' : 'worker' }
       }
-      bp.script = checked
+      // Owner, 10 Dec (rule 4): the repeat and story clean-up runs after the check, with no refill after it (no cap on story repeats).
+      const rc = finalRepeatCleanup(checked as Array<Record<string, unknown>>, plan, items, products.map((p) => p.name))
+      bp.script = rc.record.repeat + rc.record.story_repeat ? rc.beats : checked
+      // Owner, 10 Dec (rule 6): the hooks go through the same fact gate here too. A hook the model rewrote is kept only if it is
+      // her planned line; the rest are rebuilt from her beats (3 to 5, each a different angle).
+      const hooksIn = Array.isArray(bp.hook_options) ? (bp.hook_options as unknown[]).filter((h): h is string => typeof h === 'string' && !!h.trim()) : []
+      const opening = (bp.script as Array<{ line?: unknown }>).map((b) => (typeof b?.line === 'string' ? b.line.trim() : '')).find((l) => l) ?? null
+      bp.hook_options = buildHooks(plan, items, hooksIn, ckOpts, { opening })
+      bp.hook_moves = (bp.hook_options as string[]).map(() => 'other')
       resyncShotListToScript(bp)
-      bp.facts_only = { ...rec(bp.facts_only), worker: { final_writer: true, final_check: ck.record, ...(rechecked ? { rechecked_server_script: rechecked } : {}) } }
+      const thinAfter = finalScriptThin(bp.script as Array<{ line?: unknown; section?: unknown }>)
+      bp.facts_only = { ...rec(bp.facts_only), worker: { final_writer: true, final_check: ck.record, cleanup: rc.record, hooks_in: hooksIn.length, hooks_out: (bp.hook_options as string[]).length, ...(thinAfter.thin ? { thin_after_cleanup: true } : {}), ...(rechecked ? { rechecked_server_script: rechecked } : {}) } }
       console.log(JSON.stringify({ event: 'final_writer_check', where: 'worker', generation_id: generationId, cut: ck.record.cut, replaced: ck.record.replaced, restored: ck.record.restored, lengthened: ck.record.lengthened, words: ck.record.words, rechecked_server_script: rechecked?.used ?? null }))
       return
     }
@@ -542,10 +565,7 @@ async function runInventionRecheckOnce(job: Job, deps: RecheckDeps): Promise<Rec
   // check_status 'unchecked' (the script was never checked-and-repaired), no retry.
   if (measureOnly && gate.record.outcome === 'measure_only' && gate.record.timed_out !== true) {
     bp.invention_gate = gate.record
-    applyQualityController(bp, extra, ledger, products, target, generationId)
-    applyPanelFinalPass(bp, extra, ledger, products, target, generationId)
-    applyScriptCleanupV1(bp, extra, ledger, products, generationId)
-    applyFactsOnly(bp, extra, ledger, generationId, products, target, approved)
+    applyPasses(bp, extra, ledger, generationId, products, target, approved)
     // FINAL_WRITER: the model gate only measures (its record is a log; it never
     // rewrites). The script's check is the final writer's own, which just ran,
     // so the script is checked.
@@ -625,10 +645,7 @@ async function runInventionRecheckOnce(job: Job, deps: RecheckDeps): Promise<Rec
     bp.check_lines_version = v2 ? TARGETED_FLAGS_V2_VERSION : targeted ? TARGETED_FLAGS_VERSION : CHECK_LINES_VERSION
     if (lines.length) console.log(JSON.stringify({ event: 'check_lines', generation_id: generationId, lines: checkLinesLog(lines) }))
   }
-  applyQualityController(bp, extra, ledger, products, target, generationId)
-  applyPanelFinalPass(bp, extra, ledger, products, target, generationId)
-  applyScriptCleanupV1(bp, extra, ledger, products, generationId)
-  applyFactsOnly(bp, extra, ledger, generationId, products, target, approved)
+  applyPasses(bp, extra, ledger, generationId, products, target, approved)
   bp.gate_progress = gateProgress('done', perf?.judge_calls ?? 0, perf?.judge_calls ?? 0, clock())
   // No progress write may land after (and clobber) the result.
   await chain

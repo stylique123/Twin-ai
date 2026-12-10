@@ -100,19 +100,17 @@ describe('the caller actually supplies the name', () => {
   // against better code. The claim — the caller supplies a name from something
   // that actually knows one — is unchanged.
   it('passes offerNameForWording into assessReadiness', () => {
-    const line = src.slice(
-      src.indexOf('offerNameForWording:'),
-      src.indexOf('\n', src.indexOf('offerNameForWording:')))
-    expect(line, 'did not find offerNameForWording').toContain('offerNameForWording:')
-    expect(line).toContain('libraryOfferName(')
-    // ⚖️ AND IT IS STILL A NAME, NEVER AN ANSWER — the negative controls above
-    // assert the verdict side; this asserts the wiring side.
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    // No client readiness call: the question wording is the server's now.
+    expect(src).not.toMatch(/offerNameForWording:/)
     expect(src).not.toMatch(/\boffer:\s*libraryOfferName\(/)
   })
 
   it('resolves it from Product Library, not from pre_script_brief alone', () => {
-    expect(src).toMatch(/function libraryOfferName\(/)
-    expect(src).toMatch(/libraryOfferName\(libraryProducts,/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    expect(src).not.toMatch(/function libraryOfferName\(/)
   })
 
   // ⚖️ AND NOT INTO `offer`. A rename that pointed the new resolver at the old

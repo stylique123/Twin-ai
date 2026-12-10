@@ -6,8 +6,9 @@ const EDGE = readFileSync(new URL('../../../../../../supabase/functions/generate
 const WORKER = readFileSync(new URL('../../../../../../worker/src/jobs/inventionRecheck.ts', import.meta.url), 'utf8')
 
 describe('FACTS_ONLY_WRITER wiring', () => {
-  it('the switch reads only the env value, through factsOnlyWriterOn, for trial accounts', () => {
-    expect(EDGE).toContain("const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn) && !writerOld())")
+  it('ONE FLOW (owner, 10 Dec): the facts-only path is on for every account, with no switch', () => {
+    expect(EDGE).toContain("const factsOnlyNow = (): boolean => true")
+    expect(EDGE).not.toContain("Deno.env.get('FACTS_ONLY_WRITER')")
   })
   it('every facts-only step on the edge sits behind factsOnlyNow()', () => {
     for (const needle of [
@@ -48,7 +49,9 @@ describe('FACTS_ONLY_WRITER wiring', () => {
   })
   it('the worker runs the trace pass last, only when the job says facts_only', () => {
     expect(WORKER).toContain("if (extra.facts_only !== true || !Array.isArray(bp.script)) return")
-    expect(WORKER.match(/applyScriptCleanupV1\(bp, extra, ledger, products, generationId\)\n\s*applyFactsOnly\(bp, extra, ledger, generationId, products, target, approved\)/g)).toHaveLength(2)
+    // Off the final path the trace pass is last; on it (owner, 10 Dec rule 4) the final check runs first and the clean-up passes after it.
+    expect(WORKER.match(/applyScriptCleanupV1\(bp, extra, ledger, products, generationId\)\n\s*applyFactsOnly\(bp, extra, ledger, generationId, products, target, approved\)/g)).toHaveLength(1)
+    expect(WORKER.match(/applyPasses\(bp, extra, ledger, generationId, products, target, approved\)/g)).toHaveLength(2)
   })
   it('Panel 14 fixes: target product, strict hook, hooks traced and the cleanup run on the edge and in the worker', () => {
     for (const src of [EDGE, WORKER]) {

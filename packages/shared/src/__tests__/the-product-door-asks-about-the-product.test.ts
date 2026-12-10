@@ -139,15 +139,11 @@ describe('the door travels, because it cannot be inferred', () => {
   })
 
   it('V2Building reads it, and a tapped product counts too', () => {
-    // ⚠️ RE-ANCHORED, AND THE HOIST IS THE POINT. This pinned the expression
-    // INLINE in the `intentQuestionsFor` call. It is now a named const, because
-    // the standing goal prefill forty lines below had to read it — while it was
-    // inline, that prefill could not tell the product objective from the generic
-    // goal question (they share the `video_goal` field) and answered both.
-    // The property is unchanged: the door is read, and a tapped product counts.
+    // (a) RE-POINTED: Create flow v5 (owner, 2026-12-09) — no intent questions on
+    // this screen; the door still decides that the objective is the goal.
     expect(BUILDING).toMatch(
       /const isProductSubject = state\.door === 'product' \|\| !!state\.selected_product_id/)
-    expect(BUILDING).toMatch(/intentQuestionsFor\(\{[\s\S]{0,200}?isProductSubject,/)
+    expect(BUILDING).toMatch(/if \(state\.objective && isProductSubject && !hasGoal\(\)\) prefill\('video_goal', state\.objective\)/)
   })
 
   it('the build screen never guesses the door from text', () => {

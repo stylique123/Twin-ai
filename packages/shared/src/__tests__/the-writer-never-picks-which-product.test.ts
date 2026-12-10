@@ -20,6 +20,7 @@ import {
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
 const BUILD = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
+const CREATE = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Create.tsx'), 'utf8')
 const P = ['prod-a', 'prod-b', 'prod-c']
 
 describe('the writer never picks which product', () => {
@@ -99,38 +100,25 @@ describe('the writer never picks which product', () => {
 
 describe('the card asks, and the answer reaches the writer', () => {
   it('the screen calls the rule rather than re-deciding it', () => {
-    expect(BUILD).toMatch(/mustAskWhichProduct\(\{/)
-    // ⚖️ THE SAME COMMERCIAL EXPRESSION the commercial block uses. A second
-    // notion of "is this a selling video" would be two answers to one question.
-    //
-    // ⚠️ THE CALL GAINED A SECOND ARGUMENT AND THE PROPERTY IS STRENGTHENED, NOT
-    // WEAKENED. `showsCommercialBlock` now also takes `{ isProductSubject }`,
-    // because on a product build the focus signal is structurally absent —
-    // `content_focus` is never asked — so three of the five product objectives
-    // asked nothing about the product. The flag is ONE definition at component
-    // scope that all four readers share, which is the same anti-drift rule this
-    // assertion exists for, so it is asserted here too.
-    // Re-pointed (item 25): the same expression now gates the picker as
-    // `productCommercialNow`, and the card re-reads it live via `liveCommercial`.
-    expect(BUILD).toMatch(
-      /const productCommercialNow = showsCommercialBlock\(answeredIntent, \{ isProductSubject \}\)/)
-    expect(BUILD).toMatch(
-      /const isProductSubject = state\.door === 'product' \|\| !!state\.selected_product_id/)
-    expect(BUILD.match(/state\.door === 'product' \|\| !!state\.selected_product_id/g)!.length)
-      .toBe(1)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    // The build screen no longer decides whether to ask which product.
+    expect(BUILD).not.toMatch(/mustAskWhichProduct\(\{/)
   })
 
   it('only OWNED, LIVE products are offered', () => {
-    // A sponsored product the creator has never used is not something this
-    // video can be "about" in the sense the writer needs.
-    expect(BUILD).toMatch(/p\.relationship === 'OWN_PRODUCT' \|\| p\.relationship === 'OWN_SERVICE'/)
-    expect(BUILD).toMatch(/p\.archivedAt === null/)
+    // (a) RE-POINTED TO CREATE: Create flow v5 (owner, 2026-12-09) — the product
+    // is picked on Create. Archived products are never listed; her own come
+    // first as "Things you sell".
+    expect(CREATE).toMatch(/r\.archivedAt === null/)
+    expect(CREATE).toMatch(/p\.relationship === 'OWN_PRODUCT' \|\| p\.relationship === 'OWN_SERVICE'/)
   })
 
   it('the question reaches the asked list, not just a variable', () => {
-    // ⚠️ A string built and interpolated nowhere is how `readMechanism`
-    // reached production. The chips must be IN `ask`.
-    expect(BUILD).toMatch(/\.\.\.productQuestion,/)
+    // (a) RE-POINTED TO CREATE: the question is the Create radiogroup, and its
+    // answer is the id the build sends as selected_product_id.
+    expect(CREATE).toMatch(/aria-label="Which one is this video about\?"/)
+    expect(BUILD).toMatch(/selected_product_id/)
   })
 
   it('the answer is sent, and only when they answered', () => {

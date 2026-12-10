@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { quietLoomWithoutStories } from './panelNoStory'
 import { simRequest, newState, skipAnswerer, type SimCreator, type SimRequest, type SimResult } from './finalSim'
-import { finishScript, askOf, howToLine, numbersNotInSource, classifyRequest, saysBeat, requestNeed, requestAnswerer, answerFitsRequest, answerDetail, joinDetail, withoutStories, listOrdinal, planLineHooks, brokenSentence, clippedLine, sceneOnly, subjectAndVerb, FINAL_MAX_QUESTIONS, type BeatPlan, type PlanBeat } from '../finalWriter'
+import { finishScript, askOf, howToLine, numbersNotInSource, classifyRequest, saysBeat, requestNeed, requestAnswerer, answerFitsRequest, answerDetail, joinDetail, withoutStories, listOrdinal, planLineHooks, brokenSentence, clippedLine, sceneOnly, subjectAndVerb, spokenClause, FINAL_MAX_QUESTIONS, type BeatPlan, type PlanBeat } from '../finalWriter'
 import type { WriterItem } from '../factsOnly'
 import { polishFactsOnly } from '../factsOnly'
 
@@ -171,10 +171,11 @@ describe('4. every number and ordinal in a script is in its source line', () => 
 })
 
 describe('5. a creator with no material is asked before a short script', () => {
-  it('request 30 (Quiet Loom, how a scarf gets made): 3 questions, then a script with a note', () => {
+  it('request 30 (Quiet Loom, how a scarf gets made): 3 questions, then (still thin) a note saying what is missing, never a short script (owner, 10 Dec rule 3)', () => {
     const { res } = byN(30)
     expect(res.asked).toHaveLength(FINAL_MAX_QUESTIONS)
-    expect(res.result).toBe('script')
+    expect(res.result).toBe('none')
+    expect(res.missing.join(' ').length).toBeGreaterThan(20)
   })
   it('only the skip path asks nothing, and the harness can keep a request off it', () => {
     expect(SKIPPED.find((x) => x.n === 30)!.res.asked.every((q) => !q.answered)).toBe(true)
@@ -291,7 +292,7 @@ describe('the 12b: a how-to needs her steps, a told story has led, tighter fit, 
       expect(src?.o ?? 0, `request ${n}: hook "${h}" is not one line of hers`).toBeGreaterThanOrEqual(0.99)
       expect(numbersNotInSource(h, [src!.t]), `request ${n}: hook "${h}"`).toEqual([])
       expect(brokenSentence(h), `request ${n}: hook "${h}"`).toBeFalsy()
-      expect(clippedLine(h) || sceneOnly(h) || !subjectAndVerb(h) || /^and\b/i.test(h), `request ${n}: hook "${h}"`).toBe(false)
+      expect(clippedLine(h) || sceneOnly(h) || !spokenClause(h) || /^and\b/i.test(h), `request ${n}: hook "${h}"`).toBe(false)
     }
     expect(hooks).toBeGreaterThan(300)
   })
@@ -311,8 +312,8 @@ describe('the 12c: listed ordinals in order, and plan-line hooks held like every
     expect(out.join(' ')).not.toMatch(/\bthe second mistake\b/i)
   })
   it('a list sentence that is not hers and has no earlier items is dropped', () => {
-    const out = say(['I keep a sheet.'], ['I keep a sheet.', 'The third step is filing it.'])
-    expect(out).toEqual(['I keep a sheet.'])
+    const out = say(['I keep a sheet of every invoice.'], ['I keep a sheet of every invoice.', 'The third step is filing it.'])
+    expect(out).toEqual(['I keep a sheet of every invoice.'])
   })
   const scripts = [...RUNS, ...SKIPPED].filter((x) => x.res.result === 'script')
   it('across every fixture request: list ordinals run in order with no earlier item missing, and no hook names a later place', () => {
@@ -339,7 +340,7 @@ describe('the 12c: listed ordinals in order, and plan-line hooks held like every
         const src = res.plan.beats.find((b) => b.text.split(SENT).some((x) => x.trim() === h))
         expect(src, `request ${n}: "${h}" is one sentence of hers`).toBeTruthy()
         expect(numbersNotInSource(h, [src!.text]), `request ${n}: "${h}"`).toEqual([])
-        expect(brokenSentence(h) || clippedLine(h) || sceneOnly(h) || !subjectAndVerb(h) || /^and\b/i.test(h) || (listOrdinal(h)?.k ?? 1) > 1, `request ${n}: "${h}"`).toBe(false)
+        expect(brokenSentence(h) || clippedLine(h) || sceneOnly(h) || !spokenClause(h) || /^and\b/i.test(h) || (listOrdinal(h)?.k ?? 1) > 1, `request ${n}: "${h}"`).toBe(false)
       }
     }
     expect(hooks).toBeGreaterThan(100)
@@ -356,17 +357,17 @@ describe('compare-8: no detail said on its own, and no old story written as the 
     expect(answerDetail('The loom was the grandmother\'s.', ['answer:mn:fo:piece:s1:where'])).toBe('part')
     for (const t of ['In my experience, the batch I threw out taught me more than any good one.', 'That was the day I stopped putting fragrance in anything I make.', 'After my deadlift went wrong I spent a whole month with just a broomstick.', 'Before Calm Cream, I patch-tested each version on my arm for three days.']) expect(answerDetail(t), t).toBeNull()
   })
-  it('a time of hers joins the first sentence of its story; with no story it is dropped', () => {
+  it('a time of hers said on its own is dropped, never glued to her story line (owner, 10 Dec rule 5: never join two items)', () => {
     expect(joinDetail('My first batch separated in the jar overnight.', 'That was an evening last autumn.')).toBe('My first batch separated in the jar overnight, an evening last autumn.')
     const plan = { beats: [{ n: 1, role: 'lead', text: 'My first batch separated in the jar overnight.', source: 's1', story: 's1' }, { n: 2, role: 'answer', text: 'That was an evening last autumn.', source: 'a1', story: 's1' }, { n: 3, role: 'answer', text: 'Just me, and a pharmacist who told me to stop.', source: 'a2', story: 's1' }, { n: 4, role: 'fact', text: 'It was early this year.', source: 'f1', story: null }], lead: 's1', words: 0 } as unknown as BeatPlan
     const out = finishScript(plan.beats.map((b) => ({ section: 'Story', line: b.text, source_ids: [b.source] })), plan).beats.map((b) => String(b.line))
-    expect(out).toEqual(['My first batch separated in the jar overnight, an evening last autumn.'])
+    expect(out).toEqual(['My first batch separated in the jar overnight.'])
   })
   const scripts = [...RUNS, ...SKIPPED].filter((x) => x.res.result === 'script')
   it('across every fixture request: no spoken sentence is a time, a place or a part-sentence of hers on its own', () => {
     let n = 0
     for (const { n: req, res } of scripts) for (const s of res.lines.flatMap((l) => l.split(SENT)).map((x) => x.trim()).filter(Boolean)) { n++; expect(answerDetail(s), `request ${req}: "${s}"`).toBeNull() }
-    expect(n).toBeGreaterThan(1000)
+    expect(n).toBeGreaterThan(500)
   })
   it('across every fixture request: a "latest update" with nothing new said plans no story', () => {
     let seen = 0

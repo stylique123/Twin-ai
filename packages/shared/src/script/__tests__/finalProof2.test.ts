@@ -94,9 +94,10 @@ describe('3. never ask a question that cannot change the outcome', () => {
     expect(g.planWords).toBeLessThan(26)
     expect(g.plan.action).toBe('ask')
     if (g.plan.action === 'ask') for (const q of g.plan.questions) expect(q.key).not.toBe('mn:fo:story:started-weaving')
+    // Owner, 10 Dec (rule 3): thin = ask, never write. Skipped and still under the bar, nothing short ships: the stop names what is missing.
     const used = finalGapStep({ ...base, askedHere: 3 })
-    expect(used.plan).toMatchObject({ action: 'write', short: true })
-    if (used.plan.action === 'write') expect(used.plan.missing?.length).toBeGreaterThan(0)
+    expect(used.plan.action).toBe('stop')
+    expect((used.plan as { missing?: string[] }).missing?.length ?? 0).toBeGreaterThan(0)
     const steps = finalNextSteps(w.fo, g.lead, w.items, g.planWords)
     expect(steps[0]!.suggestion).toContain('Your story "The first scarf took a whole winter')
     for (const s of steps) expect(s.where.path).toMatch(/^\//)

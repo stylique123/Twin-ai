@@ -35,7 +35,9 @@ import { transformSync } from 'esbuild'
 import { saveStageLabel } from '@twinai/shared'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
+// The review UI lives in ReviewTake.tsx; V2Capture owns the state it renders.
 const SRC = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Capture.tsx'), 'utf8')
+  + '\n' + readFileSync(join(REPO, 'apps/web/src/pages/v2/ReviewTake.tsx'), 'utf8')
 
 type Stage = 'uploading' | 'finishing' | null
 type Fn = (saveState: string, savePct: number) => Stage
@@ -174,7 +176,7 @@ describe('the shared vocabulary is what the screen reads', () => {
     // ⚖️ NOT AN OVERSIGHT — A DECISION. 'saved' as a label is the single word
     // "Saved"; this screen tells the creator the take survives closing the tab,
     // and the failure arm names WHICH of five causes it was.
-    expect(SRC).toMatch(/safe even if you close this tab/)
+    expect(SRC).toMatch(/safe even if you close this tab/i)
     expect(saveStageLabel('saved')).toBe('Saved')
   })
 })

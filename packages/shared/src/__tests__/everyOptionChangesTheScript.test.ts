@@ -29,8 +29,13 @@ describe('every option changes the script', () => {
     expect(intentQuestionsFor({ hasReference: false, isProductSubject: true }).map((q) => q.field)).toContain('video_goal')
   })
   it('her standing goal is still sent, and the idea answers reach the writer', () => {
+    // (a) RE-POINTED: Create flow v5 (owner, 2026-12-09) — the standing goal is
+    // prefilled (never over her own answer, never on the product door) instead
+    // of displayed as a question.
     const b = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
-    expect(b).toMatch(/!\(answersRef\.current\.video_goal \?\? ''\)\.trim\(\)\s*&& !\(askAnswers\.video_goal/)
+    expect(b).toMatch(/const hasGoal = \(\): boolean => !!\(answersRef\.current\.video_goal \?\? ''\)\.trim\(\)/)
+    expect(b).toMatch(/else if \(standingGoal && !isProductSubject && !hasGoal\(\)\) prefill\('video_goal', standingGoal, true\)/)
+    expect(b).toMatch(/goal: asOneOf\(VIDEO_GOALS, answersRef\.current\.video_goal\)/)
     expect(b).toMatch(/ideaLines\(answersRef\.current\)/)
   })
 })

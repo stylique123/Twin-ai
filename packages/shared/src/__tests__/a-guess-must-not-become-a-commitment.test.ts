@@ -48,23 +48,16 @@ describe('what the readiness gate is given', () => {
   // the server's names — the edge's own `readyOffer` chain falls through to both,
   // and a copy-paste from there is exactly how this defect would return.
   it('is the brief, never the scan\'s guess', () => {
-    const line = BUILDING.slice(
-      BUILDING.indexOf('offer:', BUILDING.indexOf('const verdict = assessReadiness({')),
-      BUILDING.indexOf('\n', BUILDING.indexOf('offer:', BUILDING.indexOf('const verdict = assessReadiness({'))))
-
-    // ⚠️ THE FIXTURE MUST BE THE RIGHT LINE, or every assertion below is
-    // vacuous — the file says `offer:` in several unrelated places.
-    expect(line, 'did not find the readiness call\u2019s offer').toContain('offer:')
-
-    // What she said, or what she chose. Both are hers.
-    expect(line).toContain('vBrief.offer')
-    expect(line).toContain('chosenName')
-
-    // ⚠️ AND NONE OF THE SCAN'S GUESSES. `profile.offer` is FORBIDDEN A BLANK by
-    // the scan prompt, so the model must produce something for everyone —
-    // passing it here made every creator "promoting".
+    // (a) RE-POINTED. Create flow v5 (owner, 2026-12-09) ended the client
+    // readiness pre-check, so the screen no longer hands a gate an offer at all;
+    // the edge runs readiness from its own brief. The property survives where the
+    // client can still break it: nothing the screen SENDS carries a scan guess.
+    expect(BUILDING).not.toMatch(/assessReadiness\(\{/)
+    const from = BUILDING.indexOf('const gen = await generateBlueprint({')
+    expect(from, 'did not find the request').toBeGreaterThan(-1)
+    const call = BUILDING.slice(from, BUILDING.indexOf('\n        })\n', from))
     for (const guess of ['profile?.offer', 'profile.offer', 'vp.offer', 'dna.product']) {
-      expect(line, `the scan's guess ${guess} reached the readiness gate`).not.toContain(guess)
+      expect(call, `the scan's guess ${guess} reached the request`).not.toContain(guess)
     }
     expect(BUILDING).not.toMatch(/offer:[^\n]*profile\?\.offer/)
   })

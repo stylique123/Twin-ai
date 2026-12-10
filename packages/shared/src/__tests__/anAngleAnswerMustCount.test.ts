@@ -30,15 +30,15 @@ describe('Q1: a typed, confirmed answer is her fact on the next plan', () => {
     expect(row?.kind).toBe('claim')
     expect(itemFromCreatorKnowledge({ ...row, id: 'x' })?.status).toBe('unconfirmed')
   })
-  it('the angle plan lets a stated, confirmed answer through', () => {
-    // #1319's angleMaterialUsable carries the same rule (stated + confirmed is hers).
-    expect(angleBlock()).toMatch(/!angleMaterialUsable\(r, it\.status\)/)
+  it('the angle plan is retired (owner, 9 Dec): only QE v2 asks, and it reads her saved answers as hers', () => {
+    expect(angleBlock()).toContain("return json({ disabled: true, retired: true, cards: [], questions: [] })")
   })
 })
 
 describe('Q2: an answered key is never asked again', () => {
-  it('answered outcomes close the key, like skips', () => {
-    expect(angleBlock()).toMatch(/skippedKeys: rows\.filter\(\(r\) => [^\n]*r\.outcome === 'answered'/)
+  it('answered outcomes close the key, like skips (the QE v2 step reads closed keys from her history)', () => {
+    expect(angleBlock()).not.toContain('skippedKeys')
+    expect(EDGE).toContain('const closedKeys = closedKeysFrom(')
   })
 })
 

@@ -71,6 +71,36 @@ const REPO = join(fileURLToPath(import.meta.url), '..', '..', '..')
 // WOULD CHANGE IT. An unregistered unreached symbol fails the build; a
 // registered one is a debt that was named. "Later" is not a reason.
 export const REGISTRY = {
+  'pilot/claimNote.ts': {
+    symbols: ['claimNote'],
+    why: 'Its one production reader was the visual pilot labelling page, removed 2026-12-10 (clean-up PR 1, one flow). Still pinned by the knownLimitations and fieldMeaningUpgrades tests. '
+      + 'Changes when the pilot CLI scripts and their tests are retired: delete it then.',
+  },
+  'pilot/claimSentence.ts': {
+    symbols: ['claimSentence'],
+    why: 'Its one production reader was the visual pilot labelling page, removed 2026-12-10 (clean-up PR 1, one flow). Still pinned by the knownLimitations and claimNote tests. '
+      + 'Changes when the pilot CLI scripts and their tests are retired: delete it then.',
+  },
+  'generationReadiness.ts': {
+    symbols: ['assessReadiness', 'isCommercialField'],
+    why: 'Client readiness pre-check ended by owner decision 2026-12-09 (PR #1435, create flow v5): the build screen no longer asks, it only pre-fills from Create. Its one production reader was that pre-check; the edge runs its own readiness. '
+      + 'Changes when the server-side V1 question removal lands (main session): delete it then, or re-register if a server path reads it.',
+  },
+  'videoIntent.ts': {
+    symbols: ['intentQuestionsFor'],
+    why: 'Client readiness pre-check ended by owner decision 2026-12-09 (PR #1435, create flow v5): the build screen no longer asks, it only pre-fills from Create. Its one production reader was that pre-check; the edge runs its own readiness. '
+      + 'Changes when the server-side V1 question removal lands (main session): delete it then, or re-register if a server path reads it.',
+  },
+  'productSelection.ts': {
+    symbols: ['mustAskWhichProduct'],
+    why: 'Client readiness pre-check ended by owner decision 2026-12-09 (PR #1435, create flow v5): the build screen no longer asks, it only pre-fills from Create. Its one production reader was that pre-check; the edge runs its own readiness. '
+      + 'Changes when the server-side V1 question removal lands (main session): delete it then, or re-register if a server path reads it.',
+  },
+  'script/namedAlternatives.ts': {
+    symbols: ['namedAlternatives'],
+    why: 'Client readiness pre-check ended by owner decision 2026-12-09 (PR #1435, create flow v5): the build screen no longer asks, it only pre-fills from Create. Its one production reader was that pre-check; the edge runs its own readiness. '
+      + 'Changes when the server-side V1 question removal lands (main session): delete it then, or re-register if a server path reads it.',
+  },
   'creator/creatorTypeRules.ts': {
     symbols: ['rulesForCreator'],
     why: 'W12.2 creator type rules as data, behind CREATOR_TYPE_RULES (default off). Only its vitest reads it. '

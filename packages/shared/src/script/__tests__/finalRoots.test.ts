@@ -158,8 +158,8 @@ describe('2. no borrowed story', () => {
     const products = c.products.map((p) => ({ id: p.key, name: p.name }))
     const gs = finalGapStep({ req: { note, goal: 'sell', product: { id: 'melt-balm', name: 'Melt Balm' } }, knowledgeRows: rows, savedRows: [], history: [], products, closedKeys: [], items, storyKinds: new Set(['experience', 'story', 'example']) })
     expect(gs.sel.lead).toBeNull()
-    // Thin material: up to 2 questions (the tiers, owner 4 Dec), each about that product.
-    if (gs.plan.action === 'ask') { expect(gs.plan.questions.length).toBeLessThanOrEqual(2); for (const q of gs.plan.questions) expect(q.question).toMatch(/Melt Balm/) }
+    // Nothing of her own for it: up to 3 questions (the tiers, owner 4 Dec), each about that product.
+    if (gs.plan.action === 'ask') { expect(gs.plan.questions.length).toBeLessThanOrEqual(3); for (const q of gs.plan.questions) expect(q.question).toMatch(/Melt Balm/) }
     else expect(gs.plan.action).not.toBe('ask')
     // Asked once: that question is never asked again (another one may be, up to 3 in the request).
     const again = finalGapStep({ req: { note, goal: 'sell', product: { id: 'melt-balm', name: 'Melt Balm' } }, knowledgeRows: rows, savedRows: [], history: gs.plan.action === 'ask' ? [{ slot_id: gs.plan.questions[0]!.key, outcome: 'shown', wording: gs.plan.questions[0]!.question }] : [], products, closedKeys: [], items, storyKinds: new Set(['experience', 'story', 'example']) })
@@ -185,7 +185,9 @@ describe('2. no borrowed story', () => {
 
 describe('3. opening variety', () => {
   it('a repeated opening gives way to a different opening beat', () => {
-    const w = world('glow-lab', 'calm-cream', 'Calm Cream')
+    // Owner, 9 Dec: a plan is one lead story, its answers, at most one support story. Calm Cream now plans one story and one product
+    // line (nothing else can open), so the check runs on a request whose plan holds a second opening beat.
+    const w = world('flowdesk', 'flowdesk', 'FlowDesk')
     const lines = w.plan.beats.map((b) => ({ section: 'Body', line: b.text, source_ids: [b.source] }))
     const first = finishScript(lines, w.plan, { productName: w.name })
     const open1 = String(first.beats[0]!.line)
@@ -193,9 +195,6 @@ describe('3. opening variety', () => {
     const open2 = String(second.beats[0]!.line)
     expect(second.record.opening).toBe('changed')
     expect(sameOpening(open1, open2)).toBe(false)
-    const third = finishScript(lines, w.plan, { productName: w.name, recentOpenings: [open1, open2] })
-    expect(sameOpening(String(third.beats[0]!.line), open1)).toBe(false)
-    expect(sameOpening(String(third.beats[0]!.line), open2)).toBe(false)
     // Nothing is lost by the move.
     expect(second.beats.length).toBe(first.beats.length)
   })

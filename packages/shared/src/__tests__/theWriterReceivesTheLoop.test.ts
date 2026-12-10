@@ -170,8 +170,9 @@ describe('plan v7.1 ramp: the question step and the voice card reach real creato
     expect(share).toBeGreaterThan(0.15)
     expect(share).toBeLessThan(0.35)
   })
-  it('the angle plan opens for the WRITER_LOOP share of real creators', () => {
-    expect(EDGE).toMatch(/const testAccount = sideDoorOpen\(\) \|\| writerLoopOn\(writerLoopFlag, false, user\.id\)\n\s+if \(!testAccount \|\| Deno\.env\.get\('ANGLES_QUESTIONS_KILL'\)/)
+  it('the angle plan is retired for everyone (owner, 9 Dec); the voice card still reaches the WRITER_LOOP share', () => {
+    expect(EDGE).toContain("return json({ disabled: true, retired: true, cards: [], questions: [] })")
+    expect(EDGE).not.toContain("Deno.env.get('ANGLES_QUESTIONS_KILL')")
     expect(EDGE).toMatch(/voiceCardOn\(trialOn, fictional, voiceCardFlag, user\.id\)/)
   })
 })
@@ -278,6 +279,7 @@ describe('panel 13 (advisor): a fictional voice listed in WRITER_LOOP_ACCOUNTS g
   })
   it('the edge passes the listed flag to the voice card at generation and on its screen', () => {
     expect(EDGE).toContain("if (!voiceCardOn(trialOn, fictional, voiceCardFlag, user.id)) return null")
-    expect(EDGE).toMatch(/voiceCardOn\(false, false, voiceCardFlag, user\.id\)/)
+    // ONE FLOW (10 Dec): the voice card screen is open to every account; VOICE_CARD_ENABLED='false' still closes it.
+    expect(EDGE).toContain("if (!testAccount || String(voiceCardFlag ?? '').trim().toLowerCase() === 'false') return json({ disabled: true })")
   })
 })

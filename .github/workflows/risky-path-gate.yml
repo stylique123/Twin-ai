@@ -85,6 +85,17 @@ jobs:
           RC=$?
           set -e
           jq -r '"\(.conclusion): \(.title)\n\(.summary)"' /tmp/verdict.json
+          # Generated mirrors (e.g. the worker copy of the shared writer) are not
+          # risky ONLY if they match their source: re-run the BASE generator's
+          # --check on the head tree. A stale or hand-edited mirror fails here.
+          if [ "$RC" -eq 0 ] && [ -n "$(node /tmp/gate.mjs --files "$FILES" --mirrors 2>/dev/null)" ]; then
+            git show "$BASE_SHA:scripts/ci/generate_shared_pilot_core.mjs" > /tmp/gen.mjs
+            if ! node /tmp/gen.mjs --check; then
+              echo "::error::A generated mirror does not match its source. Run node scripts/ci/generate_shared_pilot_core.mjs and commit."
+              exit 1
+            fi
+            echo "Generated mirror(s) match their source."
+          fi
           if [ "$RC" -ne 0 ]; then
             echo "::error::$(jq -r '.title' /tmp/verdict.json). Run staging-integration on this head, then re-run this check (or dispatch risky-path-gate with pr=$PR)."
             exit 1
@@ -133,6 +144,16 @@ jobs:
             done
             api "https://api.github.com/repos/$REPO/actions/workflows/staging-integration.yml/runs?head_sha=$HEAD_SHA&per_page=100" > /tmp/runs.json || echo '{}' > /tmp/runs.json
             node scripts/ci/risky_path_gate.mjs --files /tmp/files.txt --runs /tmp/runs.json --head "$HEAD_SHA" > /tmp/verdict.json || true
+            # Same mirror rule as the PR job: an exempt generated mirror must match
+            # its source at the head, judged with main's generator.
+            if [ -n "$(node scripts/ci/risky_path_gate.mjs --files /tmp/files.txt --mirrors)" ] && jq -e '.conclusion=="success"' /tmp/verdict.json > /dev/null; then
+              rm -rf /tmp/head && mkdir -p /tmp/head
+              git fetch -q --depth=1 origin "$HEAD_SHA"
+              git archive "$HEAD_SHA" | tar -x -C /tmp/head
+              if ! (cd /tmp/head && node "$GITHUB_WORKSPACE/scripts/ci/generate_shared_pilot_core.mjs" --check); then
+                jq '.conclusion="failure" | .title="Generated mirror does not match its source" | .summary=(.summary+"\nRun node scripts/ci/generate_shared_pilot_core.mjs and commit.")' /tmp/verdict.json > /tmp/v2.json && mv /tmp/v2.json /tmp/verdict.json
+              fi
+            fi
             echo "PR #$PR @ $HEAD_SHA:"; jq -r '"  \(.conclusion): \(.title)"' /tmp/verdict.json
             jq -n --arg sha "$HEAD_SHA" --arg url "$RUN_URL" --slurpfile v /tmp/verdict.json \
               '{name:"risky-path-gate", head_sha:$sha, status:"completed", conclusion:$v[0].conclusion, details_url:$url, output:{title:$v[0].title, summary:$v[0].summary}}' \

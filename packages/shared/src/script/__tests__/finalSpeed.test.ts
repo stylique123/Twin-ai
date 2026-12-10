@@ -108,7 +108,7 @@ describe('with no repair call: the single check alone, on raw writer output', ()
     expect(said(r)).not.toMatch(/cosmetic chemist|73 percent|founder of a clinic|Melt Balm/)
     for (const l of r.record.lines.filter((x) => x.kept)) expect(l.source !== null || ['viewer_question', 'connecting', 'cta_on_file'].includes(l.why)).toBe(true)
   })
-  it('the script is still complete: the lead story is whole and the length comes from her planned beats', () => {
+  it('the script is still complete: the lead story is whole; only her must beats come back, nothing is added to reach a length (owner, 10 Dec rule 1)', () => {
     for (const n of [5, 6, 8, 10, 16, 18]) {
       const w = world(n)
       // The worst raw draft: one invented line and nothing else.
@@ -116,11 +116,10 @@ describe('with no repair call: the single check alone, on raw writer output', ()
       const text = said(r)
       expect(text).not.toMatch(/famous editor/)
       for (const b of w.plan.beats.filter((x) => x.must)) expect(text, `request ${n}`).toContain(b.text)
-      expect(scriptThin(r.beats).thin, `request ${n}`).toBe(false)
-      // Length comes back from her planned beats (a beat that would overshoot the budget is left out).
-      expect(r.record.words, `request ${n}`).toBeGreaterThanOrEqual(Math.round(Math.min(w.plan.words, w.plan.budget.min) * 0.75))
-      // Never padded: the floor is what her planned beats hold.
-      expect(r.record.words, `request ${n}`).toBeGreaterThanOrEqual(Math.min(60, Math.round(w.plan.words * 0.9)))
+      // The budget is a ceiling only: the must beats come back whole; nothing is added to reach a word count.
+      const mustWords = w.plan.beats.filter((x) => x.must).reduce((k, b) => k + b.text.split(/\s+/).filter(Boolean).length, 0)
+      expect(r.record.words, `request ${n}`).toBeGreaterThanOrEqual(Math.round(mustWords * 0.9))
+      expect(r.record.lengthened ?? 0, `request ${n}`).toBe(0)
       const planTexts = new Set(w.plan.beats.map((b) => b.text))
       for (const l of r.record.lines.filter((x) => x.kept)) expect(planTexts.has(l.line), l.line).toBe(true)
     }

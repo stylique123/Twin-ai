@@ -23,36 +23,6 @@ import { join } from 'node:path'
 
 const SRC = readFileSync(join(import.meta.dirname, 'V2Building.tsx'), 'utf8')
 
-/** The two branches of the card's subtitle, read as source so this asserts what
- *  ships rather than what a fixture says. */
-const chipBranch = (() => {
-  const i = SRC.indexOf('askQuestions.some(isChip)\n                //')
-  const j = SRC.indexOf('</p>', i)
-  return SRC.slice(i, j)
-})()
-
-describe('the card says what it is for, not how big it is', () => {
-  it('found the branch — a refactor here would silently empty every check below', () => {
-    expect(chipBranch.length).toBeGreaterThan(200)
-    expect(chipBranch).toContain('?')
-    expect(chipBranch).toContain(':')
-  })
-
-  it('does not count the form', () => {
-    // ⚠️ ANY count of the questions. "Three taps" was wrong the day a fourth
-    // was added, and nothing would have caught it.
-    expect(chipBranch).not.toMatch(/'[^']*\b(one|two|three|four|five)\s+(taps?|questions?|things?)/i)
-  })
-
-  it('does not open the happy path with our accounting noun', () => {
-    const shipped = chipBranch.slice(chipBranch.indexOf('? '), chipBranch.indexOf(': '))
-    expect(shipped).not.toMatch(/remix/i)
-  })
-
-  it('tells her the thing that is actually true and useful', () => {
-    expect(chipBranch).toContain("'Nothing is charged until you make it.'")
-  })
-})
 
 describe('what was already right is untouched', () => {
   // ⚖️ THE BEST LINE ON THE SCREEN, AND IT STAYS VERBATIM. It explains WHY Twin

@@ -1,19 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowLeft, Copy, Check,
-  Wand2, Send, Loader2, Video, ExternalLink,
+  ArrowLeft,
+  Wand2, Loader2, Video,
   SlidersHorizontal, BadgeCheck,
-  User, Download, CalendarClock,
+  User, Download,
 } from 'lucide-react'
-
-// Phase-0 guided publishing: deep-link straight into each platform's uploader.
-// (Real one-click auto-post needs per-platform OAuth + app review — staged later.)
-const UPLOAD_URLS: Record<string, string> = {
-  tiktok: 'https://www.tiktok.com/upload',
-  youtube: 'https://studio.youtube.com/',
-  instagram: 'https://www.instagram.com/',
-}
 import { ScriptIntentAsk } from '../components/ScriptIntentAsk'
 import { FocusTeleprompter } from '../components/FocusTeleprompter'
 import { FinalNoteCard } from '../components/FinalNoteCard'
@@ -23,7 +15,7 @@ import { UsingList } from '../components/UsingList'
 import { GeneralVersionBanner } from '../components/GeneralVersionBanner'
 import { generateBlueprint } from '../lib/api'
 import { recordScriptIntent } from '../lib/api'
-import { getGeneration, markPosted, updateGenerationChoice, setGenerationApproved, createReviewLink, logEvent, signEditUrls, signTakeUrl, listPosts, getReadySourceAsset, getPendingSourceAsset, pollSourceAssetReady, getLatestEditProject, cancelEditProject, startEditorV2, newIdempotencyKey, EDIT_PROJECT_ACTIVE_STATUSES, editProducedVideo, editFinishedWithoutVideo, editCanStartAgain, getOutputBundle, resolveFinishedOutputsResult, loadCapabilities, approvalState, approvalBlockReason } from '../lib/api'
+import { getGeneration, updateGenerationChoice, setGenerationApproved, createReviewLink, signEditUrls, signTakeUrl, listPosts, getReadySourceAsset, getPendingSourceAsset, pollSourceAssetReady, getLatestEditProject, cancelEditProject, startEditorV2, newIdempotencyKey, EDIT_PROJECT_ACTIVE_STATUSES, editProducedVideo, editFinishedWithoutVideo, editCanStartAgain, getOutputBundle, resolveFinishedOutputsResult, loadCapabilities, approvalState, approvalBlockReason } from '../lib/api'
 import { explainFailure } from '../lib/api'
 import { creatorPick, defaultCapture, freeformEntry } from '../lib/api'
 import { withSelectedHook, establishDurableRecordingScriptLive } from '../lib/api'
@@ -40,7 +32,6 @@ import { CountPromise } from '../components/CountPromise'
 import { blueprintCountIssues, honestWhyItWorks, whyItWorksFromTest, type TestOutcome } from '../lib/api'
 import { DeclaredClips } from '../components/DeclaredClips'
 import { CoverButton } from '../components/CoverDialog'
-import { SchedulePostDialog } from '../components/SchedulePostDialog'
 import { readTakePointer, clearTakePointer, type SavedTake } from '../lib/savedTake'
 import WouldYouPostThis from '../components/WouldYouPostThis'
 import { DidYouFilmIt } from '../components/DidYouFilmIt'
@@ -339,7 +330,6 @@ export default function Result() {
   const [showScenes, setShowScenes] = useState(false)
   const [showSources, setShowSources] = useState(false)
   const [showWhy, setShowWhy] = useState(false)
-  const [showPublish, setShowPublish] = useState(false)
   const [focusOpen, setFocusOpen] = useState(false)
   // On-demand AI thumbnail (parity with the V2 plan): signed URL + busy/error.
   const [thumbUrl, setThumbUrl] = useState<string | null>(null)
@@ -739,11 +729,8 @@ export default function Result() {
     // and left the stored script stale whenever it was not. The effect below
     // reconciles on BOTH the tap and the load, so the order stops mattering.
   }
-  // "Schedule or post" → open step 4 and reveal the posting options.
-  const goPost = () => {
-    setStepPick(3); setShowPublish(true)
-    setTimeout(() => document.getElementById('post-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
-  }
+  // "Schedule or post" → the Post screen (the Post / MPost boards).
+  const goPost = () => { if (gen) navigate(`/post/${gen.id}`) }
 
   if (loading)
     return (
@@ -1701,14 +1688,6 @@ export default function Result() {
               )}
                     </div>
                   )}
-                  {showPublish && !approvalBlock && b.publish_plan.length > 0 && (
-                    <div className="sb-pop flex flex-col gap-4">
-                      <p className="text-[13px] text-label">Post it yourself — we open the app and copy your caption. Tap “Mark as posted” once it’s live to keep your library in sync.</p>
-                      {b.publish_plan.map((p, i) => (
-                        <PublishRow key={i} generationId={gen.id} platform={p.platform} caption={p.caption} hashtags={p.hashtags} bestTime={p.best_time} />
-                      ))}
-                    </div>
-                  )}
                 </div>
               )}
             </section>
@@ -1754,187 +1733,6 @@ export default function Result() {
         <DidYouFilmIt generationId={gen.id} generatedAt={gen.created_at ?? null} recorded={!!(gen.take_path || gen.edit_path || rawTakePath)} />
       </div>
     </main>
-  )
-}
-
-// Each platform's own published caption limit. A FACT about the platform, not a
-// recommendation about the caption — so it is stated and never turned into
-// advice about what length performs, which is a claim nobody here can back
-// (§7c's honesty line, applied to the caption box).
-//
-// A platform not in this map shows nothing rather than a guessed number: a wrong
-// limit is worse than no limit, because it would have the creator trimming a
-// caption that fits.
-const CAPTION_LIMIT: Record<string, number> = {
-  instagram: 2200,
-  tiktok: 2200,
-  youtube: 5000,
-  shorts: 5000,
-  reels: 2200,
-  linkedin: 3000,
-  x: 280,
-  twitter: 280,
-}
-
-function CaptionLength({ platform, length }: { platform: string; length: number }) {
-  const limit = CAPTION_LIMIT[platform.toLowerCase()]
-  if (limit === undefined) return null
-  const over = length > limit
-  return (
-    <p className={cn('mt-1.5 text-[12px]', over ? 'text-amber' : 'text-stone')}>
-      {length.toLocaleString()} / {limit.toLocaleString()} characters
-      {over && ' — the end will be cut off on this platform.'}
-    </p>
-  )
-}
-
-// Per-platform publish row: copy the caption and hashtags separately, then log
-// when you post it.
-function PublishRow({
-  generationId,
-  platform,
-  caption,
-  hashtags,
-  bestTime,
-}: {
-  generationId: string
-  platform: string
-  caption: string
-  hashtags: string[]
-  bestTime: string
-}) {
-  const full = `${caption}\n\n${hashtags.join(' ')}`.trim()
-  const [copied, setCopied] = useState<'all' | 'caption' | 'tags' | null>(null)
-  const [copyFailed, setCopyFailed] = useState(false)
-  const [posted, setPosted] = useState(false)
-  const [postErr, setPostErr] = useState(false)
-  const [opened, setOpened] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [scheduling, setScheduling] = useState(false)
-  const [scheduled, setScheduled] = useState(false)
-
-  // WHAT was copied, so two buttons can report separately. `null` = nothing
-  // copied just now; a shared boolean would tick both buttons at once and tell
-  // the creator their hashtags are on the clipboard when the caption is.
-  const copy = async (text: string, which: 'all' | 'caption' | 'tags' = 'all') => {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(which); setCopyFailed(false)
-      setTimeout(() => setCopied(null), 1500)
-    } catch {
-      // Clipboard is commonly blocked (incognito / Safari / permissions off).
-      // Never fail silently — tell the user to copy manually.
-      setCopyFailed(true)
-      setTimeout(() => setCopyFailed(false), 4000)
-    }
-  }
-  const logPosted = async () => {
-    setBusy(true); setPostErr(false)
-    try {
-      await markPosted({ generationId, platform, caption })
-      setPosted(true)
-      void logEvent('post_logged', { platform, generation_id: generationId })
-    } catch {
-      setPostErr(true)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const uploadUrl = UPLOAD_URLS[platform.toLowerCase()]
-  // One tap: open the platform's uploader AND copy the caption. Open first, inside
-  // the click gesture, so the popup isn't blocked after the async clipboard write.
-  const copyAndOpen = () => {
-    if (uploadUrl) window.open(uploadUrl, '_blank', 'noopener,noreferrer')
-    setOpened(true)
-    void copy(full, 'all')
-  }
-
-  return (
-    <div className="rounded-card border border-white/8 bg-white/[0.02] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <div className="text-sm font-heading capitalize text-teal">{platform}</div>
-        <span className="text-xs text-stone">best time: {bestTime}</span>
-      </div>
-      <div className="mt-1 text-cream">{caption}</div>
-      <div className="mt-1 text-xs text-stone">{hashtags.join(' ')}</div>
-      {/* The platform's own published limit, and the length of what is about to
-          be pasted into it. A CHECKABLE fact about this caption, not a rating of
-          it — over the limit means the end gets cut off, which is worth knowing
-          before rather than after posting. */}
-      <CaptionLength platform={platform} length={full.length} />
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {uploadUrl && (
-          <button onClick={copyAndOpen} className="btn-gradient py-2 text-sm capitalize">
-            <ExternalLink className="h-4 w-4" /> Open {platform} &amp; copy
-          </button>
-        )}
-        {/* Two buttons, because the platforms take two fields: Instagram
-            creators routinely put tags in the first comment, and a combined
-            copy makes them hand-delete the tags every time. */}
-        <button onClick={() => copy(caption, 'caption')} className="chip">
-          {copied === 'caption'
-            ? <><Check className="h-3.5 w-3.5 text-teal" /> Copied</>
-            : <><Copy className="h-3.5 w-3.5" /> Copy caption</>}
-        </button>
-        {hashtags.length > 0 && (
-          <button onClick={() => copy(hashtags.join(' '), 'tags')} className="chip">
-            {copied === 'tags'
-              ? <><Check className="h-3.5 w-3.5 text-teal" /> Copied</>
-              : <><Copy className="h-3.5 w-3.5" /> Copy hashtags</>}
-          </button>
-        )}
-        {/* `best time` was dead text until now: a suggestion with nothing to
-            act on, beside a button that only worked after the fact. */}
-        <button onClick={() => setScheduling(true)} className={cn('chip', scheduled && 'border-teal/50 text-teal')}>
-          {scheduled
-            ? <><Check className="h-3.5 w-3.5" /> Scheduled</>
-            : <><CalendarClock className="h-3.5 w-3.5" /> Schedule</>}
-        </button>
-        <button onClick={logPosted} disabled={busy || posted} className={cn('chip', posted && 'border-teal/50 text-teal')}>
-          {posted ? <><Check className="h-3.5 w-3.5" /> Posted</> : busy ? 'Saving…' : <><Send className="h-3.5 w-3.5" /> Mark as posted</>}
-        </button>
-      </div>
-      {copyFailed && (
-        <p className="mt-2 text-[12px] text-coral">Couldn’t copy automatically — select the caption above and copy it manually.</p>
-      )}
-      {postErr && (
-        <p className="mt-2 text-[12px] text-coral">Couldn’t log that post — tap “Mark as posted” to try again.</p>
-      )}
-      {/* Guide them back: opening the uploader is a dead-end without this. */}
-      {opened && !posted && (
-        <p className="mt-2 text-[12px] text-amber">Posted it on {platform}? Hit “Mark as posted” so your streak and library stay in sync.</p>
-      )}
-      {scheduling && (
-        <SchedulePostDialog
-          generationId={generationId}
-          platform={platform}
-          caption={full}
-          bestTime={bestTime}
-          onClose={() => setScheduling(false)}
-          onScheduled={() => {
-            setScheduling(false); setScheduled(true)
-            void logEvent('post_scheduled', { platform, generation_id: generationId })
-          }}
-        />
-      )}
-      {scheduled && (
-        <p className="mt-2 text-[12px] text-teal">
-          On your calendar. <Link to="/calendar" className="font-semibold underline-offset-2 hover:underline">See it →</Link>
-        </p>
-      )}
-      {/* Close the loop — the highest-intent moment to start the next video. */}
-      {posted && (
-        <p className="mt-2 text-[12px] text-teal">
-          Logged. <Link to="/gallery" className="font-semibold underline-offset-2 hover:underline">Remix your next one →</Link>
-        </p>
-      )}
-      {uploadUrl && (
-        <p className="mt-2 text-[12px] text-stone">
-          We copy your caption to the clipboard and open the {platform} uploader — paste it there, post, then mark it here.
-        </p>
-      )}
-    </div>
   )
 }
 

@@ -73,7 +73,10 @@ describe('2.8 / 1.3 the launch objective is concrete and closes on real options'
 
 describe('2.9 a picked product is never reported missing', () => {
   it('the gap line knows about every way she can pick one', () => {
-    expect(PAGE).toMatch(/needsProduct=\{liveCommercial && !productPicked\}/)
+    // (a) RE-POINTED: Create flow v5 (owner, 2026-12-09) removed the question
+    // screen's plan card; the plan card that remains reads the same flag.
+    expect(PAGE).toMatch(/needsProduct=\{asOneOf\(VIDEO_GOALS, answersRef\.current\.video_goal\) === 'sell' && !productPicked\}/)
+    expect(PAGE).toMatch(/const productPicked = pickedSubjectId !== null/)
   })
 })
 

@@ -26,6 +26,9 @@ import { dirname, join } from 'node:path'
 
 const SRC = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), '..', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
+// The wait markup lives in its own screen; V2Building hands it `rescuing`.
+const WAIT = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), '..', 'pages', 'v2', 'WaitMaking.tsx'), 'utf8')
 
 describe('the screen stops claiming progress once the request is gone', () => {
   it('enters the rescue state before the loop, not after it', () => {
@@ -55,10 +58,12 @@ describe('the screen stops claiming progress once the request is gone', () => {
   })
 
   it('says it is CHECKING — not building, and not that it failed', () => {
-    expect(SRC).toMatch(/Checking whether your script finished/)
+    expect(WAIT).toMatch(/Checking whether your script finished/)
     // Never a promise the server cannot keep (owner, 2026-09-28).
-    expect(SRC).not.toMatch(/land(s)? in your Library/)
-    expect(SRC).not.toMatch(/Leave anytime/)
+    for (const f of [SRC, WAIT]) {
+      expect(f).not.toMatch(/land(s)? in your Library/)
+      expect(f).not.toMatch(/Leave anytime/)
+    }
     expect(SRC).toMatch(/We're not sure if this finished\. Check your Library in a few minutes, or try again\./)
     // ⚠️ THE FAILURE SENTENCE MUST STILL WAIT FOR THE LOOP TO END. Announcing a
     // failure while a script is landing is the worst of the three outcomes: the
@@ -68,7 +73,10 @@ describe('the screen stops claiming progress once the request is gone', () => {
 
   it('hides the bar and the steps rather than freezing them on screen', () => {
     // ⚖️ A FROZEN BAR READS AS A STALL. An absent one matches what is true.
-    expect(SRC).toMatch(/rescuing \? 'hidden' : ''/)
-    expect(SRC.match(/rescuing \? 'hidden' : ''/g)?.length).toBe(2)
+    // The rescue always lands on the Making screen, and it is told it is rescuing.
+    expect(SRC).toMatch(/active === 0 && !rescuing \? \(/)
+    expect(SRC).toMatch(/rescuing=\{rescuing\}/)
+    expect(WAIT).toMatch(/rescuing \? 'hidden' : ''/)
+    expect(WAIT.match(/rescuing \? 'hidden' : ''/g)?.length).toBe(2)
   })
 })

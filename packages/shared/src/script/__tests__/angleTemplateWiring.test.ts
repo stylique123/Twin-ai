@@ -38,8 +38,8 @@ describe('angleTemplate in the question plan (ANGLE_TEMPLATES, default OFF)', ()
     const show = planQuestionsForAngle({ angle: 'show', angleNeeds: ANGLE_SPECS.show.needs, onFile: [], hasProduct: true, angleWording: { topic: TOPIC } })
     expect(show.every((q) => q.source === 'product')).toBe(true)
   })
-  it('the edge passes angleWording only when ANGLE_TEMPLATES is "on"', () => {
+  it('the edge no longer passes angleWording: the angle-plan question trial is retired (owner, 9 Dec)', () => {
     const src = readFileSync(join(__dirname, '..', '..', '..', '..', '..', 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-    expect(src).toMatch(/Deno\.env\.get\('ANGLE_TEMPLATES'\) === 'on' \? \{ angleWording:/)
+    expect(src).not.toMatch(/angleWording:/)
   })
 })

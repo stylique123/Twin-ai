@@ -88,21 +88,18 @@ const BUILD = readFileSync(
 
 describe('the remix card reads the rule', () => {
   it('drops the commercial questions when this video sells nothing', () => {
-    expect(BUILD).toMatch(/missing\.filter\(\(m\) => !isCommercialField\(m\.field\)\)/)
-    // ⚠️ THE CALL CARRIES `{ isProductSubject }` NOW. The rule it reads is
-    // unchanged for every non-product build — asserted directly in
-    // everyProductObjectiveAsksAboutTheProduct — and on a PRODUCT build the
-    // questions are deliberately no longer dropped, because "Say why I made it"
-    // is the origin story of the product and asked nothing about it on ten
-    // audited runs.
-    expect(BUILD).toMatch(/showsCommercialBlock\(answeredIntent, \{ isProductSubject \}\)/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    // No commercial question is asked by this screen at all now.
+    expect(BUILD).not.toMatch(/isCommercialField\(/)
+    expect(BUILD).not.toMatch(/ask\.push\(/)
   })
 
   it('suppresses only once the creator has actually answered', () => {
-    // ⚠️ SILENCE IS NOT "NOT COMMERCIAL". An unanswered card would otherwise
-    // hide a question from somebody who simply had not tapped yet.
-    expect(BUILD).toMatch(/const decidedCommercially = Boolean\(/)
-    expect(BUILD).toMatch(/decidedCommercially && !showsCommercialBlock/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    expect(BUILD).not.toMatch(/const decidedCommercially = Boolean\(/)
+    expect(BUILD).not.toMatch(/ask\.push\(/)
   })
 })
 

@@ -44,7 +44,7 @@ describe('the guard that was bouncing her is still there', () => {
 describe('the pick is held, not navigated on', () => {
   it('choosing a product no longer navigates', () => {
     // ⚠️⚠️ THE LOAD-BEARING ASSERTION. A `nav(` inside the chooser is the bug.
-    const chooser = CREATE.slice(CREATE.indexOf('{myProducts.map('), CREATE.indexOf('Add another product'))
+    const chooser = CREATE.slice(CREATE.indexOf('{pickable.map('), CREATE.indexOf('Add another product'))
     expect(chooser).toMatch(/setChosenProduct\(p\)/)
     expect(chooser).not.toMatch(/nav\('\/v2\/building'/)
   })

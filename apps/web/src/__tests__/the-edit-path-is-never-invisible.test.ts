@@ -19,7 +19,8 @@ import { dirname, join } from 'node:path'
 const src = (...p: string[]) =>
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', ...p), 'utf8')
 
-const CAPTURE = src('pages', 'v2', 'V2Capture.tsx')
+// The review UI lives in ReviewTake.tsx; V2Capture owns the state it renders.
+const CAPTURE = src('pages', 'v2', 'V2Capture.tsx') + '\n' + src('pages', 'v2', 'ReviewTake.tsx')
 const RESULT = src('pages', 'Result.tsx')
 
 /** Code lines only. A guard that greps source text must tell a mention from a

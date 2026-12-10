@@ -139,11 +139,9 @@ export * from './sessionEvents'
 export * from './questionRegistry'
 export * from './pilot/claimSentence'
 export * from './pilot/claimNote'
-export * from './pilot/nextUnanswered'
 export * from './pilot/cutOrder'
 export * from './pilot/knownLimitations'
 export * from './pilot/fieldMeaningUpgrades'
-export * from './pilot/callFailure'
 export * from './gate/talkingHeadFit'
 // ⚖️ THE ACCOUNT HALF'S MISSING READER. The worker writes four columns onto the
 // voice on every sample and apps/web imported `messageForOwnAccount` NOWHERE —

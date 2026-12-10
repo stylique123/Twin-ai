@@ -28,11 +28,10 @@ const Brands = lazy(() => import('./pages/Brands'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Billing = lazy(() => import('./pages/Billing'))
 const Metrics = lazy(() => import('./pages/Metrics'))
-const PilotVisualReview = lazy(() => import('./pages/PilotVisualReview'))
-const PilotVisualStart = lazy(() => import('./pages/PilotVisualStart'))
 const OwnerConsole = lazy(() => import('./pages/OwnerConsole'))
-const WatchedSession = lazy(() => import('./pages/WatchedSession'))
 const Calendar = lazy(() => import('./pages/Calendar'))
+const Post = lazy(() => import('./pages/Post'))
+const Results = lazy(() => import('./pages/Results'))
 const ClientReport = lazy(() => import('./pages/ClientReport'))
 const ReviewApproval = lazy(() => import('./pages/ReviewApproval'))
 const JoinWorkspace = lazy(() => import('./pages/JoinWorkspace'))
@@ -199,6 +198,7 @@ export default function App() {
     location.pathname.startsWith('/brain') ||
     location.pathname.startsWith('/record') ||
     location.pathname.startsWith('/result') ||
+    location.pathname.startsWith('/post/') ||
     location.pathname.startsWith('/billing') ||
     location.pathname.startsWith('/settings') ||
     // ⚠️ THE OWNER'S OWN LABELLING PAGE HAD THE BLACK-SCREEN BUG. /internal/*
@@ -277,11 +277,17 @@ export default function App() {
               the project rests in `awaiting_review` until they submit. */}
           <Route
             path="/edit/:projectId/review"
-            element={<Protected><AppShell><Page><V2EditReview /></Page></AppShell></Protected>}
+            element={<Protected><AppShell mobileChrome={false}><Page><V2EditReview /></Page></AppShell></Protected>}
           />
           <Route
             path="/result/:id"
             element={<Protected><AppShell><Page><Result /></Page></AppShell></Protected>}
+          />
+          {/* Post board: "Schedule or post →" on the script screen opens it. Its
+              own header and stepper, so no app sidebar (like the board). */}
+          <Route
+            path="/post/:id"
+            element={<Protected><Page><Post /></Page></Protected>}
           />
           {/* The live recorder is the SAME scene-by-scene flow as mobile + the V2
               route (full-screen on phone, in the dashboard shell on desktop).
@@ -314,6 +320,12 @@ export default function App() {
             path="/calendar"
             element={<Protected><AppShell><Page><Calendar /></Page></AppShell></Protected>}
           />
+          {/* One posted video's numbers (Results / MResults boards). Entered from
+              a posted Calendar row; /result (singular) is the script screen. */}
+          <Route
+            path="/results/:postId"
+            element={<Protected><AppShell><Page><Results /></Page></AppShell></Protected>}
+          />
           <Route
             path="/settings"
             element={<Protected><AppShell><Page><Settings /></Page></AppShell></Protected>}
@@ -334,27 +346,13 @@ export default function App() {
             path="/internal/owner"
             element={<Protected><AppShell><Page><OwnerConsole /></Page></AppShell></Protected>}
           />
-          {/* Starting a pilot. Protected is convenience -- pilot-start
-              re-checks platform_admins with the service role and refuses
-              everything else it is handed, and THAT is the boundary. */}
-          <Route
-            path="/internal/review/visual/start"
-            element={<Protected><AppShell><Page><PilotVisualStart /></Page></AppShell></Protected>}
-          />
-          {/* D1's observer page. Protected is convenience — watched-session
-              re-checks platform_admins with the service role AND that the
-              observer owns the session, and those are the real boundary. */}
-          <Route
-            path="/internal/watch"
-            element={<Protected><AppShell><Page><WatchedSession /></Page></AppShell></Protected>}
-          />
-          {/* The visual pilot's labelling page. Protected is convenience -- the
-              pilot-review edge function re-checks platform_admins with the
-              service role, and that check is the actual boundary. */}
-          <Route
-            path="/internal/review/visual/:pilotRunId"
-            element={<Protected><AppShell><Page><PilotVisualReview /></Page></AppShell></Protected>}
-          />
+          {/* Switched off 10 Dec (clean-up PR 1): the visual pilot pages
+              (/internal/review/visual/start, /internal/review/visual/:pilotRunId)
+              and the watched-session page (/internal/watch). Last pilot use
+              24 Aug, watched sessions never used, 0 views in 90 days. The page
+              files and edge functions stay for now; they are deleted in a later
+              PR once production shows nothing needed them. Revert = re-add the
+              three routes. These paths now fall through to "*" (home). */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AnimatePresence>

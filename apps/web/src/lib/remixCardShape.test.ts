@@ -33,38 +33,25 @@ describe('one renderer, two columns', () => {
   })
 
   it('splits on the existing chip distinction, not a new parallel flag', () => {
-    // ⚖️ A second notion of "which block is this" is a field that can disagree
-    // with the renderer. `isChip` already means "fixed-enum decision".
-    // Re-pointed: the split now reads `visibleAsk` (askQuestions minus a picker hidden until the video is commercial, item 25).
-    // Re-pointed: the objective's question is now its own step, so outside that
-    // step `commercial` also excludes `claims` when the split applies.
-    expect(SRC).toMatch(/const decisions = onAnswerStep \? \[\] : visibleAsk\.filter\(isChip\)/)
-    // Menu redesign: Idea mode's content questions render with the decisions, never as commercial.
-    expect(SRC).toMatch(/: visibleAsk\.filter\(\(q\) => !isChip\(q\) && !q\.idea && !\(objectiveInline && q\.field === 'claims'\)(?: && !\(pickedSubjectName && q\.field === 'offer'\))?\)/)
+    // Create flow v5: the split-step flags (onAnswerStep, askStep) are gone.
+    expect(SRC).toMatch(/const decisions = visibleAsk\.filter\(isChip\)/)
+    expect(SRC).not.toMatch(/onAnswerStep|splitObjectiveStep|askStep/)
+    expect(SRC).toMatch(/const commercial = visibleAsk\.filter\(\(q\) => !isChip\(q\) && !q\.idea && !\(objectiveInline && q\.field === 'claims'\)(?: && !\(pickedSubjectName && q\.field === 'offer'\))?\)/)
   })
 })
 
 describe('what the creator sees', () => {
-  it('widens to two columns only when there are two blocks to show', () => {
-    // ⚠️ EVERY OTHER STATE OF THIS SCREEN IS A NARROW COLUMN — building, refused,
-    // errored — and widening it unconditionally would stretch all of them.
-    expect(SRC).toMatch(/const hasTwoBlocks = decisions\.length > 0 && commercial\.length > 0/)
-    expect(SRC).toMatch(/hasTwoBlocks && 'lg:max-w-3xl'/)
-    expect(SRC).toMatch(/hasTwoBlocks && 'lg:grid lg:grid-cols-2 lg:gap-8'/)
-  })
-
-  it('says the offer questions are optional where they are read', () => {
-    // ⚖️ THE BUTTON ALREADY DOES NOT WAIT FOR THEM, and these boxes fire from an
-    // INFERRED offer — so a creator who cannot answer one must be able to see
-    // that without discovering it by clicking.
-    expect(SRC).toMatch(/About what you sell/)
-    expect(SRC).toMatch(/— optional/)
+  it('is one column of questions with equal buttons (create flow v5)', () => {
+    // Owner, 2026-12-09: Write it, Skip and Start over are the same width on
+    // phone and laptop; the two-column split went with the pre-check's chips.
+    expect(SRC).not.toMatch(/hasTwoBlocks/)
+    const actions = SRC.slice(SRC.indexOf('data-testid="qe-actions"'), SRC.indexOf('data-testid="qe-actions"') + 2600)
+    expect(actions.match(/min-h-11 w-full/g)?.length).toBe(3)
   })
 
   it('names the button after what it produces', () => {
     // ⚠️ "Build my video plan" described an artefact from an earlier product.
-    // What the creator gets is their version of the reference.
-    expect(SRC).toMatch(/Create my version/)
+    expect(SRC).toMatch(/>\s*Write it\s*</)
     expect(SRC).not.toMatch(/>\s*Build my video plan/)
   })
 })

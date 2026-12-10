@@ -98,20 +98,24 @@ const BUILDING = readFileSync(
  */
 describe('the question is asked, and the answer reaches the writer', () => {
   it('offers the question only when she named both', () => {
-    expect(BUILDING).toMatch(/const torn = namedAlternatives\(state\.reference_note\)/)
-    expect(BUILDING).toMatch(/torn && !\(answersRef\.current\[IDEA_FOCUS_FIELD\]/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    expect(BUILDING).not.toMatch(/const torn = namedAlternatives\(/)
   })
 
   // ⚖️ HER WORDS AS THE LABELS. A paraphrase would be a second name for one
   // thing — the rule the product picker already states for its own options.
   it('labels the options with her own words, not a summary', () => {
-    expect(BUILDING).toMatch(/value: torn\.options\[0\], label: torn\.options\[0\]/)
-    expect(BUILDING).toMatch(/value: torn\.options\[1\], label: torn\.options\[1\]/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    expect(BUILDING).not.toMatch(/torn\.options/)
   })
 
   // ⚖️ A PARAGRAPH HOLDING TWO VIDEOS CAN LEGITIMATELY BE ONE VIDEO ABOUT BOTH.
   it('always offers keeping both', () => {
-    expect(BUILDING).toMatch(/IDEA_FOCUS_ALL, label: 'All of it'/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    expect(BUILDING).not.toMatch(/IDEA_FOCUS_ALL, label: 'All of it'/)
   })
 
   it('reaches the request, and the paragraph survives whole', () => {
