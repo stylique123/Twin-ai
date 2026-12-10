@@ -3,7 +3,8 @@
 # staging project or production; nothing is shared between runs, so runs
 # need no queue and leave nothing behind.
 #
-# Step 1 (this version): prove all migrations build a fresh database.
+# Suites: (1) all migrations build; (2) core loop: questions -> direction ->
+# write, charged once, on a real (non-test) creator, with the real writer.
 name: full-loop-check
 
 on:
@@ -28,7 +29,7 @@ jobs:
         run: |
           set -o pipefail
           start=$(date +%s)
-          supabase start -x studio,imgproxy,inbucket,vector,logflare,supavisor,realtime,postgres-meta,edge-runtime 2>&1 | tee /tmp/start.log
+          supabase start -x studio,imgproxy,inbucket,vector,logflare,supavisor,realtime,postgres-meta 2>&1 | tee /tmp/start.log
           echo "started in $(( $(date +%s) - start )) s"
       - name: Report what was built
         if: always()
@@ -37,3 +38,32 @@ jobs:
           psql "$DB" -At -c "select count(*) from supabase_migrations.schema_migrations" | sed 's/^/migrations recorded: /' || true
           psql "$DB" -At -c "select count(*) from pg_tables where schemaname='public'" | sed 's/^/public tables: /' || true
           grep -nE "ERROR|error:|failed" /tmp/start.log | head -40 || true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Serve every edge function on the throwaway backend
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          supabase status -o env > /tmp/local.env
+          {
+            echo "GEMINI_API_KEY=$GEMINI_API_KEY"
+            echo "FINAL_WRITER=all"
+          } > /tmp/fn.env
+          nohup supabase functions serve --env-file /tmp/fn.env > /tmp/functions.log 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS http://127.0.0.1:54321/functions/v1/generate-blueprint || true)
+            [ "$code" != "000" ] && [ "$code" != "502" ] && [ "$code" != "503" ] && { echo "functions up ($code) after ${i}x2 s"; break; }
+            sleep 2
+          done
+      - name: Suite 2 - core loop (questions, direction, write, charged once)
+        run: |
+          set -a; . /tmp/local.env; set +a
+          SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+            node scripts/full-loop/coreLoop.mjs
+      - name: Edge function log (on failure)
+        if: failure()
+        run: tail -200 /tmp/functions.log || true
