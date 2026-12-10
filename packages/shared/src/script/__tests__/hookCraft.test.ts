@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildBeatPlan, widenPlan, spokenCta } from '../finalWriter'
+import { buildBeatPlan, widenPlan, spokenCta, checkAgainstPlan } from '../finalWriter'
 import type { WriterItem } from '../factsOnly'
 import {
   hookMovesFor, hookPasses, retellsLater, pickHook, gateHooks, seededOrder, hookWriterPrompt, hookJudgePrompt,
@@ -183,6 +183,18 @@ describe('openAndClose: the one call site', () => {
     expect(r.beats.slice(-2).map((b) => b.line)).toEqual(['The batch I threw out taught me more than any good one.', 'If you want one, Calm Cream is at the link in my bio.'])
     expect(r.beats.slice(-2).map((b) => b.section)).toEqual(['Point', 'CTA'])
     expect(r.beats[r.beats.length - 1]!.source_ids).toEqual(['offer:calm'])
+  })
+  it('every installed line survives the re-check the worker runs on the saved plan', async () => {
+    for (const hooks of [true, false]) {
+      const r = await openAndClose({ beats, plan, items, ckOpts: ck, note, goal: 'sell', ctaSpoken, seed: 1, hooks, call: fake((l) => l.map((x) => (/taught me/.test(x) ? 9 : 4))) })
+      const re = checkAgainstPlan(r.beats as Array<Record<string, unknown>>, plan, items, ck)
+      const kept = re.record.lines.filter((l) => l.kept).map((l) => l.line)
+      // Her call to action comes back as written on file (the finish says it again, as it does for the writer's own CTA line); every other installed line is kept as is.
+      for (const b of r.beats) {
+        if (b.section === 'CTA') { expect(kept).toContain('Calm Cream, link in bio'); continue }
+        expect(kept).toContain(b.line)
+      }
+    }
   })
   it('changes nothing when the judges prefer the writer\'s own lines or a call fails', async () => {
     const r = await openAndClose({ beats, plan, items, ckOpts: ck, note, goal: 'sell', ctaSpoken, seed: 1, call: fake((l) => l.map((x) => (/taught me/.test(x) ? 2 : 8))) })
