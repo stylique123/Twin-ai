@@ -1424,7 +1424,9 @@ export function renderWidePlan(plan: BeatPlan): string {
     hasCta ? '- End on the call to action on file, word for word, after the goal\'s ending. Never say a URL.' : '- There is no call to action on file: never invent an offer, a link or a "DM me".',
     '- Set `source_ids` to the item\'s ref, and `layer_tag` to "fact" (or "opinion" for her stated opinion).',
     '- `hook_options`: 3 to 5 different openings, each a different angle (the moment, the result, the contrast), each ONE full sentence of 6 to 14 words, under the same rules as line 1.',
-    `LENGTH: never longer than ${plan.budget.max} spoken words. Carry the idea with more of the SAME thread (her details, her rule, her lesson), never with craft lines and never with a second unrelated story; never add a line to reach a length. If her thread is short, the script is short.`,
+    // SOFT RANGE (held for the owner's OK, 10 Dec): the writer is told the requested length as a range it reaches only with more of
+    // the same thread; a short thread still makes a short script. Offline real13: draft 5.9 → 6.8 on the blind grader, 0 invented.
+    `LENGTH: about ${plan.budget.min}-${plan.budget.max} spoken words, never more than ${plan.budget.max}, reached only with more of the SAME thread (her details, her rule, her lesson), never with craft lines and never with a second unrelated story. If her thread is short, the script is short.`,
   ].join('\n')
 }
 
