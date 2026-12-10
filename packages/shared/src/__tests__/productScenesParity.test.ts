@@ -61,10 +61,16 @@ describe('the blueprint actually calls it', () => {
   // ⚠️ A DECISION LAYER NOTHING CALLS IS THE STATE THIS REPO KEEPS
   // REDISCOVERING — questionRegistry, entityStatus, mayGenerateClaims. This
   // guard exists so productScenes does not join them.
-  it('imports and uses the guidance', () => {
-    expect(BP).toMatch(/from '\.\.\/_shared\/productScenes\.ts'/)
-    expect(BP).toMatch(/productSceneGuidance\(/)
-    expect(BP).toMatch(/productSceneDirection\(/)
+  // ⚖️ REPLACED, NOT DROPPED (owner 10 Dec): the blueprint's showing beats now
+  // come from ONE table, productShots.ts, before writing (the brief) and after
+  // (the check). A second source of showing rules in the prompt is how the
+  // writer was told "show it" and "do not" at once.
+  it('imports and uses the one show playbook, and no longer the old guidance', () => {
+    expect(BP).toMatch(/from '\.\.\/_shared\/productShots\.ts'/)
+    expect(BP).toMatch(/productShotBrief\(/)
+    expect(BP).toMatch(/applyProductShots\(/)
+    expect(BP).not.toMatch(/productSceneGuidance\(/)
+    expect(BP).not.toMatch(/ensureProductShown\(/)
   })
 
   // ⚖️ THE OLD ONE-LINE PERMISSION MUST BE GONE, not merely supplemented. Two
