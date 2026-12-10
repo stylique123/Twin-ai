@@ -36,6 +36,7 @@ export function parseBlind(md) {
     const head = lines[1] ?? ''
     const goal = /\*\*Goal:\*\*\s*([^·]*)/.exec(head)?.[1]?.trim() ?? ''
     const req = /\*\*Request:\*\*\s*(.*)$/.exec(head)?.[1]?.trim() ?? ''
+    const secs = /\*\*Length:\*\*\s*([^·]*)/.exec(head)?.[1]?.trim().replace(/s$/, '') || null
     const body = []
     let hooks = []
     for (const l of lines.slice(2)) {
@@ -44,13 +45,13 @@ export function parseBlind(md) {
     }
     if (!body.length) continue
     const script = body.map((l, i) => (/^\d+\.\s/.test(l) ? l : `${i + 1}. ${l}`)).join('\n')
-    out.push({ id, goal, req, script, hooks })
+    out.push({ id, goal, req, secs, script, hooks })
   }
   return out
 }
 
 async function gradeOnce(s, model, key) {
-  const body = `GOAL: ${s.goal}\nREQUEST: ${s.req}\nTARGET LENGTH: ${s.secs ?? '?'} seconds\n\nSCRIPT (numbered spoken lines):\n${s.script}\n\nHOOK OPTIONS OFFERED: ${(s.hooks ?? []).join(' | ')}`
+  const body = `GOAL: ${s.goal}\nREQUEST: ${s.req}\nTARGET LENGTH: ${s.secs === 'same' ? 'same as the reference video' : `${s.secs ?? '?'} seconds`}\n\nSCRIPT (numbered spoken lines):\n${s.script}\n\nHOOK OPTIONS OFFERED: ${(s.hooks ?? []).join(' | ')}`
   for (let a = 0; a < 4; a++) {
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
