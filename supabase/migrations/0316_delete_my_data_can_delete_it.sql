@@ -294,3 +294,48 @@ exception when others then
   return jsonb_build_object('failed', sqlstate, 'detail', left(sqlerrm, 300));
 end $$;
 revoke all on function public.process_data_deletion(uuid) from public, anon, authenticated;
+
+-- ── THE 30-DAY PROMISE NEEDS SOMETHING THAT RUNS (owner, 10 Dec) ──────────
+-- The notice says a request is done within 30 days. Nothing ran
+-- process_data_deletion by itself, so every request waited for a person.
+-- Once a day, every pending request is processed. A failed one keeps its
+-- reason and shows up in data_deletion_overdue() for the daily loop report.
+create or replace function public.process_pending_data_deletions(p_limit int default 50)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare r record; res jsonb; n_done int := 0; n_failed int := 0;
+begin
+  if to_regclass('public.data_deletion_requests') is null then
+    return jsonb_build_object('skipped', 'no data_deletion_requests table (0296 not applied)');
+  end if;
+  for r in select id from public.data_deletion_requests where status = 'pending' order by requested_at limit greatest(p_limit, 1) loop
+    res := public.process_data_deletion(r.id);
+    if res ? 'failed' then n_failed := n_failed + 1; else n_done := n_done + 1; end if;
+  end loop;
+  return jsonb_build_object('done', n_done, 'failed', n_failed);
+end $$;
+revoke all on function public.process_pending_data_deletions(int) from public, anon, authenticated;
+
+-- What the daily loop report alerts on: a request still pending after 7 days
+-- (the daily job should have taken it the next morning) or one that failed.
+create or replace function public.data_deletion_overdue()
+returns table (request_id uuid, status text, requested_at timestamptz, days_waiting int, failure text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  -- plpgsql, not sql: staging has no data_deletion_requests (0296 is not applied there).
+  if to_regclass('public.data_deletion_requests') is null then return; end if;
+  return query
+  select d.id, d.status, d.requested_at, (extract(epoch from now() - d.requested_at) / 86400)::int, d.failure
+    from public.data_deletion_requests d
+   where (d.status = 'pending' and d.requested_at < now() - interval '7 days') or d.status = 'failed'
+   order by d.requested_at;
+end $$;
+revoke all on function public.data_deletion_overdue() from public, anon, authenticated;
+
+do $outer$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'twinai-process-data-deletions';
+    perform cron.schedule('twinai-process-data-deletions', '17 2 * * *', $c$select public.process_pending_data_deletions(50)$c$);
+  end if;
+end
+$outer$;
