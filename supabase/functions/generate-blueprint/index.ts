@@ -17846,25 +17846,24 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           if (fwWords(fin.beats) === 0 && fwPlan.beats.length) { fin = { ...fin, beats: scriptFromPlan(fwPlan) as unknown as typeof fin.beats }; fwFromPlan = true; fwFallback('empty_after_check', { plan_beats: fwPlan.beats.length }) }
           bpo.script = fin.beats
           // ⚖️ CLEAN-UP RUNS LAST (owner, 10 Dec rule 4), for every account, and nothing refills after it: one event is told once
-          // (no cap on story repeats), a sentence said twice goes; then the panel pass and cleanup v1 (dangling line, fact said twice).
+          // (no cap on story repeats), a sentence said twice goes; then the panel pass for everything that is NOT a repeat
+          // (filler, pressure, unbacked result, wrong-product story, false cause, broken link).
+          // ONE REPEAT CHECK (clean-up step D): finalRepeatCleanup is the only repeat check here. Replayed on 296 saved
+          // drafts, the panel pass's repeat cuts and cleanup v1 (story_repeat only; 0 dangling lines) fired on 9 scripts,
+          // and 6 of those 9 cut a needed line (the scene of the story, its cause, the product's intro).
           // A script this leaves under the bar is never shipped: the thin stop below asks or stops (rule 3).
           try {
             const rc = finalRepeatCleanup(bpo.script as Array<Record<string, unknown>>, fwPlan, foItems, fwProducts.map((p) => p.name))
             if (rc.record.repeat + rc.record.story_repeat) bpo.script = rc.beats
             bpo.final_cleanup = rc.record
             {
-              const fp = panelFinalPass(bpo.script as Array<Record<string, unknown>>, panelFinalCtx())
+              const fp = panelFinalPass(bpo.script as Array<Record<string, unknown>>, panelFinalCtx(), 3, { repeats: false })
               if (Object.values(fp.cut).reduce((a, b) => a + b, 0)) bpo.script = fp.beats
               bpo.panel_final_pass = fp.cut
+              // The worker's later pass reads the running cut total so its cap holds across both.
+              bpo.script_cuts_total = finalPassCuts(fp.cut)
             }
-            {
-              const c = panelFinalCtx()
-              const r = scriptCleanupV1(bpo.script as Array<Record<string, unknown>>, { products: c.products, stories: c.stories, offers: c.offers }, 3, { priorCuts: finalPassCuts(bpo.panel_final_pass) })
-              if (r.cut.dangling_last + r.cut.fact_repeat + r.cut.story_repeat) bpo.script = r.beats
-              bpo.script_cleanup_v1 = r.cut
-              bpo.script_cuts_total = r.cut.total
-            }
-            console.log(JSON.stringify({ event: 'final_cleanup_last', ...rc.record, panel: !!isPanel, cleanup_v1: true }))
+            console.log(JSON.stringify({ event: 'final_cleanup_last', ...rc.record, panel: !!isPanel, cleanup_v1: false }))
           } catch { /* a cleanup never fails a build */ }
           // Hook options: built in code from her planned beats (plus the writing call's own, under the same rules), each through the same check. No model call.
           const fwModelHooks = Array.isArray(bpo.hook_options) ? (bpo.hook_options as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim()) : []

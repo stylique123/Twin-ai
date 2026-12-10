@@ -155,6 +155,16 @@ describe('7. repeat check', () => {
     expect(r.cut.fact_repeat).toBe(2)
     expect(text(r.beats)).toMatch(/link in bio/)
   })
+  it('clean-up step D: with repeats off (final path, finalRepeatCleanup ran first) no repeat is cut here', () => {
+    const r1 = panelFinalPass(beats('His arm fell off. Mid-joke.', 'The first time we played live, Sprocket\'s arm fell off mid-joke.', 'The crowd laughed harder at that than at anything I wrote.', 'And when that arm fell off, the room was ours.', 'Tickets at https://example.com/pip-live'),
+      { request: 'the worst thing that went wrong live on air', material: pipStories.join(' '), stories: pipStories, products: [] }, 3, { repeats: false })
+    expect(r1.cut.story_repeat).toBe(0)
+    expect(r1.beats.length).toBe(5)
+    const scarf = { id: 'scarf', name: 'Harbor Fog Scarf', facts: ['Hand-woven from undyed wool', 'About 180 cm long and 30 cm wide'] }
+    const r2 = panelFinalPass(beats('The Harbor Fog Scarf is hand-woven from undyed wool.', 'It is about 180 cm long and 30 cm wide.', 'Undyed wool, hand-woven, nothing added.', 'It measures 180 by 30 cm.', 'Harbor Fog Scarf, link in bio.'),
+      { request: 'Harbor Fog Scarf', material: scarf.facts.join(' '), stories: [], products: [scarf], subjectId: 'scarf' }, 3, { repeats: false })
+    expect(r2.cut.fact_repeat).toBe(0)
+  })
 })
 
 describe('CTA protection (review of #1356)', () => {

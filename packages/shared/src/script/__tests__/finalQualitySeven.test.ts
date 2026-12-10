@@ -63,3 +63,11 @@ describe('the niche playbook reaches the writer (structure only)', () => {
     expect(renderWidePlan({ ...plan, playbook: playbookLines(pb) })).toMatch(/TOP VIDEOS IN HER NICHE ARE BUILT/)
   })
 })
+
+describe('one repeat check (clean-up step D)', () => {
+  it('a sentence that opens with an earlier one\'s first 6 words is a repeat; a shorter shared start is not', async () => {
+    const { sameFirstWords: sameOpening } = await import('../finalWriter.js')
+    expect(sameOpening('Three summers ago at my kitchen table, Noor tried it.', 'Three summers ago at my kitchen table, my friend Noor tried a cream.')).toBe(true)
+    expect(sameOpening('I made the first jar.', 'I made the first jar of balm in winter.')).toBe(false)
+  })
+})

@@ -2828,6 +2828,12 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
  * The first spoken sentence (the hook line), the call to action and a question are never cut.
  */
 export interface FinalCleanupRecord { repeat: number; story_repeat: number }
+/** A sentence that opens with an earlier sentence's first 6 or more words is a near-copy of it (clean-up step D: 3 of 296 replayed scripts). */
+export function sameFirstWords(a: string, b: string): boolean {
+  const w = (t: string) => t.toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]+/g) ?? []
+  const x = w(a), y = w(b)
+  return x.length >= 6 && y.length >= 6 && x.slice(0, 6).join(' ') === y.slice(0, 6).join(' ')
+}
 export function finalRepeatCleanup<B extends { section?: unknown; line?: unknown; source_ids?: unknown }>(beats: readonly B[], plan: BeatPlan, items: readonly WriterItem[] = [], productNames: readonly string[] = []): { beats: B[]; record: FinalCleanupRecord } {
   const rec: FinalCleanupRecord = { repeat: 0, story_repeat: 0 }
   const storyOfSource = new Map<string, string>()
@@ -2846,7 +2852,7 @@ export function finalRepeatCleanup<B extends { section?: unknown; line?: unknown
     const keep: string[] = []
     for (const sn of sents) {
       if (first || isCta || /\?\s*$/.test(sn)) { first = false; keep.push(sn); kept.push({ text: sn, story }); continue }
-      if (kept.some((k) => nearDuplicate(k.text, sn) || repeatsMeaning(sn, k.text, productNames))) { rec.repeat++; continue }
+      if (kept.some((k) => nearDuplicate(k.text, sn) || sameFirstWords(k.text, sn) || repeatsMeaning(sn, k.text, productNames))) { rec.repeat++; continue }
       if (story && PAST_EVENT.test(sn) && kept.some((k) => k.story && k.story !== story && sameEvent(sn, k.text, common))) { rec.story_repeat++; continue }
       keep.push(sn); kept.push({ text: sn, story })
     }
