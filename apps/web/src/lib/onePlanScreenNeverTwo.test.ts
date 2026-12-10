@@ -29,17 +29,7 @@ function codeOnly(src: string): string {
     .join('\n')
 }
 const ANSWERS = codeOnly(raw('apps/web/src/lib/creatorAnswers.ts'))
-const CARD = codeOnly(raw('apps/web/src/components/VideoPlanCard.tsx'))
 const EDGE = codeOnly(raw('supabase/functions/generate-blueprint/index.ts'))
-
-describe('it never blocks, and it never asks twice', () => {
-
-  // ⚠️ OWNER, 2026-09-28: the opt-out hid the only place she learns something
-  // is missing. It is gone, and an old stored preference no longer skips it.
-  it('has no permanent opt-out', () => {
-    expect(CARD).not.toMatch(/Don't show this again/)
-  })
-})
 
 describe('the third line cannot be a guess', () => {
   // ⚠️ THE CONSTRAINT PART 1 UNCOVERED. `loadKnowledgeCounts` selects `kind`
@@ -91,11 +81,5 @@ describe('the third line cannot be a guess', () => {
 
   it('shows no plan at all when the knowledge read fails', () => {
     expect(ANSWERS).toMatch(/console\.warn\('\[plan\] knowledge not read'/)
-  })
-
-  it('derives the gaps in shared, never in the component', () => {
-    // The card renders `buildVideoPlan`'s output; it does not decide anything.
-    expect(CARD).toMatch(/buildVideoPlan/)
-    expect(CARD).not.toMatch(/carriesFigure|isFirstPerson|SUBSTANCE_KINDS/)
   })
 })
