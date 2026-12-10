@@ -36,8 +36,11 @@ describe('the generic CTA question', () => {
     expect(v.fields.find((f) => f.field === 'cta')?.state).toBe('RESOLVED')
   })
   it('the card feeds the product CTA to readiness and shows it prefilled', () => {
-    expect(BUILDING).toMatch(/cta: productCta \?\? str\(vBrief\.defaultCta\)/)
-    expect(BUILDING).toMatch(/answer\('cta', productCta\)/)
+    // (a) RE-POINTED. Create flow v5 (owner, 2026-12-09) ended the client
+    // readiness call; the CTA on record is still USED: written into the answers
+    // the request sends, and never asked by this screen.
+    expect(BUILDING).toMatch(/if \(productCta && !\(answersRef\.current\.cta \?\? ''\)\.trim\(\)\) prefill\('cta', productCta\)/)
+    expect(BUILDING).not.toMatch(/ask\.push\(\{ field: 'cta'/)
   })
   it('the server gate counts the product CTA too', () => {
     expect(EDGE).toMatch(/brief\.cta \?\? readyProductCta\)/)

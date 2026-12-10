@@ -133,18 +133,17 @@ describe('the form is read off the entity, never guessed', () => {
 
 describe('the question reaches a creator', () => {
   it('readiness passes the entity type into the objective question', async () => {
-    // Reader-removal: drop `offerEntityType` from the readiness call and a
-    // service goes back to being asked what is new about an it it does not have.
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's
+    // pre-check asks nothing, so it no longer builds the objective question.
+    // The shared rule still carries the entity type for its server reader.
     const { readFileSync } = await import('node:fs')
     const { dirname, join } = await import('node:path')
     const { fileURLToPath } = await import('node:url')
     const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
     const readiness = readFileSync(join(repo, 'packages/shared/src/generationReadiness.ts'), 'utf8')
     expect(readiness).toContain('objectiveQuestion(input.objective, offerFormOf(input.offerEntityType))')
-
     const building = readFileSync(join(repo, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
-    // Code line only — the file names this field in prose above the call.
     const codeLines = building.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
-    expect(codeLines.some((l) => /offerEntityType:\s*chosen\?\.type/.test(l))).toBe(true)
+    expect(codeLines.some((l) => /assessReadiness\(/.test(l))).toBe(false)
   })
 })

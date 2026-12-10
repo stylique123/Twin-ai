@@ -157,7 +157,8 @@ describe('v5.1 M: no Reddit-derived input (Tier 2 is off)', () => {
     expect(start).toBeGreaterThan(0)
     const block = src.slice(start, end)
     expect(block).not.toMatch(/niche_reddit|scrubPrivate/)
-    expect(block).toMatch(/from\('audience_pain_map'\)/)
+    // Retired (owner, 9 Dec): the door reads nothing at all now.
+    expect(block).not.toMatch(/from\(/)
   })
 })
 

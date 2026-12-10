@@ -1,0 +1,90 @@
+/* ── edt- : the AI edit screen (/edit/:projectId/review) ─────────────────────
+   Built from design-handoff/boards/Edit.dc.html and MEdit.dc.html. Every rule
+   here is scoped to an `edt-` class so nothing leaks into other screens. Hover
+   rules sit only inside `@media (hover: hover)`; every control gets a visible
+   :focus-visible ring; buttons get touch-action: manipulation. */
+
+.edt-root button,
+.edt-root a {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.edt-root button:focus-visible,
+.edt-root a:focus-visible,
+.edt-root input:focus-visible {
+  outline: 2px solid #65e5d8;
+  outline-offset: 2px;
+}
+
+@keyframes edt-pop {
+  0% { opacity: 0; transform: translateY(10px) scale(0.94); }
+  100% { opacity: 1; transform: none; }
+}
+.edt-pop { animation: edt-pop 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes edt-hue {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+.edt-gbtn {
+  background: linear-gradient(110deg, #ffb347, #ff5b7b 55%, #65e5d8);
+  background-size: 200% 100%;
+  animation: edt-hue 5s ease infinite;
+}
+
+@keyframes edt-ring {
+  0% { box-shadow: 0 0 0 0 rgba(255, 91, 123, 0.45); }
+  100% { box-shadow: 0 0 0 14px rgba(255, 91, 123, 0); }
+}
+.edt-ringp { animation: edt-ring 1.8s ease-out infinite; }
+
+@keyframes edt-scan {
+  0% { top: -30%; }
+  100% { top: 110%; }
+}
+.edt-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 220px;
+  background: linear-gradient(180deg, rgba(255, 179, 71, 0) 0%, rgba(255, 179, 71, 0.14) 50%, rgba(255, 179, 71, 0) 100%);
+  animation: edt-scan 2.4s linear infinite;
+  pointer-events: none;
+}
+.edt-scan-sm { height: 60px; background: linear-gradient(180deg, rgba(255, 179, 71, 0), rgba(255, 179, 71, 0.2), rgba(255, 179, 71, 0)); }
+
+/* A word is a 44px tap target without changing the line it sits on: the hit
+   area grows vertically through a pseudo-element, the text does not move. */
+.edt-word {
+  position: relative;
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: inherit;
+  cursor: text;
+}
+.edt-word::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
+
+@media (hover: hover) {
+  .edt-cta:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 16px 40px -12px rgba(255, 91, 123, 0.7); }
+  .edt-ghost:hover { background: rgba(255, 255, 255, 0.05); }
+  .edt-light:hover { opacity: 0.92; }
+  .edt-link:hover { color: #f6f1e9; }
+  .edt-word:hover { color: #ffcb85; }
+}
+.edt-root button:active { transform: scale(0.97); }
+
+@media (prefers-reduced-motion: reduce) {
+  .edt-pop, .edt-gbtn, .edt-ringp, .edt-scan { animation: none !important; }
+}

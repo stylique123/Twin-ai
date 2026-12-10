@@ -147,34 +147,39 @@ describe('the questions come before the two-minute wait', () => {
   })
 
   it('returns without ingesting when something is missing', () => {
-    const block = BUILD.slice(BUILD.indexOf('const verdict = assessReadiness('),
-      BUILD.indexOf('await (earlyIngestRef.current ?? ingestReference('))
-    expect(block).toMatch(/setAskQuestions\(ask\)/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    // Nothing is missing from this screen's point of view; the one early return
+    // left before the ingest is the direction screen, which also stops the ingest.
+    const start = BUILD.indexOf('if (wantDirections && angles.length >= 2)')
+    expect(start).toBeGreaterThan(-1)
+    expect(start).toBeLessThan(BUILD.indexOf('await (earlyIngestRef.current ?? ingestReference('))
+    const block = BUILD.slice(start, BUILD.indexOf('\n            }', start))
     expect(block).toMatch(/return/)
+    expect(BUILD).not.toMatch(/setAskQuestions\(ask\)/)
   })
 
   it('asks ONCE — answers already given must not re-trigger it', () => {
-    // ⚖️ Without this the submit would bounce straight back to the same card.
-    // ⚠️ THE GATE ASKS "IS ANYTHING STILL UNANSWERED" NOW, not "has anything
-    // been answered". The old form skipped the pre-check the moment one answer
-    // existed — correct when every question was a repair, wrong once three are
-    // asked for every video.
-    expect(BUILD).toMatch(/if \(!askQuestions && !\(intentAnswered && Object\.keys\(answersRef\.current\)\.length\)\)/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    // It cannot re-ask: it asks nothing. It still runs only while no question
+    // card is open.
+    expect(BUILD).toMatch(/if \(!askQuestions\) \{\n\s*try \{/)
+    expect(BUILD).not.toMatch(/setAskQuestions\(ask\)/)
   })
 
   it('a failed pre-check does NOT block the build', () => {
-    // ⚖️ The server asks the same question authoritatively a moment later.
-    // Losing the courtesy is a slower path, not a broken one.
-    const block = BUILD.slice(BUILD.indexOf('const verdict = assessReadiness('))
-    expect(block.slice(0, block.indexOf('An unreadable host'))).toMatch(/catch \(e\)/)
+    // (a) RE-POINTED: Create flow v5 (owner, 2026-12-09) removed the readiness
+    // call, but the pre-check's reads can still fail; that still never blocks.
+    const block = BUILD.slice(BUILD.indexOf('if (!askQuestions) {'))
+    expect(block.slice(0, block.indexOf('An unreadable host'))).toMatch(/\} catch \(e\) \{\n\s*\/\/ ⚖️ A FAILED PRE-CHECK MUST NOT BLOCK A BUILD/)
   })
 
   it('does not pretend work is happening behind the card', () => {
-    // ⚠️ SLICED TO THE BLOCK'S OWN END, NOT A CHARACTER COUNT. The first draft
-    // took a fixed 300 characters and broke the moment a line was added inside
-    // the branch — asserting a layout where it meant a property, which is the
-    // mistake this repo has now recorded three times.
-    const start = BUILD.indexOf('if (ask.length && alive)')
+    // (a) RE-POINTED: Create flow v5 (owner, 2026-12-09). The card the
+    // pre-check can open now is "Pick a direction"; it stops the spinner too.
+    const start = BUILD.indexOf('if (wantDirections && angles.length >= 2)')
+    expect(start).toBeGreaterThan(-1)
     const block = BUILD.slice(start, BUILD.indexOf('\n            }', start))
     expect(block).toMatch(/setIngesting\(false\)/)
     expect(block).toMatch(/setActive\(0\)/)
