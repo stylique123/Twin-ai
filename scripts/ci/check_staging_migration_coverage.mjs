@@ -72,6 +72,8 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0318_the_referral_cap_production_never_got':
+    'Puts back 0031\'s redeem_referral (25-referral cap per referrer) that production never got (found by deploy-drift, 10 Dec). Function body only; 0021/0031 are not in the matrix list and the editor never redeems referrals. NOT yet applied (file only, owner applies by hand).',
   '0308_drop_tmp_visual_baseline_pro':
     'Drops the one-off scratch table tmp_visual_baseline_pro, which nothing reads or writes; the editor matrix never touches it. NOT yet applied (file only, owner applies by hand).',
   '0307_a_running_scan_is_not_stuck':
