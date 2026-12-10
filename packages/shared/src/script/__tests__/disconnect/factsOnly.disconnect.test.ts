@@ -43,8 +43,9 @@ describe('FACTS_ONLY_WRITER wiring', () => {
     expect(EDGE.match(/Object\.assign\((?:inventionRecheck|rescueRecheck)\.ledger, factsOnlyGateExtras\(\)\)/g)).toHaveLength(2)
     expect(EDGE).toMatch(/const factsOnlyGateExtras = \(\): Record<string, unknown> => \(factsOnlyNow\(\)\n[\s\S]{0,600}: \{\}\)/)
   })
-  it('Panel 14 wiring: the older panel story stop stands down for the gap layer; a rescued script carries the cleanup flag', () => {
-    expect(EDGE).toContain('if (isPanel && !factsOnlyNow()) {')
+  it('Panel 14 wiring: the older panel-only story stop is gone (the gap layer asks); a rescued script carries the cleanup flag', () => {
+    expect(EDGE).not.toContain('if (isPanel && !factsOnlyNow()) {')
+    expect(EDGE).not.toContain("feature: 'needs_story_ask'")
     expect(EDGE).toMatch(/Object\.assign\(rescueRecheck\.ledger, factsOnlyGateExtras\(\)\)\n[\s\S]{0,200}if \(cleanupV1\) rescueRecheck\.ledger\.script_cleanup_v1 = true/)
   })
   it('the worker runs the trace pass last, only when the job says facts_only', () => {

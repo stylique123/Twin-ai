@@ -99,13 +99,12 @@ describe('edge wiring', () => {
     expect(edge).toMatch(/const isPanel = isPanelAccount\(user\)/)
     expect(edge).toMatch(/const isHeartbeat = \(heartbeatUserId !== '' && user\.id === heartbeatUserId\) \|\| isPanel/)
   })
-  it('the gate reads measureOnly from the test-account rule, never the bare body', () => {
-    // The gate runs in the worker (#1239); the edge decides measure mode and
-    // sends it with the queued job.
-    expect(edge).toMatch(/const gateMeasure = gateMeasureOnly\(\{ isTestAccount: isHeartbeat, isPanel, requested:/)
-    expect(edge).toMatch(/\.\.\.\(gateMeasure \? \{ measure_only: true \} : \{\}\)/)
-    // Kill switch read from the edge env; the mode is recorded on both blueprint paths.
-    expect(edge.match(/repairTrial: gateRepairTrialOn\(Deno\.env\.get\('GATE_REPAIR_TRIAL'\)\)/g)?.length).toBe(2)
+  it('one path (10 Dec): the gate repairs for every account; no test-account measure mode, no body gate_mode', () => {
+    // The gate runs in the worker (#1239); the edge sends the mode with the queued job.
+    expect(edge.match(/const gateMeasure = false as boolean/g)?.length).toBe(2)
+    expect(edge).not.toContain('gateMeasureOnly(')
+    expect(edge).not.toContain("GATE_REPAIR_TRIAL")
+    expect(edge).not.toMatch(/gate_mode\?: unknown/)
     expect(edge).toMatch(/bpg\.gate_mode = gateModeLabel\(gateMeasure\)/)
     expect(edge).toMatch(/rbp\.gate_mode = gateModeLabel\(gateMeasure\)/)
     const worker = readFileSync(new URL('../../../../../worker/src/jobs/inventionRecheck.ts', import.meta.url), 'utf8')
@@ -118,10 +117,10 @@ describe('edge wiring', () => {
 describe('panel account guards (wiring)', () => {
   const read = (p: string) => readFileSync(join(REPO, p), 'utf8')
   const edge = read('supabase/functions/generate-blueprint/index.ts')
-  it('generation never spends or refunds for a panel account and records credits_spent 0', () => {
-    expect(edge).toMatch(/const \{ error: spendErr \} = isPanel \? \{ error: null \} : await admin\.rpc\('spend_credits'/)
-    expect(edge).toMatch(/let refunded = false\n[\s\S]{0,200}if \(isPanel\) refunded = true\n/)
-    expect(edge).toMatch(/const unbillable = isPanel\s*\? 'panel_test_account'/)
+  it('one path (10 Dec): a panel account spends and is refunded like a creator (seeded test credits)', () => {
+    expect(edge).toMatch(/const \{ error: spendErr \} = await admin\.rpc\('spend_credits'/)
+    expect(edge).not.toMatch(/if \(isPanel\) refunded = true/)
+    expect(edge).not.toContain('panel_test_account')
     expect(edge).toMatch(/credits_spent: unbillable \|\| fwUnderBarRefunded \? 0 : BLUEPRINT_COST/)
   })
   for (const [fn, why] of [['referral', 'create or redeem referrals'], ['billing', 'start checkout'], ['social', 'connect social accounts']] as const) {

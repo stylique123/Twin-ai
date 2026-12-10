@@ -1,5 +1,5 @@
 // DISCONNECT TEST, ledger row 25: Plan B assembly (#1292). Switch PLAN_B_ASSEMBLY
-// (on only when 'true', or body plan_b on a test/panel account; 'off'/'false' kills both).
+// (on only when 'true'; one path since 10 Dec, so a request's plan_b is ignored).
 // Fictional fixture only (Mira Fenwick, a made-up candle maker). The polish model is never called.
 import { describe, it, expect } from 'vitest'
 import { assemblePlanB, applyPolish, parsePolish, planBScript, planBInputFromLedger, planBEligible } from '../../planner/planBAssembly'
@@ -31,10 +31,10 @@ function scriptFor(on: boolean): string[] {
 }
 
 describe('PLAN_B_ASSEMBLY disconnect', () => {
-  it('the edge gate: off by default; on with PLAN_B_ASSEMBLY=true or a test account sending plan_b; off/false kill both', () => {
+  it('the edge gate: off by default; on only with PLAN_B_ASSEMBLY=true; a request (test account or not) cannot turn it on', () => {
     expect(planBOn({})).toBe(false)
     expect(planBOn({ PLAN_B_ASSEMBLY: 'true' })).toBe(true)
-    expect(planBOn({}, { plan_b: true }, true)).toBe(true)
+    expect(planBOn({}, { plan_b: true }, true)).toBe(false)
     expect(planBOn({}, { plan_b: true }, false)).toBe(false)
     expect(planBOn({ PLAN_B_ASSEMBLY: 'off' }, { plan_b: true }, true)).toBe(false)
     expect(planBOn({ PLAN_B_ASSEMBLY: 'true' }, {}, false, false)).toBe(false)

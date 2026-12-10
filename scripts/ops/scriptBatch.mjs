@@ -399,7 +399,6 @@ const JUDGE_READS = Math.max(0, Math.min(5, Number(process.env.JUDGE_READS ?? 3)
 // until calibrated (realisticPanel.ts personaMayInfluence, r >= 0.5; scripts/ops/personaCalibration.mjs).
 const COST_MODE = String(process.env.COST_MODE ?? '').trim().toLowerCase()
 const PANEL_ON = COST_MODE === 'full' || process.env.BATCH_PANEL !== 'off'
-const LENGTHEN_ON = process.env.BATCH_LENGTHEN !== 'off'
 /** FNV-1a with a final avalanche, so neighbouring n do not cycle. */
 function styleHash(str) {
   let h = 2166136261
@@ -663,7 +662,7 @@ async function main() {
   }
   async function runOne(sc) {
     {
-      const body = { ...sc.body, ...(LENGTHEN_ON ? {} : { lengthen: false }), idempotency_key: `${BATCH}-${sc.n}`, ...(Number(process.env.BATCH_DRAFTS) > 1 ? { drafts: Number(process.env.BATCH_DRAFTS) } : {}) }
+      const body = { ...sc.body, idempotency_key: `${BATCH}-${sc.n}`, ...(Number(process.env.BATCH_DRAFTS) > 1 ? { drafts: Number(process.env.BATCH_DRAFTS) } : {}) }
       // Story-load (owner 2026-10-07): both arms see NO stored story, so the
       // only difference between them is the story given in the note.
       if (sc.group === 'storyload') body.exclude_knowledge_ids = ctx.storyIds
@@ -808,7 +807,7 @@ async function reportUsage(admin) {
   const { data: gens } = await admin.from('generations').select('blueprint').in('id', ids)
   const total = sumUsage((gens ?? []).map((g) => g?.blueprint?.ai_usage))
   const line = Object.entries(total).map(([m, r]) => `${m}: ${r.calls} calls, ${r.input} in, ${r.output} out`).join('; ')
-  console.log(`::notice title=batch-usage::${ids.length} scripts; ${line}; reviewer reads ${JUDGE_READS}/script; panel ${PANEL_ON ? 'on' : 'off'}; cost_mode ${COST_MODE || 'test'}; lengthen ${LENGTHEN_ON ? 'on' : 'off'}`)
+  console.log(`::notice title=batch-usage::${ids.length} scripts; ${line}; reviewer reads ${JUDGE_READS}/script; panel ${PANEL_ON ? 'on' : 'off'}; cost_mode ${COST_MODE || 'test'}; lengthen on (one path)`)
   // Plan 11.1-1: estimated cost by stage from the price table (UNCONFIRMED prices).
   const { data: cost } = await admin.from('ai_cost_by_stage_script').select('stage, est_usd').in('generation_id', ids)
   const byStage = {}
