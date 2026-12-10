@@ -10,7 +10,7 @@ import { buildLedger } from '../inventionGate'
 import { STORY_KINDS, STORY_REST_AFTER } from '../storyRotation'
 import {
   finalGapStep, scriptFromPlan, checkAgainstPlan, finishScript, refillFromPlan, buildHooks, hookReport, finalScriptThin, metaInstruction,
-  instructionLeak, namedProducts, productTagger, brokenSentence, sceneOnly, subjectAndVerb, nearDuplicate, saysBeat, hookOk, answerFitsRequest, requestNeed,
+  instructionLeak, namedProducts, productTagger, brokenSentence, sceneOnly, subjectAndVerb, spokenClause, nearDuplicate, saysBeat, hookOk, answerFitsRequest, requestNeed,
   FINAL_MAX_QUESTIONS, GENERIC_QUESTION, type BeatPlan, type GapStepResult,
   answerDetail, finalAfterCheckAsk, finalAfterCheckQuestion, finalFloorWords, finalMayAsk, recentLeadIds, scriptRepeatsRecent,
 } from '../finalWriter'
@@ -164,6 +164,10 @@ export function simRequest(c: SimCreator, r: SimRequest, state: SimState, o: { a
     }
   }
   saveAnswers()
+  // THIN = ASK, NEVER WRITE (owner, 10 Dec), as on the edge: a finished script under the thin bar is not delivered; the stop says what is missing.
+  if (finalScriptThin(rf.beats).thin) {
+    return { ...base, result: 'none', short: false, missing: [...(gs!.plan.missing ?? []), `Only about ${finalScriptThin(rf.beats).words} words of your own fit this request. Tell one real story for it and it will be written.`], lines: [], hooks: [], hook_report: { options: 0, strong: 0 }, words: 0, plan, check: ck.record, refilled: rf.refilled, opening: null }
+  }
   state.scripts.unshift({ lines, lead: plan.lead, support: plan.support })
   state.scripts.length = Math.min(state.scripts.length, 5)
   const thin = finalScriptThin(rf.beats)
@@ -217,7 +221,7 @@ export function defectsOf(res: SimResult, c: SimCreator, r: SimRequest): Record<
     }
   })
   const herSentence = (h: string) => res.items.some((it) => norm(String(it.text)).includes(norm(h).split(" ").slice(-6).join(" ")))
-  for (const h of res.hooks) if (!hookOk(h) || sceneOnly(h) || !subjectAndVerb(h) || /\?\s*$/.test(h) || (/\b(?:my partner|and|or|but|the|a|an|my|our|to|of|with|for)\.$/i.test(h) && !herSentence(h))) d.broken_hook!.push(h)
+  for (const h of res.hooks) if (!hookOk(h) || sceneOnly(h) || !spokenClause(h) || /\?\s*$/.test(h) || (/\b(?:my partner|and|or|but|the|a|an|my|our|to|of|with|for)\.$/i.test(h) && !herSentence(h))) d.broken_hook!.push(h)
   // TOPIC SWAP: the request's own question is in the script as answered, by a line that does not answer it.
   for (const b of res.plan?.beats ?? []) if (/(?:^|:)mn:fo:request:/.test(b.source) && !answerFitsRequest(r.note, b.text, products.map((p) => p.name))) d.topic_swap!.push(b.text)
   if (res.gap && !res.short) d.topic_swap!.push(`gap open and no note: ${r.note}`)

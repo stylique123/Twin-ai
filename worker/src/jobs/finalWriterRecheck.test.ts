@@ -26,7 +26,25 @@ const extra = { facts_only: true, final_writer: true, final_plan: plan }
 const text = (bp: Record<string, unknown>) => (bp.script as Array<{ line: string }>).map((b) => b.line).join(' ')
 
 describe('worker, final writer: never restore an unchecked line', () => {
-  it('the plan has her three items', () => expect(plan.beats.length).toBe(3))
+  // Owner, 10 Dec (rule 1): at most one opinion, and only one that matches the topic. Her fact and one view are planned.
+  it('the plan has her fact and one view', () => expect(plan.beats.length).toBe(2))
+  it('rule 6 (S-7BC6AC "two uses"): a hook the model wrote is held to the fact gate here too; a made-up claim never ships', () => {
+    const bp: Record<string, unknown> = { script: server.slice(0, 3), hook_options: ['This balm has two uses nobody talks about.', 'I think fragrance is in most skincare for the shopper, not for the skin.'] }
+    applyFactsOnly(bp, extra, ledger, 'g4', [], null, { script: server, shot_list: null })
+    const hooks = bp.hook_options as string[]
+    expect(hooks.join(' ')).not.toMatch(/two uses/)
+    expect(hooks.length).toBeGreaterThan(0)
+    const planText = text({ script: plan.beats.map((x) => ({ line: x.text })) }).toLowerCase()
+    for (const h of hooks) expect(planText).toContain(h.replace(/\.$/, '').toLowerCase())
+    expect((bp.facts_only as { worker: Record<string, unknown> }).worker.hooks_in).toBe(2)
+  })
+  it('rule 4: the panel pass and cleanup v1 run after the final check on the final path (clean-up last)', async () => {
+    const src = (await import('node:fs')).readFileSync(new URL('./inventionRecheck.ts', import.meta.url), 'utf8')
+    const body = src.slice(src.indexOf('export function applyPasses'), src.indexOf('export function applyFactsOnly'))
+    const fin = body.slice(body.indexOf("if (extra.final_writer === true)"), body.indexOf('return'))
+    expect(fin.indexOf('applyFactsOnly')).toBeLessThan(fin.indexOf('applyPanelFinalPass'))
+    expect(fin.indexOf('applyPanelFinalPass')).toBeLessThan(fin.indexOf('applyScriptCleanupV1'))
+  })
   it('worker result shorter than the server script: the server lines are re-checked, the invented line stays out', () => {
     const bp: Record<string, unknown> = { script: [server[0]] }
     applyFactsOnly(bp, extra, ledger, 'g1', [], null, { script: server, shot_list: null })
