@@ -1067,7 +1067,7 @@ export function eventFit(storyText: string, note: string): number {
  * one point of the best, one not used in her recent scripts first. Null when
  * no story fits. Deterministic, so the question step and the writer agree.
  */
-export function chooseStory(rows: ReadonlyArray<{ id?: unknown; text?: unknown; kind?: unknown }>, note: string, recent: ReadonlyMap<string, number> = new Map()): { id: string; fit: number } | null {
+export function chooseStory(rows: ReadonlyArray<{ id?: unknown; text?: unknown; kind?: unknown }>, note: string, recent: ReadonlyMap<string, number> = new Map(), opts: { /** False for a list request: the list item that fits leads, never a story picked for drama. */ strength?: boolean } = {}): { id: string; fit: number } | null {
   const scored = rows.map((r) => ({ id: String(r?.id ?? ''), fit: eventFit(String(r?.text ?? ''), note) })).filter((x) => x.id && x.fit > 0)
   if (!scored.length) return null
   const best = Math.max(...scored.map((x) => x.fit))
@@ -1076,13 +1076,13 @@ export function chooseStory(rows: ReadonlyArray<{ id?: unknown; text?: unknown; 
   const textOf = new Map(rows.map((r) => [String(r?.id ?? ''), String(r?.text ?? '')]))
   // Strength ranks moments only: her list, rule or opinion that fits is never out-ranked by drama (a list request keeps its list).
   const moment = new Set(rows.filter((r) => !/framework|opinion|rule|list|belief/i.test(String(r?.kind ?? ''))).map((r) => String(r?.id ?? '')))
-  const strength = (a: string, b: string) => (moment.has(a) && moment.has(b) ? strongerStory(textOf.get(a), textOf.get(b)) : 0)
+  const strength = (a: string, b: string) => (opts.strength !== false && moment.has(a) && moment.has(b) ? strongerStory(textOf.get(a), textOf.get(b)) : 0)
   const near = scored.filter((x) => x.fit >= best - 1)
   // A request that names something ("Calm Cream launch") is led by a story that names it, when one fits about as well.
-  const names = namesInRequest(note)
+  const names = opts.strength === false ? [] : namesInRequest(note)
   const named = near.filter((x) => namesWhatRequestNames(textOf.get(x.id), names))
   const pool = named.length ? named : near
-  const close = (x: { fit: number }) => (competesOnFit(x.fit, best) ? 0 : 1)
+  const close = (x: { fit: number }) => (opts.strength === false || competesOnFit(x.fit, best) ? 0 : 1)
   pool.sort((a, b) => ((recent.get(a.id) ?? 0) > 0 ? 1 : 0) - ((recent.get(b.id) ?? 0) > 0 ? 1 : 0) || close(a) - close(b) || strength(a.id, b.id) || b.fit - a.fit || (recent.get(a.id) ?? 0) - (recent.get(b.id) ?? 0) || a.id.localeCompare(b.id))
   return pool[0]!
 }

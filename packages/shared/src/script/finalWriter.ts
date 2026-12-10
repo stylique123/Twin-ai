@@ -201,7 +201,7 @@ export interface StorySelection { lead: string | null; support: string | null; l
  * lead and fits the request); a story used in `restAfter` of her recent
  * scripts never supports. Every other story is listed in `others`.
  */
-export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: { recent?: ReadonlyMap<string, number>; /** Stories that LED one of her recent scripts (story id → times). */ recentLeads?: ReadonlyMap<string, number>; product?: { id: string; name: string } | null; /** Her products: a story of another product never leads or supports a script about `product`. */ products?: ReadonlyArray<{ id: string; name: string }>; restAfter?: number; /** The product a line with no product named belongs to (`productTagger`), or null. */ tagOf?: (text: unknown) => string | null } = {}): StorySelection {
+export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: { recent?: ReadonlyMap<string, number>; /** Stories that LED one of her recent scripts (story id → times). */ recentLeads?: ReadonlyMap<string, number>; product?: { id: string; name: string } | null; /** Her products: a story of another product never leads or supports a script about `product`. */ products?: ReadonlyArray<{ id: string; name: string }>; restAfter?: number; /** The product a line with no product named belongs to (`productTagger`), or null. */ tagOf?: (text: unknown) => string | null; /** The plan follows a list (a list reference): her list leads, the story pick by strength is off. */ listShape?: boolean } = {}): StorySelection {
   const recent = opts.recent ?? new Map<string, number>()
   const restAfter = opts.restAfter ?? 2
   const ids = rowsAll.map((r) => String(r?.id ?? '')).filter(Boolean)
@@ -220,7 +220,9 @@ export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: 
   const leads = opts.recentLeads
   const ledBefore = leads && [...leads.values()].some((n) => n > 0)
   const ledMap = new Map(rows.map((r) => String(r?.id ?? '')).filter((id) => id && (leads?.get(id) ?? 0) > 0).map((id) => [id, (leads!.get(id) ?? 0) * 100 + (recent.get(id) ?? 0)] as [string, number]))
-  let lead = chooseStory(rows, note, ledBefore ? ledMap : recent)?.id ?? null
+  // HER STRONGEST STORY FIRST (storyStrength.ts), except for a list request: there her list item that fits leads.
+  const byStrength = !opts.listShape && classifyRequest(note) !== 'list'
+  let lead = chooseStory(rows, note, ledBefore ? ledMap : recent, { strength: byStrength })?.id ?? null
   // NOT THE SAME LEAD AGAIN (owner, 4 Dec; compare-7 requests 35 and 44 both led
   // on "Before we had a shared inbox…"). A story that led one of her recent
   // scripts gives way to any story that fits the request and has not led.
@@ -242,7 +244,7 @@ export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: 
   const leadRow0 = rows.find((r) => String(r?.id ?? '') === lead)!
   const sameAsLead = rows.filter((r) => String(r?.id ?? '') && (String(r.id) === lead || sameEvent(String(r.text ?? ''), String(leadRow0.text ?? ''), common)))
   const best = [...sameAsLead].filter((r) => (leads?.get(String(r.id)) ?? 0) === 0 || String(r.id) === lead)
-    .sort((a, b) => strongerStory(a.text, b.text) || richerTelling(String(a.text ?? ''), String(b.text ?? '')) || String(a.id).localeCompare(String(b.id)))[0]
+    .sort((a, b) => (byStrength ? strongerStory(a.text, b.text) : 0) || richerTelling(String(a.text ?? ''), String(b.text ?? '')) || String(a.id).localeCompare(String(b.id)))[0]
   if (best && String(best.id) !== lead && eventFit(String(best.text ?? ''), note) > 0 && eventFit(String(best.text ?? ''), note) >= eventFit(String(leadRow0.text ?? ''), note) - 1) lead = String(best.id)
   const leadRow = rows.find((r) => String(r?.id ?? '') === lead)!
   const leadText = String(leadRow.text ?? '')
