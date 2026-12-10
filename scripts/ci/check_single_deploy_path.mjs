@@ -82,42 +82,13 @@ const ALLOWED_REGISTRY = [
   // progress with the script, the migration and the handler all looking correct
   // — the same quiet failure purge_media and validate_clip are listed to prevent.
   'assess_reference',
-  // extraction_parity asks TWO models the same extraction question about ONE
-  // transcript and stores both answers side by side. It belongs on this host for
-  // the same reasons assess_reference does: it shells out to yt-dlp and whisper,
-  // it is slow, and it must survive a browser tab closing.
-  //
-  // IT RENDERS NOTHING and it CHANGES NO ROUTING. Both models are named per
-  // call; modelForTask is untouched and `decide` stays frozen. It writes rows to
-  // extraction_parity_trials and encodes no media.
-  //
-  // WHY IT EXISTS AT ALL: model_routing_v1.json records that the routing looks
-  // inverted — the Director on flash, the schema-constrained extractor on pro —
-  // and says the next move is an eval rather than an edit. This is that eval.
-  //
-  // As an EXTRA it failed the build, which is what sent someone to read this
-  // comment — working exactly as designed. As a MISSING entry it would be worse
-  // than useless: the handler was registered without this line once already, and
-  // its first job sat `queued` forever because the worker never asked for the
-  // type. A dead-letter is loud; a job nobody claims is silent.
-  'extraction_parity',
-  // extraction_replication re-asks ONE model the question a single parity trial
-  // already asked, on that trial's own cached transcript, and appends to its own
-  // insert-only table. It exists because #66 recorded three arm-A timeouts and
-  // could not say whether they were transient latency or reproducible behaviour.
-  // It belongs on this host for the same reason extraction_parity does: it is a
-  // Gemini call over a cached transcript, renders nothing, and encodes no media.
-  // It changes no routing — the model is named per call and must equal the
-  // source trial's arm A. It NEVER writes to extraction_parity_trials, so the
-  // investigation cannot destroy the evidence it investigates.
-  'extraction_replication',
   // sample_own_account looks at a SAMPLE of the creator's OWN videos and records
   // how many are them talking to camera, so the account half of the talking-head
   // gate has something to read. It belongs on this host for the reason the two
   // above do: it downloads at 360p, samples two stills, calls a model, renders
   // nothing and encodes no media.
   //
-  // It is listed here for the reason the extraction_parity note gives — a
+  // It is listed here for the reason the assess_reference note gives — a
   // MISSING entry is the silent failure. Its handler is registered, its schema
   // is declared and the scan enqueues it; without this line the worker would
   // never ask for the type and every scan would leave a job sitting `queued`
@@ -130,7 +101,7 @@ const ALLOWED_REGISTRY = [
   // is no download at all — `public.transcripts` already holds the speech, which
   // is the entire reason a re-mine costs a model call instead of a re-scrape.
   //
-  // It is listed here for the reason the extraction_parity note gives: a MISSING
+  // It is listed here for the reason the assess_reference note gives: a MISSING
   // entry is the SILENT failure. Its handler is registered, its schema
   // requirements are declared, and `enqueue_stale_knowledge_remine` (0214) fills
   // the queue — without this line every sweep would leave a job sitting `queued`

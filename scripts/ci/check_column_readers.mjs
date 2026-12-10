@@ -71,6 +71,66 @@ const MIG = join(REPO, 'supabase', 'migrations')
 // ⚠️ EVERY ENTRY IS A DECISION SOMEBODY MADE, WITH A DATE. An unregistered
 // unread column fails the build; a registered one is a debt that was named.
 export const REGISTRY = {
+  'extraction_parity_replications.schema_digest': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_replications.system_digest': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_replications.transcript_sha256': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_replications.vocab_digest': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.error_a': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.error_b': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.fields_accepted_a': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.fields_accepted_b': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.profile_a': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.profile_b': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.rejections_a': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.rejections_b': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.thinking_budget_a': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.thinking_budget_b': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.transcript_sha256': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
   'release_flags.killed_at': {
     why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
       + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '

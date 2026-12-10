@@ -385,14 +385,6 @@ export const REGISTRY = {
       + 'yet. REOPEN with task #117 (acoustically-grounded disfluency detector) — '
       + 'these must be wired BEFORE the flag flips, never after.',
   },
-  'extractionParityDecisions.ts': {
-    symbols: ['downstreamVerdicts', 'downstreamDisagreements', 'hardContradictions'],
-    why: 'The pass criterion for a model swap, computed on DECISIONS rather than '
-      + 'raw field equality. Unreached because the routing decision it exists to '
-      + 'settle is still open: extract stays on Pro until a replacement passes '
-      + 'semantic parity. This is the instrument for that run, not dead code — it '
-      + 'gets its caller when the parity run is executed.',
-  },
   'formatOutcomes.ts': {
     symbols: ['rankFormatsByOutcome', 'outcomeSpread'],
     why: 'Joins posts.views to the generation that produced each post — the join '

@@ -62,7 +62,4 @@ describe('every registered handler is drainable', () => {
     expect(unhandled, `claimed but unhandled: ${unhandled.join(', ')}`).toEqual([])
   })
 
-  it('names extraction_parity specifically, because this is the one that got away', () => {
-    expect(defaultJobTypes()).toContain('extraction_parity')
-  })
 })
