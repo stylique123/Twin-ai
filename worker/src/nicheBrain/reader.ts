@@ -144,11 +144,20 @@ export function normalizeRead(raw: unknown): CorpusRead {
   }
 }
 
-/** "9.7M views", "998 views with…", "964.2K" → a number; null when unreadable. */
+/** "9.7M views", "998 views with…", "964.2K" → a number; null when unreadable.
+ *
+ *  ⚠️ MEASURED 2026-12-10 (learning loops L1): every one of the 14,233 corpus
+ *  reads had `views` empty, because `gallery_items.reach` is stored BARE —
+ *  "1.2M", "1.1K", "373" — and this used to demand the word "views". So a bare
+ *  number (with an optional K/M/B) is views too. "0" and "-1" are how the
+ *  scrape writes "unknown", so they stay null rather than become a real zero. */
 export function viewsFromReach(reach: unknown): number | null {
   if (typeof reach !== 'string') return null
-  const m = reach.replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*([KkMmBb])?\s*views?/)
+  const s = reach.replace(/,/g, '').trim()
+  const m = s.match(/^(\d+(?:\.\d+)?)\s*([KkMmBb])?\s*(?:views?)?\s*\.?$/)
+    ?? s.match(/(\d+(?:\.\d+)?)\s*([KkMmBb])?\s*views?/)
   if (!m) return null
   const mult = { k: 1e3, m: 1e6, b: 1e9 }[(m[2] ?? '').toLowerCase() as 'k' | 'm' | 'b'] ?? 1
-  return Math.round(Number(m[1]) * mult)
+  const n = Math.round(Number(m[1]) * mult)
+  return n > 0 ? n : null
 }
