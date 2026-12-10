@@ -21,6 +21,7 @@ import { runIdeaWriter } from './ideas.js'
 import { runCorrectionApplier, runLessonLearner } from './lessons.js'
 import { runAvailabilitySweep } from './availabilitySweep.js'
 import { runShapeSweep } from './shapeSweep.js'
+import { runAccountRescan } from './accountRescan.js'
 import { MAX_SOURCES, embedText, notesFromRead, place, relationFor, type NoteDraft } from './librarian.js'
 import { createEmptyProbeGate } from '../idleBackoff.js'
 import { runSweepTallied } from '../aiUsage.js'
@@ -167,6 +168,8 @@ export function kickBrainSweep(log: Log): void {
     await step('ideas', runIdeaWriter)
     await step('availability', runAvailabilitySweep)
     await step('shape', runShapeSweep)
+    // L3 (owner, 10 Dec): re-read real creators' accounts monthly.
+    await step('account_rescan', runAccountRescan)
   })().catch((err) => {
     log('error', 'brain_sweep_threw', { error: err instanceof Error ? err.message : String(err) })
   }).finally(() => { inFlight = false })
