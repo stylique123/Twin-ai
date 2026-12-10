@@ -117,9 +117,11 @@ describe('plan v7.1 WP4: her stored stories reach the pile', () => {
 })
 
 describe('plan v7.1: her own way to show the product reaches the writer', () => {
-  it('the show_action fact rides the show line on the WRITER_LOOP stage', () => {
-    expect(EDGE).toMatch(/const herShowAction = ownedEntity && writerLoopOn\(writerLoopFlag, trialOn, user\.id\)[^\n]*f\.field === 'show_action'/)
-    expect(EDGE).toMatch(/HER OWN WAY TO SHOW IT/)
+  // ONE FLOW (owner 10 Dec): read for every account, not behind WRITER_LOOP,
+  // and it leads the showing beat through productShots.ts.
+  it('the show_action fact rides the show line for every account', () => {
+    expect(EDGE).toMatch(/const herShowAction = ownedEntity \? \(knowledgeFacts\(chosenEntity\)\.find\(\(f\) => f\.field === 'show_action'\)/)
+    expect(EDGE).toMatch(/productShotBrief\(\{[\s\S]{0,300}showAction: herShowAction \|\| null/)
   })
 })
 

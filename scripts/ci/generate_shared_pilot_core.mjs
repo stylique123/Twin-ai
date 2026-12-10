@@ -159,6 +159,8 @@ const SOURCES = [
   ['packages/shared/src/script/shownJob.ts', 'supabase/functions/_shared/shownJob.ts'],
   // Show-it beat + close_up shots (trial, 2026-10-08): one decision, both sides.
   ['packages/shared/src/script/showItBeat.ts', 'supabase/functions/_shared/showItBeat.ts'],
+  // How she shows the product, scene by scene (owner 10 Dec): one table for every caller.
+  ['packages/shared/src/script/productShots.ts', 'supabase/functions/_shared/productShots.ts'],
   ['packages/shared/src/script/softwareClose.ts', 'supabase/functions/_shared/softwareClose.ts'],
   // One item format + slot map (plan 0.1/0.2): edge and worker read facts the same way.
   ['packages/shared/src/script/itemFormat.ts', 'supabase/functions/_shared/itemFormat.ts'],
