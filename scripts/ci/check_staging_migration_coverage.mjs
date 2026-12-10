@@ -72,6 +72,14 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0313_learning_loops_weekly':
+    'Learning loops L6: one read-only report function over corpus_reads, scraped_posts, generations, generation_outcomes and niche_reddit. The editor matrix never calls it or reads those tables; NOT yet applied (file only, owner applies by hand).',
+  '0312_niche_reddit_active_weekly':
+    'Learning loops L5: niche_reddit_due() picks the next active niche for the worker Reddit refresh (brain sweep, off unless NICHE_REDDIT_ENABLED). Function only; the editor matrix never runs the brain sweep; NOT yet applied (file only, owner applies by hand).',
+  '0311_account_rescan_due':
+    'Learning loops L3: account_rescan_due() picks real voices due a monthly scrape_dna re-read. Function only; the editor matrix never runs the brain sweep or DNA scans; NOT yet applied (file only, owner applies by hand).',
+  '0310_corpus_views_saved_and_scored':
+    'Learning loops L1: backfills corpus_reads.views and adds views_vs_normal + corpus_score_views(). Staging does not hold the niche-brain corpus (0227 is excluded) and the editor matrix never reads it; NOT yet applied (file only, owner applies by hand).',
   '0308_drop_tmp_visual_baseline_pro':
     'Drops the one-off scratch table tmp_visual_baseline_pro, which nothing reads or writes; the editor matrix never touches it. NOT yet applied (file only, owner applies by hand).',
   '0307_a_running_scan_is_not_stuck':
