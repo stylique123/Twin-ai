@@ -308,7 +308,9 @@ export const GENERIC_QUESTION = /^what is the moment behind\b/i
 const quote = (t: string) => `"${t.replace(/\s+/g, ' ').trim().slice(0, 80)}"`
 /** The one story question for a creator with no story on file: about this request, its product and its angle. */
 export function firstStoryQuestion(req: FoRequest): FoQuestion | null {
-  const note = String(req.note ?? '').trim()
+  const note0 = String(req.note ?? '').trim()
+  // A request with no real words ("mnmnmn") is never quoted back to her: her product names the question, or there is none.
+  const note = note0 && hasRealWords(note0) ? note0 : ''
   const subject = note ? quote(note) : req.product?.name ? req.product.name : ''
   if (!subject) return null
   const angle = one(req.angle, 80)
@@ -635,7 +637,8 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
     const p = picture
     const seen = [...(i.qe.seen ?? []), ...qs.map((q) => q.question)]
     if (qeTier === 'blocking') {
-      for (const k of ['result', QE_MODE_KINDS[p.mode][0]!] as QeKind[]) if (qs.length < FINAL_MAX_QUESTIONS && p.missing.includes(k)) push(qeQuestion(p, k, seen))
+      // Owner, 10 Dec: only with something of hers to name (a lead story or her product); otherwise the story question above stands alone.
+      if (p.lead || p.mode === 'product') for (const k of ['result', QE_MODE_KINDS[p.mode][0]!] as QeKind[]) if (qs.length < FINAL_MAX_QUESTIONS && p.missing.includes(k)) push(qeQuestion(p, k, seen))
       nAsk = Math.min(left, FINAL_MAX_QUESTIONS, FACTS_ONLY_MAX_QUESTIONS)
       askNow = qs.length > 0 && nAsk > 0
     } else {
@@ -738,7 +741,8 @@ export const FINAL_MIN_WORDS = 40
 /** Questions by the KIND of the request, for a creator with too little: her view, and how she does it, each named for this request. */
 function requestKindQuestions(req: FoRequest): FoQuestion[] {
   const note = String(req.note ?? '').replace(/\s+/g, ' ').trim()
-  if (!note) return []
+  // A request with no real words ("mnmnmn") is not an idea of hers to ask about.
+  if (!note || !hasRealWords(note)) return []
   const t = foSlug(note), topic = quote(note)
   return [
     { key: `mn:fo:opinion:${t}`, kind: 'opinion', question: `For ${topic}: what is your own view, and what made you think that?` },
@@ -929,6 +933,10 @@ const NOT_TOPIC = new Set('belief myth misconception true latest newest update w
 /** The topic words of a request (stemmed): what a line must touch to be about it. */
 export function topicWords(note: unknown): string[] {
   return contentOf(String(note ?? '')).filter((w) => w.length >= 3 && !NOT_TOPIC.has(w))
+}
+/** A request with at least one real topic word: a vowel in it, and not a key-mash ("mnmnmn", "asdasd"). */
+export function hasRealWords(note: unknown): boolean {
+  return topicWords(note).some((w) => /[aeiouy]/.test(w) && !/^(.{1,3})\1+$/.test(w))
 }
 /**
  * TOPIC FIT: a line is about the request when it shares a topic word with it.
@@ -2889,13 +2897,17 @@ export function qeWording(mode: QeV2Mode, kind: QeKind, subject: string, seed: s
 export function qeQuestion(p: RequestPicture, kind: QeKind, seen: readonly string[] = []): FoQuestion {
   const item = foSlug(p.mode === 'product' ? p.subject : p.lead?.id ?? p.subject) || 'request'
   const key = `mn:fo:imp:${item}:${kind}`
-  return { key, kind: kind === 'result' ? 'number' : kind === 'detail' || kind === 'feeling' ? 'story' : 'opinion', question: qeWording(p.mode, kind, p.subject, key, seen) }
+  // TIED TO HER MATERIAL (owner, 10 Dec): with a lead story, the question names her story, never only the request's words.
+  const subject = p.mode !== 'product' && p.lead ? `your story "${storyAnchor(p.lead.text)}…"` : p.subject
+  return { key, kind: kind === 'result' ? 'number' : kind === 'detail' || kind === 'feeling' ? 'story' : 'opinion', question: qeWording(p.mode, kind, subject, key, seen) }
 }
 /**
  * The improving questions (design 2): 1 when only 1 or 2 slots are missing, otherwise 2. Never 3, never a closed or asked key,
  * never the kind she was asked last, never two of one kind.
  */
 export function improvingQuestions(p: RequestPicture, s: { asked: ReadonlySet<string>; lastKind?: QeKind | null; seen?: readonly string[] }): FoQuestion[] {
+  // Owner, 10 Dec: a question is built from her own material. With no story of hers leading and no product, nothing to tie it to: none.
+  if (!p.lead && p.mode !== 'product') return []
   const n = p.missing.length <= 2 ? 1 : 2
   const out: FoQuestion[] = []
   for (const k of p.missing) {

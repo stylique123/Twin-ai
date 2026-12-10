@@ -7823,6 +7823,16 @@ async function storeAngleAnswer(sb: ReturnType<typeof createClient>, user: { id:
         saved = !error || error.code === '23505'
         const id = (data as { id?: unknown } | null)?.id
         knowledgeId = typeof id === 'string' ? id : null
+        // ALREADY HERS (10 Dec audit: 29 answers "answered" with no link): the same words are on file already (one_per_claim),
+        // so the answer is linked to that row instead of to nothing.
+        if (final && !knowledgeId && error?.code === '23505') {
+          try {
+            const { data: same } = await sb.from('creator_knowledge').select('id').eq('owner_id', user.id).eq('kind', String((row as { kind?: unknown }).kind ?? ''))
+              .ilike('text', String((row as { text?: unknown }).text ?? '').trim().replace(/[%_\\]/g, (c) => `\\${c}`)).limit(1).maybeSingle()
+            const sid = (same as { id?: unknown } | null)?.id
+            if (typeof sid === 'string') knowledgeId = sid
+          } catch { /* a link never fails a build */ }
+        }
       }
       const outcome = askOutcomeAfterSave({ answer: herAnswer, gated: !!gate, row: !!row, saved })
       const failed = !!row && !saved
