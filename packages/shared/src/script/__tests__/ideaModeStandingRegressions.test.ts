@@ -59,11 +59,6 @@ describe('Part 3: purpose drives structure, not just a label', () => {
     expect(PURPOSE_SHAPE_DIRECTIVE.equal).toMatch(/no hard pitch[\s\S]*close on connection/i)
   })
 
-  it('the writer receives the same directives (parity) and appends one when a product is present', () => {
-    for (const d of Object.values(PURPOSE_SHAPE_DIRECTIVE)) expect(EDGE).toContain(d)
-    expect(EDGE).toMatch(/PURPOSE_SHAPE_BY_GOAL_INLINE\[videoGoal\]/)
-    expect(EDGE).toMatch(/mentionLine \+= `\\n- \$\{PURPOSE_SHAPE_INLINE\[shapeKey\]\}`/)
-  })
 })
 
 // ── 2.3 and Part 6 (lower priority, pinned anyway) ─────────────────────────

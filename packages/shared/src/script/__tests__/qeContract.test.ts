@@ -72,7 +72,7 @@ describe('QE v2 contract: the backend matches qe-response-shapes.json', () => {
     const body = thinStopBody([], false)
     for (const k of ['final_writer', 'retry_asks', 'stop_reason']) expect(body).not.toHaveProperty(k)
     expect(EDGE).toContain('return json(stopLog ? withV1Stop(finalStopBody(steps, { reason: stopLog.reason, missing: stopMissing, retry: retryQs }), false) : thinStopBody(steps, false), 409)')
-    expect(EDGE).toContain(': finalNow() ? withV1Stop(finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }), true) : thinStopBody(thinNextSteps(foReqT), true), 409)')
+    expect(EDGE).toContain(': withV1Stop(finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }), true), 409)')
   })
 
   it('every final-path 409 carries final_writer: true (question round, thin question, message-only stop, card stop)', () => {

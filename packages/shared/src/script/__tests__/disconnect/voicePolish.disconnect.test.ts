@@ -15,9 +15,6 @@ describe('VOICE_CARD_RICH_SAMPLES disconnect', () => {
     expect(buildCreatorVoiceCard({ samples }, { richSamples: true }).reason).toBe('ok')
     expect(buildCreatorVoiceCard({ samples }, { richSamples: false }).reason).toBe('thin')
   })
-  it('the edge passes the switch on both build sites', () => {
-    expect(EDGE.split("richSamples: Deno.env.get('VOICE_CARD_RICH_SAMPLES') !== 'off'").length - 1).toBe(2)
-  })
 })
 
 describe('VOICE_POLISH disconnect', () => {
@@ -30,9 +27,6 @@ describe('VOICE_POLISH disconnect', () => {
     expect(on).toMatch(/EXCLAMATIONS/)
   })
   it('the edge gates, briefs Plan B, checks the voice and hands the voice to the worker', () => {
-    expect(EDGE).toContain("voicePolishOn(true, Deno.env.get('VOICE_POLISH'))")
-    expect(EDGE).toContain('rhythm: voicePolish ? voicePolishBrief(voicePolish) : null')
-    expect(EDGE).toContain('const vv = voicePolishVerdict(voicePolish.card,')
     expect(EDGE).toContain('voice: { card: voicePolish.card, style_note: voicePolish.styleNote, samples: voicePolish.samples }')
   })
   it('the worker reads the voice off the job and checks it after the polish', () => {

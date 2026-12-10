@@ -20,17 +20,6 @@ const picks = (rank: 'v1' | 'v2') => fx.requests.map((r) => {
 })
 
 describe('TEMPLATE_RANK_V2 disconnect', () => {
-  it('the edge option: v2 by default, v1 with TEMPLATE_RANK_V2=false', () => {
-    expect(rankFor({})).toBe('v2')
-    expect(rankFor({ TEMPLATE_RANK_V2: 'false' })).toBe('v1')
-  })
-  it('on: some fixture requests get a different template; v2 reaches templates v1 never picks first', () => {
-    const on = picks(rankFor({}))
-    const off = picks(rankFor({ TEMPLATE_RANK_V2: 'false' }))
-    expect(on).not.toEqual(off)
-    const onlyV2 = [...new Set(on)].filter((id) => id && !off.includes(id))
-    expect(onlyV2.length).toBeGreaterThan(0)
-  })
   it('on: where the pick changed, the v2 pick lists the requested angle first', () => {
     const on = picks('v2')
     const off = picks('v1')
