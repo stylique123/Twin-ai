@@ -100,7 +100,8 @@ export function flowBody(o: {
 function readQuestions(v: unknown): FlowQuestion[] {
   return arr(v).flatMap((q) => {
     const o = (q ?? {}) as Record<string, unknown>
-    const key = str(o.key); const question = str(o.question)
+    // Older bodies name the key `field`.
+    const key = str(o.key) || str(o.field); const question = str(o.question)
     if (!key || !question) return []
     const ing = str(o.ingredient)
     return [{ key, question, ingredient: INGREDIENTS.includes(ing) ? (ing as Ingredient) : null, canSkip: o.can_skip !== false }]
@@ -139,8 +140,22 @@ export function readFlowReply(body: unknown): FlowReply | null {
       questions: readQuestions(o.questions),
       refunded: o.refunded === true,
     }
-    default: return null
+    default: break
   }
+  // ⚠️ THE LIVE EDGE (10 Dec) DOES NOT LABEL EVERY REPLY. A successful write is
+  // the saved row with no `flow_step`, and a question or stop raised DURING the
+  // write comes back in the older 409 shapes. Read those the same way, so a
+  // written script is never shown as an error.
+  if (str(o.id) && (o.blueprint !== undefined || o.final_writer === true)) return { step: 'write', id: str(o.id), body: o }
+  if (o.code === 'NEEDS_STORY' && arr(o.questions).length > 0) {
+    return { step: 'questions', questions: readQuestions(arr(o.questions).map((q) => ({ can_skip: o.can_skip, ...(q as object) }))), goalResolved }
+  }
+  if (typeof o.stop_reason === 'string' || o.code === 'NEEDS_STORY') {
+    const missing = arr(o.missing).map(str).filter(Boolean)
+    const remedies = arr(o.remedies).map(str).filter(Boolean)
+    return { step: 'stop', reason: str(o.stop_reason) || 'no_material', missing: missing.length ? missing : remedies.slice(0, 3), questions: [], refunded: true }
+  }
+  return null
 }
 
 /** Plain words for a non-200 status. */
@@ -168,8 +183,8 @@ export async function callFlow(body: Record<string, unknown>): Promise<FlowCall>
     status = ctx.status
     try { parsed = await ctx.json() } catch { parsed = null }
   }
-  // A stop may arrive with a non-200 status from an older edge; read it the same way.
-  const stop = readFlowReply(parsed)
-  if (stop && stop.step === 'stop') return { ok: true, reply: stop }
+  // A question or a stop arrives as a 409 from the write path; read it the same way.
+  const late = status === 409 ? readFlowReply(parsed) : null
+  if (late && (late.step === 'stop' || late.step === 'questions')) return { ok: true, reply: late }
   return { ok: false, status, text: status === 0 ? 'Lost connection.' : errorText(status, parsed) }
 }

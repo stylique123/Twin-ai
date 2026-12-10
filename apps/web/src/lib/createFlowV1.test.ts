@@ -71,3 +71,20 @@ describe('"Make a new version"', () => {
     expect(flowBody({ setup, step: 'write', answers: {}, skip: false, transcriptId: 't', direction: { kind: 'k', gist: 'g' }, idempotencyKey: 'x' }).regenerate).toBe(true)
   })
 })
+
+describe('the live edge shapes (10 Dec): unlabelled write, 409 question or stop', () => {
+  it('a saved row with no flow_step is the write', () => {
+    expect(readFlowReply({ id: 'g1', blueprint: { title: 't' }, final_writer: true })).toMatchObject({ step: 'write', id: 'g1' })
+  })
+  it('a question raised during the write is a question step, keyed by field', () => {
+    const r = readFlowReply({ code: 'NEEDS_STORY', can_skip: true, questions: [{ field: 'mn:fo:x', kind: 'story', question: 'What happened that morning?' }] })
+    expect(r).toMatchObject({ step: 'questions', questions: [{ key: 'mn:fo:x', question: 'What happened that morning?', canSkip: true }] })
+  })
+  it('a thin stop says what to add, and nothing was kept', () => {
+    const r = readFlowReply({ code: 'NEEDS_STORY', questions: [], remedies: ['Add one real result (Your knowledge)'], stop_reason: 'thin', final_writer: true })
+    expect(r).toMatchObject({ step: 'stop', reason: 'thin', missing: ['Add one real result (Your knowledge)'], refunded: true })
+  })
+  it('an unknown body is still nothing', () => {
+    expect(readFlowReply({ hello: 1 })).toBeNull()
+  })
+})
