@@ -203,3 +203,54 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.product_research_due(integer, integer) from public, anon, authenticated;
 grant execute on function public.product_research_due(integer, integer) to service_role;
+
+-- ── 6. HER POSTED VIDEO'S VIEWS, BACK ONTO THE SCRIPT ───────────────────────
+-- ⚠️ MEASURED 2026-12-10: 0 views ever saved on a Twin post, and 0 of 8 posts
+-- carried a link. The screens now capture the posted link; once a post has its
+-- external_url, the account re-scan (which re-reads her own videos into
+-- scraped_posts) finds the same video by its platform id and writes its views
+-- onto the post and into generation_outcomes, with the same 24 h / 7 d window
+-- rule as the social sync (set once, from a reading taken after the window). A post with
+-- no link is never guessed at: no caption matching.
+create or replace function public.video_key(p_url text)
+returns text language sql immutable as $$
+  select coalesce(
+    substring(p_url from '/video/(\d+)'),
+    substring(p_url from '[?&]v=([A-Za-z0-9_-]{11})'),
+    substring(p_url from 'shorts/([A-Za-z0-9_-]{11})'),
+    substring(p_url from 'youtu\.be/([A-Za-z0-9_-]{11})'),
+    substring(p_url from '/(?:reels?|p|tv)/([A-Za-z0-9_-]+)'));
+$$;
+
+create or replace function public.post_views_from_scrapes()
+returns integer language plpgsql security definer set search_path = public as $$
+declare
+  n integer := 0;
+  r record;
+begin
+  for r in
+    select distinct on (p.id) p.id, p.generation_id, coalesce(p.posted_at, p.created_at) as posted_at,
+           s.plays, s.likes, s.observed_at
+      from public.posts p
+      join public.scraped_posts s
+        on s.owner_id = p.owner_id and public.video_key(s.url) = public.video_key(p.external_url)
+     where p.status = 'posted' and p.external_url is not null and public.video_key(p.external_url) is not null
+       and s.plays is not null and s.observed_at is not null
+     order by p.id, s.observed_at desc
+  loop
+    update public.posts set views = r.plays, likes = coalesce(r.likes, likes), stats_synced_at = now()
+     where id = r.id and views is distinct from r.plays;
+    if r.generation_id is not null then
+      update public.generation_outcomes o
+         set was_published = true,
+             views_24h = case when o.views_24h is null and r.observed_at >= r.posted_at + interval '24 hours' then r.plays else o.views_24h end,
+             views_7d  = case when o.views_7d  is null and r.observed_at >= r.posted_at + interval '7 days'   then r.plays else o.views_7d end
+       where o.generation_id = r.generation_id;
+    end if;
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+revoke all on function public.post_views_from_scrapes() from public, anon, authenticated;
+grant execute on function public.post_views_from_scrapes() to service_role;

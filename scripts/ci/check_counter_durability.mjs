@@ -310,6 +310,11 @@ const EVENTS = {
     kind: 'counter_ephemeral',
     why: 'How many playbooks one refresh wrote. Durable in `niche_playbooks` (videos, computed_at).',
   },
+  post_views_linked: {
+    kind: 'counter_ephemeral',
+    why: 'Posts whose views the re-scan carried back. Durable on `posts.views` and '
+      + '`generation_outcomes.views_24h/views_7d`.',
+  },
   niche_vocabulary: {
     kind: 'counter_ephemeral',
     why: 'One vocabulary refresh. Durable in `niche_vocabulary` (terms, creators_in_bucket, computed_at).',

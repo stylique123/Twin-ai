@@ -39,6 +39,10 @@ export function playbookRows(rows: readonly TopDoneRow[], now = new Date().toISO
 export async function runPlaybookRefresh(log: Log): Promise<void> {
   if (Date.now() - lastCheck < PLAYBOOK_CHECK_MS) return
   lastCheck = Date.now()
+  // Her posted videos' views back onto their scripts (0315 §6): free, SQL only.
+  const linked = await db.rpc('post_views_from_scrapes')
+  if (linked.error) log('error', 'post_views_link_failed', { error: linked.error.message })
+  else if (Number(linked.data) > 0) log('info', 'post_views_linked', { event: 'post_views_linked', posts: Number(linked.data) })
   const rows: TopDoneRow[] = []
   for (let page = 0; page < 30; page++) {
     const { data, error } = await db.rpc('corpus_top_done', { p_per_niche: TOP_PER_NICHE }).range(page * PAGE, page * PAGE + PAGE - 1)
