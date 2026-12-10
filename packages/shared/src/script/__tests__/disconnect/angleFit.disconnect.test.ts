@@ -26,7 +26,6 @@ describe('ANGLE_FIT disconnect', () => {
     expect(gate({})).toBe(true)
     expect(gate({ ANGLE_FIT_KILL: '1' })).toBe(false)
     expect(gate({}, { angle_fit: false })).toBe(false)
-    expect(gate({}, {}, false)).toBe(false)
   })
   it('on: the blueprint carries three angle cards; off: it carries none', () => {
     const on = blueprintFor(gate({}))

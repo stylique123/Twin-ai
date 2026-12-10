@@ -78,7 +78,7 @@ describe('the edge wiring', () => {
     expect(EDGE).toMatch(/\$\{writerLoopCarriesVoice \? '' : voiceCardBlock\}/)
   })
   it('reads WRITER_LOOP for the stage', () => {
-    expect(EDGE).toMatch(/writerLoopOn\(writerLoopFlag, trialOn, user\.id\)/)
+    expect(EDGE).toMatch(/writerLoopOn\(writerLoopFlag, true, user\.id\)/)
   })
 })
 
@@ -92,7 +92,7 @@ describe('plan v7.1 S7: the CTA is last', () => {
     expect(moveCtaLast(r.script).moved).toBe(false)
   })
   it('the edge runs it on the WRITER_LOOP stage', () => {
-    expect(EDGE).toMatch(/writerLoopOn\(writerLoopFlag, trialOn, user\.id\) && blueprint[\s\S]{0,300}moveCtaLast\(/)
+    expect(EDGE).toMatch(/writerLoopOn\(writerLoopFlag, true, user\.id\) && blueprint[\s\S]{0,300}moveCtaLast\(/)
   })
 })
 
@@ -133,7 +133,7 @@ describe('plan v7.1 WP6: her audience pain themes reach the writer, labelled out
     expect(out.indexOf('outside research')).toBeLessThan(out.indexOf('THE HOUSE STRUCTURE'))
   })
   it('the edge reads the pain map for her niche on the WRITER_LOOP stage', () => {
-    expect(EDGE).toMatch(/const loopPainThemes: string\[\] = await[\s\S]{0,300}writerLoopOn\(writerLoopFlag, trialOn, user\.id\)[\s\S]{0,400}painItemsFromMap\(/)
+    expect(EDGE).toMatch(/const loopPainThemes: string\[\] = await[\s\S]{0,300}writerLoopOn\(writerLoopFlag, true, user\.id\)[\s\S]{0,400}painItemsFromMap\(/)
     expect(EDGE).toMatch(/painThemes: loopPainThemes/)
   })
 })
@@ -154,7 +154,7 @@ describe('plan v7.1 WP14: the WRITER_LOOP ramp', async () => {
 
 describe('advisor 28 Oct: script hygiene runs on the WRITER_LOOP stage', () => {
   it('outside text includes the reference and the niche brain block; her words include knowledge and answers', () => {
-    expect(EDGE).toMatch(/writerLoopOn\(writerLoopFlag, trialOn, user\.id\) && Deno\.env\.get\('SCRIPT_HYGIENE'\) !== 'off'/)
+    expect(EDGE).toMatch(/writerLoopOn\(writerLoopFlag, true, user\.id\) && Deno\.env\.get\('SCRIPT_HYGIENE'\) !== 'off'/)
     expect(EDGE).toMatch(/const outside = \[reference_note \?\? '', [^\n]*brainBlock\]/)
   })
 })
@@ -175,7 +175,7 @@ describe('plan v7.1 ramp: the question step and the voice card reach real creato
   it('the angle plan is retired for everyone (owner, 9 Dec); the voice card still reaches the WRITER_LOOP share', () => {
     expect(EDGE).toContain("return json({ disabled: true, retired: true, cards: [], questions: [] })")
     expect(EDGE).not.toContain("Deno.env.get('ANGLES_QUESTIONS_KILL')")
-    expect(EDGE).toMatch(/voiceCardOn\(trialOn, fictional, voiceCardFlag, user\.id\)/)
+    expect(EDGE).toMatch(/voiceCardOn\(true, fictional, voiceCardFlag, user\.id\)/)
   })
 })
 
@@ -233,7 +233,7 @@ describe('advisor review of #1351 (a): the novel-detail and invented-cause check
     expect(dropInventedCauses.length).toBe(2)
   })
   it('the edge gates the whole late block on lateChecksOn, and the three checks sit inside it', () => {
-    const at = EDGE.indexOf("if (lateChecksOn(trialOn, writerLoopFlag, user.id) && Array.isArray(bp.script)) {")
+    const at = EDGE.indexOf("if (lateChecksOn(true, writerLoopFlag, user.id) && Array.isArray(bp.script)) {")
     expect(at).toBeGreaterThan(0)
     let depth = 0, end = at
     for (let i = EDGE.indexOf('{', at); i < EDGE.length; i++) { const c = EDGE[i]; if (c === '{') depth++; else if (c === '}' && --depth === 0) { end = i; break } }
@@ -280,7 +280,7 @@ describe('panel 13 (advisor): a fictional voice listed in WRITER_LOOP_ACCOUNTS g
     expect(writerLoopOn(loopFlagFor('off', id, id), false, id)).toBe(false)
   })
   it('the edge passes the listed flag to the voice card at generation and on its screen', () => {
-    expect(EDGE).toContain("if (!voiceCardOn(trialOn, fictional, voiceCardFlag, user.id)) return null")
+    expect(EDGE).toContain("if (!voiceCardOn(true, fictional, voiceCardFlag, user.id)) return null")
     // ONE FLOW (10 Dec): the voice card screen is open to every account; VOICE_CARD_ENABLED='false' still closes it.
     expect(EDGE).toContain("if (!testAccount || String(voiceCardFlag ?? '').trim().toLowerCase() === 'false') return json({ disabled: true })")
   })

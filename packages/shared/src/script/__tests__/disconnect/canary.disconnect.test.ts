@@ -11,8 +11,6 @@ const OTHER = '99999999-8888-7777-6666-555555555555'
 
 const isCanary = (userId: string, isHeartbeat: boolean, env: Record<string, string | undefined>) =>
   evalEdge(edgeExpr('isCanary'), { isHeartbeat, isCanaryAccount, user: { id: userId } }, env) as boolean
-const trialOn = (isHeartbeat: boolean, canary: boolean) =>
-  evalEdge(edgeExpr('trialOn'), { isHeartbeat, isCanary: canary }) as boolean
 
 describe('canary disconnect', () => {
   it('the listed real account becomes the canary; any other real account does not', () => {
@@ -29,9 +27,8 @@ describe('canary disconnect', () => {
     expect(isCanary(OWNER, true, { CANARY_ACCOUNT_IDS: OWNER })).toBe(false)
   })
   it('ONE FLOW (owner, 10 Dec): every account gets the same path: canary, plain creator and test account alike', () => {
-    expect(trialOn(false, true)).toBe(true)
-    expect(trialOn(false, false)).toBe(true)
-    expect(trialOn(true, false)).toBe(true)
+    // The trial switch is gone: there is nothing left to key a second path on.
+    expect(EDGE).not.toMatch(/const trialOn\b/)
   })
   it('the gate reads only the server env, never the request body', () => {
     const expr = edgeExpr('isCanary')

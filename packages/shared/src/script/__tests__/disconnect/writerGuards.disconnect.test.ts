@@ -40,7 +40,7 @@ describe('writer guards disconnect', () => {
     expect(off.script.join(' ')).toMatch(/every single morning/)
   })
   it('the edge still guards the script inside the trial block, and the picked hooks', () => {
-    const i = EDGE.indexOf('if (trialOn && blueprint && typeof blueprint === \'object\') {\n      const bpw')
+    const i = EDGE.indexOf('if (blueprint && typeof blueprint === \'object\') {\n      const bpw')
     const j = EDGE.indexOf('const g = writerGuardScript({\n            script: bpw.script')
     expect(i).toBeGreaterThan(0)
     expect(j).toBeGreaterThan(i)

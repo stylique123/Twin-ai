@@ -21,7 +21,6 @@ describe('USING_ITEM_KILL disconnect', () => {
     const off = filterLedgerByNeverUse(ledger, neverUseFor({ USING_ITEM_KILL: '1' }) as never)
     expect(on.map((it) => it.id)).toEqual(['k-wick'])
     expect(off.map((it) => it.id)).toEqual([KID, 'k-wick'])
-    expect(neverUseFor({}, false)).toEqual([])
   })
   it('the planner, every refill, Plan B, outside selection and the worker all read it', () => {
     expect(EDGE).toContain('templateLedger = nuL(buildInventionLedger({')
@@ -40,7 +39,7 @@ describe('USING_ITEM_KILL disconnect', () => {
 describe('STORY_RETELL_DEDUP disconnect', () => {
   it('the edge sends story_retell_dedup only when STORY_RETELL_DEDUP=true (default off)', () => {
     const extras = edgeAfter('const panel7GateExtras = ', 1400)
-    expect(extras).toContain("trialOn && Deno.env.get('STORY_RETELL_DEDUP') === 'true' ? { story_retell_dedup: true }")
+    expect(extras).toContain("Deno.env.get('STORY_RETELL_DEDUP') === 'true' ? { story_retell_dedup: true }")
     expect(extras).not.toContain("Deno.env.get('STORY_RETELL_DEDUP') !== 'false'")
   })
 })

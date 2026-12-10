@@ -10,7 +10,7 @@ const samples = voiceMaterial(maya.voice)
 
 /** The edge's voice card block (index.ts ~8390): gate, build, brief. */
 function voiceCardBlockFor(env: { VOICE_CARD_ENABLED?: string; VOICE_CARD_THIN_FLOOR?: string }, trialOn = true, fictional = true): { block: string; reason: string | null } {
-  if (!voiceCardOn(trialOn, fictional, env.VOICE_CARD_ENABLED)) return { block: '', reason: null }
+  if (!voiceCardOn(true, fictional, env.VOICE_CARD_ENABLED)) return { block: '', reason: null }
   const built = buildCreatorVoiceCard({ samples }, { thinFloor: env.VOICE_CARD_THIN_FLOOR !== 'off' })
   return { block: built.card ? `\n${voiceCardBrief(built.card)}` : '', reason: built.reason }
 }
@@ -27,7 +27,6 @@ describe('VOICE_CARD (generation) disconnect', () => {
   it('a real creator (not fictional) gets no card unless VOICE_CARD_ENABLED=true', () => {
     expect(voiceCardBlockFor({ VOICE_CARD_THIN_FLOOR: 'off' }, true, false).block).toBe('')
     expect(voiceCardBlockFor({ VOICE_CARD_ENABLED: 'true', VOICE_CARD_THIN_FLOOR: 'off' }, true, false).block).not.toBe('')
-    expect(voiceCardBlockFor({ VOICE_CARD_ENABLED: 'true', VOICE_CARD_THIN_FLOOR: 'off' }, false, true).block).toBe('')
   })
   it('VOICE_CARD_THIN_FLOOR both ways: thin material gets no card with the floor, a card without it', () => {
     expect(voiceCardBlockFor({})).toEqual({ block: '', reason: 'thin' })
@@ -40,7 +39,7 @@ describe('VOICE_CARD (generation) disconnect', () => {
     expect(voiceCardMisses(card, [`Honestly this is ${never} for sure.`]).length).toBe(1)
   })
   it('the edge still gates, builds and briefs the card', () => {
-    expect(EDGE).toContain("if (!voiceCardOn(trialOn, fictional, voiceCardFlag, user.id)) return null")
+    expect(EDGE).toContain("if (!voiceCardOn(true, fictional, voiceCardFlag, user.id)) return null")
     expect(EDGE).toContain("buildCreatorVoiceCard(source, { thinFloor: Deno.env.get('VOICE_CARD_THIN_FLOOR') !== 'off', richSamples: Deno.env.get('VOICE_CARD_RICH_SAMPLES') !== 'off' })")
     expect(EDGE).toContain('const voiceCardBlock = voiceCard ? `\\n${voiceCardBrief(voiceCard)}` : \'\'')
   })

@@ -13,12 +13,12 @@ describe('FACTS_ONLY_WRITER wiring', () => {
   it('every facts-only step on the edge sits behind factsOnlyNow()', () => {
     for (const needle of [
       'if (factsOnlyNow()) return factsOnlyKeepsRow(row as never, excludedIds)',
-      "if (trialOn && !factsOnlyNow() && (ownedEntity || String(reference_note ?? '').trim())) {",
+      "if (!factsOnlyNow() && (ownedEntity || String(reference_note ?? '').trim())) {",
       'const factsOnlyAll = factsOnlyNow() && !chosenRows',
       'const uncapped = factsOnlyNow()',
       "if ((step === 'late_extend' || step === 'extension' || step === 'payoff_repair') && factsOnlyNow()) {",
       'if (Array.isArray(bpw.script) && !factsOnlyNow()) {',
-      'if (trialOn && !factsOnlyNow() && spoken.length < floor',
+      'if (!factsOnlyNow() && spoken.length < floor',
       "if (factsOnlyNow() && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {",
     ]) expect(EDGE).toContain(needle)
     // The stop-and-ask and the layers block.

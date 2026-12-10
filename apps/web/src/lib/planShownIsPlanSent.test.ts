@@ -8,7 +8,7 @@ describe('what the plan card shows is what the writer gets (round 2, 2.4)', () =
   it('sends the exact on-list and the server uses it verbatim', () => {
     expect(EDGE).toMatch(/const speakableAll = chosenRows \?\?/)
     // one-story cut (owner 2026-10-05) never touches a list she picked herself
-    expect(EDGE).toMatch(/const storyCut = trialOn && !chosenRows/)
+    expect(EDGE).toMatch(/const storyCut = !chosenRows/)
   })
   it('shows plain words, never a raw fraction', () => {
     expect(CARD).toMatch(/from what you've told us/)
