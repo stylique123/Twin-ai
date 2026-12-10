@@ -1,17 +1,17 @@
-// ⚠️ OWNER REPORT: the scan screen said "THREE THINGS ONLY YOU KNOW" over two
-// boxes. CTO decision 2026-09-23: one question, a header with no count, the answer
-// stored like every other asked answer and read by the writer as a hook source.
+// THE MISCONCEPTION QUESTION. It was the one open question on the scan screen
+// (2026-09-23); since 2026-12 nothing open is asked during the scan (the
+// questions wait for it and name her own posts, `scanQuestions.ts`). It stays in
+// the bank, and answers already given are still read by the writer as a hook.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CREATOR_QUESTIONS, DEPTH_QUESTION_IDS, MISCONCEPTION_SOURCE_REF, answerToKnowledge } from '../creatorQuestions'
+import { CREATOR_QUESTIONS, MISCONCEPTION_SOURCE_REF, answerToKnowledge } from '../creatorQuestions'
 
 const repo = join(import.meta.dirname, '..', '..', '..', '..')
 const read = (...p: string[]) => readFileSync(join(repo, ...p), 'utf8')
 
-describe('the scan screen asks one question', () => {
-  it('is exactly the misconception question', () => {
-    expect(DEPTH_QUESTION_IDS).toEqual(['keeps_explaining'])
+describe('the misconception question', () => {
+  it('is still in the bank', () => {
     const q = CREATOR_QUESTIONS.find((x) => x.id === 'keeps_explaining')!
     expect(q.ask).toBe("What's the thing you keep having to explain to people, over and over?")
   })
@@ -30,13 +30,10 @@ describe('the scan screen asks one question', () => {
     expect(edge).toMatch(/most people think X, actually Y" hook\]/)
   })
 
-  it('the onboarding header carries no count, and the story screen keeps its own', () => {
+  it('is no longer asked on the scan screen', () => {
     const onb = read('apps', 'web', 'src', 'pages', 'Onboarding.tsx')
-    const block = onb.slice(onb.indexOf('questionIds={DEPTH_QUESTION_IDS}'), onb.indexOf('questionIds={DEPTH_QUESTION_IDS}') + 300)
-    // ⚖️ PART 2: Reading's third tab ("Only you know") renders the depth
-    // question in the board's own look, which carries its title in the tabs.
-    expect(block).toMatch(/look="reading"/)
-    expect(block).not.toMatch(/\d+ of \d+/)
-    expect(read('apps', 'web', 'src', 'components', 'StoryInterview.tsx')).toMatch(/heading = 'Three things only you know'/)
+    const building = onb.slice(onb.indexOf('function BuildingStep'), onb.indexOf('function StoryStep'))
+    expect(building).not.toMatch(/<StoryInterview/)
+    expect(building).not.toMatch(/keeps_explaining|keep having to explain/)
   })
 })

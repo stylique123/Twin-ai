@@ -26,6 +26,7 @@ export * from './creatorQuestions'
 // every question id so anyone already answered stays answered.
 export * from './nicheQuestions'
 export * from './storySuggestions'
+export * from './scanQuestions'
 export * from './scriptAttempt'
 export * from './editClassification'
 export * from './hookChoice'

@@ -68,21 +68,9 @@ describe('the scan already knows who they are', () => {
     expect(audienceFactConfirmed('', fact)).toBe(false)
   })
 
-  it('the screen asks, and declining records nothing', () => {
-    expect(ONBOARDING).toContain('scannedAudienceFacts(draft.profile)')
-    expect(ONBOARDING).toContain("Yes, that's them")
-    expect(ONBOARDING).toContain('Not quite')
-    // ⚠️ NO "THEY SAID NO" VALUE. A rejected guess is not an answer about their
-    // audience, so declining writes null rather than a marker.
-    expect(ONBOARDING).toContain('{ confirmedAudiencePain: null }')
-  })
-
-  it('a confirmation nothing reads is the defect it was built to fix', () => {
-    // ⚖️ THE SUMMARY IS THE READER: what Twin believed is now what the creator
-    // has agreed to, and the chip is where they see it stuck.
-    expect(ONBOARDING).toContain("draft.confirmedAudiencePain ? 'Their problem — confirmed' : ''")
-    expect(ONBOARDING).toContain("draft.confirmedDreamOutcome ? 'What they want — confirmed' : ''")
-  })
+  // (The on-screen confirmation lived only in the unmounted `ProfileQuestion`,
+  // removed 2026-12; no live screen asked it. The draft fields and their save
+  // path are unchanged.)
 
   it('a restored draft is untrusted input', () => {
     // Free text from localStorage, capped like `handle`.

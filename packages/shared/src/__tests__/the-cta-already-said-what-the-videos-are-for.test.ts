@@ -104,13 +104,13 @@ describe('the CTA already said what the videos are for', () => {
     // which blanked the step the instant somebody answered — universally, not
     // on the 45% of accounts with no inferable sign-off.
     expect(ONBOARDING).toContain('goalFromCtas(draft.profile?.recurring_ctas)')
-    expect(ONBOARDING).toContain('goalConfirmationLine(inferred)')
+    expect(ONBOARDING).toContain('goalConfirmationLine(goalInferred)')
     // The belt-and-braces guard stays; it is no longer the mechanism.
-    expect(ONBOARDING).toContain('if (!inferred) return null')
+    expect(ONBOARDING).toContain('{goalInferred && onPatch && (')
     // ⚠️ AND THE CONDITION MUST NOT COME BACK. This is the exact text that
     // produced the blank step, asserted absent so it cannot return quietly.
     expect(ONBOARDING).not.toContain('draft.contentGoals.length === 0\n      ? goalFromCtas')
-    expect(ONBOARDING).toContain("onClick={() => set({ contentGoals: [inferred.goal], contentGoalsTouched: true })}")
+    expect(ONBOARDING).toContain("onClick={() => patch({ contentGoals: [goalInferred.goal], contentGoalsTouched: true })}")
     // The seven chips are gone from this screen entirely.
     expect(ONBOARDING).not.toContain('values={BRIEF_GOALS}')
     expect(ONBOARDING).not.toContain('Pick up to two.')
@@ -124,7 +124,7 @@ describe('the CTA already said what the videos are for', () => {
     // yet, or somebody said "not quite" — and the screen could not tell them
     // apart, so declining looked exactly like an untouched step. The goal
     // itself is still empty: silence is not "no", and "no" is not a goal.
-    expect(ONBOARDING).toContain("onClick={() => set({ contentGoals: [], contentGoalsTouched: true })}")
+    expect(ONBOARDING).toContain("onClick={() => patch({ contentGoals: [], contentGoalsTouched: true })}")
     expect(ONBOARDING).not.toContain('Not quite — let me pick')
   })
 })

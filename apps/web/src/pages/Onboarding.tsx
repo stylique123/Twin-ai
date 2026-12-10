@@ -4,19 +4,16 @@ import { useNavigate, Navigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { trialUser } from '../components/ProductDetailsByKind'
 import { pollDna, saveCapabilityDefaults, savePreScriptBrief, saveDNA, saveVoiceProfile, startDna, startManualVoice } from '../lib/api'
 import type { Platform, Profile, VoiceProfile } from '../lib/types'
 import { asksForbiddenClaims, BRIEF_GOALS, type BriefWorkKind, type BriefGoal } from '../lib/api'
 import {
   profileQuestionsFor, asksScreenCapability, asksProductCapability,
-  ONBOARDING_SELLS_ANSWERS, sellsAnswerOf, SELLS_ANSWER_TO_TIES, handleShapeError, NOT_A_HANDLE,
+  ONBOARDING_SELLS_ANSWERS, SELLS_ANSWER_TO_TIES, handleShapeError, NOT_A_HANDLE,
   type OnboardingSellsAnswer,
   AUDIENCE_SEGMENTS, AUDIENCE_KNOWLEDGE, goalFromCtas, goalConfirmationLine,
-  scannedAudienceFacts, audienceFactConfirmed,
   CAPABILITY_ANSWERS,
-  DEPTH_QUESTION_IDS,
-  type ProfileQuestionId, type AudienceSegment,
+  type AudienceSegment,
   type AudienceKnowledge,
   type CapabilityAnswer,
 } from '../lib/api'
@@ -160,6 +157,8 @@ import { loadProductEntities, sellsAnswerWithLibrary, type LibraryProductView } 
 import { manualVoiceCardOn, sanitizeManualVoiceAnswers, MANUAL_VOICE_KEY } from '@twinai/shared'
 import { otherPlatforms } from '@twinai/shared'
 import { StoryInterview } from '../components/StoryInterview'
+import { loadQuestionsPut, loadScanMaterial } from '../lib/creatorAnswers'
+import { scanQuestionsFor, type CreatorQuestion, type ScanQuestionBasis } from '@twinai/shared'
 import { loadSellsFacet } from '../lib/ownSellsLoad'
 import { clearStoryDraft } from '../lib/storyDraft'
 import { loadVoiceStageBand } from '../lib/voiceNicheLoad'
@@ -803,11 +802,6 @@ function BuildingStep({
   // ⚖️ SO THE ONLY TWO WAYS OUT ARE `Done` AND `Skip all`, both of them taps.
   // The scan may finish whenever it likes; it waits.
   const [finished, setFinished] = useState(false)
-  // ⚠️ THE DEPTH QUESTIONS GATE THE HANDOVER TOO, for the reason this file has
-  // already learned twice: a scan that finishes early must WAIT, never take the
-  // screen away mid-answer. `StoryInterview` resolves every field before it
-  // calls `onDone`, so this flips only on a tap.
-  const [depthDone, setDepthDone] = useState(false)
   const asked = profileQuestionsFor(profileAnswersOf(draft))
   // ⚠️ AND A SHRINKING LIST CLAMPS RATHER THAN SKIPS. Standing on question five
   // when the list becomes four means seeing question four, not being thrown out
@@ -816,7 +810,7 @@ function BuildingStep({
 
   // Hand over only when BOTH halves are finished — and, per the Reading board,
   // on the creator's tap ("Twin has your voice." → Continue), never mid-answer.
-  const canHandOver = !!(questionsDone && depthDone && readyProfile)
+  const canHandOver = !!(questionsDone && readyProfile)
   const [tab, setTab] = useState(0)
   const wide = useWide()
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -927,18 +921,19 @@ function BuildingStep({
   const answered = [
     draft.workKind != null || draft.commercialTies.length > 0,
     draft.audienceSeg != null || draft.audienceKnowledge != null,
-    depthDone,
   ]
   const TABS = [
     { short: 'About you', q: 'First, a little about you' },
     { short: 'Your audience', q: 'Who’s watching your videos?' },
-    { short: 'Only you know', q: 'What do you keep having to explain to people, over and over?' },
   ]
-  // Skip all on any step finishes the questions and the depth question both;
+  // ⚖️ ONLY THE GENERIC QUESTIONS HERE (owner, 2026-12). Every open question
+  // waits for the scan, so it can name something from her own posts
+  // (`scanQuestionsFor`, on the `stories` step). Skip all finishes this set;
   // nothing is written for an unanswered question.
-  const skipEverything = () => { setFinished(true); setDepthDone(true) }
-  const next = () => { if (tab + 1 >= 2) setFinished(true); setTab(tab + 1) }
-  const asking = !(questionsDone && depthDone)
+  const skipEverything = () => { setFinished(true) }
+  const lastTab = tab + 1 >= TABS.length
+  const next = () => { if (lastTab) setFinished(true); else setTab(tab + 1) }
+  const asking = !questionsDone
 
   // Honest progress (owner decision): the scan reports only building / ready /
   // failed, so the first stage is active while it runs and all three are done
@@ -1036,7 +1031,7 @@ function BuildingStep({
       {tab > 0 && <button type="button" onClick={() => setTab(tab - 1)} className="btn-outline">Back</button>}
       <span className="flex-grow" />
       <button type="button" onClick={skipEverything} className="min-h-11 cursor-pointer rounded-[10px] border-0 bg-transparent px-[10px] text-[13px] text-label">Skip all</button>
-      <button type="button" onClick={next} className="btn-light !px-6">Next</button>
+      <button type="button" onClick={next} className="btn-light !px-6">{lastTab ? 'Done' : 'Next'}</button>
     </div>
   )
   const stepsRow = (
@@ -1072,26 +1067,15 @@ function BuildingStep({
         <div className="flex flex-grow flex-col gap-5">
           <div className={`flex flex-col ${wide ? 'gap-3' : 'gap-[10px]'}`}>
             <span className="flex items-baseline justify-between">
-              <span className="text-[12px] font-bold tracking-[.12em] text-amber">{wide ? 'WHILE WE READ · 3 QUICK STEPS' : 'WHILE WE READ'}</span>
-              <span className="text-[12px] text-stone-dim">{wide ? 'all optional' : `Step ${tab + 1} of 3 · all optional`}</span>
+              <span className="text-[12px] font-bold tracking-[.12em] text-amber">{wide ? `WHILE WE READ · ${TABS.length} QUICK STEPS` : 'WHILE WE READ'}</span>
+              <span className="text-[12px] text-stone-dim">{wide ? 'all optional' : `Step ${tab + 1} of ${TABS.length} · all optional`}</span>
             </span>
             {stepsRow}
           </div>
           <h2 key={tab} className={`ob-pop m-0 mt-[2px] font-bold leading-[1.2] tracking-[-0.02em] ${wide ? 'text-[26px]' : 'text-[22px]'}`}>{TABS[tab].q}</h2>
           {tab === 0 && about}
           {tab === 1 && audience}
-          {tab < 2 && footer}
-          {/* ⚖️ ONE STORYINTERVIEW, THE DEPTH QUESTION, NO NICHE: there is no
-              scan yet on this screen, so the plain wording is the honest one. */}
-          {tab === 2 && (
-            <StoryInterview
-              voiceId={draft.voiceId ?? null}
-              onDone={() => { setFinished(true); setDepthDone(true) }}
-              questionIds={DEPTH_QUESTION_IDS}
-              look="reading"
-              onBack={() => setTab(1)}
-            />
-          )}
+          {footer}
         </div>
       )}
       {!asking && !canHandOver && (
@@ -1099,7 +1083,7 @@ function BuildingStep({
           <span className="ob-dots inline-flex gap-[5px]" aria-hidden="true"><span /><span /><span /></span>
           <h2 className={cn('m-0 font-bold', wide ? 'text-[24px]' : 'text-[22px]')}>Thanks. Finishing the scan…</h2>
           {wide
-            ? <p className="m-0 max-w-[380px] text-[14.5px] leading-[1.5] text-sand-muted">Then three things only you know, and your voice.</p>
+            ? <p className="m-0 max-w-[380px] text-[14.5px] leading-[1.5] text-sand-muted">Then a few questions about your own posts, and your voice.</p>
             : <p className="m-0 text-[14px] leading-[1.5] text-sand-muted">Then we’ll show you your voice.</p>}
         </div>
       )}
@@ -1107,7 +1091,7 @@ function BuildingStep({
         <div className="ob-pop flex flex-grow flex-col items-center justify-center gap-[14px] text-center" aria-live="polite">
           <span className="ob-ringp flex h-[60px] w-[60px] items-center justify-center rounded-full bg-[linear-gradient(135deg,#FFB347,#FF5B7B)] text-[26px] font-extrabold text-ink">✓</span>
           <h2 className="m-0 text-[26px] font-bold">Twin has your voice.</h2>
-          <p className="m-0 max-w-[400px] text-[14.5px] leading-[1.5] text-sand-muted">Twin read your posts. Now three things only you can tell us, then your voice.</p>
+          <p className="m-0 max-w-[400px] text-[14.5px] leading-[1.5] text-sand-muted">Twin read your posts. Now a few questions about what it found, then your voice.</p>
           <button type="button" onClick={() => readyProfile && onReady(readyProfile)} className="ob-cta ob-gbtn cursor-pointer rounded-[13px] border-0 px-[26px] py-[14px] text-[15px] font-bold text-ink">Continue →</button>
         </div>
       )}
@@ -1167,26 +1151,19 @@ function BuildingStep({
 // --- Step 3: confirm / edit the voice in one tap ---------------------------
 // ⚖️ EXPORTED FOR ONE REASON: the eight-blank-fields defect is only visible in a
 // RENDER, because the bug was that a prop arriving after mount never reached the
-// inputs. A pure helper could not have caught it. Same reason `ProfileQuestion`
-// is exported above.
+// inputs. A pure helper could not have caught it.
 /**
- * THE THREE QUESTIONS NO SCAN CAN ANSWER, ASKED ONCE IT HAS.
+ * THE QUESTIONS AFTER THE SCAN, BUILT FROM WHAT IT FOUND (owner, 2026-12).
  *
- * ⚠⚠ THEY USED TO RENDER DURING THE SCAN AND THAT IS WHY THEY READ AS GENERIC.
- * At that moment there is no niche, no `sells` and no follower count, so every
- * creator met the same three sentences — including "what does almost everyone in
- * your NICHE believe", asked before her niche had been read. The wording table
- * existed and could not be used, because its inputs arrive after the screen.
+ * ⚠️ THEY WERE THE SAME THREE INTENTS FOR EVERYONE, worded from a niche table,
+ * so they read as generic. Now each names one thing from her own material — a
+ * product, a topic she posted about, a position she stated — and asks for the
+ * story behind it (`scanQuestionsFor`). When the scan found nothing usable the
+ * niche-worded opening three are asked: the one fallback.
  *
- * ⚖️ THE INTENTS DO NOT CHANGE AND NEITHER DO THE IDS. A costly lesson, a
- * specific result, a contrarian belief — `expensive_lesson`, `best_result`,
- * `contrarian`. Only the words change, because the ids are what "already
- * answered" and "already skipped" are keyed on.
- *
- * ⚠️ AND IT NEVER BLOCKS ON THE LOOKUP. `sells` is read in the background; until
- * it lands, or if it fails, the plain bank renders. No spinner, no error, no
- * empty screen — a creator who is ready to type must never wait on a lookup that
- * only changes the wording.
+ * ⚖️ THE SET IS DECIDED ONCE, THEN FROZEN. Caption rows land a few seconds after
+ * the voice is ready, so the read is retried briefly; a set that changed under
+ * her while she typed would lose what she wrote.
  */
 function StoryStep({
   draft, onDone,
@@ -1203,23 +1180,61 @@ function StoryStep({
     return () => { alive = false }
   }, [draft.voiceId])
 
+  // null while deciding; then the scan's questions, or null for the bank.
+  const [plan, setPlan] = useState<{ basis: ScanQuestionBasis; questions: readonly CreatorQuestion[] | null } | null>(null)
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      const put = (await loadQuestionsPut()) ?? []
+      // ⚖️ ~12s AT MOST. Caption rows are written just after the voice turns
+      // ready; transcript rows can take minutes and are not waited for.
+      for (const waitMs of [0, 3000, 4000, 5000]) {
+        if (waitMs) await new Promise((r) => setTimeout(r, waitMs))
+        if (!alive) return
+        const material = await loadScanMaterial(draft.voiceId ?? null)
+        if (!alive) return
+        const built = scanQuestionsFor({
+          rows: material?.rows ?? [],
+          products: material?.products ?? [],
+          answeredTopics: material?.answeredTopics ?? [],
+          profile: draft.profile ?? null,
+          alreadyPut: put,
+          fallback: [],
+        })
+        if (built.basis === 'scan') {
+          console.info(JSON.stringify({ event: 'onboarding_questions', basis: 'scan', count: built.questions.length }))
+          setPlan({ basis: 'scan', questions: built.questions })
+          return
+        }
+      }
+      if (!alive) return
+      console.info(JSON.stringify({ event: 'onboarding_questions', basis: 'niche_bank' }))
+      setPlan({ basis: 'niche_bank', questions: null })
+    })()
+    return () => { alive = false }
+  }, [draft.voiceId]) // eslint-disable-line react-hooks/exhaustive-deps -- decided once per voice, then frozen
+
   const wide = useWide()
   const worded = draft.profile?.sub_niche || draft.profile?.niche || ''
   return (
     <div className={`flex flex-grow justify-center ${wide ? 'px-6 pb-[50px] pt-10' : 'px-5 pb-8 pt-6'}`}>
     <section className="flex w-full max-w-[760px] flex-col gap-[22px]">
       <div className="pin d2 flex flex-col gap-[10px]">
-        {/* Stories board copy. The set is the opening three by default. */}
-        <span className="text-[12px] font-bold tracking-[.12em] text-teal-soft">STEP 3 · THREE THINGS ONLY YOU KNOW</span>
+        {/* Stories board copy. The set is built from her scan; the opening three are the fallback. */}
+        <span className="text-[12px] font-bold tracking-[.12em] text-teal-soft">{plan?.basis === 'scan' ? 'STEP 3 · FROM YOUR POSTS' : 'STEP 3 · THREE THINGS ONLY YOU KNOW'}</span>
         <h1 className={`m-0 font-bold leading-[1.08] tracking-[-0.03em] ${wide ? 'text-[38px]' : 'text-[30px]'}`}>The things your videos <span className="ob-grad">can't tell us.</span></h1>
         <p className="m-0 text-[15.5px] leading-[1.5] text-sand-muted">
-          We read your account. These are the parts only you know, and they’re what give a script something real to say.
-          {worded && <> Worded for <b className="text-cream">{worded}</b>, from your scan.</>}
+          {plan?.basis === 'scan'
+            ? <>We read your account. Each question is about something you posted. The story behind it is what gives a script something real to say.</>
+            : <>We read your account. These are the parts only you know, and they’re what give a script something real to say.
+              {worded && <> Worded for <b className="text-cream">{worded}</b>, from your scan.</>}</>}
         </p>
       </div>
-      <StoryInterview
+      {!plan && <p className="m-0 text-[14px] text-sand-muted" aria-live="polite">Picking questions from what Twin found in your posts…</p>}
+      {plan && <StoryInterview
         voiceId={draft.voiceId ?? null}
         onDone={onDone}
+        questions={plan.questions}
         niche={draft.profile?.niche ?? null}
         sells={sells}
         stageBand={band}
@@ -1231,7 +1246,7 @@ function StoryStep({
            keeps closing. */
         subNiche={draft.profile?.sub_niche ?? null}
         look="stories"
-      />
+      />}
     </section>
     </div>
   )
@@ -2201,424 +2216,4 @@ const CAPABILITY_LABEL: Record<CapabilityAnswer, string> = {
   yes: 'Yes',
   sometimes: 'Sometimes',
   no: 'No',
-}
-
-/** The answers the adaptive rules read, lifted off the draft. */
-
-/**
- * THE ANSWERS SO FAR, SO NOBODY SCROLLS BACK TO CHECK ONE.
- *
- * ⚠️ AN ANSWERED QUESTION LEAVES THE SCREEN COMPLETELY. Moving to the next
- * question replaces the previous one, so "wait, did I say founders or
- * professionals?" costs a scroll back, a scroll forward, and the risk of
- * changing an answer by mis-tapping a chip on the way past. The common outcome
- * is not checking at all, and then correcting it on the confirm screen — or not.
- *
- * ⚖️ READ-ONLY, AND DELIBERATELY NOT EDITABLE HERE. Making these tappable would
- * put two ways to change one answer on one screen, and the confirm screen
- * already owns editing. This answers "what did I say" and nothing else.
- *
- * ⚖️ IT RENDERS NOTHING WHEN THERE IS NOTHING TO SAY, which is the whole of the
- * first question and every screen for a creator who is skipping. A summary bar
- * that appears empty is a band of chrome charging rent on a phone screen.
- */
-export function AnswerSummary({ draft }: { draft: OnboardingDraft }) {
-  const sells = sellsAnswerOf(draft.commercialTies)
-  const parts: string[] = [
-    draft.workKind ? WORK_KIND_LABEL[draft.workKind] : '',
-    draft.audienceSeg ? AUDIENCE_LABEL[draft.audienceSeg] : '',
-    draft.audienceKnowledge ? KNOWLEDGE_LABEL[draft.audienceKnowledge] : '',
-    ...draft.contentGoals.map((g) => CONTENT_GOAL_LABEL[g]),
-    // ⚠️ A CONFIRMATION THAT NOTHING READS IS THE DEFECT IT WAS BUILT TO FIX.
-    // The chip says the difference out loud: what Twin believed is now what the
-    // creator has agreed to, and the summary is where they can see it stuck.
-    draft.confirmedAudiencePain ? 'Their problem — confirmed' : '',
-    draft.confirmedDreamOutcome ? 'What they want — confirmed' : '',
-    sells ? SELLS_LABEL[sells] : '',
-  ].filter((x) => x !== '')
-
-  if (parts.length === 0) return null
-  return (
-    <div className="mt-3 flex flex-wrap gap-1.5 border-b border-white/10 pb-3">
-      {parts.map((p) => (
-        <span
-          key={p}
-          className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] text-sand"
-        >{p}</span>
-      ))}
-    </div>
-  )
-}
-
-/**
- * A QUESTION AS A TITLED BLOCK, NOT A LINE OF TEXT ABOVE SOME BUTTONS.
- *
- * ⚠️ QUESTIONS AND ANSWERS DID NOT READ AS PAIRS. Every question was one weight
- * of text followed by chips, with the next question's text at the same weight
- * directly under the previous question's chips — so on a screen with three
- * questions there was no visual boundary saying which chips belonged to which
- * question. The label is heavier, the hint is muted beneath it, and the block
- * owns its spacing.
- *
- * ⚖️ THE HINT SITS ABOVE THE CHIPS BECAUSE IT CONSTRAINS THEM. "Pick up to two"
- * was printed UNDER the options it limits, where it is a correction rather than
- * an instruction — read only after somebody has already tapped a third time and
- * wondered why nothing happened.
- */
-function Field({ label, hint, children }: {
-  label: string
-  hint?: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="mt-5 first:mt-0">
-      <p className="text-sm font-semibold leading-snug text-cream">{label}</p>
-      {hint && <p className="mt-1 text-[11px] leading-snug text-stone">{hint}</p>}
-      {children}
-    </div>
-  )
-}
-
-/**
- * ⚠️ A FIXED GRID, NOT A WRAPPING FLEX ROW. Chips of different label lengths in
- * a `flex-wrap` row produce a ragged edge that reflows every time a value is
- * added, and long labels pushed the grid into shapes that fit neither a phone
- * nor a laptop. Two columns on a phone, three on a desktop, every cell the same
- * height, and a label too long for its cell truncates rather than growing the
- * row it sits in.
- *
- * ⚠️ SELECTED IS A FILL, NOT AN OUTLINE. The chosen chip was a thin `coral/15`
- * wash behind a `cream` label — on this near-black background that is a border
- * a shade or two off the unselected one, and creators could not tell what they
- * had picked. Selected now inverts: a solid coral fill with near-black text, so
- * it reads as chosen at a glance rather than on inspection.
- *
- * ⚖️ 44px MINIMUM HEIGHT, because these are tapped on a phone and a chip
- * smaller than a fingertip is a chip that gets mis-tapped — expensive here,
- * where a mis-tap on a capability question hides a surface.
- */
-function Chips<T extends string>({ values, label, chosen, onPick }: {
-  values: readonly T[]
-  label: Record<T, string>
-  /** A single value, or the list for a multi-select. */
-  chosen: T | readonly T[] | null
-  onPick: (v: T) => void
-}) {
-  const isOn = (v: T) => (Array.isArray(chosen) ? (chosen as readonly T[]).includes(v) : chosen === v)
-  return (
-    <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
-      {values.map((v) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={isOn(v)}
-          title={label[v]}
-          onClick={() => onPick(v)}
-          className={cn(
-            'flex min-h-[44px] items-center justify-center rounded-xl border px-2.5 py-2',
-            'text-center text-xs leading-tight transition',
-            isOn(v)
-              ? 'border-coral bg-coral font-semibold text-ink'
-              : 'border-white/15 text-sand hover:border-white/30 hover:bg-white/5',
-          )}
-        >
-          <span className="w-full truncate">{label[v]}</span>
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/**
- * ⚠️ EVERY CHIP TOGGLES OFF. A mis-tap on a waiting screen is common, and on
- * the capability questions it is expensive — `no` permanently hides a surface —
- * so tapping the chosen answer again returns to unanswered everywhere, rather
- * than only where somebody remembered to write it.
- */
-export function ProfileQuestion({ id, draft, onDraftChange, library = null }: {
-  id: ProfileQuestionId | undefined
-  draft: OnboardingDraft
-  onDraftChange: (next: OnboardingDraft) => void
-  /** Live Product Library rows — the evidence for an UNANSWERED sell/promote
-   *  question (the same `sellsAnswerWithLibrary` Settings uses). Null = unknown. */
-  library?: ReadonlyArray<LibraryProductView> | null
-}) {
-  const trialId = useAuth().session?.user.id ?? null
-  if (!id) return null
-  const set = (patch: Partial<OnboardingDraft>) => onDraftChange({ ...draft, ...patch })
-  const note = (text: string) => <p className="mt-2 text-[11px] text-stone">{text}</p>
-
-  if (id === 'whoYouAre') {
-    // THREE SCREENS, ONE THOUGHT.
-    //
-    // ⚠️ WHO YOU ARE, WHO YOU ARE FOR, AND WHETHER YOU SELL used to be three
-    // separate screens. Asked one at a time they read as an interrogation;
-    // asked together they read as an introduction, which is what they are.
-    // Nothing about what is stored changed — the same four fields, the same
-    // keys, the same draft.
-    // ⚠️ SAME READ AS SETTINGS: a stated answer wins; an unanswered one is
-    // pre-selected Yes from her own live library rows, with the reason shown.
-    const shownSells = sellsAnswerWithLibrary(draft.commercialTies, library)
-    const sells = shownSells.answer
-    return (
-      <>
-        <Field label="What best describes what you do?">
-          <Chips
-            values={ONBOARDING_WORK_KINDS} label={WORK_KIND_LABEL} chosen={draft.workKind}
-            onPick={(k) => set({ workKind: draft.workKind === k ? null : k })}
-          />
-        </Field>
-
-        {/* ── WHAT THE SCAN ALREADY KNOWS, PUT TO THEM ONCE ────────────────
-            ⚠️ 45 OF 47 VOICES CARRY THESE, MEASURED IN PRODUCTION, and the only
-            reader was the writer's prompt. "0 stated, 34 guessed" was never a
-            failure to infer — it was the creator never being shown the
-            inference. Four generated chips would throw away a better answer to
-            ask a worse question.
-            ⚖️ CONFIRMED, NEVER ASSUMED, and the sentence is quoted verbatim: a
-            paraphrase would ask them to agree to something the writer never
-            reads. Declining records nothing. */}
-        {scannedAudienceFacts(draft.profile).map((fact) => {
-          const confirmed = fact.field === 'audience_pain'
-            ? draft.confirmedAudiencePain
-            : draft.confirmedDreamOutcome
-          if (audienceFactConfirmed(confirmed, fact)) return null
-          return (
-            <div key={fact.field} className="mt-5 rounded-card border border-white/10 bg-white/[0.03] p-4">
-              <p className="text-xs font-medium uppercase tracking-wide text-stone">{fact.question}</p>
-              <p className="mt-2 text-sm leading-relaxed text-cream">{fact.text}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="btn-gradient rounded-lg px-4 py-2 text-sm font-semibold"
-                  onClick={() => set(fact.field === 'audience_pain'
-                    ? { confirmedAudiencePain: fact.text }
-                    : { confirmedDreamOutcome: fact.text })}
-                >Yes, that's them</button>
-                <button
-                  type="button"
-                  className="rounded-lg border border-white/15 px-4 py-2 text-sm text-sand hover:text-cream"
-                  onClick={() => set(fact.field === 'audience_pain'
-                    ? { confirmedAudiencePain: null }
-                    : { confirmedDreamOutcome: null })}
-                >Not quite</button>
-              </div>
-              {note('Read from your own posts. Nothing is saved until you answer.')}
-            </div>
-          )
-        })}
-
-        {/* Plan v3.10 (Part 16): profile questions asked once — her pillars and
-            background. Trial account only (VITE_TRIAL_USER_ID). */}
-        {trialUser(trialId) && (
-          <div className="mt-5 rounded-card border border-white/10 bg-white/[0.03] p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-stone">What are the 2 or 3 things you make videos about?</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-3">
-              {[0, 1, 2].map((i) => (
-                <input
-                  key={i}
-                  className="rounded-md border border-white/15 bg-transparent px-2 py-1 text-sm"
-                  placeholder={i === 2 ? 'Optional' : `Topic ${i + 1}`}
-                  value={draft.contentPillars?.[i] ?? ''}
-                  onChange={(ev) => {
-                    const next = [...(draft.contentPillars ?? [])]
-                    next[i] = ev.target.value.slice(0, 80)
-                    set({ contentPillars: next.map((x) => x ?? '').filter((x, j) => x.trim() !== '' || j < next.length - 1) })
-                  }}
-                />
-              ))}
-            </div>
-            <p className="mt-4 text-xs font-medium uppercase tracking-wide text-stone">Your background, in a sentence or two</p>
-            <textarea
-              className="mt-2 w-full rounded-md border border-white/15 bg-transparent px-2 py-1 text-sm"
-              rows={2}
-              value={draft.background ?? ''}
-              onChange={(ev) => set({ background: ev.target.value.slice(0, 400) })}
-            />
-          </div>
-        )}
-
-        {/* ⚖️ AUDIENCE AND DEPTH SIT SIDE BY SIDE BECAUSE THEY ARE ONE QUESTION
-            IN TWO HALVES, and neither is answerable without the other in view.
-            The same subject for beginner founders and expert founders is two
-            different videos. */}
-        <div className="mt-5 grid gap-5 sm:grid-cols-2">
-          <Field label="Who do you mainly want to reach?">
-            <Chips
-              values={AUDIENCE_SEGMENTS} label={AUDIENCE_LABEL} chosen={draft.audienceSeg}
-              onPick={(a) => set({ audienceSeg: draft.audienceSeg === a ? null : a })}
-            />
-          </Field>
-          <Field label="How much do they already know?">
-            <Chips
-              values={AUDIENCE_KNOWLEDGE} label={KNOWLEDGE_LABEL} chosen={draft.audienceKnowledge}
-              onPick={(k) => set({ audienceKnowledge: draft.audienceKnowledge === k ? null : k })}
-            />
-          </Field>
-        </div>
-
-        {/* THIRTEEN OPTIONS BECAME ONE YES/NO, AND IT NO LONGER OWNS A SCREEN.
-            It asked six tie chips plus a seven-chip "what kind of service?"
-            follow-up — for facts the Product Library already collects in full,
-            behind an attestation, where a claim can actually be granted. What
-            onboarding legitimately owns is only whether a commercial thing
-            EXISTS, because that bit gates whether Twin ever offers a product
-            scene. The rest is a property of the thing, and the thing gets
-            named later.
-
-            ⚖️ NOTHING IS DELETED. `ownProductKind` and `ownServiceKind` are
-            still stored, still loaded, still saved, still read by
-            `asksScreenCapability` for accounts that hold them. This stops
-            ASKING; reading continues. The answer still lands in
-            `commercialTies` via `SELLS_ANSWER_TO_TIES`, so every reader keeps
-            working with no migration. */}
-        <Field
-          label="Do you sell or promote anything in your videos?"
-          hint="Just so Twin knows whether to offer it. You add the actual product later, in your Product Library."
-        >
-          <Chips
-            values={ONBOARDING_SELLS_ANSWERS} label={SELLS_LABEL} chosen={sells}
-            onPick={(a) => set({
-              // ⚠️ TAPPING THE CHOSEN ANSWER AGAIN CLEARS IT. An empty list is
-              // UNANSWERED and is not "nothing to sell" — turning silence into
-              // a commercial statement is the error this screen exists to
-              // avoid, and `sellsAnswerOf` keeps the two apart.
-              // An inferred "yes" is saved as hers on tap, not cleared.
-              commercialTies: sells === a && !shownSells.fromLibrary ? [] : [...SELLS_ANSWER_TO_TIES[a]],
-            })}
-          />
-          {shownSells.reason && note(shownSells.reason)}
-        </Field>
-      </>
-    )
-  }
-
-  if (id === 'contentGoals') {
-    // ── THE THIRD ASKING IS DELETED, NOT SOFTENED ───────────────────────────
-    //
-    // ⚠️ REPORTED FOUR TIMES. "What do you want your content to help you do?"
-    // is asked here, in the remix pop-up, and again in the intent questions. My
-    // first attempt showed a confirmation of the creator's own CTA when one
-    // could be inferred and FELL BACK to the seven chips otherwise — and
-    // measured over all 47 stored `recurring_ctas` sets, that inference fired
-    // on 12 of 42 accounts. So on 71% of accounts the screen was unchanged,
-    // which is exactly why it was reported still there after being reported
-    // fixed. Widening the patterns took it to 23 of 42; the rest are sign-offs
-    // that genuinely ask for nothing ("Do the work", "Take a deep breath").
-    //
-    // ⚖️ SO WHEN TWIN CANNOT INFER IT, NOBODY IS ASKED. The question survives
-    // where it changes something — the per-video intent question, which is
-    // about THIS video rather than the creator in general — and
-    // `compileVideoIntent` already reads an absent goal as "no directive"
-    // rather than as a default, so silence costs nothing downstream.
-    // ⚠️⚠️ THIS USED TO GO BLANK IN TWO DIFFERENT WAYS, AND A CREATOR SAW BOTH.
-    //
-    // The condition was `draft.contentGoals.length === 0 ? goalFromCtas(...) :
-    // null`, followed by `if (!inferred) return null`. So the step drew nothing
-    // when no goal could be inferred — 19 of 42 accounts by this file's own
-    // measurement — AND, worse, it drew nothing the instant somebody ANSWERED,
-    // because answering set `contentGoals` and sent `inferred` to null. The
-    // header still said "2 of 2" and Done and Skip all were still there. An
-    // empty step is worse than a wrong one.
-    //
-    // ⚖️ WHETHER TO ASK IS NOW THE SELECTOR'S DECISION, NOT THIS RENDERER'S.
-    // `asksContentGoal` keeps the question out of the set entirely when there
-    // is nothing to read off the creator's sign-offs, so a step that renders
-    // ALWAYS has a question in it. The null below is unreachable through
-    // `profileQuestionsFor` and stays as a belt-and-braces guard for direct
-    // callers, never as the mechanism.
-    //
-    // ⚖️ AND IT NO LONGER STOPS DRAWING ONCE ANSWERED. The answer is shown as
-    // chosen instead, so the step stays put and the set does not shrink under
-    // whoever is standing in it.
-    const inferred = goalFromCtas(draft.profile?.recurring_ctas)
-    if (!inferred) return null
-    const goalChosen = draft.contentGoals.includes(inferred.goal)
-    const declined = draft.contentGoals.length === 0 && draft.contentGoalsTouched === true
-    return (
-      <Field label="Is this what your videos are for?">
-        <p className="text-sm leading-relaxed text-cream">{goalConfirmationLine(inferred)}</p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            aria-pressed={goalChosen}
-            className={goalChosen
-              ? 'btn-gradient rounded-lg px-4 py-2 text-sm font-semibold ring-2 ring-amber'
-              : 'btn-gradient rounded-lg px-4 py-2 text-sm font-semibold'}
-            onClick={() => set({ contentGoals: [inferred.goal], contentGoalsTouched: true })}
-          >Yes, that's right</button>
-          {/* ⚠️ DECLINING USED TO RECORD NOTHING AND ASK NOTHING MORE, and the
-              reason given was that offering the seven chips here would be "the
-              third asking wearing a no button". That holds for showing them
-              UP FRONT. It does not hold after a no, and the cost of the silence
-              was measured on 2026-09-13: of 13 creators whose brief records a
-              commercial tie -- they sell something -- TWELVE have no `sell` in
-              their content goals. The stored spread is followers 8, leads 3,
-              authority 2, sell 1, educate 1. The inference reads recurring CTAs
-              and lands on `followers`, and a creator it mislabels had no way to
-              say otherwise: "Not quite" wrote an empty array and moved on.
-              So the chips appear ONLY after a no. That is not a third asking;
-              it is the second half of the question they just answered. */}
-          <button
-            type="button"
-            aria-pressed={declined}
-            className={declined
-              ? 'rounded-lg border border-amber/60 px-4 py-2 text-sm text-cream'
-              : 'rounded-lg border border-white/15 px-4 py-2 text-sm text-sand hover:text-cream'}
-            onClick={() => set({ contentGoals: [], contentGoalsTouched: true })}
-          >Not quite</button>
-        </div>
-        {declined ? (
-          <div className="mt-4">
-            <p className="text-sm text-sand">Then what are they for?</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {BRIEF_GOALS.filter((g) => g !== inferred.goal).map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  className="rounded-lg border border-white/15 px-3 py-2 text-sm text-sand hover:text-cream"
-                  onClick={() => set({ contentGoals: [g], contentGoalsTouched: true })}
-                >{CONTENT_GOAL_LABEL[g]}</button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-        {note('Read from how your own videos end. Nothing is saved until you answer.')}
-      </Field>
-    )
-  }
-
-  // `capabilities` — only reached when at least one half applies.
-  const answers = profileAnswersOf(draft)
-  return (
-    <>
-      {asksScreenCapability(answers) && (
-        <Field label="Can you record your screen when Twin needs it?">
-          <Chips
-            values={CAPABILITY_ANSWERS} label={CAPABILITY_LABEL} chosen={draft.screenCapability}
-            onPick={(v) => {
-              const next = draft.screenCapability === v ? null : v
-              // ⚠️ THE BOOLEAN IS DERIVED, NEVER TYPED TWICE. Every existing
-              // reader is written against `canRecordScreen`, and "sometimes"
-              // becomes null there: no scene may depend on it, and nothing is
-              // hidden — which is exactly what null already meant.
-              set({ screenCapability: next, canRecordScreen: next === 'yes' ? true : next === 'no' ? false : null })
-            }}
-          />
-        </Field>
-      )}
-      {asksProductCapability(answers) && (
-        <Field label="Can you usually show the product on camera?">
-          <Chips
-            values={CAPABILITY_ANSWERS} label={CAPABILITY_LABEL} chosen={draft.productCapability}
-            onPick={(v) => {
-              const next = draft.productCapability === v ? null : v
-              set({ productCapability: next, canFilmObjects: next === 'yes' ? true : next === 'no' ? false : null })
-            }}
-          />
-        </Field>
-      )}
-      {note('Say no and we stop suggesting shots you cannot film. Skip it and nothing is decided.')}
-    </>
-  )
 }

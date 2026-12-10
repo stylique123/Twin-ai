@@ -82,9 +82,11 @@ export const GENERATION_DIRS = Object.freeze(['supabase/functions', 'worker/src'
 
 export const AUDITED_QUESTIONS: readonly AuditedQuestion[] = Object.freeze([
   Object.freeze({
-    asked: 'What do you want your content to help you do?',
+    // Asked on the review step since the scan screen's tab moved there; the
+    // goal is read off her own sign-offs and she confirms or corrects it.
+    asked: 'Is this what your videos are for?',
     field: 'contentGoals',
-    screen: 'Onboarding scan step',
+    screen: 'Onboarding review step',
     // ⚠️ THIS VERDICT WAS TRUE UNTIL THE READER WAS WIRED, AND THE GUARD
     // FAILED THE MOMENT IT WAS. That is the audit doing its job: good news
     // breaks the test on purpose, so a fix cannot land while the record

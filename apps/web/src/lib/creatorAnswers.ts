@@ -33,7 +33,7 @@
 import { supabase } from './supabase'
 import { typedMaterialToKnowledge } from '@twinai/shared'
 import type { StoreCounts } from '@twinai/shared'
-import { answerToKnowledge, type CreatorQuestion, type StoredKnowledgeItem } from '@twinai/shared'
+import { answerToKnowledge, type CreatorQuestion, type StoredKnowledgeItem, type ScanKnowledgeRow, type ScanProduct } from '@twinai/shared'
 
 /**
  * Record that a question was DISPLAYED.
@@ -129,7 +129,7 @@ export async function answerQuestion(
     // ⚖️ SO THE MARK ONLY HAPPENS ONCE THE ANSWER IS SAFE. If the mark then
     // fails, they may see the question again with their answer already stored —
     // which is the failure worth having, because nothing is lost.
-    const { error } = await supabase.from('creator_knowledge').insert({
+    const row = {
       owner_id: ownerId,
       voice_id: voiceId,
       kind: built.row.kind,
@@ -144,7 +144,20 @@ export async function answerQuestion(
       // would make a position stated today look older than one read off a
       // two-year-old video, and the writer ranks partly on recency.
       last_observed_at: new Date().toISOString(),
-    })
+    }
+    // ⚖️ THE QUESTION SHE ANSWERED TRAVELS WITH THE ANSWER (0298), so the
+    // writer sees what was asked, and a scan question's topic closes that topic
+    // for the writer's own questions. Until 0298 is applied the columns are
+    // missing and the answer is saved without them, never lost.
+    const linked = {
+      ...row,
+      question_text: question.ask.slice(0, 400),
+      ...(question.topicKey ? { topic_key: question.topicKey.slice(0, 160) } : {}),
+    }
+    let { error } = await supabase.from('creator_knowledge').insert(linked)
+    if (error && (error.code === '42703' || error.code === 'PGRST204' || /question_text|topic_key/.test(error.message ?? ''))) {
+      ({ error } = await supabase.from('creator_knowledge').insert(row))
+    }
     if (error) {
       // ⚠️ AND THE QUESTION IS NOT MARKED ANSWERED, so they will be asked
       // again rather than losing the sentence for good.
@@ -532,5 +545,67 @@ export async function rememberLeftOut(ids: readonly string[], leftOut: boolean):
       .in('id', [...ids])
   } catch (e) {
     console.warn('[plan] left-out not saved', e)
+  }
+}
+
+/**
+ * What the scan found, for `scanQuestionsFor` to build the after-scan questions.
+ *
+ * ⚠️ null MEANS "WE COULD NOT READ", NEVER "THE SCAN FOUND NOTHING". The caller
+ * falls back to the niche bank on either, but only an empty result is a fact
+ * about her account.
+ *
+ * ⚖️ SCOPED TO THIS VOICE IN MEMORY (another voice's rows are dropped, an
+ * unattributed row is kept), the same rule as `loadExtractedKnowledge`. Columns
+ * from later migrations (0216 evidence, 0252 sensitive, 0253 excluded, 0298
+ * topic_key) fall back to the narrower select rather than to nothing.
+ */
+export async function loadScanMaterial(voiceId: string | null): Promise<{
+  rows: ScanKnowledgeRow[]
+  products: ScanProduct[]
+  answeredTopics: string[]
+} | null> {
+  try {
+    const { data: auth } = await supabase.auth.getUser()
+    const ownerId = auth?.user?.id
+    if (!ownerId) return null
+    const read = (cols: string) => supabase
+      .from('creator_knowledge')
+      .select(cols)
+      .eq('owner_id', ownerId)
+      .in('source', ['transcript', 'caption'])
+      .order('last_observed_at', { ascending: false, nullsFirst: false })
+      .limit(200)
+    let res = await read('id, kind, text, basis, source, evidence, topic_key, sensitive, creator_excluded_at, voice_id')
+    if (res.error) res = await read('id, kind, text, basis, source, voice_id')
+    if (res.error) {
+      console.warn('scan material not read', res.error.message)
+      return null
+    }
+    const all = (res.data ?? []) as unknown as Array<ScanKnowledgeRow & { voice_id?: string | null }>
+    const rows = voiceId === null ? all : all.filter((r) => !r.voice_id || r.voice_id === voiceId)
+
+    let products: ScanProduct[] = []
+    try {
+      let pq = supabase.from('product_entities').select('id, name')
+        .eq('owner_id', ownerId).is('archived_at', null)
+      if (voiceId) pq = pq.or(`voice_id.eq.${voiceId},voice_id.is.null`)
+      const { data } = await pq.limit(40)
+      products = ((data ?? []) as Array<{ id?: unknown; name?: unknown }>)
+        .filter((p) => typeof p.id === 'string' && typeof p.name === 'string')
+        .map((p) => ({ id: String(p.id), name: String(p.name) }))
+    } catch { /* no products is a legal state; the topic and opinion questions remain */ }
+
+    let answeredTopics: string[] = []
+    try {
+      const { data, error } = await supabase.from('creator_knowledge').select('topic_key')
+        .eq('owner_id', ownerId).eq('source', 'asked').not('topic_key', 'is', null).limit(500)
+      if (!error) answeredTopics = ((data ?? []) as Array<{ topic_key?: unknown }>).map((r) => String(r.topic_key ?? '')).filter(Boolean)
+    } catch { /* 0298 unapplied: question ids still stop a re-ask */ }
+
+    return { rows, products, answeredTopics }
+  } catch (err) {
+    console.warn('scan material not read', err)
+    return null
   }
 }

@@ -89,16 +89,14 @@ describe('the wording follows the niche once it arrives', () => {
 
   it('and it is the BUILDER doing it, not a copy of the bank', () => {
     // The component must not restate the wording rules; it must call the one
-    // module that owns them.
+    // module that owns them (`bankQuestionsFor`, the fallback in
+    // `scanQuestions.ts`).
     const code = readFileSync(
       sourcePath('apps/web/src/components/StoryInterview.tsx'), 'utf8')
-    expect(code).toMatch(/creatorQuestionsFor\(\s*\n?\s*niche, CREATOR_QUESTIONS,/)
-    // ⚠️ AND `subNiche` IS PASSED, which is what puts a creator back in her
-    // bucket after a re-scan broadened her `niche` to something that matches
-    // nothing — "Handmade candle crafting" became "Home Decor" in production
-    // and the maker questions silently reverted to the generic bank.
-    expect(code).toMatch(/sells === 'none' \? null : sells, subNiche\)/)
-    expect(code).toMatch(/openingQuestionsFor\(byNiche, sells, stageBand\)/)
+    expect(code).toMatch(/bankQuestionsFor\(\{ niche, sells, stageBand, subNiche \}\)/)
+    const builder = readFileSync(sourcePath('packages/shared/src/scanQuestions.ts'), 'utf8')
+    expect(builder).toMatch(/creatorQuestionsFor\(opts\.niche \?\? null, CREATOR_QUESTIONS, sells === 'none' \? null : sells, subNiche\)/)
+    expect(builder).toMatch(/openingQuestionsFor\(byNiche, sells, opts\.stageBand \?\? null\)/)
   })
 })
 

@@ -25,12 +25,12 @@ const SRC = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..',
     'apps', 'web', 'src', 'pages', 'Onboarding.tsx'), 'utf8')
 
-// ⚠️ THE SLICE MOVED WHEN THE QUESTIONS DID. The scan screen no longer inlines
-// its questions: `BuildingStep` renders whatever `profileQuestionsFor` says
-// applies, and the wording lives in `ProfileQuestion` further down the file. The
-// claims below are unchanged — where they are enforced is not.
-const BUILDING = SRC.slice(SRC.indexOf('function ProfileQuestion('))
-const CONFIRM = SRC.slice(SRC.indexOf('function ConfirmStep('), SRC.indexOf('function ProfileQuestion('))
+// ⚠️ RE-ANCHORED TO THE SCREENS THAT RENDER (2026-12). `ProfileQuestion` was
+// never mounted and is gone. The scan screen (`BuildingStep`) asks what she
+// sells and the screen capability; the product capability moved to the review
+// screen (`ConfirmStep`). The claims are unchanged.
+const BUILDING = SRC.slice(SRC.indexOf('function BuildingStep('), SRC.indexOf('function StoryStep('))
+const CONFIRM = SRC.slice(SRC.indexOf('function ConfirmStep('))
 
 describe('the three are asked while the scan is running', () => {
   it('asks all three on the scan screen', () => {
@@ -40,7 +40,7 @@ describe('the three are asked while the scan is running', () => {
     // because the kind and the relationship belong to the Product Library.
     expect(BUILDING).toMatch(/Do you sell or promote anything in your videos\?/)
     expect(BUILDING).toMatch(/Can you record your screen when Twin needs it\?/)
-    expect(BUILDING).toMatch(/Can you usually show the product on camera\?/)
+    expect(CONFIRM).toMatch(/Can you usually show the product on camera\?/)
   })
 
   it('asks them as ONE step, not three', () => {
@@ -71,11 +71,12 @@ describe('the three are asked while the scan is running', () => {
     // said" must never become "they said no", so tapping the chosen answer again
     // clears it — the property a screen without a toggle-off would destroy.
     expect(BUILDING).toMatch(/draft\.screenCapability === v \? null : v/)
-    expect(BUILDING).toMatch(/draft\.productCapability === v \? null : v/)
+    expect(CONFIRM).toMatch(/const on = draft\.productCapability === v/)
+    expect(CONFIRM).toMatch(/const next = on \? null : v/)
     // ⚖️ AND THE DERIVED BOOLEANS FOLLOW IT. "Sometimes" must land as null in
     // the fields every existing reader consults, never as false.
-    expect(BUILDING).toMatch(/canRecordScreen: next === 'yes' \? true : next === 'no' \? false : null/)
-    expect(BUILDING).toMatch(/canFilmObjects: next === 'yes' \? true : next === 'no' \? false : null/)
+    expect(BUILDING).toMatch(/canRecordScreen: nx === 'yes' \? true : nx === 'no' \? false : null/)
+    expect(CONFIRM).toMatch(/canFilmObjects: next === 'yes' \? true : next === 'no' \? false : null/)
   })
 })
 

@@ -122,7 +122,7 @@ describe('canary owner walk: onboarding -> first Create', () => {
     for (const f of ['CheckThisLine', 'GeneralVersionBanner', 'UsingList']) {
       expect(read(`apps/web/src/components/${f}.tsx`), f).toMatch(/trialUser\(userId\)/)
     }
-    // The pillars question on onboarding is behind the same gate.
-    expect(read('apps/web/src/pages/Onboarding.tsx')).toMatch(/trialUser\(trialId\) && \(/)
+    // (The onboarding pillars question lived only in the unmounted
+    // `ProfileQuestion`, removed 2026-12; no live screen asked it.)
   })
 })

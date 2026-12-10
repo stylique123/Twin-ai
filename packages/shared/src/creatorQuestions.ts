@@ -67,6 +67,10 @@ export interface CreatorQuestion {
    *  account is small. Collapsing `undefined` and `false` is the bug this field
    *  exists to make impossible. */
   postBased?: boolean
+  /** The topic the answer covers, saved as `creator_knowledge.topic_key` (0298)
+   *  so the writer's never-ask-twice matches it. Set only on questions built
+   *  from her scan (`scanQuestionsFor`); bank questions are keyed by id. */
+  topicKey?: string
 }
 
 /** ⚠️ THE SCHEMA CAPS KNOWLEDGE TEXT AT 240 CHARS. Enforced here too, and by
@@ -182,11 +186,11 @@ export const CREATOR_QUESTIONS: readonly CreatorQuestion[] = [
     kind: 'claim',
     hint: 'The real figure, and what people guess instead.',
   },
-  // ⚠️ THE ONE SCAN-SCREEN QUESTION (owner decision 2026-09-23). Two depth boxes
-  // under a "three things" header read as a miscount; one question people can
-  // answer cold replaced them. The answer is a misconception she corrects over
-  // and over — the "most people think X, actually Y" hook — so it mints `claim`
-  // and the writer is told so by its `source_ref`.
+  // The misconception question. It was asked on the scan screen until the owner
+  // moved every open question to after the scan (2026-12, `scanQuestions.ts`);
+  // it stays in the bank for the post-script card, and the writer still reads
+  // existing answers by `MISCONCEPTION_SOURCE_REF` as a "most people think X,
+  // actually Y" hook.
   {
     id: 'keeps_explaining',
     ask: "What's the thing you keep having to explain to people, over and over?",
@@ -280,55 +284,6 @@ export function askedProgress(alreadyPut: readonly string[], bank: readonly Crea
   const put = new Set([...alreadyPut].filter((x) => ids.has(String(x)))).size
   return { put, of: bank.length, remaining: bank.length - put }
 }
-
-/**
- * THE TWO ASKED WHILE THE SCAN RUNS, WHERE THE WAIT ALREADY IS.
- *
- * ⚠️ NOT ON THE STORY SCREEN, AND I PUT THEM THERE ONCE BY MISREADING. That
- * screen exists for the three questions the DNA can word in her world, and
- * `Onboarding.tsx` records why: on the scan step "the DNA does not exist yet and
- * they could never be worded in her world". Appending to the story set spends
- * attention on the screen already earning it; the scan step has idle time and a
- * progress bar.
- *
- * ⚠️⚠️ SO THESE MUST CARRY NO NICHE PLACEHOLDER, AND THAT RULED OUT MY FIRST
- * PICK. `Onboarding.storiesAfterDna` records exactly why the story three left
- * this screen: "every creator met the same three sentences, including 'what does
- * almost everyone in your NICHE believe', asked before her niche had been read."
- * The objection is about WORDING, not about the screen — and
- * `number_that_matters` reads "most people in YOUR NICHE ignore", so choosing it
- * here would have reintroduced the defect that decision was made to remove.
- * `theDepthQuestionsNeedNoNiche` now asserts the property rather than trusting
- * the choice.
- *
- * ⚖️ AND THE CHOICE IS NOT FREE. `creatorProfileQuestions.ts` states the rule
- * that governs this screen: "an answer with no reader is a stored opinion...
- * anything that cannot be turned into a directive here should not have been
- * asked." These two mint `framework` and `claim`, and
- * `anAnsweredQuestionMustReachTheWriter` measures both kinds as admitted by the
- * selector — in the shared set AND the edge mirror. The reader requirement is
- * satisfied by evidence, not by hope.
- *
- * ⚖️ WHY THESE TWO AND NOT ANY OTHER PAIR: they are the kinds the store
- * measurably lacks. `figures` is 2 across 374 caption-derived items, and the
- * physio runs produced three complete scripts with ZERO first-person episodes
- * because the store was all opinions — `questionDeficit` exists for exactly
- * this. A method question and a number question are the two the deficit maths
- * reaches for on an empty store once the story three are accounted for.
- *
- * ⚠️ AND THEY MUST NEVER BE ASKED TWICE. Asked here, they go through the same
- * `answerQuestion` / `skipQuestion` / `markQuestionShown` path as every other
- * answer, so `creator_questions_put` records them and `nextQuestion` is
- * forbidden from returning them later. A separate write path here would have
- * re-asked a creator her own answer on the post-script card.
- */
-export const DEPTH_QUESTION_IDS: readonly string[] = Object.freeze([
-  // ⚠️ ONE, BY OWNER DECISION 2026-09-23. `own_method` and
-  // `costs_more_than_people_think` were asked here under a header that said
-  // "three things"; they stay in the bank for the post-script card. The misconception
-  // question needs no niche and doubles as a hook source.
-  'keeps_explaining',
-])
 
 /** The source_ref the writer reads as a "most people think X, actually Y" hook. */
 export const MISCONCEPTION_SOURCE_REF = 'asked:keeps_explaining'

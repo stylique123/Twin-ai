@@ -57,20 +57,23 @@ describe('finishing is something the creator does', () => {
     // (About you, Your audience, Only you know) replace the one-at-a-time queue.
     // Finishing is still only ever a tap: Next off the last chip step, Skip all,
     // and the depth question's own Done/Skip. No timer or comparison sets it.
+    // 2026-12: the depth question left this screen, so Next off the last step
+    // and Skip all are the only two.
     const sets = SRC.match(/setFinished\(true\)/g) ?? []
-    expect(sets.length).toBe(3)
-    expect(SRC).toMatch(/const skipEverything = \(\) => \{ setFinished\(true\); setDepthDone\(true\) \}/)
-    expect(SRC).toMatch(/onDone=\{\(\) => \{ setFinished\(true\); setDepthDone\(true\) \}\}/)
+    expect(sets.length).toBe(2)
+    expect(SRC).toMatch(/const skipEverything = \(\) => \{ setFinished\(true\) \}/)
+    expect(SRC).toMatch(/const next = \(\) => \{ if \(lastTab\) setFinished\(true\); else setTab\(tab \+ 1\) \}/)
   })
 
   it('the three Reading steps are fixed, so nothing can shrink out from under them', () => {
     // ⚖️ UPDATED FOR THE READING BOARD. The old screen walked a list that could
     // shrink as answers arrived, so it clamped its index. The board asks three
     // fixed steps instead; the step a creator stands on never disappears.
-    expect(SRC).toMatch(/WHILE WE READ · 3 QUICK STEPS/)
+    // 2026-12: two generic steps; the open questions wait for the scan.
+    expect(SRC).toMatch(/WHILE WE READ · \$\{TABS\.length\} QUICK STEPS/)
     expect(SRC).toMatch(/\{ short: 'About you'/)
     expect(SRC).toMatch(/\{ short: 'Your audience'/)
-    expect(SRC).toMatch(/\{ short: 'Only you know'/)
+    expect(SRC).not.toMatch(/\{ short: 'Only you know'/)
   })
 
   it('and the finished scan still waits rather than interrupting', () => {
@@ -114,33 +117,13 @@ describe('the story interview is actually on the screen', () => {
   // ⚖️ IT OCCUPIES THE WAIT, NOT A NEW SCREEN. The measured lesson is that a
   // dedicated screen becomes the 0-row Product Library; a question inside an
   // existing wait gets answered.
-  // ⚠️ RE-ANCHORED, AND THE CLAIM IS NOW THE ACTUAL ONE. This asserted that
-  // `<StoryInterview` appears nowhere on the scan screen, which was a PROXY for
-  // the real rule the comment above states: a question whose wording needs the
-  // DNA must not be asked before the DNA lands — "no niche, no `sells`, no
-  // follower count yet". The component is not the hazard; niche-dependent
-  // wording is.
-  //
-  // ⚖️ AND THE SIBLING COMMENT ARGUES FOR ASKING SOMETHING THERE: "it occupies
-  // the wait, not a new screen... a dedicated screen becomes the 0-row Product
-  // Library; a question inside an existing wait gets answered." Forbidding the
-  // component outright forbade the thing that lesson recommends.
-  //
-  // So: the scan screen may ask ONLY the DNA-free set, and the story three keep
-  // their own step. `theDepthQuestionsNeedNoNiche` proves that set carries no
-  // niche placeholder, which is the half a source anchor cannot see.
-  it('⚠️ the scan screen asks ONLY questions that need no DNA', () => {
+  // ⚠️ RE-ANCHORED AGAIN (owner, 2026-12): NO OPEN QUESTION DURING THE SCAN.
+  // The scan screen asks only the generic, categorical set. Every open question
+  // waits for the scan so it can name something from her own posts
+  // (`scanQuestionsFor`, on the `stories` step).
+  it('⚠️ the scan screen asks no open question', () => {
     const building = SRC.slice(SRC.indexOf('function BuildingStep'), SRC.indexOf('function StoryStep'))
-    const mounts = building.match(/<StoryInterview[\s\S]*?\/>/g) ?? []
-    expect(mounts.length, 'the scan screen mounts the interview more than once').toBeLessThanOrEqual(1)
-    for (const m of mounts) {
-      expect(m, 'the scan screen must name the DNA-free set explicitly')
-        .toMatch(/questionIds=\{DEPTH_QUESTION_IDS\}/)
-      // Passing a niche here would be asserting one that has not been read.
-      expect(m).not.toMatch(/\bniche=/)
-      expect(m).not.toMatch(/\bsubNiche=/)
-      expect(m).not.toMatch(/\bstageBand=/)
-    }
+    expect(building).not.toMatch(/<StoryInterview/)
     // And the story three still have their own step, after the scan.
     expect(SRC).toMatch(/\{mode === 'stories' && draft && \(/)
   })

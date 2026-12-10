@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 //
 // AN EMPTY STEP IS WORSE THAN A WRONG ONE.
 //
@@ -26,9 +25,7 @@
 //
 // That is what `asksContentGoal` buys, and it is why the condition moved out of
 // the renderer and into the selector — where `capabilities` had always kept it.
-import { describe, it, expect, afterEach } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
-import { ProfileQuestion } from './Onboarding'
+import { describe, it, expect } from 'vitest'
 import { emptyProfileAnswers, profileAnswersOf, type OnboardingDraft } from '../lib/onboardingDraft'
 import { profileQuestionsFor, asksContentGoal } from '@twinai/shared'
 
@@ -53,41 +50,9 @@ const ASKS_NOTHING = ['Do the work.']
 
 const profileWith = (ctas: string[]) => ({ recurring_ctas: ctas } as OnboardingDraft['profile'])
 
-afterEach(() => cleanup())
-
-describe('the selector and the renderer agree on what is asked', () => {
-  // ⚠️ THIS IS THE ONE THAT FAILS WITHOUT THE FIX. Before `asksContentGoal`,
-  // `profileQuestionsFor` returned `contentGoals` regardless, and the render
-  // below produced an empty container.
-  it('every id the selector returns renders something', () => {
-    const cases: Array<[string, OnboardingDraft]> = [
-      ['no profile at all', draftOf()],
-      ['a sign-off that asks for nothing', draftOf({ profile: profileWith(ASKS_NOTHING) })],
-      ['a real keyword CTA', draftOf({ profile: profileWith(REAL_CTA) })],
-      ['a real CTA, already answered', draftOf({
-        profile: profileWith(REAL_CTA), contentGoals: ['followers'], contentGoalsTouched: true,
-      })],
-      ['a real CTA, declined', draftOf({
-        profile: profileWith(REAL_CTA), contentGoals: [], contentGoalsTouched: true,
-      })],
-    ]
-
-    for (const [label, draft] of cases) {
-      const asked = profileQuestionsFor(profileAnswersOf(draft))
-      expect(asked.length, `${label}: a step set may not be empty`).toBeGreaterThan(0)
-      for (const id of asked) {
-        const { container, unmount } = render(
-          <ProfileQuestion id={id} draft={draft} onDraftChange={() => {}} />,
-        )
-        expect(
-          container.textContent?.trim() ?? '',
-          `${label}: the selector asked '${id}' and the renderer drew nothing`,
-        ).not.toBe('')
-        unmount()
-      }
-    }
-  })
-
+// The renderer (`ProfileQuestion`) is gone (2026-12); the live scan step draws
+// these with its own tabs. What stays is the selector's side of the invariant.
+describe('the selector never asks for a step it cannot fill', () => {
   // ⚖️ THE SECOND PATH, ASSERTED SEPARATELY BECAUSE IT HAS A DIFFERENT CAUSE.
   // A set that shrinks under somebody mid-step is a hazard this screen already
   // recorded once — "five questions announced, three seen, the rest gone" — so
@@ -119,34 +84,5 @@ describe('the selector and the renderer agree on what is asked', () => {
     expect(asksContentGoal({ recurringCtas: [] })).toBe(false)
     expect(asksContentGoal({ recurringCtas: ASKS_NOTHING })).toBe(false)
     expect(asksContentGoal({ recurringCtas: REAL_CTA })).toBe(true)
-  })
-})
-
-describe('declining is visibly different from not having been asked', () => {
-  // ⚠️ AN EMPTY `contentGoals` MEANT TWO THINGS AND THE SCREEN SHOWED ONE.
-  // Tapping "Not quite" left the step looking exactly as it had before anyone
-  // touched it, so there was no sign the answer had registered.
-  it('"Not quite" reads as pressed once tapped, and not before', () => {
-    const { unmount } = render(<ProfileQuestion
-      id="contentGoals" draft={draftOf({ profile: profileWith(REAL_CTA) })}
-      onDraftChange={() => {}} />)
-    expect(screen.getByText('Not quite').getAttribute('aria-pressed')).toBe('false')
-    unmount()
-
-    render(<ProfileQuestion
-      id="contentGoals"
-      draft={draftOf({ profile: profileWith(REAL_CTA), contentGoals: [], contentGoalsTouched: true })}
-      onDraftChange={() => {}} />)
-    expect(screen.getByText('Not quite').getAttribute('aria-pressed')).toBe('true')
-  })
-
-  it('the confirmed answer reads as pressed', () => {
-    render(<ProfileQuestion
-      id="contentGoals"
-      draft={draftOf({
-        profile: profileWith(REAL_CTA), contentGoals: ['followers'], contentGoalsTouched: true,
-      })}
-      onDraftChange={() => {}} />)
-    expect(screen.getByText("Yes, that's right").getAttribute('aria-pressed')).toBe('true')
   })
 })
