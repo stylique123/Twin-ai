@@ -101,7 +101,7 @@ do $$
 declare r record; n bigint; bad text := '';
 begin
   for r in select tbl from t_seeded where ok and tbl <> all (public.data_deletion_retained_tables()) loop
-    execute format('select count(*) from public.%I where %s = $1', r.tbl,
+    execute format('select count(*) from public.%I where %s', r.tbl,
       (select string_agg(quote_ident(column_name) || ' = $1', ' or ') from information_schema.columns where table_schema='public' and table_name=r.tbl and column_name in ('owner_id','user_id')))
       into n using '11111111-1111-4111-8111-111111111111'::uuid;
     if n > 0 then bad := bad || r.tbl || '=' || n || ' '; end if;
