@@ -100,3 +100,31 @@ describe('create flow v1: the edge', () => {
     expect(EDGE).toContain("body.target_seconds = targetSecondsV1('same', ref?.duration_sec ?? null)")
   })
 })
+
+import { playbookKeys, pickPlaybook, v1Directions, type V1Card } from '../createFlowV1'
+describe('create flow v1: directions from the niche playbook', () => {
+  const card = (kind: string, needs: string[] = []): V1Card => ({ kind, label: kind, gist: 'g', opening: needs.length ? null : `her line for ${kind}`, uses: needs.length ? [] : [{ id: kind, text: `her line for ${kind}` }], needs })
+  const cards = [card('feeling_story'), card('contrarian_claim'), card('result_first'), card('problem_question', ['x'])]
+  it('looks up niche#goal, then niche, then bucket#goal, then bucket', () => {
+    expect(playbookKeys('bakery', 'educate', 'food')).toEqual(['bakery#educate', 'bakery', 'bucket:food#educate', 'bucket:food'])
+    const rows = [{ key: 'bakery', videos: 40, playbook: {} }, { key: 'bakery#educate', videos: 9, playbook: {} }]
+    expect(pickPlaybook(rows, playbookKeys('bakery', 'educate'))?.key).toBe('bakery') // under 10 reads does not count
+  })
+  it('no playbook: the writer order stands, 3 distinct cards, playbook null', () => {
+    const out = v1Directions(cards, null)
+    expect(out.map((c) => c.kind)).toEqual(['feeling_story', 'contrarian_claim', 'result_first'])
+    expect(out.every((c) => c.playbook === null && c.shape.join('>') === 'hook>problem>proof>payoff>ending')).toBe(true)
+  })
+  it('the playbook reorders her ready cards but never adds words', () => {
+    const p = { key: 'bakery#educate', videos: 50, playbook: { opening: [{ id: 'result_first', share: 0.5 }, { id: 'bold_claim', share: 0.3 }] } }
+    const out = v1Directions(cards, p)
+    expect(out.map((c) => c.kind)).toEqual(['result_first', 'contrarian_claim', 'feeling_story'])
+    expect(out[0].hook).toBe('her line for result_first')
+    expect(out[0].playbook).toEqual({ key: 'bakery#educate', videos: 50 })
+  })
+  it('a ready card beats a card that still needs something, and a yes/no question stays first', () => {
+    const p = { key: 'k', videos: 50, playbook: { opening: [{ id: 'question', share: 0.9 }] } }
+    expect(v1Directions(cards, p).map((c) => c.kind)).not.toContain('problem_question')
+    expect(v1Directions(cards, p, { answerFirst: true })[0].kind).toBe('problem_question')
+  })
+})

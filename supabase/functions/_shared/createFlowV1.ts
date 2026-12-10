@@ -132,3 +132,83 @@ export function angleFromDirection(direction: unknown): { kind: string; gist: st
   const gist = String(d.gist ?? '').trim()
   return kind || gist ? { kind, gist } : null
 }
+
+// ── DIRECTIONS FROM THE NICHE PLAYBOOK (structure and choice only) ──────────
+//
+// The playbook (table niche_playbooks, learning thread #1455) says how the best
+// videos in her niche, for this goal, OPEN. It never supplies words: each card is
+// still built only from her items. The playbook only decides which 3 of her
+// possible openings are offered, and in what order.
+
+export interface PlaybookRow { key: string; videos: number; playbook: { opening?: Array<{ id: string; share: number }>; hook?: { moves?: Array<{ id: string; share: number }> } } | null }
+
+/** Lookup order: niche#goal, niche, bucket:<b>#goal, bucket:<b>. */
+export function playbookKeys(nicheKey: string | null | undefined, goal: string | null | undefined, bucket?: string | null): string[] {
+  const n = String(nicheKey ?? '').trim()
+  const g = String(goal ?? '').trim()
+  const b = String(bucket ?? '').trim()
+  const out: string[] = []
+  if (n && g) out.push(`${n}#${g}`)
+  if (n) out.push(n)
+  if (b && g) out.push(`bucket:${b}#${g}`)
+  if (b) out.push(`bucket:${b}`)
+  return out
+}
+
+export function pickPlaybook(rows: readonly PlaybookRow[] | null | undefined, keys: readonly string[]): PlaybookRow | null {
+  for (const k of keys) {
+    const r = (rows ?? []).find((x) => x && x.key === k && x.videos >= 10 && !!x.playbook)
+    if (r) return r
+  }
+  return null
+}
+
+type Kind = 'feeling_story' | 'contrarian_claim' | 'result_first' | 'problem_question'
+const KIND_OF_OPENING: Record<string, Kind> = {
+  story_cold_open: 'feeling_story', confession: 'feeling_story', cold_open: 'feeling_story',
+  bold_claim: 'contrarian_claim', contrarian_order: 'contrarian_claim', reveal_verdict: 'contrarian_claim',
+  result_first: 'result_first', someone_result: 'result_first', stakes_number: 'result_first',
+  question: 'problem_question', problem_first: 'problem_question', question_answered: 'problem_question', buyer_callout: 'problem_question',
+}
+
+/** Each direction's weight in this niche: the share of top videos that open that way. */
+export function kindWeights(p: PlaybookRow | null): Record<Kind, number> {
+  const w: Record<Kind, number> = { feeling_story: 0, contrarian_claim: 0, result_first: 0, problem_question: 0 }
+  for (const s of [...(p?.playbook?.opening ?? []), ...(p?.playbook?.hook?.moves ?? [])]) {
+    const k = KIND_OF_OPENING[s.id]
+    if (k) w[k] += Number(s.share) || 0
+  }
+  return w
+}
+
+export interface V1Card { kind: string; label: string; gist: string; opening: string | null; uses: Array<{ id: string; text: string }>; needs: string[] }
+
+/**
+ * At most 3 distinct cards. Ready cards (built from her material) come before
+ * cards that still need something; among those, the niche playbook's preferred
+ * openings first. A yes/no request keeps "answer the question" first. With no
+ * playbook the writer's own order stands.
+ */
+export function v1Directions(cards: readonly V1Card[], p: PlaybookRow | null, opts: { answerFirst?: boolean } = {}) {
+  const w = kindWeights(p)
+  const idx = new Map(cards.map((c, i) => [c, i] as const))
+  const ranked = [...cards].sort((a, b) => {
+    if (opts.answerFirst && a.kind !== b.kind) {
+      if (a.kind === 'problem_question') return -1
+      if (b.kind === 'problem_question') return 1
+    }
+    const ra = a.needs.length ? 1 : 0
+    const rb = b.needs.length ? 1 : 0
+    if (ra !== rb) return ra - rb
+    const d = (w[b.kind as Kind] ?? 0) - (w[a.kind as Kind] ?? 0)
+    return d !== 0 ? d : (idx.get(a) ?? 0) - (idx.get(b) ?? 0)
+  })
+  const seen = new Set<string>()
+  const out = ranked.filter((c) => { if (seen.has(c.kind)) return false; seen.add(c.kind); return true }).slice(0, 3)
+  return out.map((c) => ({
+    kind: c.kind, label: c.label, gist: c.gist,
+    hook: c.opening, opening: c.opening, shape: [...BEAT_ORDER] as string[],
+    uses: c.uses, needs: c.needs,
+    playbook: p ? { key: p.key, videos: p.videos } : null,
+  }))
+}
