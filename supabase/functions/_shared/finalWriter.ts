@@ -14,6 +14,7 @@
 // the piece question is `pieceQuestion`, the rules are `questionRulesOk`, the
 // meaning check is `overlap`.
 import { overlap } from './meaningOverlap.ts'
+import { strongerStory } from './storyStrength.ts'
 import {
   chooseStory, eventFit, questionRulesOk, relevantItems, needsFor, foSlug, knownPieces, storyAnchor, NEXT_STEP_PLACES,
   FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO, ORPHAN_OPENER,
@@ -245,8 +246,8 @@ export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: 
   const leadRow0 = rows.find((r) => String(r?.id ?? '') === lead)!
   const sameAsLead = rows.filter((r) => String(r?.id ?? '') && (String(r.id) === lead || sameEvent(String(r.text ?? ''), String(leadRow0.text ?? ''), common)))
   const best = [...sameAsLead].filter((r) => (leads?.get(String(r.id)) ?? 0) === 0 || String(r.id) === lead)
-    .sort((a, b) => richerTelling(String(a.text ?? ''), String(b.text ?? '')) || String(a.id).localeCompare(String(b.id)))[0]
-  if (best && String(best.id) !== lead && eventFit(String(best.text ?? ''), note) >= eventFit(String(leadRow0.text ?? ''), note) - 1) lead = String(best.id)
+    .sort((a, b) => strongerStory(a.text, b.text) || richerTelling(String(a.text ?? ''), String(b.text ?? '')) || String(a.id).localeCompare(String(b.id)))[0]
+  if (best && String(best.id) !== lead && eventFit(String(best.text ?? ''), note) > 0 && eventFit(String(best.text ?? ''), note) >= eventFit(String(leadRow0.text ?? ''), note) - 1) lead = String(best.id)
   const leadRow = rows.find((r) => String(r?.id ?? '') === lead)!
   const leadText = String(leadRow.text ?? '')
   const sameEventIds = new Set(sameAsLead.map((r) => String(r.id)))

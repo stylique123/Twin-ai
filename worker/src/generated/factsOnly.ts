@@ -25,6 +25,7 @@
 import { normalizeNumbers, type LedgerItem } from './inventionGate.js'
 import { traceLines, type LineSourceInput } from './lineSources.js'
 import { overlap } from './meaningOverlap.js'
+import { competesOnFit, namesInRequest, namesWhatRequestNames, strongerStory } from './storyStrength.js'
 
 export const FACTS_ONLY_MAX_QUESTIONS = 3
 /** Fewer relevant items than this, and the request is too thin to write honestly. */
@@ -1073,9 +1074,17 @@ export function chooseStory(rows: ReadonlyArray<{ id?: unknown; text?: unknown; 
   const scored = rows.map((r) => ({ id: String(r?.id ?? ''), fit: eventFit(String(r?.text ?? ''), note) })).filter((x) => x.id && x.fit > 0)
   if (!scored.length) return null
   const best = Math.max(...scored.map((x) => x.fit))
+  // HER STRONGEST STORY FIRST (owner, 11 Dec): among the stories that fit, the one with a feeling, a turn and a result
+  // leads, not the one that only shares the most request words (storyStrength.ts).
+  const textOf = new Map(rows.map((r) => [String(r?.id ?? ''), String(r?.text ?? '')]))
   const near = scored.filter((x) => x.fit >= best - 1)
-  near.sort((a, b) => ((recent.get(a.id) ?? 0) > 0 ? 1 : 0) - ((recent.get(b.id) ?? 0) > 0 ? 1 : 0) || b.fit - a.fit || (recent.get(a.id) ?? 0) - (recent.get(b.id) ?? 0) || a.id.localeCompare(b.id))
-  return near[0]!
+  // A request that names something ("Calm Cream launch") is led by a story that names it, when one fits about as well.
+  const names = namesInRequest(note)
+  const named = near.filter((x) => namesWhatRequestNames(textOf.get(x.id), names))
+  const pool = named.length ? named : near
+  const close = (x: { fit: number }) => (competesOnFit(x.fit, best) ? 0 : 1)
+  pool.sort((a, b) => ((recent.get(a.id) ?? 0) > 0 ? 1 : 0) - ((recent.get(b.id) ?? 0) > 0 ? 1 : 0) || close(a) - close(b) || strongerStory(textOf.get(a.id), textOf.get(b.id)) || b.fit - a.fit || (recent.get(a.id) ?? 0) - (recent.get(b.id) ?? 0) || a.id.localeCompare(b.id))
+  return pool[0]!
 }
 
 export function finalCheck<B extends { section?: unknown; line?: unknown }>(beats: readonly B[], items: readonly WriterItem[], extra: { note?: string; profileTexts?: readonly string[]; targetProductId?: string | null; products?: ReadonlyArray<{ id: string; name: string }>; centerpieceId?: string | null; storyOf?: ReadonlyMap<string, string>; answerIds?: readonly string[]; /** Final writer: the one supporting story allowed beside the centerpiece. */ supportId?: string | null } = {}): { beats: B[]; record: FinalCheck } {
