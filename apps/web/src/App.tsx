@@ -33,6 +33,8 @@ const PilotVisualStart = lazy(() => import('./pages/PilotVisualStart'))
 const OwnerConsole = lazy(() => import('./pages/OwnerConsole'))
 const WatchedSession = lazy(() => import('./pages/WatchedSession'))
 const Calendar = lazy(() => import('./pages/Calendar'))
+const Post = lazy(() => import('./pages/Post'))
+const Results = lazy(() => import('./pages/Results'))
 const ClientReport = lazy(() => import('./pages/ClientReport'))
 const ReviewApproval = lazy(() => import('./pages/ReviewApproval'))
 const JoinWorkspace = lazy(() => import('./pages/JoinWorkspace'))
@@ -199,6 +201,7 @@ export default function App() {
     location.pathname.startsWith('/brain') ||
     location.pathname.startsWith('/record') ||
     location.pathname.startsWith('/result') ||
+    location.pathname.startsWith('/post/') ||
     location.pathname.startsWith('/billing') ||
     location.pathname.startsWith('/settings') ||
     // ⚠️ THE OWNER'S OWN LABELLING PAGE HAD THE BLACK-SCREEN BUG. /internal/*
@@ -277,11 +280,17 @@ export default function App() {
               the project rests in `awaiting_review` until they submit. */}
           <Route
             path="/edit/:projectId/review"
-            element={<Protected><AppShell><Page><V2EditReview /></Page></AppShell></Protected>}
+            element={<Protected><AppShell mobileChrome={false}><Page><V2EditReview /></Page></AppShell></Protected>}
           />
           <Route
             path="/result/:id"
             element={<Protected><AppShell><Page><Result /></Page></AppShell></Protected>}
+          />
+          {/* Post board: "Schedule or post →" on the script screen opens it. Its
+              own header and stepper, so no app sidebar (like the board). */}
+          <Route
+            path="/post/:id"
+            element={<Protected><Page><Post /></Page></Protected>}
           />
           {/* The live recorder is the SAME scene-by-scene flow as mobile + the V2
               route (full-screen on phone, in the dashboard shell on desktop).
@@ -313,6 +322,12 @@ export default function App() {
           <Route
             path="/calendar"
             element={<Protected><AppShell><Page><Calendar /></Page></AppShell></Protected>}
+          />
+          {/* One posted video's numbers (Results / MResults boards). Entered from
+              a posted Calendar row; /result (singular) is the script screen. */}
+          <Route
+            path="/results/:postId"
+            element={<Protected><AppShell><Page><Results /></Page></AppShell></Protected>}
           />
           <Route
             path="/settings"
