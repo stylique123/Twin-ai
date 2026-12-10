@@ -1877,6 +1877,8 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
       // A beat a later line of the draft tells is not put in here too: the later line voices it, or the restore brings it back
       // (offline real12, request 5: an audience hook was swapped for the lead, then the next line told the lead again).
       if (plan.writerOrder && saysBeat(laterText(i, sentence0), pb.text) >= COVERS_BEAT) continue
+      // …nor a beat whose moment an earlier line (the hook) already said: her whole sentence would tell it twice (offline real15, request 40).
+      if (plan.writerOrder && out.concat([o]).some((x) => x.parts.some((p) => saysBeat(pb.text, p.text) >= 0.75 && wc(p.text) >= 6))) continue
       // Her answer to when, who or where is a detail woven into a line, never a line of its own (offline real12, request 6:
       // "The first winter I started making it." shipped alone).
       if (plan.writerOrder && pb.role === 'answer' && DETAIL_PIECE.test(pb.source)) continue
@@ -2527,6 +2529,24 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
     }
   }
   for (const r of rows) r.sents = r.sents.filter(Boolean)
+  // 5a. ONE EVENT, ONE TELLING (owner, 10 Dec): in a widened plan, a later line whose words are mostly the words of an earlier line (or
+  // the other way round) tells it again: "We once paid for a big help desk for three months…" then "My partner and I spent three months
+  // paying for that big help desk." (the blind grader's top flow complaint in offline real15). The later one goes.
+  if (plan.writerOrder) {
+    const words = (t: string) => new Set(contentOf(t).map(normW).filter((w) => w.length >= 3))
+    const said: Array<Set<string>> = []
+    for (const r of rows) {
+      if (r.role === 'cta' || r.role === 'product') continue
+      r.sents = r.sents.filter((s) => {
+        if (/\?\s*$/.test(s) || requiredF.has(normT(s))) return true
+        const w = words(s)
+        const again = w.size >= 4 && said.some((p) => { const small = p.size <= w.size ? p : w, big = small === p ? w : p; return small.size >= 4 && [...small].filter((x) => big.has(x)).length / small.size >= 0.75 })
+        if (again) { rec.duplicates++; return false }
+        said.push(w)
+        return true
+      })
+    }
+  }
   // 5a2. A YES-OR-NO REQUEST IS ANSWERED FIRST (owner, T41): "can a Moss Bowl go in the microwave" opens on her line that answers
   // it, said plainly, before anything else. (When nothing of hers answers it, the plan marked it unanswered and nothing here moves.)
   if (!plan.unanswered && yesNoRequest(opts.note)) {
