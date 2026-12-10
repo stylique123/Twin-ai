@@ -26,6 +26,7 @@ import { runPlaybookRefresh } from '../learning/playbooks.js'
 import { runVocabularyRefresh } from '../learning/vocabulary.js'
 import { runProductResearch } from '../learning/productResearch.js'
 import { runAccountRescan } from './accountRescan.js'
+import { runPostViewsCheck } from '../learning/postViews.js'
 import { MAX_SOURCES, embedText, notesFromRead, place, relationFor, type NoteDraft } from './librarian.js'
 import { createEmptyProbeGate } from '../idleBackoff.js'
 import { runSweepTallied } from '../aiUsage.js'
@@ -181,6 +182,8 @@ export function kickBrainSweep(log: Log): void {
     await step('product_research', runProductResearch)
     // L3 (owner, 10 Dec): re-read real creators' accounts monthly.
     await step('account_rescan', runAccountRescan)
+    // Home (owner, 10 Dec): her post's views 1, 3 and 7 days after she posts.
+    await step('post_views', runPostViewsCheck)
   })().catch((err) => {
     log('error', 'brain_sweep_threw', { error: err instanceof Error ? err.message : String(err) })
   }).finally(() => { inFlight = false })
