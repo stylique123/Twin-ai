@@ -73,7 +73,7 @@ describe('BEST_OF_N_JUDGE disconnect', () => {
     expect(on.elapsed).toBe(off.elapsed)
   })
   it('the edge reads BEST_OF_N_JUDGE, passes the picker to runHedged, scores Plan B and records best_of_n', () => {
-    expect(EDGE).toContain("bestOfNOn(isHeartbeat && trialOn, Deno.env.get('BEST_OF_N_JUDGE'))")
+    expect(EDGE).toContain("bestOfNOn(trialOn, Deno.env.get('BEST_OF_N_JUDGE'))")
     expect(EDGE).toContain('pick: (t: [string, string], fb: 0 | 1) => pickEligible(t, ladder.bestOfNCtx!, fb), graceMs: BEST_OF_N_GRACE_MS')
     expect(EDGE).toContain("v2: Deno.env.get('TARGETED_FLAGS_V2') !== 'false', wrongProduct: Deno.env.get('WRONG_PRODUCT_BLOCK') !== 'false'")
     expect(EDGE).toContain("writerLadderForFailure?.bestOfN === true && panelArmReq == null && bonCtx")

@@ -93,7 +93,7 @@ import { deadlineTimeout, optionalPassAllowed, failureReason } from '../_shared/
 import { asyncPolishOn, asyncDeadlineTimeout, isDeferredStep, runHedged, writerHedgeOn, ASYNC_WRITER_END_MS } from '../_shared/asyncPolish.ts'
 import { bestOfNOn, pickEligible, checkCandidate, keepWriterOverPlanB, blueprintLines, BEST_OF_N_GRACE_MS, type BestOfNFlagCtx, type CandidateCheck } from '../_shared/craftJudge.ts'
 import { degradedBlueprint, writerTimeoutFallbackOn } from '../_shared/writerTimeout.ts'
-import { isPanelAccount, gateMeasureOnly, gateRepairTrialOn, gateModeLabel } from '../_shared/testAccount.ts'
+import { isPanelAccount, gateModeLabel } from '../_shared/testAccount.ts'
 import { resolveCostMode, usablePainMap, buildRealisticContext, withRealisticContext, type PanelExtras, type RealisticContext } from '../_shared/realisticPanel.ts'
 import { type Component as ReleaseComponent } from '../_shared/releaseFlags.ts'
 import { isCanaryAccount } from '../_shared/canary.ts'
@@ -107,7 +107,7 @@ import { planSpine, renderPlanBlock, planRecord, checkPlanAdherence, mergeQuesti
 // SPINE CONTRACT (A6, trial only) — spine beats, objection move, title inherits the hook.
 import { hygieneBeats } from '../_shared/scriptHygiene.ts'
 import { dropUnbackedFeatures } from '../_shared/featureClaims.ts'
-import { dropWrongProductFacts, needsStoryAsk, storyQuestion } from '../_shared/productFactScope.ts'
+import { dropWrongProductFacts } from '../_shared/productFactScope.ts'
 import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
@@ -7173,7 +7173,7 @@ async function handle(req: Request): Promise<Response> {
   const isCanary = !isHeartbeat && isCanaryAccount(user.id, Deno.env.get('CANARY_ACCOUNT_IDS'), Deno.env.get('CANARY_KILL'))
   // ⚖️ ONE FLOW (owner, 10 Dec): there is one writer path and every account gets it. The new path is no longer
   // a trial: `trialOn` is true for every account, so test, panel and live-38 accounts run exactly what creators run.
-  // Test tooling (billing, the quality judge) keys on `isHeartbeat`/`isPanel`, never on this.
+  // Test accounts now differ only in record-keeping (is_heartbeat), their daily cap and the AI test viewers.
   const trialOn: boolean = true
   // Realistic panel mode use report (counts only), recorded on the blueprint when set.
   let realisticUse: RealisticContext | null = null
@@ -7218,9 +7218,9 @@ async function handle(req: Request): Promise<Response> {
   // Kill: QUALITY_PROFILE=off; an env 'off' on any one lever still wins.
   let qualityProfileMemo: QualityProfile | null | undefined
   const qualityProfile = (): QualityProfile | null => (qualityProfileMemo !== undefined ? qualityProfileMemo
-    : (qualityProfileMemo = resolveQualityProfile({ testAccount: isHeartbeat, requested: (body as { quality_profile?: unknown } | undefined)?.quality_profile, kill: Deno.env.get('QUALITY_PROFILE') })))
+    : (qualityProfileMemo = resolveQualityProfile({ testAccount: true, requested: undefined, kill: Deno.env.get('QUALITY_PROFILE') })))
   const qFlag = (l: QualityLever): string | undefined => qualityFlag(qualityProfile(), l, Deno.env.get(l))
-  const refillArm = (): RefillArm | null => (isHeartbeat ? refillArmOf((body as { refill_arm?: unknown } | undefined)?.refill_arm) : null)
+  const refillArm = (): RefillArm | null => refillArmOf((body as { refill_arm?: unknown } | undefined)?.refill_arm)
   const relevantRefillCtx = (): RefillContext | null => refillContextFor({ trialOn, arm: refillArm(), env: { RELEVANT_REFILL: Deno.env.get('RELEVANT_REFILL'), REFILL_V2: Deno.env.get('REFILL_V2') }, topic: [reference_note, String((ownedEntity as { name?: unknown } | null)?.name ?? '')].filter((x) => x.trim()).join(' '), angle: String((body.readiness_answers as { angle?: unknown } | undefined)?.angle ?? ''), niche: [(voice?.profile as { niche?: unknown } | null)?.niche, (voice?.profile as { sub_niche?: unknown } | null)?.sub_niche].filter((x) => typeof x === 'string' && x.trim()).join(' '), product: String((ownedEntity as { name?: unknown } | null)?.name ?? '') })
 
   // ⚖️ ASYNC POLISH (owner decision 2, trial; ASYNC_POLISH=off kills it): the
@@ -7303,9 +7303,11 @@ async function handle(req: Request): Promise<Response> {
     // refill switch reads it unchanged. An explicit panel refill_arm wins.
     // baseline_p10 → 'baseline_p10'; REFILL_V2 in effect → 'refill_v2'
     // (REFILL_V2=off still kills it); ablate:REFILL_V2 → no arm (env decides).
-    if (isHeartbeat && qualityProfile() && refillArmOf((body as { refill_arm?: unknown }).refill_arm) == null) {
-      const qa = qualityRefillArm(qualityProfile(), null) ?? (qFlag('REFILL_V2') === 'true' ? 'refill_v2' : null)
+    // ONE PATH (10 Dec): every account gets the profile's refill; a request's own refill_arm is ignored.
+    {
+      const qa = qualityProfile() ? (qualityRefillArm(qualityProfile(), null) ?? (qFlag('REFILL_V2') === 'true' ? 'refill_v2' : null)) : null
       if (qa) (body as { refill_arm?: unknown }).refill_arm = qa
+      else delete (body as { refill_arm?: unknown }).refill_arm
     }
   } catch {
     return json({ error: 'Invalid JSON body' }, 400)
@@ -8944,7 +8946,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // regenerate: a new script and a new charge on purpose, never a replay.
   const requestFp = finalNow() ? requestFingerprint(body as Record<string, unknown>) : null
   const regenerateAsked = isRegenerate(body as Record<string, unknown>)
-  if (requestFp && !regenerateAsked && !isPanel) {
+  if (requestFp && !regenerateAsked) {
     try {
       const since = new Date(Date.now() - SAME_REQUEST_WINDOW_MS).toISOString()
       const { data: recent, error: lookupErr } = await admin
@@ -8974,7 +8976,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // request saves, a charged row for the same request saved since it STARTED
   // means the other one finished first: this one is the duplicate.
   const overlapRow = async (): Promise<Record<string, unknown> | null> => {
-    if (!requestFp || regenerateAsked || isPanel) return null
+    if (!requestFp || regenerateAsked) return null
     try {
       const { data: rows, error: lookupErr } = await admin
         .from('generations')
@@ -9472,29 +9474,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     const nm = String((ownedEntity as { name?: unknown }).name ?? 'it').trim() || 'it'
     readyMissing.push({ field: 'screen', question: `I couldn't find a screen or page of ${nm} to show (like a pricing page, the dashboard or a lesson list). Which one can you show on camera, and what's on it? Say "none" and the video stays on your face.` })
   }
-  // ⚖️ ASK, DON'T WRITE FROM NOTHING (panel 13, 7 Nov; panel accounts only).
-  // A request that asks WHY or for THE DAY I… needs her own truth. When none of
-  // her stories or answers touches its topic, she is asked first and nothing
-  // is written; the panel records the request as needs_answers.
-  // FACTS_ONLY_WRITER: the gap layer below asks the specific questions; this older generic stop stands down.
-  if (isPanel && !factsOnlyNow()) {
-    const askNote = String(reference_note ?? '')
-    const storyAnswer = String((body.readiness_answers as Record<string, unknown> | undefined)?.story ?? '')
-    const answerTexts = Object.values(((body as { mn_answers?: unknown }).mn_answers ?? {}) as Record<string, unknown>).map(String).concat(storyAnswer)
-    // Panel 13b: product names, offers and facts count as material for a
-    // plain request; a story-shaped request needs one of her stories or
-    // frameworks (or a story answer) that covers it.
-    const productTexts = ((libraryRows ?? []) as Array<{ name?: unknown; offer?: unknown; knowledge?: unknown }>).flatMap((r) => [String(r.name ?? ''), String(r.offer ?? ''),
-      ...(Array.isArray(r.knowledge) ? r.knowledge : []).map((f) => String((f as { value?: unknown })?.value ?? ''))])
-    const material = [...knowledgeRows, ...entitlementPool].flatMap((k) => [String((k as { text?: unknown }).text ?? ''), String((k as { evidence?: unknown }).evidence ?? '')])
-      .concat(answerTexts, productTexts)
-    const storyRows = [...knowledgeRows, ...entitlementPool].filter((k) => PANEL_STORY_KINDS.has(String((k as { kind?: unknown }).kind ?? ''))).map((k) => String((k as { text?: unknown }).text ?? ''))
-    const nsa = needsStoryAsk(askNote, material, { stories: [...storyRows, ...answerTexts] })
-    if (nsa.ask) {
-      console.log(JSON.stringify({ event: 'feature_fired', feature: 'needs_story_ask', topic: nsa.topic, material_rows: material.filter((m) => m.trim()).length }))
-      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', error: 'One question first: nothing you have told Twin covers this yet.', questions: [{ field: 'story', question: storyQuestion(askNote) }] }, 409)
-    }
-  }
   let foGapCtx: { closedKeys: string[]; saved: string[]; product: { id: string; name: string } | null; askedKeys: string[]; askedTexts: string[]; optional: FoQuestion | null } | null = null
   // ⚖️ FACTS_ONLY_WRITER — THE GAP LAYER (default off). What this request needs
   // (a story, a number, a proof, a product fact) is matched against the FACTS
@@ -9963,7 +9942,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // seeded with zero credits and never spends or refunds; `refunded` starts true
   // below so every refund path is a no-op, and `unbillable` records
   // credits_spent: 0 through the existing quality-gate path.
-  const { error: spendErr } = isPanel ? { error: null } : await admin.rpc('spend_credits', {
+  const { error: spendErr } = await admin.rpc('spend_credits', {
     p_user: ownerId,
     p_amount: BLUEPRINT_COST,
     p_reason: 'blueprint',
@@ -10040,9 +10019,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // Billing rule 3: a delivered final script under the thin bar was refunded.
   let fwUnderBarRefunded = false
   let refunded = false
-  // A panel account spent nothing (see spend above), so every refund path is a
-  // no-op: the one-refund latch starts closed for it.
-  if (isPanel) refunded = true
   const refundOnce = async (reason: string) => {
     if (refunded) return
     refunded = true
@@ -13597,7 +13573,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     writerDegradeOn = writerDeadline != null && (Deno.env.get('WRITER_DEGRADE') ?? 'on') !== 'off'
     asyncPolish = asyncPolishOn(trialOn, Deno.env.get('ASYNC_POLISH'))
     const deadlineFields = asyncPolish
-      ? { startedAt: reqStartedAt, async: true, hedge: writerHedgeOn(asyncPolish, Deno.env.get('WRITER_HEDGE')), ...((qualityProfile() ? bestOfNOn(isHeartbeat && trialOn, qFlag('BEST_OF_N_JUDGE')) : bestOfNOn(isHeartbeat && trialOn, Deno.env.get('BEST_OF_N_JUDGE'))) ? { bestOfN: true, bestOfNCtx: {
+      ? { startedAt: reqStartedAt, async: true, hedge: writerHedgeOn(asyncPolish, Deno.env.get('WRITER_HEDGE')), ...((qualityProfile() ? bestOfNOn(trialOn, qFlag('BEST_OF_N_JUDGE')) : bestOfNOn(trialOn, Deno.env.get('BEST_OF_N_JUDGE'))) ? { bestOfN: true, bestOfNCtx: {
           items: templateLedger, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).filter((p) => p?.id).map((p) => ({ id: String(p.id), name: String(p.name ?? '') })),
           v2: Deno.env.get('TARGETED_FLAGS_V2') !== 'false', wrongProduct: Deno.env.get('WRONG_PRODUCT_BLOCK') !== 'false' } } : {}) }
       : writerDeadline != null ? { startedAt: writerDeadline, degrade: writerDegradeOn } : {}
@@ -13634,7 +13610,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     const writerSystemOld = SYSTEM.replace(SHOT_TYPE_LINE_INLINE, CLOSE_UP_SHOT_RULE).replace(SHOT_LIST_LINE_INLINE, CLOSE_UP_SHOT_LIST_RULE)
     const writerSystem = fwClean ? finalWriterSystem(writerSystemOld) : writerSystemOld
     // C8.54: no "write a different version" drafts on the final path (one plan, one script).
-    const draftCount = isHeartbeat && !fwClean ? Math.max(1, Math.min(3, Number((body as { drafts?: unknown }).drafts ?? 1) || 1)) : 1
+    const draftCount: number = 1
     let raw: string
     if (draftCount > 1) {
       const hookSources = knowledgeRoute?.hookSources ?? []
@@ -15937,7 +15913,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           } catch { return after }
         }
         // Plan v3.10 Part 11 rule 8: test traffic only (same gate as `drafts`).
-        const lengthenOff = isHeartbeat && (body as { lengthen?: unknown }).lengthen === false
+        const lengthenOff = false
         const plannedForLate = Array.isArray(bpAny.beat_plan)
           ? (bpAny.beat_plan as Array<{ beat?: unknown }>).map((p) => String(p?.beat ?? '')) : []
         lateExtend = async (beats: IntegrityBeat[]): Promise<IntegrityBeat[] | null> => {
@@ -17195,9 +17171,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       const l = `${String(r?.line ?? '')} ${String(r?.ask ?? '')}`.toLowerCase()
       return OUR_ASKS.some((a) => l.includes(a))
     })
-    const unbillable = isPanel
-      ? 'panel_test_account'
-      : asksCreator
+    const unbillable = asksCreator
       ? 'script_asks_creator_for_context'
       : (finalBeats.length > 0 && askedBeats / finalBeats.length >= 0.4)
           ? 'script_mostly_questions'
@@ -18288,7 +18262,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // is the kill switch for both. The honesty gate is queued after this.
     const planBEnv = Deno.env.get('PLAN_B_ASSEMBLY') ?? ''
     const planBOn = trialOn && planBEnv !== 'off' && planBEnv !== 'false'
-      && (planBEnv === 'true' || (isHeartbeat && (body as { plan_b?: unknown }).plan_b === true))
+      && planBEnv === 'true'
     // THE SECOND ARM (plan v5.4 §20): a panel request names its arm; it is
     // recorded on the blueprint so the panel can split results by arm. The env
     // need not be set for `plan_b: true` to work (an unset env is not 'off').
@@ -18446,7 +18420,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // problem/reality line is there, her on-topic problem item is placed after
     // the hook VERBATIM (never an invented line); exactly one CTA ends the
     // script (extras dropped, her offer appended when none). Never adds a claim.
-    if ((qualityProfile() ? spineCompleteOn(trialOn, isHeartbeat, qFlag('SPINE_COMPLETE')) : spineCompleteOn(trialOn, isHeartbeat, Deno.env.get('SPINE_COMPLETE'))) && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
+    if ((qualityProfile() ? spineCompleteOn(trialOn, true, qFlag('SPINE_COMPLETE')) : spineCompleteOn(trialOn, true, Deno.env.get('SPINE_COMPLETE'))) && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
       try {
         const bps = blueprint as Record<string, unknown>
         const tgtS = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
@@ -18539,14 +18513,14 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       bpg.invention_gate = inventionUncheckedRecord(null, 'queued', 0)
       bpg.check_status = 'unchecked'
       bpg.gate_progress = { step: 'queued', at: new Date().toISOString(), chunks_done: 0, chunks_total: 0 }
-      // Test accounts: repair trial (16 Oct); GATE_REPAIR_TRIAL='false' = measure.
-      const gateMeasure = gateMeasureOnly({ isTestAccount: isHeartbeat, isPanel, requested: (body as { gate_mode?: unknown }).gate_mode, repairTrial: gateRepairTrialOn(Deno.env.get('GATE_REPAIR_TRIAL')) })
+      // ONE PATH (10 Dec): the gate repairs for every account; test accounts no longer run measure-only.
+      const gateMeasure = false as boolean
       inventionRecheck = { reason: 'queued', ledger: { answers: gateAnswers, outside: gateOutside, offer: gateOffer, target_product_id: gateTarget, ...(gateMeasure ? { measure_only: true } : {}), ...(trialOn ? { rule_review: true, hold_asks: true } : {}), ...(trialOn && checkLineOn(Deno.env.get('CHECK_LINE_KILL')) ? { check_lines: true } : {}), ...(trialOn && Deno.env.get('REPAIR_CAL_KILL') !== '1' ? { repair_calibrated: true } : {}), ...panel7GateExtras() } }
       // FACTS_ONLY_WRITER (default off): no word budget; the worker re-runs the trace pass.
       Object.assign(inventionRecheck.ledger, factsOnlyGateExtras())
       // Async polish: the draft ships now; the worker polishes, then checks.
       if (asyncPolish) {
-        ;(inventionRecheck.ledger as Record<string, unknown>).polish = { goal: String((body as { goal?: unknown }).goal ?? ''), subject: String((ownedEntity as { name?: unknown } | null)?.name ?? reference_note ?? '').slice(0, 80), ...(voicePolish ? { voice: { card: voicePolish.card, style_note: voicePolish.styleNote, samples: voicePolish.samples } } : {}), ...(qualityProfile() ? (polishReorderOn(trialOn, isHeartbeat, qFlag('POLISH_REORDER')) ? { reorder: true } : {}) : { ...(polishReorderOn(trialOn, isHeartbeat, Deno.env.get('POLISH_REORDER')) ? { reorder: true } : {}) }) }
+        ;(inventionRecheck.ledger as Record<string, unknown>).polish = { goal: String((body as { goal?: unknown }).goal ?? ''), subject: String((ownedEntity as { name?: unknown } | null)?.name ?? reference_note ?? '').slice(0, 80), ...(voicePolish ? { voice: { card: voicePolish.card, style_note: voicePolish.styleNote, samples: voicePolish.samples } } : {}), ...(qualityProfile() ? (polishReorderOn(trialOn, true, qFlag('POLISH_REORDER')) ? { reorder: true } : {}) : { ...(polishReorderOn(trialOn, true, Deno.env.get('POLISH_REORDER')) ? { reorder: true } : {}) }) }
         // The hedge's extra cost, visible on the row (counts only).
         if (writerLadderForFailure?.bestOfNRecord) bpg.best_of_n = writerLadderForFailure.bestOfNRecord
         if (writerLadderForFailure?.hedgeCalls != null) bpg.writer_hedge = { calls: writerLadderForFailure.hedgeCalls, hedged: writerLadderForFailure.hedged === true, aborted: writerLadderForFailure.hedgeAborted ?? 0 }
@@ -19221,7 +19195,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
             rbp.invention_gate = inventionUncheckedRecord(null, 'queued', 0)
             rbp.check_status = 'unchecked'
             rbp.gate_progress = { step: 'queued', at: new Date().toISOString(), chunks_done: 0, chunks_total: 0 }
-            const gateMeasure = gateMeasureOnly({ isTestAccount: isHeartbeat, isPanel, requested: (body as { gate_mode?: unknown }).gate_mode, repairTrial: gateRepairTrialOn(Deno.env.get('GATE_REPAIR_TRIAL')) })
+            const gateMeasure = false as boolean
             rbp.gate_mode = gateModeLabel(gateMeasure)
             rescueRecheck = { ledger: { answers: gateAnswers, outside: gateOutside, offer: gateOffer, target_product_id: gateTarget, ...(gateMeasure ? { measure_only: true } : {}), ...(trialOn ? { rule_review: true, hold_asks: true } : {}), ...(trialOn && checkLineOn(Deno.env.get('CHECK_LINE_KILL')) ? { check_lines: true } : {}), ...(trialOn && Deno.env.get('REPAIR_CAL_KILL') !== '1' ? { repair_calibrated: true } : {}), ...panel7GateExtras() } }
             // FACTS_ONLY_WRITER (default off): no word budget; the worker re-runs the trace pass.
