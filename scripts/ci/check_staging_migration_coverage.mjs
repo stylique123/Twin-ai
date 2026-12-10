@@ -72,6 +72,8 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0320_gallery_shows_her_niche_talking_heads':
+    'Replaces gallery_for_me (her niche label first, talking heads only, best first) and corpus_ranked (skips videos the visual pass called not talking head); read by the Gallery page and the worker corpus deep read only. Reads gallery_items/corpus_reads/reference_content_profiles/corpus_deep_reads, which staging does not have; the editor matrix never touches them. NOT yet applied (file only, owner applies by hand).',
   '0315_corpus_top100_playbooks':
     'Learning loop (owner 10 Dec): learning_spend ledger, corpus_deep_reads, niche_playbooks, product_research and their service-role ranking functions. Read gallery_items/brand_voices/product_entities, which staging does not have (gallery_items is guarded off in staging); the editor matrix never touches them. NOT yet applied (file only, owner applies by hand).',
   '0313_learning_loops_weekly':
