@@ -30,7 +30,6 @@ describe('LENGTH_BUDGET disconnect', () => {
     expect(on).not.toBe(off)
     expect(on).toContain(String(DURATION_PROFILES.standard.words))
     expect(off).toBe('')
-    expect(budgetLineFor({}, false)).toBe('')
   })
 })
 

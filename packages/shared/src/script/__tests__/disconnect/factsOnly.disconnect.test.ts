@@ -6,18 +6,19 @@ const EDGE = readFileSync(new URL('../../../../../../supabase/functions/generate
 const WORKER = readFileSync(new URL('../../../../../../worker/src/jobs/inventionRecheck.ts', import.meta.url), 'utf8')
 
 describe('FACTS_ONLY_WRITER wiring', () => {
-  it('the switch reads only the env value, through factsOnlyWriterOn, for trial accounts', () => {
-    expect(EDGE).toContain("const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn) && !writerOld())")
+  it('ONE FLOW (owner, 10 Dec): the facts-only path is on for every account, with no switch', () => {
+    expect(EDGE).toContain("const factsOnlyNow = (): boolean => true")
+    expect(EDGE).not.toContain("Deno.env.get('FACTS_ONLY_WRITER')")
   })
   it('every facts-only step on the edge sits behind factsOnlyNow()', () => {
     for (const needle of [
       'if (factsOnlyNow()) return factsOnlyKeepsRow(row as never, excludedIds)',
-      "if (trialOn && !factsOnlyNow() && (ownedEntity || String(reference_note ?? '').trim())) {",
+      "if (!factsOnlyNow() && (ownedEntity || String(reference_note ?? '').trim())) {",
       'const factsOnlyAll = factsOnlyNow() && !chosenRows',
       'const uncapped = factsOnlyNow()',
       "if ((step === 'late_extend' || step === 'extension' || step === 'payoff_repair') && factsOnlyNow()) {",
       'if (Array.isArray(bpw.script) && !factsOnlyNow()) {',
-      'if (trialOn && !factsOnlyNow() && spoken.length < floor',
+      'if (!factsOnlyNow() && spoken.length < floor',
       "if (factsOnlyNow() && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {",
     ]) expect(EDGE).toContain(needle)
     // The stop-and-ask and the layers block.
@@ -42,8 +43,9 @@ describe('FACTS_ONLY_WRITER wiring', () => {
     expect(EDGE.match(/Object\.assign\((?:inventionRecheck|rescueRecheck)\.ledger, factsOnlyGateExtras\(\)\)/g)).toHaveLength(2)
     expect(EDGE).toMatch(/const factsOnlyGateExtras = \(\): Record<string, unknown> => \(factsOnlyNow\(\)\n[\s\S]{0,600}: \{\}\)/)
   })
-  it('Panel 14 wiring: the older panel story stop stands down for the gap layer; a rescued script carries the cleanup flag', () => {
-    expect(EDGE).toContain('if (isPanel && !factsOnlyNow()) {')
+  it('Panel 14 wiring: the older panel-only story stop is gone (the gap layer asks); a rescued script carries the cleanup flag', () => {
+    expect(EDGE).not.toContain('if (isPanel && !factsOnlyNow()) {')
+    expect(EDGE).not.toContain("feature: 'needs_story_ask'")
     expect(EDGE).toMatch(/Object\.assign\(rescueRecheck\.ledger, factsOnlyGateExtras\(\)\)\n[\s\S]{0,200}if \(cleanupV1\) rescueRecheck\.ledger\.script_cleanup_v1 = true/)
   })
   it('the worker runs the trace pass last, only when the job says facts_only', () => {

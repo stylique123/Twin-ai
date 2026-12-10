@@ -83,6 +83,10 @@ const EVENTS = {
   // legacy key" means the migration is unfinished; "found no credential at
   // all" means the function cannot work. Pooling them would hide an outage
   // inside a migration signal.
+  switch_state: {
+    kind: 'counter_ephemeral',
+    why: 'Per edge isolate boot: the effective on/off value of each writer switch (never secret text), read once from the function logs to lock each switch to its production value before it is removed.',
+  },
   knowledge_off_purpose: {
     kind: 'counter_ephemeral',
     why: 'Per generation: facts held back because their purpose label does not serve this objective. Recomputable from creator_knowledge.serves and the generation goal.',
@@ -265,7 +269,11 @@ const EVENTS = {
   },
   social_stats_sync: {
     kind: 'counter_ephemeral',
-    why: 'Per cron tick: posts whose views were read back. Durable on `posts` (views, likes, comments, stats_synced_at) and `generation_outcomes` (views_24h, views_7d).',
+    why: 'Per cron tick: posts whose views (and, where the platform gives it, retention) were read back. Durable on `posts` (views, likes, comments, avg_watch_seconds, retention_pct, stats_synced_at), `post_stat_snapshots` and `generation_outcomes` (views_24h, views_7d).',
+  },
+  post_move_refused: {
+    kind: 'incident',
+    why: 'A calendar move was refused (bad time, post not hers, or a platform already publishing/posted, or a race with the publish cron). One occurrence matters; nothing changed, so there is no row to keep.',
   },
   personal_use_gate: {
     kind: 'counter_ephemeral',
@@ -968,6 +976,7 @@ const EVENTS = {
   product_claim_line_kept: { kind: 'counter_ephemeral', why: 'Script batch part-4: a beat whose product declaration had no supplied facts kept its checked spoken line instead of being blanked into an ask. beat_trace records claim_checks vs unanswered_asks words.' },
   hook_payoff_repaired: { kind: 'counter_ephemeral', why: 'Script batch part-3-product: a hook whose count/question/claim no body beat delivered got one grounded repair of its payoff beat; kept or why not (new_number, still_unpaid). Batch results record hook payoff per script.' },
   script_length_extended_late: { kind: 'counter_ephemeral', why: 'Script batch part-3-product: a script the late guards left under 80% of its word budget got one grounded extension, re-guarded; accepted or why not. Batch results record shipped length per script.' },
+  beat_cameras_filled: { kind: 'counter_ephemeral', why: 'Product shots (writer batch #1464): how many spoken beats had no camera and got one before saving. The live-38 report reads cameras from each saved script, so the log line is not the record.' },
   product_shown_ensured: { kind: 'counter_ephemeral', why: 'Script batch part-3-product: whether one or two product beats carry a show action (already, added from product type, trimmed, or not showable). Batch results record product-shown per script.' },
   close_fitted_to_goal: { kind: 'counter_ephemeral', why: 'Script batch part-3-product: a non-selling script whose last beat did not fit its goal (question / save / takeaway) got a goal-fitting close. Batch results record the close fit per script.' },
   script_length_extended: { kind: 'counter_ephemeral', why: 'Item 38: a script under 80% of its word budget got one grounded extension pass; accepted or why not (invented, integrity_removed, not_longer, call_failed). A rate worth a column only once the pass has run long enough to show whether it is ever rejected.' },

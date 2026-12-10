@@ -443,7 +443,7 @@ describe('wiring: the edge queues the gate on the final script under trialOn', (
     expect(gate).toBeGreaterThan(EDGE.indexOf("event: 'blueprint_compliance'"))
     expect(gate).toBeLessThan(EDGE.indexOf("traceBeats('shipped'"))
     const block = EDGE.slice(EDGE.lastIndexOf('// ⚖️ THE ZERO-INVENTION GATE', gate), gate + 600)
-    expect(block).toMatch(/if \(trialOn\b/)
+    expect(block).not.toMatch(/\btrialOn\b/)
     expect(block).toContain("bpg.check_status = 'unchecked'")
     expect(block).toMatch(/bpg\.gate_progress = \{ step: 'queued'/)
     expect(block).toMatch(/inventionRecheck = \{ reason: 'queued'/)
@@ -478,7 +478,7 @@ describe('what the writer was given is recorded', () => {
   })
   it('the edge stores gate_ledger in the gate block and writer_supply on both save paths', () => {
     const edge = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../../../supabase/functions/generate-blueprint/index.ts'), 'utf8')
-    const gateAt = edge.indexOf("if (trialOn && blueprint && typeof blueprint === 'object') {")
+    const gateAt = edge.indexOf("if (blueprint && typeof blueprint === 'object') {")
     const ledgerAt = edge.indexOf('.gate_ledger = compactInventionLedger(gateLedger)')
     expect(gateAt).toBeGreaterThan(0)
     expect(ledgerAt).toBeGreaterThan(gateAt)

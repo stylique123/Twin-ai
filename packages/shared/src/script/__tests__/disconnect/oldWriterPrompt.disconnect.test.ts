@@ -55,9 +55,9 @@ describe('the old writer gets the prompt it got before the final-writer fix roun
     const init = initializers(EDGE, NAMES)
     for (const n of ['creatorDna', 'buildWriterBrief']) expect(sha(renderOff(init[n]!, { fwClean: true, fwOn: true })), n).not.toBe(MAIN[n])
   })
-  it("writer: 'old' turns every final switch off: both are finalNow(), and finalNow() is false for it", () => {
-    expect(EDGE).toContain("const writerOld = (): boolean => writerOldAllowed(Deno.env.get('FINAL_WRITER'), trialOn, (body as { writer?: unknown }).writer)")
-    expect(EDGE).toContain("const finalNow = (): boolean => finalWriterOn(Deno.env.get('FINAL_WRITER'), trialOn) && !writerOld()")
+  it("ONE FLOW (owner, 10 Dec): finalNow() is true for every account and nothing routes to the old writer", () => {
+    expect(EDGE).toContain("const finalNow = (): boolean => true")
+    expect(EDGE).not.toContain('writerOld')
     expect(EDGE).toContain('const fwClean = finalNow()')
     expect(EDGE).toContain("const oldBrief = (s: string): string => (fwClean ? '' : s)")
     expect(EDGE).toContain('const fwOn = finalNow() && !!fwPlan')

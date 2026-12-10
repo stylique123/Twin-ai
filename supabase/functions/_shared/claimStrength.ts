@@ -1,16 +1,28 @@
-// ⚠️ DERIVED FILE — DO NOT EDIT. The source of truth is
-// `packages/shared/src/claimStrength.ts`. Edge functions cannot import
-// `@twinai/shared` under Deno deploy, so the copy is kept honest by
-// `scripts/ci/check_resolver_parity.mjs`.
+// GENERATED FROM packages/shared/src/claimStrength.ts — DO NOT EDIT.
+// Run: node scripts/ci/generate_shared_pilot_core.mjs
+// Edit the source instead. CI regenerates this file and fails on a diff.
+// @ts-nocheck
+// WHAT A SENTENCE COMMITS THE CREATOR TO.
 //
-// ⚖️ THIS FILE HAS NO ALLOWED DIFFERENCE — the shared module imports nothing,
-// so everything below the marker is byte-for-byte identical.
+// ⚠️ EXTRACTED SO THERE IS EXACTLY ONE OF IT. `substanceIssues` in
+// `knowledgeResolver.ts` carried its OWN first-person detector — a narrow verb
+// list predating this file's structural rewrite. Over the last matrix that
+// stale copy saw 2 history beats where `claimStrength` saw 22, so the check its
+// own comment calls "THE MOST EXPENSIVE ERROR, CHECKED SEPARATELY" ran at about
+// a tenth of its sensitivity.
 //
-// ⚠️ AND THE SENSITIVITY IS THE POINT. A stale copy of this detector once saw 2
-// history beats where this one saw 22, running the check its own comment calls
-// "THE MOST EXPENSIVE ERROR" at a tenth of its sensitivity. That is what a
-// hand-copied rule costs, and why this one is generated.
+// It could not simply import this: `claimEntitlement` imports `evidenceLevel`
+// from `knowledgeResolver`, so the arrow back would have been a cycle. The
+// alternatives were a second copy of the regex — the exact failure that let 16
+// purchase CTAs ship while three copies of the CTA rule agreed with each other
+// — or leaning on ES module cycle hoisting across both vitest and Deno. So the
+// rule moved DOWN to a module with NO imports at all, which both can depend on.
+//
+// ⚖️ THE PATTERNS ARE UNCHANGED, BYTE FOR BYTE. This moves code; it does not
+// tune it. Every fixture in `__tests__/claimStrengthRealSpeech.test.ts` still
+// applies, and the edge parity test still lifts these same literals.
 
+/** How strong a claim the SENTENCE makes about the creator. */
 export const CLAIM_STRENGTHS = [
   /** "Let's talk about X." Naming a subject. Anyone may do this. */
   'discussion',

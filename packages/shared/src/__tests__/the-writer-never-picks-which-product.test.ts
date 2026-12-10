@@ -1,9 +1,12 @@
-import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 import {
-  selectProduct, mustAskWhichProduct, PRODUCT_CHOICE_FIELD, NO_PRODUCT_EXPLANATION,
+    mustAskWhichProduct,
+    NO_PRODUCT_EXPLANATION,
+    PRODUCT_CHOICE_FIELD,
+    selectProduct,
 } from '../productSelection'
 
 /**
@@ -19,7 +22,6 @@ import {
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-const BUILD = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
 const CREATE = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Create.tsx'), 'utf8')
 const P = ['prod-a', 'prod-b', 'prod-c']
 
@@ -99,12 +101,6 @@ describe('the writer never picks which product', () => {
 })
 
 describe('the card asks, and the answer reaches the writer', () => {
-  it('the screen calls the rule rather than re-deciding it', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    // The build screen no longer decides whether to ask which product.
-    expect(BUILD).not.toMatch(/mustAskWhichProduct\(\{/)
-  })
 
   it('only OWNED, LIVE products are offered', () => {
     // (a) RE-POINTED TO CREATE: Create flow v5 (owner, 2026-12-09) — the product
@@ -115,21 +111,14 @@ describe('the card asks, and the answer reaches the writer', () => {
   })
 
   it('the question reaches the asked list, not just a variable', () => {
-    // (a) RE-POINTED TO CREATE: the question is the Create radiogroup, and its
-    // answer is the id the build sends as selected_product_id.
-    expect(CREATE).toMatch(/aria-label="Which one is this video about\?"/)
-    expect(BUILD).toMatch(/selected_product_id/)
-  })
-
-  it('the answer is sent, and only when they answered', () => {
-    expect(BUILD).toMatch(/\.\.\.\(chosenProductId \? \{ selected_product_id: chosenProductId \} :/)
-    // It must not leak into the two buckets that persist or drive intent.
-    expect(BUILD).toMatch(/if \(k === PRODUCT_CHOICE_FIELD\) continue/)
+    // (a) RE-POINTED TO THE FINAL CREATE: the question is the Goal screen's
+    // product radiogroup, and its answer is the id every step sends.
+    expect(CREATE).toMatch(/aria-label="Which product\?"/)
+    expect(CREATE).toMatch(/selected_product_id: productId/)
   })
 
   it('one field name, shared by the screen and the send', () => {
-    expect(PRODUCT_CHOICE_FIELD).toBe('selected_product')
-    expect(BUILD).not.toMatch(/'selected_product'/) // never retyped as a literal
+    expect(PRODUCT_CHOICE_FIELD).toBe('selected_product') // never retyped as a literal
   })
 })
 
@@ -204,17 +193,5 @@ describe('the edge honours the choice, and this pins it there', () => {
     // next person's "this already reads the library, I just need to use it".
     expect(EDGE).not.toMatch(/stopgapEntity/)
     expect(EDGE).not.toMatch(/\.order\('created_at', \{ ascending: true \}\)[\s\S]{0,200}maybeSingle/)
-  })
-
-  it('an auto-select is untouched, because it was never the server\'s to make', () => {
-    // ⚠️ THE COST I REPORTED FOR THIS CHANGE WAS WRONG, AND THIS IS THE
-    // ASSERTION THAT SAYS SO. I told the owner removing the stopgap would cost
-    // single-product creators the `auto` convenience. It does not:
-    // `selectProduct` auto-selects on the CLIENT, and V2Building sends that id as
-    // `selected_product_id` for BOTH `chosen` and `auto`, so an auto-select
-    // arrives as an explicit selection and flows through `chosenEntity`. What was
-    // deleted is only the server picking with no id at all.
-    expect(BUILD).toMatch(
-      /decided\.kind === 'chosen' \|\| decided\.kind === 'auto'\s*\n?\s*\? decided\.productId/)
   })
 })

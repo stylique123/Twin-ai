@@ -11,7 +11,7 @@
 //
 //   node scripts/ci/generate_shared_pilot_core.mjs          # write
 //   node scripts/ci/generate_shared_pilot_core.mjs --check  # fail if stale
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 const SOURCES = [
   ['scripts/pilot-core.mjs', 'supabase/functions/_shared/pilotCore.ts'],
@@ -114,6 +114,8 @@ const SOURCES = [
   ['packages/shared/src/socialStats.ts', 'supabase/functions/_shared/socialStats.ts'],
   ['packages/shared/src/postQuestions.ts', 'supabase/functions/_shared/postQuestions.ts'],
   ['packages/shared/src/outstand.ts', 'supabase/functions/_shared/outstand.ts'],
+  // Calendar (per-platform state, moving a post) + Results (T22 retention).
+  ['packages/shared/src/postCalendar.ts', 'supabase/functions/_shared/postCalendar.ts'],
   // Owner-folder check for service-role storage reads (security audit #2/#3: `../` escaped the prefix check).
   ['packages/shared/src/storagePath.ts', 'supabase/functions/_shared/storagePath.ts'],
   ['packages/shared/src/storagePath.ts', 'worker/src/generated/storagePath.ts'],
@@ -159,6 +161,21 @@ const SOURCES = [
   ['packages/shared/src/script/shownJob.ts', 'supabase/functions/_shared/shownJob.ts'],
   // Show-it beat + close_up shots (trial, 2026-10-08): one decision, both sides.
   ['packages/shared/src/script/showItBeat.ts', 'supabase/functions/_shared/showItBeat.ts'],
+  // How she shows the product, scene by scene (owner 10 Dec): one table for every caller.
+  ['packages/shared/src/script/productShots.ts', 'supabase/functions/_shared/productShots.ts'],
+  // ⚖️ ONE WAY PER JOB (clean-up, 10 Dec). These eight were hand-kept copies,
+  // each held to its source by its own parity script. The copier makes them
+  // the same mechanism as everything above, so there is one way a shared rule
+  // reaches the edge. writerInput stays hand-kept: its edge copy is a
+  // deliberate subset (slot machinery only), checked by check_resolver_parity.
+  ['packages/shared/src/brandTruth.ts', 'supabase/functions/_shared/brandTruth.ts'],
+  ['packages/shared/src/claimStrength.ts', 'supabase/functions/_shared/claimStrength.ts'],
+  ['packages/shared/src/containerTemplates.ts', 'supabase/functions/_shared/containerTemplates.ts'],
+  ['packages/shared/src/factPlacement.ts', 'supabase/functions/_shared/factPlacement.ts'],
+  ['packages/shared/src/knowledgeResolver.ts', 'supabase/functions/_shared/knowledgeResolver.ts'],
+  ['packages/shared/src/scriptValidator.ts', 'supabase/functions/_shared/scriptValidator.ts'],
+  ['packages/shared/src/speechPolish.ts', 'supabase/functions/_shared/speechPolish.ts'],
+  ['packages/shared/src/script/testAccount.ts', 'supabase/functions/_shared/testAccount.ts'],
   ['packages/shared/src/script/softwareClose.ts', 'supabase/functions/_shared/softwareClose.ts'],
   // One item format + slot map (plan 0.1/0.2): edge and worker read facts the same way.
   ['packages/shared/src/script/itemFormat.ts', 'supabase/functions/_shared/itemFormat.ts'],
@@ -195,8 +212,6 @@ const SOURCES = [
   // The canary switch (Fast Path v1 Track B): one server-side account allowlist + one kill switch.
   ['packages/shared/src/script/canary.ts', 'supabase/functions/_shared/canary.ts'],
   // S1 shadow runner (pure part) and the rollback monitor's rules (docs/release/shadow-and-flags.md §3, §6).
-  ['packages/shared/src/script/shadowRunner.ts', 'supabase/functions/_shared/shadowRunner.ts'],
-  ['packages/shared/src/script/releaseMonitor.ts', 'supabase/functions/_shared/releaseMonitor.ts'],
   ['packages/shared/src/script/noStoryEvents.ts', 'supabase/functions/_shared/noStoryEvents.ts'],
   // Story first: her named story told verbatim, once (owner, panel-current-5; trial).
   ['packages/shared/src/script/storyFirst.ts', 'supabase/functions/_shared/storyFirst.ts'],
@@ -343,6 +358,8 @@ const SOURCES = [
   ['packages/shared/src/script/readinessUnderFactsOnly.ts', 'supabase/functions/_shared/readinessUnderFactsOnly.ts'],
   ['packages/shared/src/script/finalWriter.ts', 'supabase/functions/_shared/finalWriter.ts'],
   ['packages/shared/src/script/finalWriter.ts', 'worker/src/generated/finalWriter.ts'],
+  // Create flow v1 (spec Contract): goal map, product role, ending, request checks.
+  ['packages/shared/src/script/createFlowV1.ts', 'supabase/functions/_shared/createFlowV1.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */
@@ -396,6 +413,13 @@ const render = (from, src0, to = '') => {
     // A source in a subfolder (script/templates/) imports its parent's modules
     // as `../x.js`; the edge copies are all flat siblings in _shared/.
     .replace(/from\s+'\.\.\/(?:templates\/)?([A-Za-z0-9_-]+)\.js'/g, (m, name) => (/\/(?:templates|planner|hooks)\//.test(from) ? `from './${name}.ts'` : m))
+    // ⚖️ THE PACKAGE STYLE (extensionless `./x`) — for the sources that used to
+    // be hand-kept copies. A TYPE-ONLY import is dropped: it is erased before
+    // the code runs, and most of those modules have no edge copy for Deno to
+    // resolve (the copy is @ts-nocheck). A VALUE import gains `.ts`, and the
+    // assertion below fails the run if that sibling is not on the edge.
+    .replace(/^import type \{[^}]*\} from '\.\/[A-Za-z0-9_-]+'\n/gm, '')
+    .replace(/(from\s+'\.\/[A-Za-z0-9_-]+)'/g, "$1.ts'")
 }
 
 // ⚠️ AND THE RULE IS ASSERTED, because a rewrite that silently stops matching
@@ -405,6 +429,9 @@ const render = (from, src0, to = '') => {
 const unresolvableImports = (text) => {
   const out = []
   for (const m of text.matchAll(/from\s+'(\.\.?\/[^']+\.m?js)'/g)) out.push(m[1])
+  for (const m of text.matchAll(/from\s+'\.\/([A-Za-z0-9_-]+)\.ts'/g)) {
+    if (!existsSync(`supabase/functions/_shared/${m[1]}.ts`)) out.push(`./${m[1]}.ts (no edge copy)`)
+  }
   return out
 }
 

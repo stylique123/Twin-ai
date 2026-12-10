@@ -71,6 +71,56 @@ const REPO = join(fileURLToPath(import.meta.url), '..', '..', '..')
 // WOULD CHANGE IT. An unregistered unreached symbol fails the build; a
 // registered one is a debt that was named. "Later" is not a reason.
 export const REGISTRY = {
+  'objectiveQuestionPool.ts': {
+    symbols: ['answeredForProduct', 'nextObjectiveQuestion', 'objectivePool', 'objectiveProductKey', 'parseObjectiveSourceRef', 'pooledWording', 'promotedObjectiveQuestion'],
+    why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
+      + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
+  },
+  'creatorFacingError.ts': {
+    symbols: ['authoredCreatorMessages', 'creatorFacingMessage', 'serviceDidNotAnswer'],
+    why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
+      + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
+  },
+  'cta.ts': {
+    symbols: ['brandCtaOnRecord'],
+    why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
+      + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
+  },
+  'concreteAnswer.ts': {
+    symbols: ['concreteness'],
+    why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
+      + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
+  },
+  'script/planUse.ts': {
+    symbols: ['defaultExcluded', 'twinIds'],
+    why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
+      + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
+  },
+  'disclosureCheck.ts': {
+    symbols: ['disclosureRefusalMessage'],
+    why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
+      + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
+  },
+  'api.ts': {
+    symbols: ['findGenerationByKey', 'readIdeaParagraph'],
+    why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
+      + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
+  },
+  'referencePlatform.ts': {
+    symbols: ['isSingleVideoUrl'],
+    why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
+      + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
+  },
+  'recognition.ts': {
+    symbols: ['recognitionLines'],
+    why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
+      + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
+  },
+  'editor/referenceCheck.ts': {
+    symbols: ['referenceLengthFit', 'tooLongMatters'],
+    why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
+      + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
+  },
   'pilot/claimNote.ts': {
     symbols: ['claimNote'],
     why: 'Its one production reader was the visual pilot labelling page, removed 2026-12-10 (clean-up PR 1, one flow). Still pinned by the knownLimitations and fieldMeaningUpgrades tests. '
@@ -87,7 +137,7 @@ export const REGISTRY = {
       + 'Changes when the server-side V1 question removal lands (main session): delete it then, or re-register if a server path reads it.',
   },
   'videoIntent.ts': {
-    symbols: ['intentQuestionsFor'],
+    symbols: ['intentQuestionsFor', 'defaultVideoGoalFromContentGoals', 'followUpLines', 'goalDisplayLabel', 'ideaCardLines', 'ideaLines', 'showsCommercialBlock'],
     why: 'Client readiness pre-check ended by owner decision 2026-12-09 (PR #1435, create flow v5): the build screen no longer asks, it only pre-fills from Create. Its one production reader was that pre-check; the edge runs its own readiness. '
       + 'Changes when the server-side V1 question removal lands (main session): delete it then, or re-register if a server path reads it.',
   },

@@ -305,7 +305,9 @@ export const GENERIC_QUESTION = /^what is the moment behind\b/i
 const quote = (t: string) => `"${t.replace(/\s+/g, ' ').trim().slice(0, 80)}"`
 /** The one story question for a creator with no story on file: about this request, its product and its angle. */
 export function firstStoryQuestion(req: FoRequest): FoQuestion | null {
-  const note = String(req.note ?? '').trim()
+  const note0 = String(req.note ?? '').trim()
+  // A request with no real words ("mnmnmn") is never quoted back to her: her product names the question, or there is none.
+  const note = note0 && hasRealWords(note0) ? note0 : ''
   const subject = note ? quote(note) : req.product?.name ? req.product.name : ''
   if (!subject) return null
   const angle = one(req.angle, 80)
@@ -389,6 +391,8 @@ function coveredBy(q: FoQuestion, rel: readonly WriterItem[], opinions: readonly
 export interface GapRow { id?: unknown; kind?: unknown; text?: unknown; basis?: unknown; product_entity_id?: unknown; sensitive?: unknown; creator_excluded_at?: unknown }
 export interface GapStepInput {
   req: FoRequest
+  /** CREATE v1 Questions step (owner, 10 Dec: "every [script] should ask 1 to 3 questions"): at least one question is asked. */
+  questionsStep?: boolean
   /** C14: the requested format (`requestFormat`), handed to the plan. */
   format?: FinalFormat | null
   /** Her knowledge rows as the edge reads them (stories, facts, opinions, saved answers). */
@@ -632,7 +636,8 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
     const p = picture
     const seen = [...(i.qe.seen ?? []), ...qs.map((q) => q.question)]
     if (qeTier === 'blocking') {
-      for (const k of ['result', QE_MODE_KINDS[p.mode][0]!] as QeKind[]) if (qs.length < FINAL_MAX_QUESTIONS && p.missing.includes(k)) push(qeQuestion(p, k, seen))
+      // Owner, 10 Dec: only with something of hers to name (a lead story or her product); otherwise the story question above stands alone.
+      if (p.lead || p.mode === 'product') for (const k of ['result', QE_MODE_KINDS[p.mode][0]!] as QeKind[]) if (qs.length < FINAL_MAX_QUESTIONS && p.missing.includes(k)) push(qeQuestion(p, k, seen))
       nAsk = Math.min(left, FINAL_MAX_QUESTIONS, FACTS_ONLY_MAX_QUESTIONS)
       askNow = qs.length > 0 && nAsk > 0
     } else {
@@ -656,6 +661,16 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
     else check = null
   }
   if (i.qe?.objectiveAskedHere) { askNow = false; check = null }
+  // 1–3 QUESTIONS, ALWAYS (owner, 10 Dec): on the Questions step of the first round she is asked at least one question,
+  // the most useful one for THIS idea that she has not answered: a piece of her lead story, then what the request still
+  // lacks, then a story of hers for it. Never more than 3, and she can still skip in the app.
+  if (i.questionsStep && !askNow && left > 0 && askedHere === 0 && !i.answeredHere && !i.regenerate) {
+    if (!qs.length && lead) push(finalPieceQuestion(lead, { ...ctx, savedForStory: savedByStory.get(lead.id) ?? [], lastPiece: lastPieceAsked(i.history) }))
+    if (!qs.length && picture) for (const q of improvingQuestions(picture, { asked, lastKind: lastKindAsked(i.history), seen: [...(i.qe?.seen ?? [])] })) push(q)
+    if (!qs.length) push(i.req.product ? productMomentQuestion(i.req) : null)
+    if (!qs.length) push(firstStoryQuestion(i.req), storyTexts)
+    if (qs.length) { askNow = true; nAsk = Math.max(1, Math.min(nAsk, left, FINAL_MAX_QUESTIONS)) }
+  }
   if (askNow) {
     const tier: 'deepen' | 'gaps' | 'first_story' = /^mn:fo:piece:/.test(qs[0]!.key) ? 'deepen' : /^mn:fo:(?:story|product):/.test(qs[0]!.key) && !gap ? 'first_story' : 'gaps'
     return { ...base, ...(i.floor != null ? { check } : {}), plan: { action: 'ask', tier, story: lead?.id ?? null, questions: qs.slice(0, nAsk), ...(qeTier ? { qe_tier: qeTier } : {}) }, planWords: count.words, planSentences: count.sentences ?? 0, beatPlan, allowRepeats: false, questionsLeft: left - Math.min(nAsk, qs.length) }
@@ -695,6 +710,12 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
     if (!retry.length) for (const q of [i.req.product ? productMomentQuestion(i.req) : null, firstStoryQuestion(i.req)]) if (q && !retry.some((x) => x.key === q.key)) retry.push(q)
     return { ...base, ...planned, plan: { action: 'stop', reason: 'no_material', missing, ...(retry.length ? { retry: retry.slice(0, FINAL_MAX_QUESTIONS) } : {}) } }
   }
+  // REPEAT CAUGHT AT THE PLAN (live38-4, 10 Dec: 18 of 29 stops were written, paid and only then stopped as repeats). With no
+  // question left, a plan that repeats one of her last 3 scripts stops here, free; the after-check stays as the safety net.
+  if (!finalMayAsk({ skip: i.skip, askedHere }) && !allowRepeats && scriptRepeatsRecent(scriptFromPlan(beatPlan), i.usedLately ?? [])) {
+    const ns = finalNoAskStop({ mayAsk: false, offRequest: false, repeats: true, words: count.words }, note)
+    if (ns) return { ...base, ...planned, plan: { action: 'stop', reason: ns.reason, missing: [...missing, ns.missing] } }
+  }
   const from = beatPlan.beats.some((b) => b.role !== 'product' && b.role !== 'cta') ? 'material' as const : 'product_facts' as const
   return { ...base, ...planned, plan: { action: 'write', story: beatPlan.lead, from, ...(missing.length ? { short: true, missing, ...(offTopic ? { off_topic: true } : {}) } : {}) } }
 }
@@ -729,7 +750,8 @@ export const FINAL_MIN_WORDS = 40
 /** Questions by the KIND of the request, for a creator with too little: her view, and how she does it, each named for this request. */
 function requestKindQuestions(req: FoRequest): FoQuestion[] {
   const note = String(req.note ?? '').replace(/\s+/g, ' ').trim()
-  if (!note) return []
+  // A request with no real words ("mnmnmn") is not an idea of hers to ask about.
+  if (!note || !hasRealWords(note)) return []
   const t = foSlug(note), topic = quote(note)
   return [
     { key: `mn:fo:opinion:${t}`, kind: 'opinion', question: `For ${topic}: what is your own view, and what made you think that?` },
@@ -920,6 +942,10 @@ const NOT_TOPIC = new Set('belief myth misconception true latest newest update w
 /** The topic words of a request (stemmed): what a line must touch to be about it. */
 export function topicWords(note: unknown): string[] {
   return contentOf(String(note ?? '')).filter((w) => w.length >= 3 && !NOT_TOPIC.has(w))
+}
+/** A request with at least one real topic word: a vowel in it, and not a key-mash ("mnmnmn", "asdasd"). */
+export function hasRealWords(note: unknown): boolean {
+  return topicWords(note).some((w) => /[aeiouy]/.test(w) && !/^(.{1,3})\1+$/.test(w))
 }
 /**
  * TOPIC FIT: a line is about the request when it shares a topic word with it.
@@ -1297,7 +1323,7 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
   for (const b of ordered) if (TIC.test(b.text)) { if (tic) { const rest = b.text.replace(TIC, ''); b.text = rest.charAt(0).toUpperCase() + rest.slice(1) } tic = true }
   const names = prods.map((p) => p.name)
   const momentAsk = requestMoment(note)
-  const momentMissing = momentAsk && !items.some((it) => usable(it) && (it.origin === 'her_story' || it.origin === 'her_answer') && momentAsk.test(it.text)) ? momentAsk.what : null
+  const momentMissing = momentAsk && !items.some((it) => usable(it) && (it.origin === 'her_story' || it.origin === 'her_answer') && (momentAsk.test(it.text) || (it.origin === 'her_answer' && it.id.includes(`:moment:${momentAsk.key}`)))) ? momentAsk.what : null
   return { ...(opts.reference ? { shape: listItems >= 2 ? 'list' as const : shape === 'list' ? null : shape, hookPromise: opts.reference.hookPromise, pacing: /\b(?:pacing|pace|rhythm|structure|format|same way|like this|copy)\b/i.test(note) && opts.reference.beats.length >= 2 ? opts.reference.beats.slice(0, 8) : null } : {}), ...(momentMissing ? { momentMissing } : {}), cuts, beats: ordered, words: ordered.reduce((n, b) => n + wc(b.text), 0), budget: opts.budget, lead: lead?.id ?? null, support: sup?.id ?? null, product: targetId, unanswered: items.some((it) => usable(it) && it.origin === 'her_answer' && (storyOf(it.id) === thisRequest || it.id.includes(`mn:fo:${thisRequest}`))) ? null : requestUnanswered(note, items, names) ?? requestFormatGap(note, items)?.noun ?? null }
 }
 
@@ -2880,13 +2906,17 @@ export function qeWording(mode: QeV2Mode, kind: QeKind, subject: string, seed: s
 export function qeQuestion(p: RequestPicture, kind: QeKind, seen: readonly string[] = []): FoQuestion {
   const item = foSlug(p.mode === 'product' ? p.subject : p.lead?.id ?? p.subject) || 'request'
   const key = `mn:fo:imp:${item}:${kind}`
-  return { key, kind: kind === 'result' ? 'number' : kind === 'detail' || kind === 'feeling' ? 'story' : 'opinion', question: qeWording(p.mode, kind, p.subject, key, seen) }
+  // TIED TO HER MATERIAL (owner, 10 Dec): with a lead story, the question names her story, never only the request's words.
+  const subject = p.mode !== 'product' && p.lead ? `your story "${storyAnchor(p.lead.text)}…"` : p.subject
+  return { key, kind: kind === 'result' ? 'number' : kind === 'detail' || kind === 'feeling' ? 'story' : 'opinion', question: qeWording(p.mode, kind, subject, key, seen) }
 }
 /**
  * The improving questions (design 2): 1 when only 1 or 2 slots are missing, otherwise 2. Never 3, never a closed or asked key,
  * never the kind she was asked last, never two of one kind.
  */
 export function improvingQuestions(p: RequestPicture, s: { asked: ReadonlySet<string>; lastKind?: QeKind | null; seen?: readonly string[] }): FoQuestion[] {
+  // Owner, 10 Dec: a question is built from her own material. With no story of hers leading and no product, nothing to tie it to: none.
+  if (!p.lead && p.mode !== 'product') return []
   const n = p.missing.length <= 2 ? 1 : 2
   const out: FoQuestion[] = []
   for (const k of p.missing) {
@@ -3181,7 +3211,7 @@ const RESULT_LINE = /\d|\b(?:now|since then|halved|doubled|sold out|every (?:one
  * THREE DIRECTION CARDS (owner, 10 Dec), built only from her items: each opens on a line of hers, lists what it uses, and says
  * plainly what is missing. No model call; nothing is spent. A yes-or-no request leads with "answer the question".
  */
-export function directionCards(i: { note: string; items: readonly WriterItem[]; lead: { id: string; text: string } | null; productNames?: readonly string[]; missing?: readonly string[] }): DirectionCard[] {
+export function directionCards(i: { note: string; items: readonly WriterItem[]; lead: { id: string; text: string } | null; productNames?: readonly string[]; missing?: readonly string[]; /** Create v1: every candidate, so the niche playbook can choose the 3. */ all?: boolean }): DirectionCard[] {
   const names = i.productNames ?? []
   const usable = i.items.filter((it) => it.layer === 'fact' && !it.profile && it.id !== 'note' && it.origin !== 'offer' && it.origin !== 'urgency' && !!it.text.trim() && !metaInstruction(it.text))
   const fit = usable.filter((it) => fitsTopic(it.text, i.note, names))
@@ -3201,5 +3231,5 @@ export function directionCards(i: { note: string; items: readonly WriterItem[]; 
   out.push(card('feeling_story', story, 'One real moment of yours this is about.', 'Open on what happened to you.'))
   out.push(card('contrarian_claim', opinion, 'Your own view on this, in one sentence.', 'Say what most people get wrong.'))
   out.push(card('result_first', result, 'A result you saw, with a number if you have one.', 'Lead with what changed.'))
-  return out.slice(0, 3)
+  return i.all ? out : out.slice(0, 3)
 }
