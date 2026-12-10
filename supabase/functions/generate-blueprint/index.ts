@@ -97,6 +97,10 @@ import { captureWriterRaw } from '../_shared/writerRaw.ts'
 import { buildLedger as buildInventionLedger, uncheckedRecord as inventionUncheckedRecord, compactLedger as compactInventionLedger, resolveTargetProduct as resolveInventionTarget, writerSupply as buildWriterSupply, blockSpokenPlaceholders, dedupeSpokenLines, dedupByStoryItem, holdSpokenFloor, refillContextFor, refillArmOf, type RefillArm, type RefillContext, type UncheckedReason, type LedgerItem as InventionLedgerItem } from '../_shared/inventionGate.ts'
 import { checkWordBand, profileForSeconds, templateIdOf } from '../_shared/scriptTemplates.ts'
 import { mergeQuestions } from '../_shared/spinePlanner.ts'
+import { unsupportedComparatives } from '../_shared/comparativeClaim.ts'
+import { voiceMetricsPromptLine, type VoiceMetrics } from '../_shared/voiceMetrics.ts'
+import { entitiesTheWriterMayName } from '../_shared/writerEntities.ts'
+import { sellWithoutCommercialTarget, SELL_WITHOUT_TARGET } from '../_shared/creativeDecisionPlan.ts'
 import { hygieneBeats } from '../_shared/scriptHygiene.ts'
 import { dropUnbackedFeatures } from '../_shared/featureClaims.ts'
 import { dropWrongProductFacts } from '../_shared/productFactScope.ts'
@@ -4945,55 +4949,8 @@ function runtimeCeilingWarningInline(
 // once, where the titles already are, and store ~10 numbers. `scrapeDna` writes
 // them to `profile.packaging`; this renders them.
 //
-// Inlined from `voiceMetricsPromptLine` in @twinai/shared; the parity test pins
-// the thresholds so "never" cannot quietly become "rarely".
-const PACK_NEVER = 8
-const PACK_ALWAYS = 70
-interface Packaging {
-  sampled?: number; questionOpenRate?: number; medianWords?: number
-  numberRate?: number; firstPersonRate?: number; secondPersonRate?: number
-  shoutRate?: number; emojiRate?: number; imperativeOpenRate?: number
-  topOpener?: string | null
-}
-/** ⚖️ EMITS NOTHING below 20 titles. Twelve cannot establish that someone
- *  "never" does a thing, and a fabricated habit is the same class of error as a
- *  fabricated opinion. */
-function packagingPromptLine(p: Packaging | null | undefined, minSample = 20): string {
-  const m = p ?? {}
-  const n = Number(m.sampled ?? 0)
-  if (!Number.isFinite(n) || n < minSample) return ''
-  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-  const rules: string[] = []
-  const say = (c: boolean, t: string) => { if (c) rules.push(`  * ${t}`) }
-  const q = num(m.questionOpenRate)
-  say(q !== null && q <= PACK_NEVER, `They almost NEVER package a video as a question (${q}% of ${n}). Do not write a question hook.`)
-  say(q !== null && q >= PACK_ALWAYS, `They usually package as a question (${q}% of ${n}). A question hook fits them.`)
-  const imp = num(m.imperativeOpenRate)
-  say(imp !== null && imp >= 25, `They frequently open with a command — "Stop…", "Meet…" (${imp}%).`)
-  const nu = num(m.numberRate)
-  say(nu !== null && nu >= 40, `They lean on numbers (${nu}% carry one).`)
-  say(nu !== null && nu <= PACK_NEVER, `They rarely use numbers in packaging (${nu}%). Do not force a count.`)
-  const fp = num(m.firstPersonRate)
-  say(fp !== null && fp >= 40, `They front themselves — "I bought", "my" (${fp}%).`)
-  say(fp !== null && fp <= PACK_NEVER, `They keep themselves OUT of the packaging (${fp}%). Lead with the subject, not with "I".`)
-  const sp = num(m.secondPersonRate)
-  say(sp !== null && sp >= 40, `They speak straight to the viewer — "you", "your" (${sp}%).`)
-  const sh = num(m.shoutRate)
-  say(sh !== null && sh >= 30, `They SHOUT a word for emphasis (${sh}%).`)
-  const em = num(m.emojiRate)
-  say(em !== null && em >= 30, `They use an emoji (${em}%).`)
-  if (typeof m.topOpener === 'string' && m.topOpener) rules.push(`  * Their most common opening word is "${m.topOpener}".`)
-  const mw = num(m.medianWords)
-  if (mw) rules.push(`  * Their median packaging length is ${mw} words — match that, not a paragraph.`)
-  if (!rules.length) return ''
-  return '\nHOW THIS CREATOR PACKAGES A VIDEO — measured from their own titles, not adjectives.'
-    + ' These describe the HOOK and the title, which do the same job.'
-    // ⚖️ KEPT ON ONE LINE ON PURPOSE. Split across a concatenation this caveat is
-    // no longer greppable, and the parity test that stops a hook rule quietly
-    // becoming a rule about body prose could not see it.
-    + ' They are NOT rules about body prose. Break one only if the reference mechanism requires it.\n'
-    + rules.join('\n')
-}
+// ONE COPY: `voiceMetricsPromptLine` in packages/shared/src/voiceMetrics.ts,
+// generated into _shared.
 
 // ENTITLEMENT — DO WE HAVE THE RIGHT TO SAY THIS, IN THIS WAY?
 //
@@ -5141,10 +5098,8 @@ function entitlementFailures(
 
 // ── AN INVENTED COMPARATIVE PRODUCT CLAIM ─────────────────────────────────
 //
-// ⚠️ MIRRORS `findComparativeClaims` IN packages/shared/src/comparativeClaim.ts.
-// Same duplication rule as `findProductClaimGaps` above: the edge function
-// cannot import from the workspace, so the vocabulary lives twice and the two
-// copies must not drift.
+// ONE COPY: the vocabulary is `unsupportedComparatives` in
+// packages/shared/src/comparativeClaim.ts, generated into _shared.
 //
 // ⚠️ MEASURED, CANDLE RUN N1, SCENE 3, on an account that SELLS candles:
 // "a thirty-dollar hand-poured candle ... lasts SIX TIMES LONGER than standard
@@ -5157,25 +5112,6 @@ function entitlementFailures(
 // are not matched and multiples are not extracted even as digits. So the
 // obvious fix (dropping its empty-fact-set suppression) would have changed
 // nothing. This asks a different question with its own vocabulary.
-const CMP_NUMBER_WORD =
-  '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|half|twice|double|triple|quadruple)'
-const CMP_MAGNITUDE: readonly RegExp[] = [
-  new RegExp(`\\b(?:${CMP_NUMBER_WORD}|\\d+(?:\\.\\d+)?)\\s*(?:x|times)\\s+(?:as\\s+\\w+|\\w+er|more|less|longer|cheaper|faster|stronger)\\b`, 'i'),
-  /\btwice\s+as\s+\w+\b/i,
-  new RegExp(`\\b(?:${CMP_NUMBER_WORD}|a\\s+(?:third|quarter))\\s+(?:the|of\\s+the)\\s+(?:price|cost|time|life|size|weight)\\b`, 'i'),
-  new RegExp(`\\blasts?\\s+(?:${CMP_NUMBER_WORD}|\\d+)\\s*(?:x|times|hours?|days?|weeks?|months?|years?)\\b`, 'i'),
-]
-// ⚖️ A COMPARATIVE NEEDS AN EXPLICIT TARGET OR A SUPERLATIVE. A bare adjective
-// ("a long-burning soy candle") is marketing language, and refusing that would
-// block honest copy — the false-positive case the shared tests pin.
-const CMP_COMPARATIVE: readonly RegExp[] = [
-  /\b\w+er\s+than\b/i,
-  /\b(?:more|less|better|worse|longer|cheaper|faster|stronger|cleaner|safer)\s+than\b/i,
-  /\bcompared\s+(?:to|with)\b/i,
-  /\bunlike\s+(?:most|other|store|shop|big|cheap)\b/i,
-  /\b(?:the\s+)?(?:best|cheapest|longest[- ]lasting|strongest|safest|purest)\b/i,
-]
-
 /**
  * Beats making a comparative or magnitude product claim with nothing on record.
  *
@@ -5477,27 +5413,18 @@ function comparativeFailures(
   commercial: boolean,
   productFactCount: number,
 ): EntitlementFail[] {
-  if (!commercial || productFactCount > 0 || !Array.isArray(beats)) return []
-  const out: EntitlementFail[] = []
-  beats.forEach((raw, index) => {
-    const line = typeof (raw as { line?: unknown })?.line === 'string' ? (raw as { line: string }).line : ''
-    if (!line.trim()) return
-    const hit = CMP_MAGNITUDE.find((re) => re.test(line)) ? 'magnitude'
-      : CMP_COMPARATIVE.find((re) => re.test(line)) ? 'comparative' : null
-    if (!hit) return
-    out.push({
-      index,
-      line,
-      repair: 'Rewrite WITHOUT any comparison to other products and WITHOUT any figure about'
-        + ' this product. Nothing is on record that could support it. Say what the product IS'
-        + ' and who it is for — never how it compares, how long it lasts, or what it costs per use.',
-      // ⚖️ THE QUESTION THAT WOULD HAVE PREVENTED IT. A creator naming what
-      // actually makes their product different produces a better video than the
-      // safest rewrite of a claim they never made.
-      ask: 'What actually makes yours different? Only say what you can back up.',
-    })
-  })
-  return out
+  if (!Array.isArray(beats)) return []
+  return unsupportedComparatives({ script: beats as Array<{ line?: unknown }>, commercial, productFactCount }).map((c) => ({
+    index: c.beat - 1,
+    line: String((beats[c.beat - 1] as { line?: unknown }).line),
+    repair: 'Rewrite WITHOUT any comparison to other products and WITHOUT any figure about'
+      + ' this product. Nothing is on record that could support it. Say what the product IS'
+      + ' and who it is for — never how it compares, how long it lasts, or what it costs per use.',
+    // ⚖️ THE QUESTION THAT WOULD HAVE PREVENTED IT. A creator naming what
+    // actually makes their product different produces a better video than the
+    // safest rewrite of a claim they never made.
+    ask: 'What actually makes yours different? Only say what you can back up.',
+  }))
 }
 
 // Gemini responseSchema (OpenAPI subset: uppercase types, no additionalProperties).
@@ -8373,12 +8300,13 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // ⚖️ GIVEN, NOT OWNED, AND NULL MEANS NAME NOTHING. Most videos sell nothing.
   // A writer that reaches into the library and picks is inferring commercial
   // intent from nothing the creator said — the entitlement `entryDoor.ts`
-  // clamps against, defeated from the inside. See `entitiesTheWriterMayName` in
-  // packages/shared; a parity test pins this copy to it.
+  // clamps against, defeated from the inside. ONE COPY: `entitiesTheWriterMayName`
+  // in packages/shared/src/writerEntities.ts, generated into _shared.
   const givenEntityId = (ownedEntity as { id?: unknown } | null)?.id
-  const nameableEntityIds = new Set<string>(
-    typeof givenEntityId === 'string' && givenEntityId.trim() !== ''
-      ? [givenEntityId.trim()] : [])
+  const nameableEntityIds = new Set<string>(entitiesTheWriterMayName({
+    all: (libraryRows ?? []).map((r) => ({ id: String((r as { id?: unknown }).id ?? ''), relationship: (r as { relationship?: unknown }).relationship as never })),
+    givenId: typeof givenEntityId === 'string' ? givenEntityId : null,
+  }))
 
   // THE SAME ROWS, IN THE TWO SHAPES THE RESOLVER STACK ASKS FOR.
   //
@@ -9621,19 +9549,9 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // me" and "book a call" need no product entity. `sell` asks the viewer to buy
   // a THING, and a thing that does not exist cannot be bought.
   //
-  // Mirrors `validateCreativeDecisionPlan` in
-  // packages/shared/src/creativeDecisionPlan.ts, inlined because Deno cannot
-  // import the shared package, and held identical by `cdpEdgeParity.test.ts`.
-  const CDP_COMMERCIAL_RELATIONSHIPS = ['OWN_PRODUCT', 'OWN_SERVICE', 'AFFILIATE', 'SPONSOR']
-  const cdpObjective = String(body.goal ?? '')
-  // ⚖️ THREE THINGS COUNT AS SOMETHING TO SELL, and an affiliate tie counts as
-  // much as ownership — an affiliate may not say "ours" and may absolutely say
-  // "go and get it". Reading only the owned row would refuse them a video they
-  // are entitled to.
-  const cdpHasTarget = Boolean(ownedEntity)
-    || csEntities.some((e) => CDP_COMMERCIAL_RELATIONSHIPS.includes(String(e.relationship ?? '').toUpperCase()))
-    || readyPresent(brief.offer)
-  if (cdpObjective === 'sell' && !cdpHasTarget) {
+  // ONE COPY: `sellWithoutCommercialTarget` and its wording live in
+  // packages/shared/src/creativeDecisionPlan.ts, generated into _shared.
+  if (sellWithoutCommercialTarget({ goal: String(body.goal ?? ''), ownedEntity, entities: csEntities, offerPresent: readyPresent(brief.offer) })) {
     console.log(JSON.stringify({
       event: 'cdp_refused',
       code: 'SELL_WITHOUT_COMMERCIAL_TARGET',
@@ -9641,13 +9559,9 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       voice_id: voice?.id ?? null,
     }))
     return json({
-      code: 'SELL_WITHOUT_COMMERCIAL_TARGET',
-      error: 'You asked for a video that sells, but nothing is selected to sell.',
-      remedies: [
-        'Pick a product or service for this video',
-        'Add one to your Product Library',
-        'Change what this video is for',
-      ],
+      code: SELL_WITHOUT_TARGET.code,
+      error: SELL_WITHOUT_TARGET.message,
+      remedies: [...SELL_WITHOUT_TARGET.remedies],
     }, 409)
   }
 
@@ -10944,9 +10858,9 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
 
     // Written by `scrapeDna` into `profile.packaging`. Absent for voices scanned
     // before that shipped — which emits nothing rather than guessing a habit.
-    const packagingBlock = packagingPromptLine(
-      (vp as { packaging?: Packaging } | null)?.packaging
-        ?? (dna as { packaging?: Packaging } | null)?.packaging,
+    const packagingBlock = voiceMetricsPromptLine(
+      (vp as { packaging?: Partial<VoiceMetrics> } | null)?.packaging
+        ?? (dna as { packaging?: Partial<VoiceMetrics> } | null)?.packaging,
     )
 
     // Inlined from `packages/shared/src/productEvidence.ts`, where the rules and

@@ -1,52 +1,28 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { findComparativeClaims } from '../comparativeClaim'
+import { findComparativeClaims, unsupportedComparatives } from '../comparativeClaim'
 
-// ⚠️ THE EDGE FUNCTION CANNOT IMPORT FROM THE WORKSPACE, so the comparative
-// vocabulary exists twice — here and inlined in generate-blueprint. The file
-// says so and warns the copies must not drift; this is what makes that
-// enforceable rather than aspirational. `findProductClaimGaps` carries the same
-// duplication with the same warning and no such test.
+// ONE COPY (clean-up, 10 Dec). The comparative vocabulary used to live twice,
+// here and as CMP_* regexes inlined in generate-blueprint, held together by this
+// test. The edge now imports `unsupportedComparatives` from the generated
+// _shared copy, so there is nothing left to drift. This file pins that.
 const edge = readFileSync(
   fileURLToPath(new URL('../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url)),
   'utf8',
 )
 
-/** Rebuild the edge copy's matchers from its own source, so this tests the
- *  shipped text rather than a restatement of it. */
-function edgeMatchers(): { magnitude: RegExp[]; comparative: RegExp[] } {
-  const word = edge.match(/const CMP_NUMBER_WORD =\s*\n\s*'([^']+)'/)?.[1]
-  if (!word) throw new Error('CMP_NUMBER_WORD not found in the edge function')
-  const block = (name: string) => {
-    const m = edge.match(new RegExp(`const ${name}: readonly RegExp\\[\\] = \\[([\\s\\S]*?)\\n\\]`))
-    if (!m) throw new Error(`${name} not found in the edge function`)
-    return m[1]
-  }
-  const build = (src: string): RegExp[] => {
-    const out: RegExp[] = []
-    for (const m of src.matchAll(/new RegExp\(`([^`]+)`, 'i'\)/g)) {
-      out.push(new RegExp(m[1].replace(/\$\{CMP_NUMBER_WORD\}/g, word).replace(/\\\\/g, '\\'), 'i'))
-    }
-    for (const m of src.matchAll(/^\s*\/(.+)\/i,$/gm)) out.push(new RegExp(m[1], 'i'))
-    return out
-  }
-  return { magnitude: build(block('CMP_MAGNITUDE')), comparative: build(block('CMP_COMPARATIVE')) }
-}
-
 const N1 = 'A thirty-dollar hand-poured candle with a wooden wick lasts six times longer than standard box store alternatives. That makes it half the price per burn hour.'
 
-describe('the edge copy and the shared copy agree', () => {
-  const { magnitude, comparative } = edgeMatchers()
-
-  it('the edge copy has all four magnitude patterns and five comparative patterns', () => {
-    expect(magnitude).toHaveLength(4)
-    expect(comparative).toHaveLength(5)
+describe('one copy: the edge runs the shared vocabulary', () => {
+  it('the edge imports it from the generated copy and keeps no regexes of its own', () => {
+    expect(edge).toContain("import { unsupportedComparatives } from '../_shared/comparativeClaim.ts'")
+    expect(edge).not.toMatch(/\bCMP_(?:NUMBER_WORD|MAGNITUDE|COMPARATIVE)\b/)
   })
 
-  // ⚠️⚠️ THE CASE THE WHOLE THING EXISTS FOR, RUN THROUGH THE SHIPPED REGEXES.
-  it('the edge copy catches N1', () => {
-    expect(magnitude.some((re) => re.test(N1))).toBe(true)
+  // ⚠️⚠️ THE CASE THE WHOLE THING EXISTS FOR.
+  it('catches N1', () => {
+    expect(findComparativeClaims([{ line: N1 }])).toHaveLength(1)
   })
 
   const CAUGHT = [
@@ -68,18 +44,13 @@ describe('the edge copy and the shared copy agree', () => {
   ]
 
   for (const line of CAUGHT) {
-    it(`both copies catch: ${line}`, () => {
-      const edgeHit = magnitude.some((re) => re.test(line)) || comparative.some((re) => re.test(line))
-      const sharedHit = findComparativeClaims([{ line }]).length === 1
-      expect(edgeHit).toBe(true)
-      expect(sharedHit).toBe(true)
+    it(`catches: ${line}`, () => {
+      expect(findComparativeClaims([{ line }])).toHaveLength(1)
     })
   }
 
   for (const line of LEFT_ALONE) {
-    it(`both copies leave alone: ${line}`, () => {
-      const edgeHit = magnitude.some((re) => re.test(line)) || comparative.some((re) => re.test(line))
-      expect(edgeHit).toBe(false)
+    it(`leaves alone: ${line}`, () => {
       expect(findComparativeClaims([{ line }])).toEqual([])
     })
   }
@@ -120,6 +91,10 @@ describe('the wiring, asserted against the shipped source', () => {
   // check's job, and two instruments answering one question is how a guard
   // becomes noise.
   it('only fires on a commercial creator with an empty product record', () => {
-    expect(edge).toMatch(/if \(!commercial \|\| productFactCount > 0 \|\| !Array\.isArray\(beats\)\) return \[\]/)
+    expect(edge).toContain('unsupportedComparatives({ script: beats as Array<{ line?: unknown }>, commercial, productFactCount })')
+    const script = [{ line: N1 }]
+    expect(unsupportedComparatives({ script, commercial: true, productFactCount: 0 })).toHaveLength(1)
+    expect(unsupportedComparatives({ script, commercial: true, productFactCount: 1 })).toEqual([])
+    expect(unsupportedComparatives({ script, commercial: false, productFactCount: 0 })).toEqual([])
   })
 })
