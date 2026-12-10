@@ -658,7 +658,7 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   }
   // A LEADS SCRIPT NEEDS HER NEXT STEP (coordinator, 10 Dec): with no call to action on file for it, she is asked for one first
   // (the blind grader marked leads scripts with no next step as failing their goal). Her answer is the script's call to action.
-  if (/\blead/i.test(String(i.req.goal ?? '')) && !beatPlan.beats.some((b) => b.role === 'cta') && left > 0 && askedHere === 0 && !i.regenerate && !i.answeredHere && !i.skip) {
+  if (/\blead/i.test(String(i.req.goal ?? '')) && !beatPlan.beats.some((b) => b.role === 'cta') && left > 0 && askedHere === 0 && !i.regenerate && !i.answeredHere && !i.skip && !i.qe?.nag && !i.qe?.objectiveAskedHere) {
     const q = leadsNextStepQuestion(i.req)
     if (!asked.has(q.key) && !qs.some((x) => x.key === q.key)) { qs.unshift(q); askNow = true; nAsk = Math.max(1, Math.min(Math.max(nAsk, 1), left, FINAL_MAX_QUESTIONS)) }
   }
