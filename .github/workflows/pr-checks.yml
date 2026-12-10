@@ -114,6 +114,35 @@ jobs:
       - name: Build web
         run: npm run web:build
 
+  # THE CREATE FLOW AT PHONE SIZE (owner, 10 Dec: "phone-first, 360px+").
+  # Builds the real Create screens with fixed fictional answers in place of the
+  # account and the server (apps/web/phone-check), opens them at 360x740 and
+  # walks Start, Goal, Questions, Directions: nothing may scroll sideways and
+  # every button must be thumb-size. Screenshots are fictional data only.
+  phone-create:
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - name: Install Playwright (Chromium)
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Build the phone harness
+        working-directory: apps/web
+        run: npx vite build --config phone-check/vite.config.ts
+      - name: Create flow at 360px
+        run: node scripts/e2e/phone-create.spec.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: phone-create-screens
+          path: phone-check-shots/
+          retention-days: 7
+
   worker:
     runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
     steps:

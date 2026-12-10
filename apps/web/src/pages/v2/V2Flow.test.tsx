@@ -1,0 +1,143 @@
+// @vitest-environment jsdom
+// Questions → Pick a direction → Write, through contract v1, for every account.
+// One question per screen; nothing is charged before the write; a lost write is
+// re-sent with the same key. Fictional fixtures only.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import type { FlowSetup } from '../../lib/createFlowV1'
+
+const call = vi.fn()
+const ingest = vi.fn()
+const job = vi.fn()
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ profile: { id: 'u' }, refreshProfile: async () => null }) }))
+vi.mock('../../lib/creatorCtasRead', () => ({ readCreatorCtas: async () => [] }))
+vi.mock('../../lib/createFlowV1', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  callFlow: (b: unknown) => call(b),
+}))
+vi.mock('../../lib/api', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  buildRecordingScript: () => ({}),
+  saveRecordingScript: async () => {},
+  ingestReference: (...a: unknown[]) => ingest(...a),
+  getJob: (...a: unknown[]) => job(...a),
+}))
+
+import V2Flow from './V2Flow'
+
+const ok = (reply: unknown) => ({ ok: true, reply })
+const Q = (n: number) => ({ key: `mn:fo:k${n}`, ingredient: 'proof', question: `What happened the morning it sold out? (${n})`, canSkip: true })
+const D = [
+  { kind: 'result_first', label: 'Show it working', gist: 'Lead with the sell-out.', hook: 'We sold out by nine.', uses: [], needs: [] },
+  { kind: 'feeling_story', label: 'Tell the moment', gist: 'The first morning.', hook: null, uses: [], needs: [] },
+  { kind: 'contrarian_claim', label: 'Bust a myth', gist: 'Small batches are not slower.', hook: null, uses: [], needs: [] },
+]
+const idea: FlowSetup = { start: 'idea', reference_note: 'My small-batch coffee sells out', goal: 'teach', target_seconds: 60 }
+
+function mount(setup: FlowSetup = idea) {
+  return render(
+    <MemoryRouter initialEntries={[{ pathname: '/v2/building', state: { setup } }]}>
+      <Routes>
+        <Route path="/v2/building" element={<V2Flow />} />
+        <Route path="/result/:id" element={<p>script ready</p>} />
+        <Route path="/v2" element={<p>create</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+beforeEach(() => { call.mockReset(); ingest.mockReset(); job.mockReset() })
+afterEach(cleanup)
+const bodies = () => call.mock.calls.map((c) => c[0] as Record<string, unknown>)
+
+describe('the order', () => {
+  it('asks one question per screen, then shows three directions, then writes once', async () => {
+    call
+      .mockResolvedValueOnce(ok({ step: 'questions', questions: [Q(1), Q(2)], goalResolved: 'educate' }))
+      .mockResolvedValueOnce(ok({ step: 'questions', questions: [], goalResolved: 'educate' }))
+      .mockResolvedValueOnce(ok({ step: 'directions', directions: D, goalResolved: 'educate' }))
+      .mockResolvedValueOnce(ok({ step: 'write', id: 'g1', body: { id: 'g1', blueprint: {} } }))
+    mount()
+    await screen.findByTestId('flow-questions')
+    expect(screen.getByTestId('question-count').textContent).toBe('Question 1 of 2')
+    expect(screen.getAllByTestId('question-text')).toHaveLength(1)
+    fireEvent.change(screen.getByTestId('question-answer'), { target: { value: 'Gone by nine.' } })
+    fireEvent.click(screen.getByTestId('question-next'))
+    expect(screen.getByTestId('question-count').textContent).toBe('Question 2 of 2')
+    fireEvent.change(screen.getByTestId('question-answer'), { target: { value: 'Every Saturday.' } })
+    fireEvent.click(screen.getByTestId('question-next'))
+    await screen.findByTestId('flow-directions')
+    expect(screen.getAllByRole('radio')).toHaveLength(3)
+    expect(screen.getByText('Opens with: “We sold out by nine.”')).toBeTruthy()
+    expect((screen.getByTestId('direction-write') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByTestId('direction-feeling_story'))
+    fireEvent.click(screen.getByTestId('direction-write'))
+    await screen.findByText('script ready')
+    expect(bodies().map((b) => b.flow_step)).toEqual(['questions', 'questions', 'directions', 'write'])
+    expect(bodies()[1].readiness_answers).toEqual({ 'mn:fo:k1': 'Gone by nine.', 'mn:fo:k2': 'Every Saturday.' })
+    expect(bodies()[3].direction).toEqual({ kind: 'feeling_story', gist: 'The first morning.' })
+    expect(typeof bodies()[3].idempotency_key).toBe('string')
+    // Only the write carries a key: nothing before it can be charged.
+    expect(bodies().slice(0, 3).every((b) => !('idempotency_key' in b))).toBe(true)
+  })
+
+  it('Skip and write goes to the directions with skip_questions', async () => {
+    call
+      .mockResolvedValueOnce(ok({ step: 'questions', questions: [Q(1)], goalResolved: null }))
+      .mockResolvedValueOnce(ok({ step: 'directions', directions: D, goalResolved: null }))
+      .mockResolvedValueOnce(ok({ step: 'write', id: 'g2', body: { id: 'g2', blueprint: {} } }))
+    mount()
+    await screen.findByTestId('flow-questions')
+    fireEvent.click(screen.getByTestId('skip-and-write'))
+    await screen.findByTestId('flow-directions')
+    expect(bodies()[1]).toMatchObject({ flow_step: 'directions', skip_questions: true })
+    fireEvent.click(screen.getByTestId('let-twin-pick'))
+    await screen.findByText('script ready')
+    expect(bodies()[2].direction).toEqual({ kind: 'result_first', gist: 'Lead with the sell-out.' })
+  })
+
+  it('a lost write is re-sent once with the same key', async () => {
+    call
+      .mockResolvedValueOnce(ok({ step: 'questions', questions: [], goalResolved: null }))
+      .mockResolvedValueOnce(ok({ step: 'directions', directions: D, goalResolved: null }))
+      .mockResolvedValueOnce({ ok: false, status: 0, text: 'Lost connection.' })
+      .mockResolvedValueOnce(ok({ step: 'write', id: 'g3', body: { id: 'g3', replayed: true } }))
+    mount()
+    await screen.findByTestId('flow-directions')
+    fireEvent.click(screen.getByTestId('let-twin-pick'))
+    await screen.findByText('script ready')
+    expect(bodies()[2].idempotency_key).toBe(bodies()[3].idempotency_key)
+  })
+
+  it('a stop says what is missing, and nothing was charged', async () => {
+    call.mockResolvedValueOnce(ok({ step: 'stop', reason: 'no_material', missing: ['one real story of yours'], questions: [], refunded: false }))
+    mount()
+    await screen.findByTestId('flow-stop')
+    expect(screen.getByTestId('stop-missing').textContent).toContain('one real story of yours')
+  })
+
+  it('a setup the server would refuse never calls it', async () => {
+    mount({ ...idea, goal: 'sell' })
+    await screen.findByTestId('flow-problem')
+    expect(call).not.toHaveBeenCalled()
+  })
+})
+
+describe('a video she liked', () => {
+  it('is read first, and its transcript rides every step', async () => {
+    ingest.mockResolvedValue({ jobId: 'j1', transcriptId: 't-1' })
+    call.mockResolvedValueOnce(ok({ step: 'questions', questions: [], goalResolved: null })).mockResolvedValueOnce(ok({ step: 'directions', directions: D, goalResolved: null }))
+    mount({ start: 'reference', reference_url: 'https://youtube.com/shorts/abcDEF12345', goal: 'decide', target_seconds: 'same' })
+    await screen.findByTestId('flow-directions')
+    expect(ingest).toHaveBeenCalledWith('https://youtube.com/shorts/abcDEF12345', 'youtube')
+    expect(bodies().every((b) => b.transcript_id === 't-1')).toBe(true)
+  })
+
+  it('a reference the server could not read is a clear stop, not a snag', async () => {
+    ingest.mockResolvedValue({ jobId: 'j1', transcriptId: 't-1' })
+    call.mockResolvedValueOnce(ok({ step: 'stop', reason: 'reference_unread', missing: ['a video we can read'], questions: [], refunded: false }))
+    mount({ start: 'gallery', reference_url: 'https://youtube.com/shorts/abcDEF12345', goal: 'teach', target_seconds: 60 })
+    await screen.findByTestId('flow-error')
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(1))
+  })
+})

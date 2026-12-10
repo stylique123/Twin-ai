@@ -263,13 +263,13 @@ describe('the edge follows the same order', () => {
     expect(EDGE).toContain('credits_spent: unbillable || fwUnderBarRefunded ? 0 : BLUEPRINT_COST,')
     expect(EDGE).toContain("event: 'final_under_bar_refund', words: rThin.words, rescued: true")
   })
-  it('the web page sends regenerate only from "Make a new version", and the build screen forwards it', () => {
+  it('the web page sends regenerate only from "Make a new version", and the flow forwards it on the write', () => {
     const CREATE = readFileSync(new URL('../../../../../apps/web/src/pages/v2/V2Create.tsx', import.meta.url), 'utf8')
-    const BUILD = readFileSync(new URL('../../../../../apps/web/src/pages/v2/V2Building.tsx', import.meta.url), 'utf8')
+    const FLOW = readFileSync(new URL('../../../../../apps/web/src/lib/createFlowV1.ts', import.meta.url), 'utf8')
     expect(CREATE).toContain('>Make a new version</button>')
     expect(CREATE).toContain('{ setDup(null); proceed({ regenerate: true }) }')
     expect(CREATE.match(/proceed\(\{ regenerate: true \}\)/g)).toHaveLength(1)
-    expect(BUILD).toContain('...(state.regenerate ? { regenerate: true } : {}),')
+    expect(FLOW).toContain('if (s.regenerate) body.regenerate = true')
   })
   it('the existing refunds stay', () => {
     for (const r of ["refundOnce('facts_only_thin')", "p_reason: 'blueprint_refund_duplicate'", "refundOnce('disclosure_missing')", "p_reason: 'blueprint_refund',"]) expect(EDGE, r).toContain(r)

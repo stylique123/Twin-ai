@@ -28,3 +28,5 @@ scripts/ops/.private/
 # Supabase CLI local state (supabase start)
 supabase/.temp/
 supabase/.branches/
+phone-check-shots/
+apps/web/phone-check/dist/

@@ -28,15 +28,13 @@ describe('a video about the whole brand', () => {
   })
 
   it('offers only brands she confirmed, first, in the same question', () => {
-    // (a) RE-POINTED TO CREATE. Create flow v5 (owner, 2026-12-09): the subject
-    // is picked on the Create screen now, not in the build screen's pre-check.
-    // Confirmed-only, brands before products, one radiogroup.
-    expect(CREATE).toMatch(/loadBrands\(\)\.then\(\(b\) => b\.filter\(\(x\) => x\.confirmed\)\)/)
-    expect(CREATE).toMatch(/aria-label="Which one is this video about\?"[\s\S]{0,400}\{myBrands\.map\(/)
-    expect(CREATE.indexOf('{myBrands.map(')).toBeLessThan(CREATE.indexOf('{own.length > 0'))
+    // (a) RE-POINTED TO THE FINAL CREATE (owner, 10 Dec): one product row on
+    // the Goal screen. Confirmed-only, brands before products, one radiogroup.
+    expect(CREATE).toMatch(/loadBrands\(\)[\s\S]{0,120}b\.filter\(\(x\) => x\.confirmed/)
+    expect(CREATE).toMatch(/aria-label="Which product\?"[\s\S]{0,200}\{brands\.map\(\(b\) => productRow\(`\$\{BRAND_CHOICE_PREFIX\}\$\{b\.id\}`/)
+    expect(CREATE.indexOf('{brands.map(')).toBeLessThan(CREATE.indexOf('{own.map('))
     expect(EDGE).toMatch(/from\('brands'\)\.select\('id, name'\)\.eq\('owner_id', ownerId\)\.eq\('confirmed', true\)/)
   })
-
   it('never looks a brand id up as a product', () => {
     expect(EDGE).toMatch(/requestedProductId !== '' && !declinedAProduct && requestedBrandId === ''/)
   })

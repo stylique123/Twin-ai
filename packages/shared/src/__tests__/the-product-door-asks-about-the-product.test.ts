@@ -132,12 +132,11 @@ const BUILDING = readFileSync(join(dir, '..', '..', '..', '..', 'apps', 'web', '
 describe('the door travels, because it cannot be inferred', () => {
   it('V2Create puts it in nav state', () => {
     // ⚠️ THE BUILD SCREEN USED TO INFER THE MODE FROM WHETHER A LINK WAS
-    // PASTED, which cannot tell the product door from the idea door at all —
-    // both arrive with no reference.
-    const nav = CREATE.slice(CREATE.indexOf('buildFieldsForDoor(door, t)'))
-    expect(nav.slice(0, 800)).toMatch(/^\s*door,$/m)
+    // PASTED, which cannot tell the product start from the idea start. In the
+    // final Create the start is carried explicitly in the setup.
+    const nav = CREATE.slice(CREATE.indexOf('const setup: FlowSetup = {'))
+    expect(nav.slice(0, 600)).toMatch(/start: FLOW_START\[start\]/)
   })
-
   it('V2Building reads it, and a tapped product counts too', () => {
     // (a) RE-POINTED: Create flow v5 (owner, 2026-12-09) — no intent questions on
     // this screen; the door still decides that the objective is the goal.

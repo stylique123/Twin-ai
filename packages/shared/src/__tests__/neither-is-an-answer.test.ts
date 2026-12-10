@@ -153,11 +153,12 @@ describe('a product card starts a video about that product', () => {
 
   it('the studio carries it into the build state rather than dropping it', () => {
     // ⚠️ A LINK THAT LOSES ITS PARAMETER at the first screen is the same as no
-    // link: the creator taps a product and gets a generic build.
+    // link: the creator taps a product and gets a generic build. In the final
+    // Create the id preselects the product and travels as selected_product_id.
     expect(CREATE).toMatch(/params\.get\('product'\)/)
-    expect(CREATE).toMatch(/selected_product_id: params\.get\('product'\)/)
+    expect(CREATE).toMatch(/useState<string \| null>\(productParam\)/)
+    expect(CREATE).toMatch(/selected_product_id: productId/)
   })
-
   it('the build screen seeds the answer but lets a later change win', () => {
     expect(CARD).toMatch(/\[PRODUCT_CHOICE_FIELD\]: String\(durableBuildState\(loc\.state\)\.selected_product_id\)/)
     // ⚖️ ORDER IS THE ASSERTION. `recallAnswers` spreads AFTER the seed, so a
@@ -183,22 +184,11 @@ describe('a product card starts a video about that product', () => {
 
 describe('the studio product door is not a dead end', () => {
   it('does not leave the studio at all', () => {
-    // ⚠️⚠️ THIS USED TO REQUIRE `/products?from=studio` AND A BANNER TO EXPLAIN
-    // IT. That was a better dead end, not an exit: the creator still lost the
-    // build and still had to come back. The owner reported it again — "why does
-    // it still take me to the product library" — and the answer is that a flag
-    // on a redirect is still a redirect.
-    //
-    // ⚖️ THE DOOR NOW ANSWERS ITS OWN QUESTION. `door === 'product'` opens a
-    // chooser in place and carries the pick into the build, so the RULE this
-    // test exists for is satisfied more strongly than the mechanism it used to
-    // assert. Both halves are pinned: the navigation is gone AND the chooser
-    // exists, because deleting the nav alone would be a door that does nothing.
+    // ⚠️⚠️ THE PRODUCT START NEVER REDIRECTS TO THE LIBRARY. In the final Create
+    // the product is picked in place, on the Goal screen, and a new one is added
+    // there too (AddProductDialog), so nothing navigates away to pick.
     expect(CREATE).not.toMatch(/\/products\?from=studio/)
-    // ⚖️ WIDENED WHEN THE BRANCH GAINED `&& chosenProduct === null`. The rule is
-    // "the product door opens a chooser in place"; the condition that the
-    // chooser opens only while nothing is chosen strengthens it.
-    expect(CREATE).toMatch(/if \(door === 'product'/)
-    expect(CREATE).toMatch(/setPicking\(true\)/)
+    expect(CREATE).toMatch(/onClick=\{\(\) => setProductId\(/)
+    expect(CREATE).toMatch(/<AddProductDialog/)
   })
 })
