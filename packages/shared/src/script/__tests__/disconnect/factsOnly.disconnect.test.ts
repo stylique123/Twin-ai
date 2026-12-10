@@ -6,8 +6,9 @@ const EDGE = readFileSync(new URL('../../../../../../supabase/functions/generate
 const WORKER = readFileSync(new URL('../../../../../../worker/src/jobs/inventionRecheck.ts', import.meta.url), 'utf8')
 
 describe('FACTS_ONLY_WRITER wiring', () => {
-  it('the switch reads only the env value, through factsOnlyWriterOn, for trial accounts', () => {
-    expect(EDGE).toContain("const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn) && !writerOld())")
+  it('ONE FLOW (owner, 10 Dec): the facts-only path is on for every account, with no switch', () => {
+    expect(EDGE).toContain("const factsOnlyNow = (): boolean => true")
+    expect(EDGE).not.toContain("Deno.env.get('FACTS_ONLY_WRITER')")
   })
   it('every facts-only step on the edge sits behind factsOnlyNow()', () => {
     for (const needle of [

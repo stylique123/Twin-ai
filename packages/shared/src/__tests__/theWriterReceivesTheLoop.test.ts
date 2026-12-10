@@ -279,6 +279,7 @@ describe('panel 13 (advisor): a fictional voice listed in WRITER_LOOP_ACCOUNTS g
   })
   it('the edge passes the listed flag to the voice card at generation and on its screen', () => {
     expect(EDGE).toContain("if (!voiceCardOn(trialOn, fictional, voiceCardFlag, user.id)) return null")
-    expect(EDGE).toMatch(/voiceCardOn\(false, false, voiceCardFlag, user\.id\)/)
+    // ONE FLOW (10 Dec): the voice card screen is open to every account; VOICE_CARD_ENABLED='false' still closes it.
+    expect(EDGE).toContain("if (!testAccount || String(voiceCardFlag ?? '').trim().toLowerCase() === 'false') return json({ disabled: true })")
   })
 })

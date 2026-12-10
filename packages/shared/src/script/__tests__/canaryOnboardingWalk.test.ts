@@ -104,10 +104,9 @@ describe('canary owner walk: onboarding -> first Create', () => {
     for (const mode of ['voice_card', 'check_line', 'using_item']) {
       const at = src.indexOf(`if (specMode === '${mode}'`)
       expect(at, mode).toBeGreaterThan(0)
-      expect(src.slice(at, at + 200), mode).toContain('sideDoorOpen()')
+      expect(src.slice(at, at + 200), mode).toContain('const testAccount = true')
     }
-    expect(src).toMatch(/const sideDoorOpen = \(\) => trialSideDoorOpen\(/)
-    expect(src).toMatch(/let trialOn = isHeartbeat \|\| isCanary/)
+    expect(src).toContain('const trialOn: boolean = true')
     // Result fields the Create flow v4 screens read.
     expect(src).toMatch(/isCanary \? \{ canary: true \}/)
     expect(src).toMatch(/trialOn && checkLineOn\(Deno\.env\.get\('CHECK_LINE_KILL'\)\) \? \{ check_lines: true \}/)
