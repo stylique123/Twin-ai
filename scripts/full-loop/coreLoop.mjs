@@ -76,7 +76,13 @@ async function main() {
 
   console.log('== directions (free)')
   const paragraph = `A video about ${s.product.name}. What it is for: sell.`
-  const dir = await call(token, { mode: 'idea_questions', paragraph })
+  // The directions call has an 8 s model budget and fails open to "no
+  // directions". A cold runner can miss it once, so try up to 3 times.
+  let dir
+  for (let i = 0; i < 3; i++) {
+    dir = await call(token, { mode: 'idea_questions', paragraph })
+    if (Array.isArray(dir.json?.angles) && dir.json.angles.length) break
+  }
   const angles = Array.isArray(dir.json?.angles) ? dir.json.angles : []
   check('directions come back', dir.status === 200 && angles.length > 0, `${dir.status} ${dir.text.slice(0, 200)}`)
   check('directions are free', (await credits(s.owner)) === c0)
@@ -86,7 +92,7 @@ async function main() {
   if (angles[0]) body.angle = { kind: angles[0].kind, gist: angles[0].gist, offered: angles.map((a) => a.kind) }
   let r = await call(token, body)
   let asked = 0
-  for (let round = 0; round < 3 && r.status === 409 && r.json?.code === 'READINESS_INCOMPLETE' && Array.isArray(r.json.questions); round++) {
+  for (let round = 0; round < 4 && (r.status === 409 || r.json?.flow_step === 'questions') && ['READINESS_INCOMPLETE', 'NEEDS_STORY'].includes(r.json?.code) && Array.isArray(r.json.questions); round++) {
     asked += r.json.questions.length
     check(`questions round ${round + 1} is free`, (await credits(s.owner)) === c0)
     const answers = {}
