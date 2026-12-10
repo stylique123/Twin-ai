@@ -1412,13 +1412,14 @@ export function renderWidePlan(plan: BeatPlan): string {
     ...(plan.pacing?.length ? [`PACING (the request asks to copy the reference's pacing): the reference moves like this, in order: ${plan.pacing.map((x, k) => `${k + 1}) ${x}`).join(' ')}. Follow its order of moves and its sentence length with her material only; never say anything the reference says.`] : []),
     'HOW TO WRITE IT:',
     '- THE ONE HARD RULE: never invent a fact. Every event, number, time, name, place, person, result, feeling, claim about her, her customers or her product comes from ONE item above, with the same meaning, numbers exact. Never merge two different events. Never turn her story into a promise to the viewer.',
-    '- CRAFT LINES (you may, and should): short lines of your own that carry no fact at all, to make it a real video: a hook frame, a bridge ("Here\'s the part you don\'t see."), the turn ("So here\'s what changed after that."), a line to the viewer about their situation in the request\'s own words ("If your skin stings after every new cream, this one\'s for you."), and the ending the goal needs. A craft line has no number, name, event, result or claim, is never about other people ("most", "many", "people", "customers"), never says I, my, we or our, never adds a feeling, and never gives advice she did not give. At most one craft line for every two lines of hers. Give it source_ids [] and layer_tag "style".',
+    '- CRAFT LINES (you may, and should): short lines of your own that carry no fact at all, to make it a real video: a hook frame, a bridge ("That is where it went wrong."), the turn ("That is when it changed."), a line to the viewer about their situation in the request\'s own words ("If your skin stings after every new cream, this one\'s for you."), and the ending the goal needs. A craft line has no number, name, event, result or claim, is never about other people ("most", "many", "people", "customers"), never says I, my, we or our, never adds a feeling, and never gives advice she did not give. At most one craft line for every two lines of hers. Give it source_ids [] and layer_tag "style".',
     pk
       ? `- LINE 1 IS THE HOOK: one full spoken sentence of 6 to 14 words, never a fragment: the most concrete, surprising moment of the thread (a failure, a number, a result, a reaction), e.g. [${pk.ref}] cut to its sharpest words, moved to the front. Or a craft line naming the viewer\'s specific pain in the request\'s own words. Never a general statement, a title, a setup or background line, "In this video" or "Did you know". After the hook, tell the story from its start without repeating the hook\'s words.`
       : '- LINE 1 IS THE HOOK: one full spoken sentence of 6 to 14 words: her most concrete line, cut to its sharpest words. Never a setup line, "In this video" or "Did you know".',
     '- ONE THREAD: the lead story, told in order (setup, what happened, the turn), with her answers about it. Add an item from MORE OF HERS only when it serves the same point.',
     '- Her answers that are only a time, a place or who was there are context: never a line of their own ("It was that winter.").',
     '- Every line is a full spoken sentence (or two short ones); no fragments. Plain spoken connectors between lines. Say each thing once. Remove her filler ("mind you", "in my experience", "honestly", "kind of"); her signature word ("look") at most once.',
+    '- TALK, DON\'T LIST: say it the way she would tell one person, in connected sentences with plain links (so, because, then, that is why). Her short sayings may stay short, but never three short lines in a row, and never a string of sayings with nothing between them.',
     goalEnding(plan.goal ?? null, hasCta),
     hasCta ? '- End on the call to action on file, word for word, after the goal\'s ending. Never say a URL.' : '- There is no call to action on file: never invent an offer, a link or a "DM me".',
     '- Set `source_ids` to the item\'s ref, and `layer_tag` to "fact" (or "opinion" for her stated opinion).',
@@ -2119,13 +2120,25 @@ const ASKS =/^(?:can|could|does|do|is|are|will|would|should|has|have|did)\b/i
  */
 export function requestUnanswered(note: string, items: readonly WriterItem[], productNames: readonly string[] = []): string | null {
   const n = String(note ?? '').replace(/\s+/g, ' ').trim()
-  if (!n || !(ASKS.test(n) || /\?\s*$/.test(n))) return null
+  // A topic question ("what fragrance free actually means on a label", "balm or cream, which one fits your skin") asks for an answer
+  // too: written from material that does not answer it, the script is off the request (the blind grader's top miss in offline real13).
+  // A request about her own story ("how I started weaving") is not one.
+  const topicAsk = !!n && (/^(?:what|which|why|how)\b/i.test(n) || /\bwhich one\b/i.test(n)) && !/\b(?:i|my|me|we|our|us)\b/i.test(n)
+  if (!n || !(ASKS.test(n) || /\?\s*$/.test(n) || topicAsk)) return null
   const nameStems = new Set(productNames.flatMap((p) => tok(p).map(stemW)))
   const keys = contentOf(n).filter((w) => !nameStems.has(w))
   if (!keys.length) return null
   const need = Math.max(1, Math.ceil(keys.length * 0.6))
-  const answered = items.some((it) => it.layer === 'fact' && !it.profile && it.id !== 'note' && (() => { const have = new Set(tok(it.text).map(stemW)); return keys.filter((k) => have.has(k)).length >= need })())
-  return answered ? null : keys.join(' ')
+  const hits = (it: WriterItem) => { const have = new Set(tok(it.text).map(stemW)); return keys.filter((k) => have.has(k)) }
+  const answered = items.some((it) => it.layer === 'fact' && !it.profile && it.id !== 'note' && hits(it).length >= need)
+  if (answered) return null
+  if (topicAsk && !ASKS.test(n)) {
+    // Any line of hers may answer a topic question, alone or with one other line of hers.
+    const own = items.filter((it) => !it.profile && it.id !== 'note').map(hits).filter((h) => h.length).sort((a, b) => b.length - a.length)
+    const two = new Set([...(own[0] ?? []), ...(own[1] ?? [])])
+    if (two.size >= need) return null
+  }
+  return keys.join(' ')
 }
 /** T41: the request is a yes-or-no question ("can a Moss Bowl go in the microwave", "is it safe…?"). */
 export function yesNoRequest(note: unknown): boolean { return ASKS.test(String(note ?? '').replace(/\s+/g, ' ').trim()) }
@@ -2704,7 +2717,9 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
   // THE CALL TO ACTION IS LAST, whatever moved above.
   live = [...live.filter((r) => r.role !== 'cta'), ...live.filter((r) => r.role === 'cta').slice(0, 1)]
   // 4. NEVER A SPOKEN URL: "link in bio".
-  const out = live.map((r) => ({ ...r.b, line: r.sents.map((x) => spokenLink(x)).join(' '), ...(r.srcs.length ? { source_ids: r.srcs } : {}) }) as B)
+  // The call to action on file is said as a spoken sentence in a widened plan ("Calm Cream, 50 ml jar, link in bio" → "Calm Cream is at
+  // the link in my bio."): the caption form read as ad copy to the blind grader (offline real13, 5 scripts). No fact is added.
+  const out = live.map((r) => ({ ...r.b, line: r.sents.map((x) => (r.role === 'cta' && plan.writerOrder ? spokenCta(spokenLink(x), opts.productName ?? null) : spokenLink(x))).join(' '), ...(r.srcs.length ? { source_ids: r.srcs } : {}) }) as B)
   const beatsOut: B[] = [...out]
   for (const pt of [...passthrough].reverse()) {
     const next = rows[pt.before]
@@ -3311,6 +3326,29 @@ export function spokenLink(line: string): string {
   URL_RE.lastIndex = 0
   const rest = t.replace(URL_RE, '').replace(/\s*[.!:,;-]+\s*$/, '').replace(/\s{2,}/g, ' ').trim()
   return rest ? `${rest}, link in bio.` : 'Link in bio.'
+}
+/**
+ * Her call to action said as a sentence, with her words only: "Tide Mug, next batch drops in the shop, link in bio" → "The next batch
+ * drops in the shop, and Tide Mug is at the link in my bio."; "FlowDesk free 14-day trial, link in bio" → "FlowDesk's free 14-day
+ * trial is at the link in my bio.". A part with no verb ("50 ml jar") is left to her product lines. Anything else is said as on file.
+ */
+export function spokenCta(line: string, productName: string | null = null): string {
+  const t = String(line ?? '').trim().replace(/[.!\s]+$/, '')
+  const m = /^(.+?),?\s*(?:the\s+)?link (?:is\s+)?in (?:my\s+)?bio$/i.exec(t)
+  if (!m) return String(line ?? '').trim()
+  const segs = m[1]!.split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean)
+  if (!segs.length || segs.some((x) => /[?:;]/.test(x))) return String(line ?? '').trim()
+  const first = segs[0]!
+  const name = productName && first.toLowerCase().startsWith(productName.toLowerCase()) ? first.slice(0, productName.length) : first
+  const more = first.slice(name.length).trim()
+  if (more && /\b(?:is|are|was|has|have|gets?|drops?|ships?)\b/i.test(more)) return String(line ?? '').trim()
+  const subject = more ? `${name}'s ${more}` : name
+  const said = segs.slice(1).filter((x) => /\b(?:drops?|ships?|opens?|launch(?:es)?|restocks?|is|are|comes?|returns?|starts?|ends?)\b/i.test(x))
+    .map((x) => (/^(?:next|new|last|first)\b/i.test(x) ? `the ${x}` : x))
+  const tail = `${subject} is at the link in my bio.`
+  if (!said.length) return tail
+  const lead = said.join(', and ')
+  return `${lead.charAt(0).toUpperCase()}${lead.slice(1)}, and ${tail}`
 }
 /** At most this many spoken product lines close a script with a story of hers. */
 export const FINAL_PRODUCT_LINES = 2
