@@ -30,7 +30,7 @@ describe('VOICE_POLISH disconnect', () => {
     expect(on).toMatch(/EXCLAMATIONS/)
   })
   it('the edge gates, briefs Plan B, checks the voice and hands the voice to the worker', () => {
-    expect(EDGE).toContain("voicePolishOn(trialOn, Deno.env.get('VOICE_POLISH'))")
+    expect(EDGE).toContain("voicePolishOn(true, Deno.env.get('VOICE_POLISH'))")
     expect(EDGE).toContain('rhythm: voicePolish ? voicePolishBrief(voicePolish) : null')
     expect(EDGE).toContain('const vv = voicePolishVerdict(voicePolish.card,')
     expect(EDGE).toContain('voice: { card: voicePolish.card, style_note: voicePolish.styleNote, samples: voicePolish.samples }')

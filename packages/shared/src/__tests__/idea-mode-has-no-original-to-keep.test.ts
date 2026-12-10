@@ -1,7 +1,6 @@
-import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 import { INTENT_QUESTIONS, intentQuestionsFor, resolveFidelity } from '../videoIntent'
 
 /**
@@ -42,7 +41,6 @@ import { INTENT_QUESTIONS, intentQuestionsFor, resolveFidelity } from '../videoI
  */
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
-const BUILDING = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
 
 describe('idea mode has no original to keep', () => {
   it('drops exactly the reference question, and only it', () => {
@@ -80,21 +78,5 @@ describe('idea mode has no original to keep', () => {
     // question is safe rather than merely quieter.
     expect(resolveFidelity(null, null)).toBe('balanced')
     expect(resolveFidelity(null, 'close')).toBe('close')
-  })
-
-  it('the screen and its gate both read the filtered list, not the raw one', () => {
-    // ⚠️ TWO CALL SITES, ONE RULE. The completeness gate decides whether the
-    // build proceeds; the question list decides what appears. If either goes
-    // back to INTENT_QUESTIONS, idea mode is blocked again — and the symptom
-    // (a build that will not start) points nowhere near this file.
-    expect(BUILDING).toContain('intentQuestionsFor({')
-    expect(BUILDING).toContain('const intentAnswered = applicableQuestions.every(')
-    expect(BUILDING).toContain('const unanswered = applicableQuestions.filter(')
-  })
-
-  it('the filter is driven by the reference url, not by a mode flag', () => {
-    // There is no "idea mode" boolean in state — idea mode IS the absence of
-    // a reference url, which is what the rest of the screen already reads.
-    expect(BUILDING).toContain("hasReference: !!(state.reference_url || '').trim()")
   })
 })

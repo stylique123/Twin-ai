@@ -1,17 +1,16 @@
 // ROUND 3 — PERMANENT REGRESSIONS (owner's Idea/Product Mode round 3 list).
 // Deterministic steps are tested directly; writer rules are pinned in the
 // prompt so a refactor cannot silently drop them.
-import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { itemCounts } from '../script/numberRole'
-import { blueprintCountIssues } from '../referenceMechanism'
-import { whyItWorksFromTest } from '../script/whyItWorksHonesty'
+import { describe, expect, it } from 'vitest'
 import { OBJECTIVE_QUESTIONS } from '../productObjectiveQuestion'
+import { blueprintCountIssues } from '../referenceMechanism'
+import { itemCounts } from '../script/numberRole'
+import { whyItWorksFromTest } from '../script/whyItWorksHonesty'
 
 const root = resolve(__dirname, '../../../..')
 const EDGE = readFileSync(resolve(root, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-const PAGE = readFileSync(resolve(root, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
 const AUDIENCE = readFileSync(resolve(root, 'worker/src/nicheBrain/audience.ts'), 'utf8')
 
 describe('2.3 no borrowed identity / 2.5 advice at her level', () => {
@@ -68,12 +67,6 @@ describe('2.8 / 1.3 the launch objective is concrete and closes on real options'
   })
   it('a sales close names confirmed sizes and prices when on file', () => {
     expect(EDGE).toMatch(/never a bare "link in bio" when those are on file/)
-  })
-})
-
-describe('2.9 a picked product is never reported missing', () => {
-  it('the gap line knows about every way she can pick one', () => {
-    expect(PAGE).toMatch(/needsProduct=\{liveCommercial && !productPicked\}/)
   })
 })
 

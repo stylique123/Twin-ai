@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, Play } from 'lucide-react'
 import { saveStageLabel, type SaveStage } from '@twinai/shared'
+import { DidYouFilmIt } from '../../components/DidYouFilmIt'
 import './reviewTake.css'
 
 export type ReviewSaveState = 'idle' | 'saving' | 'saved' | 'failed'
@@ -29,6 +30,10 @@ export interface ReviewTakeProps {
   durationSec: number
   /** The accepted scene windows (seconds on the take's own timeline). */
   segments: { start: number; end: number; line: string }[]
+  /** The script this take was recorded for. When set, Review asks "did you
+   *  film it" (the same DidYouFilmIt panel and setGenerationFilmed RPC the old
+   *  Result page used), so generation_outcomes.was_filmed gets real answers. */
+  generationId?: string | null
   onBack: () => void
   onRetry: () => void
   onTurnIntoVideo: () => void
@@ -208,6 +213,9 @@ export function ReviewTake(p: ReviewTakeProps) {
               <span className="rev-sub">Download it to keep it, or record another take.</span>
             )}
           </div>
+
+          {/* A take exists, so ask now rather than waiting days (recorded). */}
+          {p.generationId && <DidYouFilmIt generationId={p.generationId} generatedAt={null} recorded />}
 
           <div className="rev-actions">
             {/* Always on screen; disabled (and saying why) until the take is saved. */}

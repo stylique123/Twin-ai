@@ -240,19 +240,9 @@ export default function LandingPhone({ v }: { v: any }) {
             “The truth about launching a coffee cart from your kitchen.”
           </span>
           <span className="[display:flex] [align-items:baseline] [justify-content:space-between]">
-            <b className="[font-size:34px]">
-              8
-              <span className="[font-size:16px] [color:#6E675C]">
-                {' '}of 10
-              </span>
-            </b>
-            <span className="[font-size:13px] [color:#8D8475]">
-              kept watching
+            <b className="[font-size:20px]">Viewer by viewer</b><span className="[font-size:13px] [color:#8D8475]">who stays, who scrolls
             </span>
           </span>
-          <div className="[height:7px] [border-radius:9px] [background:rgba(255,255,255,0.07)]">
-            <div className="lp-grow [height:100%] [width:80%] [border-radius:9px] [background:linear-gradient(90deg,#FFB347,#FF5B7B)]" />
-          </div>
           <span className="[font-size:12.5px] [color:#6E675C]">
             Dan, 41, the skeptic, stayed for the $40 proof. Leo, 22, scrolled past.
           </span>
@@ -335,7 +325,7 @@ export default function LandingPhone({ v }: { v: any }) {
               </span>
             </span>
             <span className="[font-size:13px] [line-height:1.6] [color:#D8CFC2]">
-              15 videos a month · AI editor · post everywhere
+              15 videos a month · Publish to all your platforms
             </span>
           </div>
           <div className="[flex-shrink:0] [width:200px] [scroll-snap-align:start] [padding:18px] [border-radius:16px] [background:#121217] [display:flex] [flex-direction:column] [gap:6px]">
@@ -349,7 +339,7 @@ export default function LandingPhone({ v }: { v: any }) {
               </span>
             </span>
             <span className="[font-size:13px] [line-height:1.6] [color:#D8CFC2]">
-              7 videos a month · 1 platform
+              7 videos a month · Post to 1 platform
             </span>
           </div>
           <div className="[flex-shrink:0] [width:200px] [scroll-snap-align:start] [padding:18px] [border-radius:16px] [background:#121217] [display:flex] [flex-direction:column] [gap:6px]">
@@ -363,7 +353,7 @@ export default function LandingPhone({ v }: { v: any }) {
               </span>
             </span>
             <span className="[font-size:13px] [line-height:1.6] [color:#D8CFC2]">
-              35 videos a month · priority edit
+              35 videos a month · Priority render
             </span>
           </div>
           <div className="[flex-shrink:0] [width:200px] [scroll-snap-align:start] [padding:18px] [border-radius:16px] [background:#121217] [display:flex] [flex-direction:column] [gap:6px]">
@@ -377,7 +367,7 @@ export default function LandingPhone({ v }: { v: any }) {
               </span>
             </span>
             <span className="[font-size:13px] [line-height:1.6] [color:#D8CFC2]">
-              80 videos · 15 brand voices
+              80 videos a month · 15 brand voices (one per client)
             </span>
           </div>
           <span className="[flex-shrink:0] [width:6px]" />

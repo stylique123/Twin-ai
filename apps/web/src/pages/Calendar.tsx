@@ -10,7 +10,6 @@ import {
 import type { Generation, Platform, FinishedOutput } from '../lib/types'
 import '../styles/onboarding.css'
 import '../styles/app.css'
-import { PostInsightsPanel } from '../components/PostInsights'
 import { POSTING_LIVE } from '../lib/brand'
 import { cn } from '../lib/cn'
 
@@ -110,7 +109,6 @@ export default function Calendar() {
   const [connMsg, setConnMsg] = useState<string | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [publishingId, setPublishingId] = useState<string | null>(null)
-  const [inspect, setInspect] = useState<Post | null>(null)
   const [sel, setSel] = useState<string | null | undefined>(undefined)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [mDay, setMDay] = useState<Date>(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()) })
@@ -366,7 +364,7 @@ export default function Calendar() {
         )}
         <div className="flex gap-2">
           {g.status === 'posted' && out ? (
-            <button type="button" onClick={() => setInspect(out)} className="cal-btn flex-grow rounded-[10px] bg-cream p-[10px] text-center text-[13.5px] font-bold text-ink">See how it did</button>
+            <Link to={`/results/${out.id}`} className="cal-btn flex-grow rounded-[10px] bg-cream p-[10px] text-center text-[13.5px] font-bold text-ink no-underline">See how it did</Link>
           ) : editTo ? (
             <Link to={editTo} className="cal-btn flex-grow rounded-[10px] bg-cream p-[10px] text-center text-[13.5px] font-bold text-ink no-underline">Edit post</Link>
           ) : null}
@@ -608,7 +606,6 @@ export default function Calendar() {
         </div>
       )}
 
-      {inspect && <PostInsightsPanel post={inspect} onClose={() => setInspect(null)} />}
       {composeFor && (
         <ScheduleModal
           finished={finished}

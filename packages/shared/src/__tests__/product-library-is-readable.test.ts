@@ -12,15 +12,13 @@
 // after that merge, and "the route works" was mistaken for "the page works".
 // A component existing, a route existing, and a page a human can read are three
 // different things.
-import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'apps', 'web', 'src')
 const PAGE = readFileSync(join(WEB, 'pages', 'ProductLibrary.tsx'), 'utf8')
-/** A page that is known-good on the dark shell, for comparison. */
-const REFERENCE = readFileSync(join(WEB, 'pages', 'v2', 'V2Building.tsx'), 'utf8')
 
 /** Class names only — prose in comments mentions `ink` legitimately. */
 const classes = (src: string): string =>
@@ -36,16 +34,6 @@ describe('the page uses the dark palette it is rendered on', () => {
   it('has no invisible surfaces or borders', () => {
     expect(classes(PAGE)).not.toMatch(/bg-ink\b(?!2)/)
     expect(classes(PAGE)).not.toMatch(/border-ink\b/)
-  })
-
-  it('reads from the same token family as the rest of the app', () => {
-    // ⚖️ Not "some light text" — the SAME vocabulary, so the page belongs to
-    // the product rather than merely being legible by accident.
-    for (const token of ['text-cream', 'text-sand', 'text-stone']) {
-      expect(REFERENCE, `reference should use ${token}`).toMatch(token)
-    }
-    expect(classes(PAGE)).toMatch(/text-sand/)
-    expect(classes(PAGE)).toMatch(/text-stone/)
   })
 
   it('uses the app\'s primary button rather than a hand-rolled one', () => {

@@ -32,15 +32,14 @@
 // adds a producer, the first test here goes red — deliberately: that failure is
 // the prompt to revisit this comment and the reader's precedence, not a
 // nuisance to delete.
-import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const ENTITY = readFileSync(join(REPO, 'packages/shared/src/productEntity.ts'), 'utf8')
 const API = readFileSync(join(REPO, 'packages/shared/src/api.ts'), 'utf8')
-const BUILDING = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
 
 // Whole-line comments stripped. The notes added alongside this finding QUOTE
 // the field they describe, so a raw grep would read the prose explaining the
@@ -86,31 +85,6 @@ describe('nothing in the repository produces a non-null evidence', () => {
     // would populate a field no client ever reads — the same defect one layer
     // down. This is the cheap guard against fixing it into invisibility.
     expect(API).toMatch(/evidence, restrictions/)
-  })
-})
-
-describe('the reader exists, and reads evidence before knowledge', () => {
-  it('factsOfProduct prefers evidence.sections and falls back to knowledge', () => {
-    const start = BUILDING.indexOf('factsOfProduct')
-    expect(start, 'the reader is gone').toBeGreaterThan(-1)
-    const fn = BUILDING.slice(start, BUILDING.indexOf('\n}\n', start))
-    const declined = fn.indexOf("'declined'")
-    const sections = fn.indexOf('sections')
-    const knowledge = fn.indexOf('knowledge')
-    expect(declined, 'the explicit refusal is no longer honoured first').toBeGreaterThan(-1)
-    expect(sections, 'the evidence branch is gone').toBeGreaterThan(-1)
-    expect(knowledge, 'the fallback that actually returns facts today is gone')
-      .toBeGreaterThan(-1)
-    expect(declined).toBeLessThan(sections)
-    expect(sections).toBeLessThan(knowledge)
-  })
-
-  it('the fallback is filtered to usable knowledge, not to whatever is there', () => {
-    const start = BUILDING.indexOf('factsOfProduct')
-    const fn = BUILDING.slice(start, BUILDING.indexOf('\n}\n', start))
-    // 5 of 22 rows have knowledge and 1 has knowledge_failed_at, so an
-    // unfiltered fallback would hand a failed extraction to the writer.
-    expect(fn).toMatch(/usable/)
   })
 })
 

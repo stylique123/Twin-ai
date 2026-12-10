@@ -82,6 +82,8 @@ export const EXCLUDED = {
     'Learning loops L3: account_rescan_due() picks real voices due a monthly scrape_dna re-read. Function only; the editor matrix never runs the brain sweep or DNA scans; NOT yet applied (file only, owner applies by hand).',
   '0310_corpus_views_saved_and_scored':
     'Learning loops L1: backfills corpus_reads.views and adds views_vs_normal + corpus_score_views(). Staging does not hold the niche-brain corpus (0227 is excluded) and the editor matrix never reads it; NOT yet applied (file only, owner applies by hand).',
+  '0309_calendar_and_results':
+    'Calendar + Results (T22): nullable avg_watch_seconds / retention_pct on posts and post_stat_snapshots, plus an owner/scheduled_for index. Only the social function reads or writes them; the editor matrix never touches posts. NOT yet applied (file only, owner applies by hand).',
   '0308_drop_tmp_visual_baseline_pro':
     'Drops the one-off scratch table tmp_visual_baseline_pro, which nothing reads or writes; the editor matrix never touches it. NOT yet applied (file only, owner applies by hand).',
   '0307_a_running_scan_is_not_stuck':

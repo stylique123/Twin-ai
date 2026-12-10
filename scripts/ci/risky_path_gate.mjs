@@ -1,7 +1,7 @@
 // risky-path-gate: a path-filtered merge gate that is NEVER pending.
 //
-// A PR that touches a risky path (migrations, edge functions, worker, workflows,
-// auth/billing code) may merge only when a `staging-integration` run concluded
+// A PR that touches a risky path (migrations, editor edge functions, worker,
+// staging workflows and harness) may merge only when a `staging-integration` run concluded
 // `success` at the PR's exact head SHA. Anything else is a FAILURE with a
 // message saying how to fix it -- never a pending/expected state.
 // A PR touching no risky path passes immediately.
@@ -14,19 +14,44 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
+// OWNER RULE, 10 Dec 2026: a staging run is required only where staging
+// actually tests the change -- the editor, the worker, migrations, and the
+// staging workflows themselves. staging-integration deploys only the editor
+// edge functions (source-asset, start-editor-v2, editor-output; ci-bootstrap
+// hands it its keys) and never exercises generate-blueprint, billing, social or
+// the web app, so requiring it there bought an hour of queue and no evidence.
 export const RISKY_PATTERNS = Object.freeze([
   /^supabase\/migrations\//,
-  /^supabase\/functions\//, // covers billing*, billing-webhook, referral
+  /^supabase\/functions\/(?:source-asset|start-editor-v2|editor-output|ci-bootstrap)\//,
+  /^supabase\/functions\/_shared\/serviceKey\.ts$/, // imported by the editor functions
   /^worker\//,
-  /^\.github\/workflows\//,
-  /^apps\/web\/src\/(?:.*\/)?[^/]*auth[^/]*$/i, // auth files anywhere under web src
-  /^apps\/web\/src\/(?:.*\/)?auth[^/]*\//i, // auth* directories
-  /^apps\/web\/src\/(?:.*\/)?[^/]*(?:billing|referral)[^/]*$/i,
+  /^\.github\/workflows\/staging-[^/]*$/,
+  /^scripts\/staging-integration\//,
 ])
+
+// OWNER RULE, 10 Dec 2026: writer changes merge on CI green plus a prod check,
+// with no staging run. The worker keeps a GENERATED copy of the shared writer
+// (scripts/ci/generate_shared_pilot_core.mjs writes it from
+// packages/shared/src/script/finalWriter.ts), so a writer change always touches
+// worker/. That copy is not hand-written worker code: it is exempt here ONLY
+// because the workflow re-runs the BASE branch's generator with --check on the
+// head tree whenever an exempt mirror is in the diff, and fails if the copy is
+// not byte-for-byte what the source generates. Any other worker file stays risky.
+export const GENERATED_MIRRORS = Object.freeze([
+  'worker/src/generated/finalWriter.ts',
+])
+
+export function isGeneratedMirror(path) {
+  return GENERATED_MIRRORS.includes(String(path).trim().replace(/^\.\//, ''))
+}
 
 export function isRisky(path) {
   const p = String(path).trim().replace(/^\.\//, '')
-  return p !== '' && RISKY_PATTERNS.some((re) => re.test(p))
+  return p !== '' && !isGeneratedMirror(p) && RISKY_PATTERNS.some((re) => re.test(p))
+}
+
+export function mirrorsIn(files) {
+  return (Array.isArray(files) ? files : []).map((f) => String(f).trim()).filter(isGeneratedMirror)
 }
 
 export function riskyFiles(files) {
@@ -71,16 +96,25 @@ function selftest() {
   const eq = (a, b, m) => { n++; if (a !== b) { console.error(`FAIL: ${m}: got ${a}, want ${b}`); process.exit(1) } }
   const cls = {
     'supabase/migrations/20260101_x.sql': true,
-    'supabase/functions/billing-webhook/index.ts': true,
-    'supabase/functions/referral/index.ts': true,
-    'supabase/functions/billing/index.ts': true,
+    'supabase/functions/source-asset/index.ts': true,
+    'supabase/functions/start-editor-v2/index.ts': true,
+    'supabase/functions/editor-output/index.ts': true,
+    'supabase/functions/ci-bootstrap/index.ts': true,
+    'supabase/functions/_shared/serviceKey.ts': true,
+    'supabase/functions/_shared/postCalendar.ts': false,
     'worker/src/main.ts': true,
-    '.github/workflows/pr-checks.yml': true,
-    'apps/web/src/contexts/AuthContext.tsx': true,
-    'apps/web/src/lib/authRouting.ts': true,
-    'apps/web/src/pages/Auth.tsx': true,
-    'apps/web/src/auth/x.ts': true,
-    'apps/web/src/pages/Billing.tsx': true,
+    'worker/src/generated/finalWriter.ts': false,
+    './worker/src/generated/finalWriter.ts': false,
+    'worker/src/generated/inventionGate.ts': true,
+    'worker/src/generated/finalWriter.ts.bak': true,
+    '.github/workflows/staging-integration.yml': true,
+    '.github/workflows/staging-cleanup.yml': true,
+    'scripts/staging-integration/phase2.mjs': true,
+    'supabase/functions/generate-blueprint/index.ts': false,
+    'supabase/functions/billing-webhook/index.ts': false,
+    'supabase/functions/social/index.ts': false,
+    '.github/workflows/pr-checks.yml': false,
+    'apps/web/src/pages/Billing.tsx': false,
     'docs/README.md': false,
     'scripts/ci/risky_path_gate.mjs': false,
     'apps/web/src/components/Button.tsx': false,
@@ -113,6 +147,9 @@ function selftest() {
     eq(d.conclusion, want, m)
     eq(['success', 'failure'].includes(d.conclusion), true, `${m}: never pending`)
   }
+  eq(decide({ files: ['worker/src/generated/finalWriter.ts', 'packages/shared/src/script/finalWriter.ts'], runs: [], headSha: S }).conclusion, 'success', 'writer mirror alone is not risky')
+  eq(decide({ files: ['worker/src/generated/finalWriter.ts', 'worker/src/main.ts'], runs: [], headSha: S }).conclusion, 'failure', 'mirror does not excuse other worker files')
+  eq(mirrorsIn(['worker/src/generated/finalWriter.ts', 'docs/a.md']).length, 1, 'mirrorsIn finds the mirror')
   eq(decide({ files: R, runs: [], headSha: S }).summary.includes('Run staging-integration on this head'), true, 'how-to message')
   console.log(`risky_path_gate selftest: ${n} assertions OK`)
 }
@@ -127,6 +164,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (arg('--runs')) {
     try { const j = JSON.parse(readFileSync(arg('--runs'), 'utf8')); runs = Array.isArray(j.workflow_runs) ? j.workflow_runs : null } catch { runs = null }
   }
+  if (args.includes('--mirrors')) { console.log(mirrorsIn(files).join('\n')); process.exit(0) }
   const d = decide({ files, runs, headSha: arg('--head') })
   console.log(JSON.stringify(d))
   process.exit(d.conclusion === 'success' ? 0 : 1)

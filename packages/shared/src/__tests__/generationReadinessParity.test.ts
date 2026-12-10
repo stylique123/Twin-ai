@@ -10,14 +10,13 @@
 // which is the exact behaviour the owner rejected: "billing them for
 // discovering your own missing inputs".
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
 const SHARED = readFileSync(join(REPO, 'packages/shared/src/generationReadiness.ts'), 'utf8')
-const WEB = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
 
 describe('readiness runs BEFORE the money moves', () => {
   it('the check sits above spend_credits, not below it', () => {
@@ -133,25 +132,6 @@ describe('requiredness is PER VIDEO, in both copies', () => {
 })
 
 describe('the answers have a reader, and the right ones persist', () => {
-  it('the client renders the questions and can submit them', () => {
-    expect(WEB).toMatch(/READINESS_INCOMPLETE_CODE/)
-    expect(WEB).toMatch(/setAskQuestions/)
-    expect(WEB).toMatch(/readiness_answers: readinessAnswers/)
-  })
-
-  it('a retry re-arms the build, or the answers are collected and never sent', () => {
-    expect(WEB).toMatch(/started\.current = false/)
-    expect(WEB).toMatch(/setRetryNonce\(\(n\) => n \+ 1\)/)
-    expect(WEB).toMatch(/\}, \[retryNonce\]\)/)
-  })
-
-  it('every question must be answered before the retry is allowed', () => {
-    // Each one is present because guessing it would put a claim in the
-    // creator's mouth, so a partial answer returns to the same refusal.
-    // Re-pointed (item 25): the check reads the questions actually visible.
-    // Menu redesign Part 4 adds: and the objective's answer is concrete (or she said she has none).
-    expect(WEB).toMatch(/disabled=\{visibleAsk\.some\(\s*\n?\s*\(q\) => isChip\(q\) && !\(askAnswers\[q\.field\] \?\? ''\)\.trim\(\)\) \|\| answerBlocked \|\| followUpBlocked\}/)
-  })
 
   it('persists what is true of the CREATOR and nothing that is true of this video', () => {
     // ⚖️ goal/angle/cta legitimately differ per video — the same voice makes

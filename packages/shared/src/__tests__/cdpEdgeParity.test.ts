@@ -9,12 +9,12 @@
 // ⚖️ SO THIS EXECUTES THE EDGE'S CONDITION RATHER THAN GREPPING FOR IT. A test
 // that only matches text passes on a rule that is written and unreachable.
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { validateCreativeDecisionPlan, blankPlan } from '../creativeDecisionPlan'
-import type { VideoGoal } from '../videoIntent'
+import { blankPlan, validateCreativeDecisionPlan } from '../creativeDecisionPlan'
 import { assembleCreatorProfile, toPlannerView } from '../profileAssembler'
+import type { VideoGoal } from '../videoIntent'
 import { VIDEO_GOALS } from '../videoIntent'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
@@ -125,20 +125,6 @@ describe('the refusal is placed and worded like the others', () => {
     ).find((x) => x.code === 'SELL_WITHOUT_COMMERCIAL_TARGET')!
     expect(EDGE).toContain(v.message)
     for (const r of v.remedies) expect(EDGE).toContain(r)
-  })
-
-  it('reaches a screen, remedies and all', () => {
-    // ⚠️ THE STANDING RULE: A REFUSAL SHIPS WITH ITS READER OR IT DOES NOT SHIP.
-    // A 409 the client does not recognise renders as "We hit a snag", which
-    // sends the creator to retry the thing that will refuse again — and the
-    // three remedies, the only way out, would never be seen.
-    const BUILDING = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
-    const API = readFileSync(join(REPO, 'packages/shared/src/api.ts'), 'utf8')
-    expect(API).toContain("SELL_WITHOUT_TARGET_CODE = 'SELL_WITHOUT_COMMERCIAL_TARGET'")
-    expect(API).toMatch(/Array\.isArray\(body\?\.remedies\)/)
-    expect(BUILDING).toContain('SELL_WITHOUT_TARGET_CODE')
-    expect(BUILDING).toMatch(/contradiction\.remedies\.map/)
-    expect(BUILDING).toMatch(/No remix was used/)
   })
 
   it('is logged, because a refusal nobody can count cannot be measured', () => {

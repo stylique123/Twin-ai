@@ -84,6 +84,10 @@ const EVENTS = {
   // legacy key" means the migration is unfinished; "found no credential at
   // all" means the function cannot work. Pooling them would hide an outage
   // inside a migration signal.
+  switch_state: {
+    kind: 'counter_ephemeral',
+    why: 'Per edge isolate boot: the effective on/off value of each writer switch (never secret text), read once from the function logs to lock each switch to its production value before it is removed.',
+  },
   knowledge_off_purpose: {
     kind: 'counter_ephemeral',
     why: 'Per generation: facts held back because their purpose label does not serve this objective. Recomputable from creator_knowledge.serves and the generation goal.',
@@ -266,7 +270,11 @@ const EVENTS = {
   },
   social_stats_sync: {
     kind: 'counter_ephemeral',
-    why: 'Per cron tick: posts whose views were read back. Durable on `posts` (views, likes, comments, stats_synced_at) and `generation_outcomes` (views_24h, views_7d).',
+    why: 'Per cron tick: posts whose views (and, where the platform gives it, retention) were read back. Durable on `posts` (views, likes, comments, avg_watch_seconds, retention_pct, stats_synced_at), `post_stat_snapshots` and `generation_outcomes` (views_24h, views_7d).',
+  },
+  post_move_refused: {
+    kind: 'incident',
+    why: 'A calendar move was refused (bad time, post not hers, or a platform already publishing/posted, or a race with the publish cron). One occurrence matters; nothing changed, so there is no row to keep.',
   },
   personal_use_gate: {
     kind: 'counter_ephemeral',
@@ -888,8 +896,6 @@ const EVENTS = {
   },
   spec_answer: { kind: 'counter_ephemeral', why: 'Answer/skip/filler per slot; durable in question_asks.outcome.' },
   mn_answer: { kind: 'counter_ephemeral', why: 'Plan v5.1 M (trial): answer/skip per angle question; durable in question_asks.outcome (option_id mn).' },
-  mn_questions: { kind: 'counter_ephemeral', why: 'Plan v5.1 M (trial): questions asked under the picked angle; each one is a question_asks row (option_id mn).' },
-  mn_angles: { kind: 'counter_ephemeral', why: 'Plan v5.1 N (trial): angle cards shown (ids, shapes, fits); diagnostic only, recomputable from her material.' },
   spec_question_rejected: { kind: 'counter_ephemeral', why: 'A generated question failed validation and was not shown.' },
   spec_question_skipped: { kind: 'counter_ephemeral', why: 'The wording call failed or was slow; no question shown.' },
   niche_pack_flags: { kind: 'counter_ephemeral', why: 'Report-only count and reasons of niche-pack banned claims in the shipped script (NICHE_PACKS, default off); the beat indexes ride on the blueprint, the log line is not stored.' },
@@ -933,6 +939,7 @@ const EVENTS = {
   spine_problem_answer_stored: { kind: 'incident', why: 'Trial, test accounts, DEFAULT OFF (SPINE_COMPLETE=on). Per generation that carried her answer to the missing_problem question: whether it was stored as her fact (source asked, source_ref asked:spine:problem). A failed store means the question comes back next time; this video still uses her words.' },
   quality_controller: { kind: 'counter', stored: 'generations.blueprint', why: 'Plan v6.8 §33 Quality Controller (lever QUALITY_CONTROLLER of the quality profile; test and panel accounts only). Ids and counts only; stored as blueprint.qc_report.' },
   qc_answer_stored: { kind: 'counter', stored: 'creator_knowledge.source_ref', why: 'Plan v6.8 §33 (test accounts): the QC thin-material answer, saved via the angle-answer store (answerFactRow) as a creator_knowledge row with source_ref asked:mn:qc:<piece>. Piece and outcome only in the log.' },
+  angle_plan_retired: { kind: 'counter_ephemeral', why: 'Owner 9 Dec: the angle_plan / angle_answer door is retired; only QE v2 asks. Logs the mode of any old-client call that still reaches it. No user text.' },
   script_cleanup_v1: { kind: 'counter', stored: 'generations.blueprint', why: 'SCRIPT_CLEANUP_V1 (panel 13c, default off), worker side after the panel final pass. Counts only; stored as blueprint.script_cleanup_v1.' },
   script_cleanup_v1_failed: { kind: 'counter', stored: 'generations.blueprint', why: 'The cleanup threw in the worker; the script stands and blueprint.script_cleanup_v1 = {error: true}. Error name only.' },
   facts_only_trace: { kind: 'counter', stored: 'generations.blueprint', why: 'FACTS_ONLY_WRITER (default off): the trace pass on the edge and in the worker. Counts only; stored as blueprint.facts_only.' },
@@ -1006,6 +1013,7 @@ const EVENTS = {
   product_claim_line_kept: { kind: 'counter_ephemeral', why: 'Script batch part-4: a beat whose product declaration had no supplied facts kept its checked spoken line instead of being blanked into an ask. beat_trace records claim_checks vs unanswered_asks words.' },
   hook_payoff_repaired: { kind: 'counter_ephemeral', why: 'Script batch part-3-product: a hook whose count/question/claim no body beat delivered got one grounded repair of its payoff beat; kept or why not (new_number, still_unpaid). Batch results record hook payoff per script.' },
   script_length_extended_late: { kind: 'counter_ephemeral', why: 'Script batch part-3-product: a script the late guards left under 80% of its word budget got one grounded extension, re-guarded; accepted or why not. Batch results record shipped length per script.' },
+  beat_cameras_filled: { kind: 'counter_ephemeral', why: 'Product shots (writer batch #1464): how many spoken beats had no camera and got one before saving. The live-38 report reads cameras from each saved script, so the log line is not the record.' },
   product_shown_ensured: { kind: 'counter_ephemeral', why: 'Script batch part-3-product: whether one or two product beats carry a show action (already, added from product type, trimmed, or not showable). Batch results record product-shown per script.' },
   close_fitted_to_goal: { kind: 'counter_ephemeral', why: 'Script batch part-3-product: a non-selling script whose last beat did not fit its goal (question / save / takeaway) got a goal-fitting close. Batch results record the close fit per script.' },
   script_length_extended: { kind: 'counter_ephemeral', why: 'Item 38: a script under 80% of its word budget got one grounded extension pass; accepted or why not (invented, integrity_removed, not_longer, call_failed). A rate worth a column only once the pass has run long enough to show whether it is ever rejected.' },

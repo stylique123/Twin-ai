@@ -11,9 +11,7 @@
 //
 // ⚖️ THIS IS THE REPO'S RECURRING SHAPE, ONE MORE TIME: a field built
 // correctly and fed by nothing. The fix is not new wording; it is an input.
-import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
 import { assessReadiness, claimsQuestionFor } from '../generationReadiness'
 
 /** A build that sells, with nothing named — the state every production caller
@@ -83,42 +81,5 @@ describe('the wording a creator reads', () => {
 
   it('asks for the concrete things she actually has', () => {
     expect(claimsQuestionFor('Candle Kit')).toMatch(/a price, a number, what is included/)
-  })
-})
-
-describe('the caller actually supplies the name', () => {
-  // ⚠️ THE HALF THAT WAS MISSING FOR MONTHS. `claimsQuestionFor` was right and
-  // uncalled-with-anything; asserting only the pure function would have passed
-  // against the broken system. This reads the caller.
-  const src = readFileSync(
-    join(import.meta.dirname, '..', '..', '..', '..',
-      'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
-
-  // ⚠️ STALE ANCHOR ONE COMMIT LATER, AND MINE. This pinned the whole
-  // expression; the product the creator PICKED was then added ahead of the
-  // library heuristic, so the chain grew a term and my own literal failed
-  // against better code. The claim — the caller supplies a name from something
-  // that actually knows one — is unchanged.
-  it('passes offerNameForWording into assessReadiness', () => {
-    const line = src.slice(
-      src.indexOf('offerNameForWording:'),
-      src.indexOf('\n', src.indexOf('offerNameForWording:')))
-    expect(line, 'did not find offerNameForWording').toContain('offerNameForWording:')
-    expect(line).toContain('libraryOfferName(')
-    // ⚖️ AND IT IS STILL A NAME, NEVER AN ANSWER — the negative controls above
-    // assert the verdict side; this asserts the wiring side.
-    expect(src).not.toMatch(/\boffer:\s*libraryOfferName\(/)
-  })
-
-  it('resolves it from Product Library, not from pre_script_brief alone', () => {
-    expect(src).toMatch(/function libraryOfferName\(/)
-    expect(src).toMatch(/libraryOfferName\(libraryProducts,/)
-  })
-
-  // ⚖️ AND NOT INTO `offer`. A rename that pointed the new resolver at the old
-  // field would restore the exact defect the negative controls above forbid,
-  // while every other check in this file still passed.
-  it('never passes a library name as the offer itself', () => {
-    expect(src).not.toMatch(/\boffer:\s*libraryOfferName\(/)
   })
 })

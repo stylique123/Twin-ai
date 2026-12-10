@@ -71,6 +71,101 @@ const MIG = join(REPO, 'supabase', 'migrations')
 // ⚠️ EVERY ENTRY IS A DECISION SOMEBODY MADE, WITH A DATE. An unregistered
 // unread column fails the build; a registered one is a debt that was named.
 export const REGISTRY = {
+  'release_flags.killed_at': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'release_flags.killed_reason': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'release_flags.rollout_pct': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.error_code': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.live_invented': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.live_latency_ms': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.live_output': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.live_postable': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.registry_version': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.shadow_cost_usd': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.shadow_invented': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.shadow_latency_ms': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.shadow_output': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.shadow_postable': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'visual_pilot_labels.corrected_value': {
+    why: 'Kept data from the retired visual pilot (pages and edge functions removed 10 Dec, '
+      + 'clean-up PR 1, one flow). Tables are not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'visual_pilot_runs.claims_digest': {
+    why: 'Kept data from the retired visual pilot (pages and edge functions removed 10 Dec, '
+      + 'clean-up PR 1, one flow). Tables are not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'visual_pilot_runs.evidence_digest': {
+    why: 'Kept data from the retired visual pilot (pages and edge functions removed 10 Dec, '
+      + 'clean-up PR 1, one flow). Tables are not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'watched_session_observations.creator_reason': {
+    why: 'Kept data from the retired watched session (pages and edge functions removed 10 Dec, '
+      + 'clean-up PR 1, one flow). Tables are not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'watched_session_observations.recorded_by': {
+    why: 'Kept data from the retired watched session (pages and edge functions removed 10 Dec, '
+      + 'clean-up PR 1, one flow). Tables are not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
   'creator_knowledge.superseded_reason': {
     why: 'Audit trail for 0282: why a fact was retired (duplicate, or a claim held until she confirms '
       + 'a softer wording). Read by hand when a decision is undone. WIRE with the My Twin "Left out" list.',

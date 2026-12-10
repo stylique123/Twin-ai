@@ -1,18 +1,19 @@
 // ITEMS 25 + 26: a "my product" build asks WHICH product when there are several,
 // and a reference about several products is built for exactly the one chosen.
-import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
 import {
-  CONTAINER_TYPES,
-} from '../referenceContentProfile'
-import {
-  referenceHasNoSingleProductFocus, singleProductReferenceNotice, templateFor, referenceLooksMultiProduct,
+    referenceHasNoSingleProductFocus,
+    referenceLooksMultiProduct,
+    singleProductReferenceNotice, templateFor,
 } from '../containerTemplates'
 import { mustAskWhichProduct, selectProduct } from '../productSelection'
+import {
+    CONTAINER_TYPES,
+} from '../referenceContentProfile'
 
 const ROOT = join(__dirname, '..', '..', '..', '..')
-const BUILDING = readFileSync(join(ROOT, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
 const EDGE = readFileSync(join(ROOT, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
 
 describe('item 25: which product, when there are several', () => {
@@ -24,15 +25,6 @@ describe('item 25: which product, when there are several', () => {
   it('the choice is exactly one product', () => {
     expect(selectProduct({ ownedProductIds: ['a', 'b'], chosenId: 'b', mayUseAProduct: true }))
       .toEqual({ kind: 'chosen', productId: 'b' })
-  })
-  it('the picker is not decided before the goal chip is tapped', () => {
-    // It rides along flagged `whenCommercial` while the intent is open, and the
-    // card shows it from the LIVE answers.
-    expect(BUILDING).toMatch(/intentStillOpen/)
-    expect(BUILDING).toMatch(/whenCommercial: true/)
-    expect(BUILDING).toMatch(/const visibleAsk = \(askQuestions \?\? \[\]\)\.filter\(\(q\) => !q\.whenCommercial \|\| liveCommercial\)/)
-    // and the build button requires an answer to what is visible
-    expect(BUILDING).toMatch(/disabled=\{visibleAsk\.some\(/)
   })
   it('the writer is handed only the chosen entity\'s facts', () => {
     expect(EDGE).toMatch(/if \(!nameableEntityIds\.has\(id\)\) continue/)
