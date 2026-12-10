@@ -17,6 +17,7 @@ import {
   type StoryPiece, type FoQuestion, type FoRequest, type WriterItem, type FoNextStep,
 } from './factsOnly.js'
 import type { LedgerItem } from './inventionGate.js'
+import { normalizeNumbers } from './inventionGate.js'
 
 /** The switch. Default off.
  *  'on'  = test/panel accounts only (trialOn: heartbeat, panel or canary).
@@ -1518,7 +1519,8 @@ export function craftLineWhy(sentence: string, topic: ReadonlySet<string>): stri
   // "The part nobody sees" is a framing idiom, not a claim about people.
   const s = String(sentence ?? '').replace(/\s+/g, ' ').trim().replace(/\b(?:nobody|no one) (?:ever )?sees\b/i, 'you miss')
   // A question to the viewer about their own life states nothing ("Which customer question do you keep answering every single day?").
-  const ask = /\?\s*$/.test(s) && /\byou(?:r)?\b/i.test(s)
+  // So is a line that names the viewer it is for ("If your skin stings after every new cream, this is for you.").
+  const ask = (/\?\s*$/.test(s) && /\byou(?:r)?\b/i.test(s)) || (/^if\s+you(?:r|'re|'ve)?\b/i.test(s) && /\bfor you\b[.!]?\s*$/i.test(s))
   if (!s || instructionLeak(s) || metaInstruction(s)) return 'leak'
   const n = wc(s)
   if (n < 3 || n > 18) return 'length'
@@ -1565,6 +1567,8 @@ export interface PlanCheckOpts {
   craftTopicTexts?: readonly string[]
 }
 /** A line that only announces what comes next says nothing. */
+/** "Here is what changed after that.": a promise the next line rarely keeps (the blind grader marked it filler 4 times in offline real12). */
+const HERE_IS = /^(?:so,?\s+)?here(?:'s| is| are)\b/i
 const ANNOUNCE = /^(?:here(?:'s| is| are)|this is|that is|that's|let me|now for|so remember)\b/i
 /** Her story turned into a promise to the viewer ("…can cut your inbox in half") is advice she never gave. */
 const SECOND_PERSON = /\b(?:you|your|yours|you'll|you're|you've)\b/i
@@ -1591,18 +1595,24 @@ const CONNECT = new Set('and but so then when while because since though althoug
 const NUM_WORD_VALUE: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90, hundred: 100 }
 const UNIT_WORD: Record<string, RegExp> = { dollar: /\$|\bdollars?\b|\busd\b/, milliliter: /\bml\b|millilit/, ounce: /\boz\b|ounce/, percent: /%|percent/, gram: /\d\s*g\b|gram/ }
 const LIGHT_VERB = new Set('last lasted see saw seen send sent spend spent build built building leave leaving left happen happened happens believe believed take takes took taken give gave given come came comes run ran work worked working share shared hold holds cost costs make made get got go went keep kept start started try tried use used'.split(' ').map((w) => w.replace(/(?:ing|ed|es|s)$/, '')).concat('last lasted see saw seen send sent spend spent build built building leave leaving left happen happened happens believe believed take takes took taken give gave given come came comes run ran work worked working share shared hold holds cost costs make made get got go went keep kept start started try tried use used'.split(' ')))
+for (const w of 'running building spending getting leaving taking giving coming working sharing holding making going keeping starting trying using sending'.split(' ')) LIGHT_VERB.add(stemW(w))
+/** Plain words a retelling may add that carry no fact ("the exact same email", "a single month", "it includes"). */
+const NEUTRAL_ADD = new Set('exact exactly single inside include includes included including during end getting leaving stopped spoke caused cause piece together'.split(' ').map((w) => stemW(w)))
 const NUM_WORDS = 'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|half'
 export function addedToBeat(sentence: string, sources: readonly string[]): { words: string[]; quantities: string[]; numbers: string[] } {
   const src = sources.join(' ')
   const have = new Set(tok(src).map(stemW))
-  const words = [...new Set(tok(sentence).filter((w) => !COMMON.has(w)).map(stemW).filter((w) => w.length >= 3 && !have.has(w) && !CONNECT.has(w)))]
+  // Numbers said in words, hyphenated or not ("twenty-eight dollars"), are compared as numbers below, never as words.
+  const words = [...new Set(tok(normalizeNumbers(sentence)).filter((w) => !COMMON.has(w)).map(stemW).filter((w) => w.length >= 3 && !have.has(w) && !CONNECT.has(w)))]
   // "over" and "about" are a quantity only before a number ("over 40", "about two weeks"); "over most of that winter" adds nothing.
   const q = (t: string) => [...new Set((t.match(QUANTITY) ?? []).filter((w) => !/^(?:over|about)$/i.test(w) || new RegExp(`\\b${w}\\s+(?:\\d|a (?:dozen|hundred|thousand)|${NUM_WORDS})`, 'i').test(t)).map((w) => stemW(w.toLowerCase())))]
   const haveQ = new Set(q(src))
   // "Each mug is $38" says her "$38 per mug".
   // "The second mistake is…" numbers an item of her own list ("…: a, b, and c"): the place is not a new fact.
   const listItems = Math.max(0, ...sources.map((x) => String(x ?? '').split(SENT).filter((t) => t.trim()).length - 1).filter((k) => k >= 2), ...src.split(SENT).map((t) => (/:/.test(t) || (t.match(/,/g) ?? []).length >= 2 ? (t.match(/,|\band\b|\bor\b/g) ?? []).length + 1 : 0)))
-  const quantities = q(sentence).filter((w) => !haveQ.has(w) && !(/^(?:each|every)$/.test(w) && /\bper\b/i.test(src)) && !(ORD_PLACE[w] != null && ORD_PLACE[w]! <= listItems))
+  // "every single" says no more than "every".
+  // "only two", "exactly two", "just two" say her number, no more.
+  const quantities = q(sentence.replace(/\b(every|each|a|one)\s+single\b/gi, '$1').replace(new RegExp(`\\b(?:only|exactly|just)\\s+(?=\\d|(?:${NUM_WORDS})\\b)`, 'gi'), '')).filter((w) => !haveQ.has(w) && !(/^(?:each|every)$/.test(w) && /\bper\b/i.test(src)) && !(ORD_PLACE[w] != null && ORD_PLACE[w]! <= listItems))
   const srcNums = new Set(numbersOf(src))
   // A number said in words ("twelve dollars", "fifty milliliters") is the same number as her digits ("$12", "50 ml"): it is checked
   // as a number, never as an added word (offline real10: "FlowDesk is twelve dollars per month…").
@@ -1620,7 +1630,8 @@ export function addedToBeat(sentence: string, sources: readonly string[]): { wor
 const ORDINAL_WORD = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/gi
 const ORD_PLACE: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 }
 const LIST_ORDINAL = /^the\s+(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+([a-z][a-z'-]*)\b/i
-const DETAIL_PIECE = /(?:^|:)mn:fo:piece:[^:]+:(when|where|who)\b/
+// A story id may hold a colon of its own ("glow-lab:s1"): the piece is the last part of the key.
+const DETAIL_PIECE = /(?:^|:)mn:fo:piece:.+:(when|where|who)$/
 const DETAIL_SAYS = /^(?:that|it|this)\s+(?:was|happened)\s+(.+?)[.!]?$/i
 const PRONOUN_SUBJECT = /\b(?:i|we|she|he|they|you)\s+[a-z]+/i
 const TIME_WORD = /\b(?:ago|last|early|late|year|month|week|day|morning|evening|night|afternoon|spring|summer|autumn|fall|winter|christmas|weekend|season|launch|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)s?\b/i
@@ -1697,6 +1708,8 @@ export function sceneOnly(sentence: string): boolean {
 }
 /** A voiced line covers a planned beat only if it really says it: at least this share of the beat's content words. */
 export const COVERS_BEAT = 0.6
+/** In a widened plan, half her story beat said across its story's lines is the beat told: putting her whole sentence back tells it twice (offline real12, request 40). */
+export const STORY_COVERS_WIDE = 0.5
 
 /**
  * THE check of the final writer, on the edge and in the worker. Every spoken
@@ -1738,7 +1751,13 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
   // telling of that call). One plain word that is in her planned lines, no number, no feeling: not a new fact.
   const planStems = new Set(plan.beats.flatMap((x) => tok(x.text).map(stemW)))
   // Plain verbs a retelling uses for her own event ("lasted", "saw", "spent", "happened") add no fact either, when every noun and number is hers.
-  const borrowedWord = (a: readonly string[], b: readonly string[]) => { const u = [...new Set([...a, ...b])]; return !!plan.writerOrder && u.length >= 1 && u.length <= 2 && u.every((w) => planStems.has(w) || LIGHT_VERB.has(w)) && u.filter((w) => !LIGHT_VERB.has(w)).length <= 1 }
+  const borrowedWord = (a: readonly string[], b: readonly string[]) => {
+    const all = [...new Set([...a, ...b])]
+    const u = all.filter((w) => !NEUTRAL_ADD.has(w))
+    if (!plan.writerOrder || !all.length || all.length - u.length > 2) return false
+    if (!u.length) return true
+    return u.length <= 2 && u.every((w) => planStems.has(w) || LIGHT_VERB.has(w)) && u.filter((w) => !LIGHT_VERB.has(w)).length <= 1
+  }
   const srcTexts = (pb: PlanBeat) => [pb.text, itemText.get(pb.source) ?? '', targetName, ...(plan.writerOrder && pb.story ? plan.beats.filter((x) => x.n !== pb.n && x.story === pb.story).flatMap((x) => [x.text, itemText.get(x.source) ?? '']) : []), ...(pb.role === 'product' ? plan.beats.filter((x) => x.n !== pb.n && x.role === 'product').map((x) => x.text) : [])]
   const groupFeel = (pb: PlanBeat) => new Set(plan.beats.filter((x) => (pb.story ? x.story === pb.story : x.n === pb.n)).flatMap((x) => [...feelingsOf(x.text), ...feelingsOf(itemText.get(x.source) ?? '')]))
   const lines: PlanLine[] = []
@@ -1751,6 +1770,12 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
   const out: Out[] = []
   const emitted = new Set<number>()
   let replaced = 0
+  /** The draft's words after this sentence of line i. */
+  const laterText = (i: number, sentence: string) => {
+    const own = typeof beats[i]?.line === 'string' ? beats[i]!.line : ''
+    const at = own.indexOf(sentence)
+    return [at >= 0 ? own.slice(at + sentence.length) : '', ...beats.slice(i + 1).map((x) => (typeof x?.line === 'string' ? x.line : ''))].join(' ')
+  }
   beats.forEach((b, i) => {
     const raw = typeof b?.line === 'string' ? b.line.trim() : ''
     if (!raw) { out.push({ b, parts: [], srcs: [], maxPlan: -1 }); return }
@@ -1764,7 +1789,7 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
     const herWords = (pb: PlanBeat) => { if (!emitted.has(pb.n)) { emitted.add(pb.n); keep(pb.text, 'her_words', pb) } }
     // A CRAFT LINE (quality thread, 10 Dec): a sentence that would be cut for having no planned beat, for speaking to the viewer, or for
     // adding words to a beat is kept instead when it carries no fact at all (craftLineOk), within the craft budget.
-    const craft = (sentence: string) => { if (craftUsed >= craftMax || !craftLineOk(sentence, craftTopicSet)) return false; craftUsed++; keep(sentence, 'connecting', null); return true }
+    const craft = (sentence: string) => { if (craftUsed >= craftMax || !craftLineOk(sentence, craftTopicSet) || (plan.writerOrder && HERE_IS.test(sentence))) return false; craftUsed++; keep(sentence, 'connecting', null); return true }
     for (const sentence0 of raw.split(SENT).map((x) => x.trim()).filter(Boolean)) {
       // Her plan-stage filler ("mind you") is not hers any more: it is not counted as added, and not said.
       const sentence1 = /\bmind you\b|\bwhole point\b/i.test(sentence0) ? cleanHerText(sentence0) : sentence0
@@ -1836,6 +1861,12 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
       cut(sentence, why, pb)
       replaced++
       if (pb.optional || o.parts.concat(out.flatMap((x) => x.parts)).some((x) => x.plan === pb.n)) continue
+      // A beat a later line of the draft tells is not put in here too: the later line voices it, or the restore brings it back
+      // (offline real12, request 5: an audience hook was swapped for the lead, then the next line told the lead again).
+      if (plan.writerOrder && saysBeat(laterText(i, sentence0), pb.text) >= COVERS_BEAT) continue
+      // Her answer to when, who or where is a detail woven into a line, never a line of its own (offline real12, request 6:
+      // "The first winter I started making it." shipped alone).
+      if (plan.writerOrder && pb.role === 'answer' && DETAIL_PIECE.test(pb.source)) continue
       herWords(pb)
     }
     if (o.parts.length) out.push(o)
@@ -1846,7 +1877,7 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
   /** A beat is in the script when her own line is, or the kept lines voicing it really say it. */
   // A story beat the writer told across two lines (the hook, then the rest of it) is said: its story's kept lines together say it.
   const saidForStory = (pb: PlanBeat) => pb.story ? out.flatMap((o) => o.parts).filter((p) => p.plan != null && plan.beats.some((x) => x.n === p.plan && x.story === pb.story)).map((p) => p.text).join(' ') : ''
-  const covered = (pb: PlanBeat) => emitted.has(pb.n) || saysBeat(saidFor(pb), pb.text) >= COVERS_BEAT || (!!pb.story && (wc(pb.text) >= 12 || !!plan.writerOrder) && saysBeat(saidForStory(pb), pb.text) >= COVERS_BEAT) || out.some((o) => o.parts.some((p) => saysBeat(p.text, pb.text) >= 0.9))
+  const covered = (pb: PlanBeat) => emitted.has(pb.n) || saysBeat(saidFor(pb), pb.text) >= COVERS_BEAT || (!!pb.story && (wc(pb.text) >= 12 || !!plan.writerOrder) && saysBeat(saidForStory(pb), pb.text) >= (plan.writerOrder ? STORY_COVERS_WIDE : COVERS_BEAT)) || out.some((o) => o.parts.some((p) => saysBeat(p.text, pb.text) >= 0.9))
   const insert = (pb: PlanBeat, why: 'restored' | 'lengthened') => {
     // The lines that only gestured at this beat give way to her real sentence.
     for (const o of out) {
@@ -1869,7 +1900,7 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
   if (opts.complete !== false) {
     // A widened plan: her answer that is only a time, a place or who was there is context the writer may leave out (said on its
     // own it is a fragment the finish drops; offline real7, request 56: "My friend Noor, who has had eczema since school.").
-    for (const pb of plan.beats) if (pb.must && !pb.optional && !(plan.writerOrder && pb.role === 'answer' && DETAIL_PIECE.test(pb.source) && answerDetail(pb.text, [pb.source])) && !covered(pb)) { insert(pb, 'restored'); restored++ }
+    for (const pb of plan.beats) if (pb.must && !pb.optional && !(plan.writerOrder && pb.role === 'answer' && DETAIL_PIECE.test(pb.source)) && !covered(pb)) { insert(pb, 'restored'); restored++ }
   }
   // THE CALL TO ACTION IS ALWAYS LAST, as its own beat, word for word as on file.
   if (ctaPlanned && (ctaSaid || opts.complete !== false)) {
@@ -2292,7 +2323,7 @@ export function subjectAndVerb(sentence: string): boolean {
 const NAME_CLAUSE = /^(?:[A-Z][A-Za-z0-9'-]+\s+){1,3}(?:is|are|was|were|has|had|have|does|did|can|will|costs?|holds?|comes?|ships?|takes?|makes?|keeps?|works?|uses?|needs?|lasts?|gets?|gives?|helps?|fits?|starts?|runs?|sells?|includes?)\b/
 const LIST_LINE = /^[^:]{3,60}:\s*[^,]+,[^,]+/
 /** A short noun subject, then a verb, then not a preposition ("Acrylic shows every mistake"; not "Forwarding rules to each person"). */
-const NOUN_CLAUSE = /^(?:[A-Za-z'-]+\s+){0,4}(?:[a-z]{3,}s|is|are|was|were|has|had)\s+(?!(?:to|of|for|with|in|on|at|from|by|and|or|ago)\b)[a-z]/i
+const NOUN_CLAUSE = /^(?:[A-Za-z'-]+,?\s+){0,4}(?:[a-z]{3,}s|is|are|was|were|has|had)\s+(?!(?:to|of|for|with|in|on|at|from|by|and|or|ago)\b)[a-z]/i
 /** An imperative to the viewer is a whole sentence ("Save this for your next label check.", "Check the bottom of yours tonight."). */
 const IMPERATIVE = /^(?:so,?\s+)?(?:save|check|try|tell|comment|follow|share|watch|keep|turn|look at|take|write|start|stop|ask|pick|choose|read|test|wax|tag|find)\s+(?:this|that|it|yours?|the|a|an|every|one|me|before|for|your|them)\b/i
 const PRONOUN_VERB = /\b(?:i|we|they|she|he|it|you|nobody|everyone|everybody|someone|no one)\s+(?:(?:just|still|never|always|also|only|really|all|both|then|now|finally|even)\s+)?(?!(?:and|or|but|with|at|in|on|of|for|to|from|by|the|a|an|my|our|your|their|his|her)\b)[a-z]{2,}\b/i
@@ -2381,7 +2412,9 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
       if (/\?\s*$/.test(s) || requiredF.has(normT(s))) return true
       // NO FRAGMENT SHIPS (owner, 10 Dec: "Three summers ago, at my kitchen table."). A sentence with no subject and verb goes, even
       // when it is her own; a stand-alone beat under 6 words goes too, unless it is a list item or a product or offer line.
-      const listItem = !!r.item || (plan.shape === 'list' && listOrdinal(s) != null) || LIST_LINE.test(s)
+      // "First, answering from personal accounts.": an item of her own list ("…inboxes. Answering from personal accounts. No saved replies.") said in its place.
+      const placed = /^(?:first|second|third|fourth|fifth|next|last|finally),\s+(.+)$/i.exec(s)
+      const listItem = !!r.item || (plan.shape === 'list' && listOrdinal(s) != null) || LIST_LINE.test(s) || (!!placed && !!plan.writerOrder && wc(placed[1]!) >= 2 && herText.includes(normT(placed[1]!)))
       // A short sentence that is one of several of her planned beat ("I unpicked it twice.") is not a stand-alone beat.
       const pbText = r.srcs.map((x) => bySource.get(x)?.text).find(Boolean) ?? ''
       // …or one item of her own list sentence said on its own ("Warping takes longer than weaving."), in a widened plan.
@@ -2391,7 +2424,8 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
     })
     r.sents = r.sents.flatMap((s) => {
       const isProduct = r.role === 'product'
-      const bad = brokenSentence(s) || (isProduct && (!VERBISH.test(s) || (!!name && !new RegExp(`^(?:${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|it)\\b`, 'i').test(s))))
+      // "The Moss Bowl is…", "Each one holds about 20 oz…" name her product as well as "Moss Bowl is…" (offline real12, request 38).
+      const bad = brokenSentence(s) || (isProduct && (!VERBISH.test(s) || (!!name && !new RegExp(`^(?:(?:the\\s+)?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|it|each one|this one|every one)\\b`, 'i').test(s))))
       if (!bad) return [s]
       rec.broken++
       const pool = (isProduct ? productBeats : plan.beats.filter((x) => r.srcs.includes(x.source))).filter((x) => !brokenSentence(x.text))
