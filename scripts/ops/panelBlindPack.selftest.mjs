@@ -29,10 +29,13 @@ assert.equal(p.report.headline.asked, 1)
 assert.match(p.report.headline.invented, /^1 of 3 scripts \(2 lines/)
 // Blind: the creator slug is shown above each script (to check facts against
 // her material); label, n and generation id are not. All of them are in the key.
-assert.equal((p.blind.match(/\*\*Creator:\*\* clay-kiln · \*\*Goal:\*\* sell · \*\*Request:\*\* request \d/g) ?? []).length, 3)
+assert.equal((p.blind.match(/\*\*Creator:\*\* clay-kiln · \*\*Goal:\*\* sell · \*\*Length:\*\* [^·]+ · \*\*Request:\*\* request \d/g) ?? []).length, 3)
 assert.doesNotMatch(p.blind, /panel-\d|#\d|\bg\d\b/)
 assert.ok(Object.keys(p.key).every((id) => /^S-[0-9A-F]{6}$/.test(id) && p.blind.includes(`## ${id}`)))
 assert.equal(Object.keys(p.key).length, 3)
+// Per-slice scores: every key entry carries what the script was asked to be; the report counts unwritten requests by slice.
+assert.ok(Object.values(p.key).every((k) => k.slice && k.slice.goal === 'sell' && k.slice.creator === 'clay-kiln'))
+assert.equal(p.report.unwritten_slices.length, 2)
 assert.ok(Object.values(p.key).every((k) => k.creator === 'clay-kiln' && /^panel-\d$/.test(k.label)))
 // The report carries no ids that map back to the key.
 assert.doesNotMatch(JSON.stringify(p.report), /S-[0-9A-F]{6}|g\d|clay-kiln/)
