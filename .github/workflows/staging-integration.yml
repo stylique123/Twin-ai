@@ -876,19 +876,6 @@ jobs:
             \$\$;"
           echo "staging schema matches this checkout (0090-0094, 0096-0097 + brand and storage fixtures applied)"
 
-      - name: Index the FK columns the retention cascade searches (staging only)
-        # G6 deletes one generation; without these indexes the cascade scans
-        # 60k+ test rows per FK and passes the 8 s service-role timeout when
-        # staging is busy. Not a migration: production is untouched.
-        env:
-          STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
-        run: |
-          case "$STAGING_DB_URL" in
-            *otgzjsagybpgtwweuptj*) ;;
-            *) echo "::error::STAGING_DB_URL does not point at the staging project ref — refusing."; exit 1 ;;
-          esac
-          psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 -q -f scripts/staging-integration/fk-indexes.sql
-
       - name: Build worker (the real one that will run in production)
         run: cd worker && npm ci && npm run build
 
