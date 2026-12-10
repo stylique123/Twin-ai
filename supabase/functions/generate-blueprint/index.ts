@@ -69,7 +69,7 @@ import { demoteUnsupportedHooks } from '../_shared/hookEntity.ts'
 import { syncShotListSpokenText, collapseDoubledNumbers, carryBeatActions, resyncShotListToScript } from '../_shared/shotListSync.ts'
 import { applyCheckLineDecision, checkLineOn, CHECK_LINE_SOURCE } from '../_shared/checkLines.ts'
 import { decideBeatCameras } from '../_shared/beatCamera.ts'
-import { showKindOf, isShowAnswer, productShotBrief, applyProductShots, type ShowPick } from '../_shared/productShots.ts'
+import { showKindOf, isShowAnswer, productShotBrief, applyProductShots, fillBeatCameras, type ShowPick } from '../_shared/productShots.ts'
 import { auditSoftwareClose } from '../_shared/softwareClose.ts'
 import { itemFromCreatorKnowledge, itemFromProductFact, slotCoverage, groupProductFactLines, kindReadiness, needCheck } from '../_shared/itemFormat.ts'
 import { pickAngleCards, angleCardsRecord, ANGLE_SPECS, type AngleMaterial } from '../_shared/angleFit.ts'
@@ -18965,6 +18965,20 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         throw new Error(`${SCRIPT_EMPTIED}: ${spoken.length} spoken lines left after the checks`)
       }
     }
+    // EVERY SPOKEN BEAT NAMES ONE CAMERA (owner 10 Dec, productShots.ts): beats
+    // added or rewritten after the camera step shipped with none (live-38-3:
+    // 22 of 25 scripts). Last step before saving; the shot cards follow.
+    try {
+      const bpc = blueprint as Record<string, unknown>
+      if (Array.isArray(bpc.script)) {
+        const cams = fillBeatCameras(bpc.script as Array<Record<string, unknown>>)
+        if (cams.filled > 0) {
+          bpc.script = cams.script
+          resyncShotListToScript(bpc)
+          console.log(JSON.stringify({ event: 'beat_cameras_filled', filled: cams.filled }))
+        }
+      }
+    } catch { /* never fails a generation */ }
     {
       const won = await overlapRow()
       if (won) {
