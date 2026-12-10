@@ -46,7 +46,7 @@ describe('the product door picks a product', () => {
     // `nav('/products?add=1')` — a legitimate navigation, and the test was
     // wrong rather than the code. The rule is about CHOOSING a product, not
     // about adding one.
-    const chooser = CREATE.slice(CREATE.indexOf('{myProducts.map('), CREATE.indexOf('</ul>', CREATE.indexOf('{myProducts.map(')))
+    const chooser = CREATE.slice(CREATE.indexOf('{pickable.map('), CREATE.indexOf('</ul>', CREATE.indexOf('{pickable.map(')))
     expect(chooser).not.toMatch(/nav\(/)
     expect(chooser).toMatch(/setChosenProduct\(p\)/)
   })
@@ -66,7 +66,7 @@ describe('the product door picks a product', () => {
     // ⚖️ BOTH READERS. The send must carry it, AND the "which one?" question
     // must count it as answered — otherwise the creator picks a product and is
     // immediately asked which product.
-    expect(BUILDING).toContain('chosenId: productChoice(answersRef.current)')
+    expect(BUILDING).toContain('chosenId: seeded')
     expect(BUILDING).toContain('from[PRODUCT_CHOICE_FIELD] ?? state.selected_product_id ?? null')
     expect(BUILDING).toContain("(productChoice(answersRef.current) ?? '').trim()")
   })
@@ -76,7 +76,7 @@ describe('the product door picks a product', () => {
     // that it is empty would send them to add a duplicate of what they have.
     expect(CREATE).toContain('myProducts === null ?')
     expect(CREATE).toContain('We could not read your products just now')
-    expect(CREATE).toContain('myProducts.length === 0 ?')
+    expect(CREATE).toContain('pickable.length === 0 ?')
   })
 
   it('the relationship is worded by the one shared authority', () => {

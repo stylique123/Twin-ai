@@ -22,8 +22,11 @@ describe('the displayed goal matches the selected objective', () => {
     })
   }
   it('V2Building renders the chip through goalDisplayLabel and "Change" through the product form', () => {
+    // (a) RE-POINTED. Create flow v5 (owner, 2026-12-09): the goal chip and its
+    // "Change" left the build screen (the goal is chosen on Create). Where the
+    // goal is still displayed, the recap, it goes through goalDisplayLabel.
     const src = readFileSync(join(__dirname, '..', '..', '..', '..', 'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
     expect(src).not.toMatch(/CANONICAL_GOAL_LABELS\[displayedGoal\]/)
-    expect(src).toMatch(/intentQuestionsFor\(\{ hasReference: true, isProductSubject \}\)/)
+    expect(src).toMatch(/goalDisplayLabel\(recapGoalRaw as VideoGoal, \{ isProductSubject \}\)/)
   })
 })

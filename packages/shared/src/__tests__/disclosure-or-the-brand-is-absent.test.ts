@@ -138,11 +138,18 @@ import { dirname, join } from 'node:path'
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
 const CARD = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
+const CREATE = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Create.tsx'), 'utf8')
 
 describe('the obligation is reachable, and it is checked', () => {
   it('a paid tie can now be CHOSEN — this is what makes the rule real', () => {
+    // (a) RE-POINTED TO CREATE. Create flow v5 (owner, 2026-12-09): the product
+    // is picked on Create. Every live product that is not her own is listed
+    // there with its tie named, so an affiliate or sponsored one is choosable.
     expect(EDGE).toMatch(/\.in\('relationship', \['OWN_PRODUCT', 'OWN_SERVICE', 'AFFILIATE', 'SPONSOR'\]\)/)
-    expect(CARD).toMatch(/p\.relationship === 'AFFILIATE' \|\| p\.relationship === 'SPONSOR'/)
+    expect(CREATE).toMatch(/const others = pickable\.filter\(\(p\) => !own\.includes\(p\)\)/)
+    expect(CREATE).toMatch(/AFFILIATE: \['AFFILIATE'/)
+    expect(CREATE).toMatch(/SPONSOR: \['SPONSORED'/)
+    expect(CREATE).toMatch(/others\.map\(\(p\) => productCard\(/)
   })
 
   it('and NOTHING auto-selects one, because nothing auto-selects at all', () => {

@@ -122,7 +122,9 @@ describe('the caller passes it, and only in the product door', () => {
   const src = readFileSync(join(repo, 'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
 
   it('passes the objective into assessReadiness', () => {
-    expect(src).toMatch(/objective:\s*isProductSubject\s*\?/)
+    // (a) RE-POINTED: Create flow v5 (owner, 2026-12-09) — no client readiness
+    // call. The product door's objective travels as the goal, only on that door.
+    expect(src).toMatch(/if \(state\.objective && isProductSubject && !hasGoal\(\)\) prefill\('video_goal', state\.objective\)/)
   })
 
   // ⚠️ THE GATE IS THE POINT, NOT DECORATION. `intentQuestionsFor` substitutes

@@ -81,30 +81,34 @@ describe('the remix screen offers the standing goal as a starting point, not a b
   // re-asked, so the standing preference must be known before the card decides
   // what to ask.
   it('the standing goal is resolved before the ask list is built, so it can remove the question', () => {
-    const suggestAt = src.indexOf('defaultVideoGoalFromContentGoals(')
-    const askAt = src.indexOf('const ask: AskItem[] = [')
-    expect(suggestAt).toBeGreaterThan(-1)
-    expect(askAt).toBeGreaterThan(suggestAt)
-  });
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    // There is no ask list to build; the standing goal still never overrides a
+    // goal she tapped on Create.
+    const tapped = src.indexOf("if (state.goal && !isProductSubject && !hasGoal()) prefill('video_goal', state.goal, true)")
+    const standing = src.indexOf("else if (standingGoal && !isProductSubject && !hasGoal())")
+    expect(tapped).toBeGreaterThan(-1)
+    expect(standing).toBeGreaterThan(tapped)
+  })
 
   // ⚖️ AND THE QUESTION IS ACTUALLY TAKEN OUT, not merely pre-answered. Without
   // this filter the chip row renders anyway and nothing has been consolidated.
   it('drops video_goal from the questions when a standing goal answers it', () => {
-    expect(src).toMatch(/goalIsDisplayed && q\.field === 'video_goal'/)
-    expect(src).toMatch(/const goalIsDisplayed = Boolean\(standingGoal\)/)
-  });
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    expect(src).not.toMatch(/goalIsDisplayed/)
+    expect(src).toMatch(/else if \(standingGoal && !isProductSubject && !hasGoal\(\)\) prefill\('video_goal', standingGoal, true\)/)
+  })
 
   // ⚖️ ZERO TAPS FOR THE COMMON CASE, ONE TAP FOR THE EXCEPTION. A displayed
   // fact with no way to change it would be Twin deciding, not Twin remembering.
   it('displays the goal with a change affordance rather than a question', () => {
-    expect(src).toMatch(/setChangingGoal\(true\)/)
-    expect(src).toMatch(/>Change</)
-    // Re-pointed: label now via goalDisplayLabel so a product build shows its objective wording (item 29).
-    expect(src).toMatch(/goalDisplayLabel\(displayedGoal, \{ isProductSubject \}\)/)
-    // Says where the value came from: a prefilled value with no provenance is
-    // indistinguishable from a guess.
-    expect(src).toMatch(/From what you told us your content is for/)
-  });
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    // The goal is chosen on Create; this screen shows it only in the recap.
+    expect(src).not.toMatch(/setChangingGoal\(/)
+    expect(src).toMatch(/goalDisplayLabel\(recapGoalRaw as VideoGoal, \{ isProductSubject \}\)/)
+  })
 
   // ⚖️ NEVER OVERWRITES AN ANSWER ALREADY ON THIS BUILD. A tab reclaimed
   // mid-answer, or a value the creator already tapped this session, must not
