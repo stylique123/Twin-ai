@@ -111,6 +111,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
+import { validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, type WriterGoal } from '../_shared/createFlowV1.ts'
 import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
@@ -7324,6 +7325,30 @@ async function handle(req: Request): Promise<Response> {
   const outsideFloorOn = trialOn && Deno.env.get('OUTSIDE_MIN_RELEVANCE') !== 'false'
   const durationFromMaterialOn = trialOn && Deno.env.get('DURATION_FROM_MATERIAL') !== 'false'
   let angleCardsRec: ReturnType<typeof angleCardsRecord> | null = null
+  // CREATE FLOW v1 (spec Contract, 10 Dec). One request body for every start.
+  // Check the fields first, then turn the v1 words into what the writer reads:
+  // the goal map (teach -> educate, story -> personal_brand, conversation ->
+  // conversations, decide -> picked from what she gave) and the picked direction
+  // -> angle. No second path: older bodies already use the writer's words.
+  const v1Err = validateV1(body as Record<string, unknown>)
+  if (v1Err) return json({ error: v1Err.error, field: v1Err.field }, 400)
+  const v1Picked = String(body.goal ?? '').trim()
+  let goalResolved: WriterGoal | null = null
+  if (isV1Goal(v1Picked)) {
+    const ra = (body.readiness_answers ?? {}) as Record<string, unknown>
+    goalResolved = mapGoal(v1Picked, {
+      hasProduct: !!String(body.selected_product_id ?? '').trim(),
+      productHasOffer: !!String(body.selected_product_id ?? '').trim(),
+      hasStory: typeof ra.story === 'string' && ra.story.trim().length > 0,
+      note: String(body.reference_note ?? ''),
+    })
+    if (goalResolved) body.goal = goalResolved
+  }
+  {
+    const dirAngle = angleFromDirection((body as { direction?: unknown }).direction)
+    if (dirAngle && !(body as { angle?: unknown }).angle) (body as { angle?: unknown }).angle = dirAngle
+  }
+  const v1GoalOut = goalResolved ? { goal_resolved: V1_OF[goalResolved] } : {}
   // ONE CLICK-INTENT, ONE REMIX (0119). Bounded because it reaches a unique
   // index; anything longer is a caller bug, not a key.
   const idempotency_key = (body.idempotency_key ?? '').trim().slice(0, 200)
@@ -8850,6 +8875,8 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     if (!t) return json({ error: 'That analyzed reference was not found.' }, 404)
     ref = t as typeof ref
   }
+  // v1: "same" means the reference's measured length (30/60/90), 60 when unknown.
+  if ((body.target_seconds as unknown) === 'same') body.target_seconds = targetSecondsV1('same', ref?.duration_sec ?? null)
 
   // REFERENCE-1 (0110). WHICH BRANCH RAN, recorded as a fact rather than left
   // for a reader to guess from the shape of the output.
@@ -8895,7 +8922,8 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       .eq('user_id', user.id)
       .eq('idempotency_key', idempotency_key)
       .maybeSingle()
-    if (prior) return json(prior)
+    // v1: the same generation, marked as a replay, and nothing charged this time.
+    if (prior) return json({ ...prior, flow_step: 'write', replayed: true, charged: 0 })
   }
 
   // ⚖️ ONE REQUEST, ONE CHARGE (owner billing rule 5; final writer only). The web
@@ -9032,6 +9060,8 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // reference is a choice they are allowed to make, and it costs nothing extra
   // to honour, because nothing was promised about a video.
   if (referenceAnalysis.mode === 'pattern') {
+    // v1 contract: a stop she can act on, not an error. Nothing was charged.
+    if ((body as { flow_step?: unknown }).flow_step) return json({ ...referenceUnreadStop(), ...v1GoalOut })
     return json(
       {
         // Server-side we know only that no transcript arrived, never why. The
@@ -9621,11 +9651,11 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     if (finalNow() && fwStep === 'directions') {
       const directions = directionCards({ note: String(foReq.note ?? ''), items: foItemsGap, lead: fwLead ?? null, productNames: ((libraryRows ?? []) as Array<{ name?: unknown }>).map((x) => String(x.name ?? '')).filter((x) => x.trim()), missing: d.action === 'write' ? (d as { missing?: string[] }).missing ?? [] : [] })
       console.log(JSON.stringify({ event: 'final_flow_step', step: 'directions', cards: directions.length, ready: directions.filter((c) => !c.needs.length).length, action: d.action }))
-      return json({ flow_step: 'directions', directions, final_writer: true })
+      return json({ flow_step: 'directions', directions, final_writer: true, ...v1GoalOut })
     }
     if (finalNow() && fwStep === 'questions' && d.action === 'write') {
       console.log(JSON.stringify({ event: 'final_flow_step', step: 'questions', questions: 0, action: d.action }))
-      return json({ flow_step: 'questions', questions: [], final_writer: true })
+      return json({ flow_step: 'questions', questions: [], final_writer: true, ...v1GoalOut })
     }
     console.log(JSON.stringify({ event: 'facts_only_gap', action: d.action, tier: d.action === 'ask' ? d.tier : null, questions: d.action === 'ask' ? d.questions.length : 0, skip, answered_here: answeredHere }))
     if (d.action === 'stop') {
@@ -9657,7 +9687,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         const qc = fwQeCtx(String(foReq.note ?? ''), foReq.product ?? null, fwAngleGist || null)
         await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, qc, (d as { qe_tier?: string }).qe_tier ?? d.tier) })))
       } else await admin.from('question_asks').insert(d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }))).then(() => {}, () => {})
-      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : d.tier === 'first_story' ? 'One question first: a real story of yours for this script. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, kind: q.kind, question: q.question, ...((q as { quick?: readonly string[] }).quick?.length ? { quick: (q as { quick?: readonly string[] }).quick } : {}) })), ...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {}), ...(finalNow() && fwStep === 'questions' ? { flow_step: 'questions' } : {}) }, finalNow() && fwStep === 'questions' ? 200 : 409)
+      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : d.tier === 'first_story' ? 'One question first: a real story of yours for this script. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, key: q.key, ingredient: ingredientOf({ key: q.key, kind: q.kind }), can_skip: true, kind: q.kind, question: q.question, ...((q as { quick?: readonly string[] }).quick?.length ? { quick: (q as { quick?: readonly string[] }).quick } : {}) })), ...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {}), ...(finalNow() && fwStep === 'questions' ? { flow_step: 'questions', ...v1GoalOut } : {}) }, finalNow() && fwStep === 'questions' ? 200 : 409)
     }
   }
   // The panel final pass's view of her material (panel 13b; read at the end).

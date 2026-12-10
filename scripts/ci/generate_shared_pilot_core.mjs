@@ -343,6 +343,8 @@ const SOURCES = [
   ['packages/shared/src/script/readinessUnderFactsOnly.ts', 'supabase/functions/_shared/readinessUnderFactsOnly.ts'],
   ['packages/shared/src/script/finalWriter.ts', 'supabase/functions/_shared/finalWriter.ts'],
   ['packages/shared/src/script/finalWriter.ts', 'worker/src/generated/finalWriter.ts'],
+  // Create flow v1 (spec Contract): goal map, product role, ending, request checks.
+  ['packages/shared/src/script/createFlowV1.ts', 'supabase/functions/_shared/createFlowV1.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */

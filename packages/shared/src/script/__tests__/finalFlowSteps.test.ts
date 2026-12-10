@@ -55,8 +55,8 @@ describe('three direction cards from her answers and facts', () => {
 
 describe('the edge: both steps free, the write charged once, her answers reused', () => {
   const spendAt = EDGE.indexOf("await admin.rpc('spend_credits'")
-  const dirAt = EDGE.indexOf("return json({ flow_step: 'directions', directions, final_writer: true })")
-  const qAt = EDGE.indexOf("return json({ flow_step: 'questions', questions: [], final_writer: true })")
+  const dirAt = EDGE.indexOf("return json({ flow_step: 'directions', directions, final_writer: true, ...v1GoalOut })")
+  const qAt = EDGE.indexOf("return json({ flow_step: 'questions', questions: [], final_writer: true, ...v1GoalOut })")
   const askAt = EDGE.indexOf("finalNow() && fwStep === 'questions' ? 200 : 409)")
   it('(a) questions and (b) directions return before anything is spent', () => {
     for (const at of [dirAt, qAt, askAt]) { expect(at).toBeGreaterThan(0); expect(at).toBeLessThan(spendAt) }
