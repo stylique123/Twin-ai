@@ -300,6 +300,10 @@ const EVENTS = {
     kind: 'counter_ephemeral',
     why: 'Learning loops L1: how many corpus_reads rows corpus_score_views() re-scored. The score is durable on corpus_reads (views, account_median_views, account_videos, views_vs_normal), so every count is a query.',
   },
+  account_rescan: {
+    kind: 'counter_ephemeral',
+    why: 'Learning loops L3: re-scans queued this cycle (monthly / quota_retry counts only). Durable as the scrape_dna jobs rows themselves (payload.reason, keep_profile), so every count is a query.',
+  },
   moments: {
     kind: 'counter_ephemeral',
     why: 'One bucket\'s daily grounded search for world moments. Durable in `brain_moments` '
