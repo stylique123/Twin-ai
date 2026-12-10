@@ -91,9 +91,11 @@ describe('measure mode end to end (fake judge)', () => {
 
 describe('edge wiring', () => {
   const edge = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-  it('the edge copy is the shared file', () => {
-    expect(readFileSync(join(REPO, 'supabase/functions/_shared/testAccount.ts'), 'utf8'))
-      .toBe(readFileSync(join(HERE, '..', 'testAccount.ts'), 'utf8'))
+  // The copy is made by generate_shared_pilot_core.mjs (header + source); its --check fails on drift.
+  it('the edge copy is the shared file, under the generator header', () => {
+    const copy = readFileSync(join(REPO, 'supabase/functions/_shared/testAccount.ts'), 'utf8')
+    expect(copy.startsWith('// GENERATED FROM packages/shared/src/script/testAccount.ts')).toBe(true)
+    expect(copy.endsWith(readFileSync(join(HERE, '..', 'testAccount.ts'), 'utf8'))).toBe(true)
   })
   it('panel accounts are flagged is_heartbeat by identity', () => {
     expect(edge).toMatch(/const isPanel = isPanelAccount\(user\)/)
