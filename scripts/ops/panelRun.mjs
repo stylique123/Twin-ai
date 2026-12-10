@@ -550,6 +550,10 @@ export function fullFlowAnswer(q, creator, request, used = []) {
   const facts = fresh((product?.facts ?? []).map((f) => f?.value))
   const has = (re) => re.test(key) || re.test(kind) || re.test(text)
   const first = (...lists) => { for (const l of lists) if (l.length) return l[0]; return null }
+  // A question about ONE of her stories ("In your story "…", what …") is answered only from THAT story: its
+  // piece row when the fixture has one (tried first, in answerByKindStrict), else the sentence of that same
+  // story that holds the piece. Never another story's piece (that answers a different event).
+  if (/:piece:/.test(key)) return storyPiece(q, creator, used)
   // Who it is for: her own description of who she talks to (the profile IS the answer here).
   if (has(/\bwho[_ ]?(?:for|is this|it'?s for)|audience|viewer/)) {
     const p = String(creator.answers?.profile ?? '').trim()
@@ -568,6 +572,30 @@ export function fullFlowAnswer(q, creator, request, used = []) {
   if (has(/opinion|think|believe|wrong|myth|view/)) { const a = first(storyText((s) => s.kind === 'opinion' || s.kind === 'belief')); if (a) return a }
   if (has(/steps|how to|how do|process|framework/)) { const a = first(storyText((s) => s.kind === 'framework')); if (a) return a }
   return first(storyText((s) => s.kind === 'experience' || s.kind === 'story'), pieceOf('story'), storyText(), facts)
+}
+
+const PIECE_RE = {
+  feeling: /\b(?:felt|feel|feeling|scared|terrified|proud|relieved|embarrass|nervous|angry|cried|laughed|excited|ashamed|happy|sad)\b/i,
+  when: /\b(?:19|20)\d\d\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|night|evening|winter|summer|spring|autumn|week|month|year|day)\b/i,
+  who: /\b(?:my (?:partner|husband|wife|mum|mom|dad|father|mother|sister|brother|friend|boss|client|customer|team|son|daughter)|a (?:customer|client|woman|man|friend)|she|he|they)\b/i,
+  number: /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|hundred|thousand|half|twice|double)\b/i,
+  result: /\b(?:sold|grew|doubled|saved|stopped|started|finally|ended|now|since then|after that|by the end|went quiet|worked)\b/i,
+  lesson: /\b(?:learn|learned|learnt|lesson|realised|realized|that'?s why|taught me|now i|i know)\b/i,
+}
+/** FULL FLOW: the sentence of the quoted story that holds the asked piece; null when that story does not say it. */
+export function storyPiece(q, creator, used = []) {
+  const parts = String(q?.field ?? q?.key ?? '').split(':')
+  const piece = parts[4] ?? ''
+  const quoted = /In your story "([^"…]+)/.exec(String(q?.question ?? ''))?.[1] ?? ''
+  const story = (creator?.stories ?? []).find((s) => s?.text && !s.messy && quoted.trim() && normT(s.text).startsWith(normT(quoted)))
+    ?? (creator?.stories ?? []).find((s) => s?.id && s.id === parts[3])
+  if (!story) return null
+  const sents = String(story.text).split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean)
+  const re = PIECE_RE[piece]
+  const hits = (re ? sents.filter((x) => re.test(x)) : []).filter((x) => !used.includes(x))
+  // The result is how it ended: the last matching sentence (else the last one); the rest, the first that says it.
+  const pick = piece === 'result' ? (hits[hits.length - 1] ?? (sents.length > 1 && !used.includes(sents[sents.length - 1]) ? sents[sents.length - 1] : null)) : (hits[0] ?? null)
+  return pick
 }
 
 function answerByKindStrict(q, creator, request) {

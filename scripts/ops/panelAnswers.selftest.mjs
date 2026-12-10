@@ -233,3 +233,14 @@ console.log('panel answers selftest (real-user steps): ok')
   assert.equal(v1Body({ goal: 'personal_brand' }, { door: 'idea', target_seconds: 60 }, 9).goal, 'decide')
 }
 console.log('panel answers selftest (v1 request shape): ok')
+{
+  const { storyPiece, fullFlowAnswer: ffa } = await import('./panelRun.mjs')
+  const c = { stories: [{ text: 'In March I opened the shop with my sister. We sold forty mugs the first weekend. I felt sick with nerves the whole time.' }, { text: 'Another story where I felt proud of a mural.' }], piece_answers: [{ story: 'Another story', fictional: true, feeling: 'Proud, mostly.' }] }
+  const q = (piece) => ({ field: `mn:fo:piece:s9:${piece}`, question: 'In your story "In March I opened the shop…", what happened?' })
+  assert.equal(storyPiece(q('feeling'), c), 'I felt sick with nerves the whole time.')
+  assert.equal(storyPiece(q('when'), c), 'In March I opened the shop with my sister.')
+  assert.equal(storyPiece(q('number'), c), 'We sold forty mugs the first weekend.')
+  assert.equal(storyPiece(q('lesson'), c), null, 'that story says no lesson: no answer from another story')
+  assert.notEqual(ffa(q('feeling'), c, null, []), 'Proud, mostly.', 'never another story\'s piece')
+}
+console.log('panel answers selftest (story pieces): ok')
