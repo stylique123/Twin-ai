@@ -189,13 +189,25 @@ async function sweepCaptionShapes(): Promise<void> {
     if (rows.length === 0) return
     const updates = classifyBatch(rows, new Date().toISOString())
     if (updates.length === 0) return
-    // ⚖️ UPSERT ON THE PRIMARY KEY, one statement for the batch. These rows
-    // already exist; `upsert` here is an UPDATE keyed by id, and writing them
-    // one at a time would be 200 round trips for work nobody is waiting on.
-    const { error: writeErr } = await db.from('gallery_items').upsert(updates, { onConflict: 'id' })
-    if (writeErr) {
-      log('error', 'caption_sweep_write_failed', { error: redact(writeErr.message) })
-      return
+    // ⚠️ MEASURED 2026-12-10 (learning loops): 8,207 of 14,233 cards have
+    // caption_shape_version null and nothing was written after 15 Sep. This
+    // used to be ONE `upsert` of {id + shape columns}. An upsert is an INSERT
+    // first, and Postgres checks NOT NULL on the proposed row (url, platform
+    // have no default) before it looks for the conflict, so every batch was
+    // refused and only `caption_sweep_write_failed` was logged. These rows
+    // already exist: UPDATE them by id, 20 at a time.
+    let writeFailed = 0
+    let firstWriteErr: string | null = null
+    for (let i = 0; i < updates.length; i += 20) {
+      const results = await Promise.all(updates.slice(i, i + 20).map(({ id, ...patch }) =>
+        db.from('gallery_items').update(patch).eq('id', id)))
+      for (const r of results) {
+        if (r.error) { writeFailed += 1; firstWriteErr ??= r.error.message }
+      }
+    }
+    if (writeFailed > 0) {
+      log('error', 'caption_sweep_write_failed', { failed: writeFailed, of: updates.length, error: redact(firstWriteErr ?? '') })
+      if (writeFailed === updates.length) return
     }
     const t = tally(updates)
     log('info', 'caption_sweep', {

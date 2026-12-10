@@ -80,7 +80,11 @@ describe('the chain is actually connected', () => {
     // anything, while genuinely clobbering nothing. A guard that fires on
     // correct changes gets relaxed by whoever is in a hurry, which is how it
     // stops guarding the thing it was written for.
-    expect(WORKER).toMatch(/profile: \{ \.\.\.\(profile as Record<string, unknown>\),[^}]*\bpackaging\b/)
+    // Learning loops L3 (10 Dec): a monthly re-scan spreads `savedProfile`, which
+    // is the synthesis unless `keep_profile` keeps her existing one. Still a
+    // spread, still packaging beside it.
+    expect(WORKER).toMatch(/profile: \{ \.\.\.(?:\(profile as Record<string, unknown>\)|savedProfile),[^}]*\bpackaging\b/)
+    expect(WORKER).toMatch(/let savedProfile: Record<string, unknown> = profile as Record<string, unknown>/)
   })
 
   it('the edge reads it and puts it in the prompt', () => {

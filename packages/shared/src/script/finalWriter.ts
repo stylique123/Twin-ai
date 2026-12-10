@@ -1014,7 +1014,7 @@ export function answerSentence(text: string, key: unknown = ''): string {
 // ── 5. THE BEAT PLAN ───────────────────────────────────────────────────────
 export type PlanRole = 'lead' | 'answer' | 'support' | 'fact' | 'opinion' | 'product' | 'cta'
 export interface PlanBeat { n: number; role: PlanRole; source: string; ref: string; origin: string; text: string; /** The story this beat belongs to (lead or support), if any. */ story?: string | null; /** Always in the script (lead story and her answers); the rest fill the length. */ must: boolean; /** A list-shaped plan (the reference is a list): this beat's place in the list, from 1. */ item?: number; /** Added by the fill step (her own line that fits the request, to reach the length floor). */ filled?: boolean; /** Quality thread, 10 Dec: her line offered to the writer as a choice (same product scope); said only if it serves the thread, never restored, never counted in the plan's length. */ optional?: boolean }
-export interface BeatPlan { /** What the cutting rules left out, counted at the plan (nothing cuts after it). */ cuts?: { repeat: number; off_topic: number; wrong_product: number; rejected_answer: number; fragment?: number }; beats: PlanBeat[]; words: number; budget: { words: number; min: number; max: number }; lead: string | null; support: string | null; /** The product this script is about (its facts, its offer). */ product?: string | null; /** The request asks a question her material does not answer: the script says nothing about it. */ unanswered?: string | null; /** Owner, 8 Dec: the shape the reference read gave the plan (a list reference: a list-shaped plan). */ shape?: 'list' | 'story' | null; /** The promise the reference's hook makes (from the reference read), for the writer. */ hookPromise?: string | null; /** Owner, 10 Dec: "copy the pacing of X": the reference's own moves, in order (its shape, never its facts). */ pacing?: string[] | null; /** Owner, 10 Dec: the moment the request asks for ("almost quit", "launch") that nothing of hers tells. */ momentMissing?: string | null; /** The request's goal (sell, leads, educate, personal_brand, conversations…): its structure and ending. */ goal?: string | null; /** Quality thread, 10 Dec: the writer chose the order (hook first, the story in its own order): the finish keeps it. */ writerOrder?: boolean; /** Owner, 10 Dec: her audience in its own words (corpus, learning loops, Reddit), for the fact-free craft lines only. */ audience?: string[] }
+export interface BeatPlan { /** What the cutting rules left out, counted at the plan (nothing cuts after it). */ cuts?: { repeat: number; off_topic: number; wrong_product: number; rejected_answer: number; fragment?: number }; beats: PlanBeat[]; words: number; budget: { words: number; min: number; max: number }; lead: string | null; support: string | null; /** The product this script is about (its facts, its offer). */ product?: string | null; /** The request asks a question her material does not answer: the script says nothing about it. */ unanswered?: string | null; /** Owner, 8 Dec: the shape the reference read gave the plan (a list reference: a list-shaped plan). */ shape?: 'list' | 'story' | null; /** The promise the reference's hook makes (from the reference read), for the writer. */ hookPromise?: string | null; /** Owner, 10 Dec: "copy the pacing of X": the reference's own moves, in order (its shape, never its facts). */ pacing?: string[] | null; /** Owner, 10 Dec: the moment the request asks for ("almost quit", "launch") that nothing of hers tells. */ momentMissing?: string | null; /** The request's goal (sell, leads, educate, personal_brand, conversations…): its structure and ending. */ goal?: string | null; /** Quality thread, 10 Dec: the writer chose the order (hook first, the story in its own order): the finish keeps it. */ writerOrder?: boolean; /** Owner, 10 Dec: her audience in its own words (corpus, learning loops, Reddit), for the fact-free craft lines only. */ audience?: string[]; /** How the top videos in her niche are built (niche_playbooks, #1455): structure only, never words. */ playbook?: string[] }
 const SENT = /(?<=[.!?])\s+/
 const wc = (t: string) => String(t ?? '').replace(/\bhttps?:\/\/\S+/g, ' ').split(/\s+/).filter(Boolean).length
 /** Her sentences as beats: a fragment under four words joins the sentence before it. */
@@ -1347,9 +1347,10 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
  * order, 7.6 when the writer chose from her material). Optional beats are checked like any planned line, never restored, never
  * counted in the plan's length (the ask-or-write decision is unchanged), and never another story's answers.
  */
-export function widenPlan(plan: BeatPlan, items: readonly WriterItem[], opts: { note?: string; products?: ReadonlyArray<{ id: string; name: string }>; recentLines?: readonly string[]; max?: number; audience?: readonly string[] } = {}): BeatPlan {
+export function widenPlan(plan: BeatPlan, items: readonly WriterItem[], opts: { note?: string; products?: ReadonlyArray<{ id: string; name: string }>; recentLines?: readonly string[]; max?: number; audience?: readonly string[]; playbook?: readonly string[] } = {}): BeatPlan {
   if (!plan.beats.length) return plan
   if (opts.audience?.length) plan = { ...plan, audience: [...opts.audience] }
+  if (opts.playbook?.length) plan = { ...plan, playbook: [...opts.playbook] }
   // ONE THREAD (offline real6: "drifts into an unrelated routine", "abandons the story to list setups"): only the lead story and
   // her answers must be said; her other planned lines become choices the writer takes only when they serve the same point.
   plan = { ...plan, writerOrder: true, beats: plan.beats.map((b) => (b.role === 'support' || b.role === 'opinion' || b.role === 'fact') && plan.beats.some((x) => x.role === 'lead') ? { ...b, optional: true, must: false } : b) }
@@ -1427,6 +1428,26 @@ export function audienceTopic(plan: BeatPlan): string[] {
 }
 
 /**
+ * THE NICHE PLAYBOOK, AS THE WRITER IS TOLD IT (owner, 10 Dec: the craft lines draw on the corpus). The playbook (#1455) counts
+ * how her niche's top talking-head videos, for this goal, hook, open, place the story and close. It is structure only: it shapes
+ * the fact-free hook frame and ending, and never supplies a word or a fact.
+ */
+export interface WriterPlaybook { key?: string; videos?: number; playbook?: { hook?: { moves?: Array<{ id: string; share: number }>; median_sec?: number | null }; opening?: Array<{ id: string; share: number }>; close?: Array<{ id: string; share: number }>; story?: { share?: number; median_at_pct?: number | null }; cta?: { share?: number; types?: Array<{ id: string; share: number }> } } | null }
+const PB_WORDS: Record<string, string> = { bold_claim: 'a bold claim', question: 'a question to the viewer', story_cold_open: 'dropping straight into the story', result_first: 'the result first', problem_first: 'the viewer\'s problem first', list_promise: 'a list promise', direct_callout: 'calling out who it is for', punchline: 'a punchline', loop_back: 'looping back to the hook', question_to_viewer: 'a question to the viewer', summary: 'a one-line summary', cliffhanger: 'a cliffhanger', cta: 'the call to action', follow: 'follow', comment: 'comment', link_or_dm: 'link or DM', buy: 'buy', save_or_share: 'save or share', watch_next: 'watch next' }
+export function playbookLines(p: WriterPlaybook | null | undefined): string[] {
+  const pb = p?.playbook
+  if (!pb || !(Number(p?.videos) >= 10)) return []
+  const top = (xs: Array<{ id: string; share: number }> | undefined) => (xs ?? []).filter((x) => x.id !== 'other' && x.id !== 'abrupt' && x.id !== 'none' && Number(x.share) >= 0.1).slice(0, 2).map((x) => `${PB_WORDS[x.id] ?? x.id.replace(/_/g, ' ')} (${Math.round(Number(x.share) * 100)}%)`)
+  const out: string[] = []
+  const open = top(pb.opening), hook = top(pb.hook?.moves), close = top(pb.close)
+  if (open.length) out.push(`They open with ${open.join(' or ')}.`)
+  if (hook.length) out.push(`Their hook move: ${hook.join(' or ')}.`)
+  if (typeof pb.story?.share === 'number' && pb.story.share >= 0.3 && typeof pb.story.median_at_pct === 'number') out.push(`${Math.round(pb.story.share * 100)}% tell a story, starting about ${Math.round(pb.story.median_at_pct * 100)}% of the way in.`)
+  if (close.length) out.push(`They close with ${close.join(' or ')}.`)
+  return out.length ? [`(from ${Number(p!.videos)} top videos)`, ...out] : []
+}
+
+/**
  * THE WIDENED PLAN, AS THE WRITER IS TOLD IT (quality thread, 10 Dec; offline: the writer's own draft 6.1 → 6.9 on the
  * blind grader with these instructions). Her lead story and answers are the thread; her other lines are choices; every
  * fact is hers and is checked line by line after; fact-free craft lines make it a video.
@@ -1446,6 +1467,7 @@ export function renderWidePlan(plan: BeatPlan): string {
     ...(plan.shape === 'list' ? ['FORMAT (from the reference): a list. Her items marked "item k" are said in that order, each as its own line.'] : []),
     ...(plan.hookPromise ? [`THE REFERENCE'S HOOK PROMISE: ${plan.hookPromise}. Line 1 keeps that promise with her own words.`] : []),
     ...(plan.audience?.length ? ['HER AUDIENCE, IN THEIR OWN WORDS (outside research: her niche\'s top videos, its Reddit, her past results; never her experience, never a fact about her or her product; never quote it as a fact):', ...plan.audience.map((t) => `- ${t}`), '(Lines with [brackets] are hook shapes that work in her niche: a shape only, filled with her own facts.)'] : []),
+    ...(plan.playbook?.length && !plan.pacing?.length ? ['HOW THE TOP VIDEOS IN HER NICHE ARE BUILT (structure only: never their words, never a fact): ' + plan.playbook.join(' ') + ' When her material allows, your hook and your ending follow the most common move here, told with her own facts or as a fact-free craft line.'] : []),
     ...(plan.pacing?.length ? [`PACING (the request asks to copy the reference's pacing): the reference moves like this, in order: ${plan.pacing.map((x, k) => `${k + 1}) ${x}`).join(' ')}. Follow its order of moves and its sentence length with her material only; never say anything the reference says.`] : []),
     'HOW TO WRITE IT:',
     '- THE ONE HARD RULE: never invent a fact. Every event, number, time, name, place, person, result, feeling, claim about her, her customers or her product comes from ONE item above, with the same meaning, numbers exact. Never merge two different events. Never turn her story into a promise to the viewer.',
