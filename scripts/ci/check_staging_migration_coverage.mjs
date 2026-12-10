@@ -72,6 +72,8 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0314_a_saved_take_means_she_filmed_it':
+    'Learning loop W2: AFTER triggers on generations (take/source/approved output/accepted final) and edit_projects mark the unanswered generation_outcomes row filmed, plus a one-time backfill. The editor matrix never reads was_filmed; checked on staging by hand in its own slot. NOT yet applied (file only, owner applies by hand).',
   '0308_drop_tmp_visual_baseline_pro':
     'Drops the one-off scratch table tmp_visual_baseline_pro, which nothing reads or writes; the editor matrix never touches it. NOT yet applied (file only, owner applies by hand).',
   '0307_a_running_scan_is_not_stuck':
