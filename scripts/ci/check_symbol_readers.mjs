@@ -203,7 +203,9 @@ export const REGISTRY = {
       + 'brand_voices. DELETE this entry then.',
   },
   'corpus/nicheVocabulary.ts': {
-    symbols: ['MIN_CREATORS_FOR_TERM', 'MAX_NICHES_FOR_TERM', 'nicheVocabulary'],
+    // 2026-12-10: `nicheVocabulary` left this list when the worker began
+    // importing the generated copy of this module to precompute the cache.
+    symbols: ['MIN_CREATORS_FOR_TERM', 'MAX_NICHES_FOR_TERM'],
     why: 'Build item 2, the niche term list — "every physio says load tolerance". '
       + 'Two gates, BOTH measured on the real corpus before being written: '
       + 'creator spread >= 10 (frequency cannot tell a term from a name — vogue '

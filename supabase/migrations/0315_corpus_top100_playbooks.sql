@@ -178,8 +178,8 @@ comment on table public.niche_playbooks is
 
 -- ── 5. PER-PRODUCT RESEARCH (weekly, sourced) ───────────────────────────────
 create table if not exists public.product_research (
+  -- No owner column: a row belongs to its product and goes when the product does.
   product_entity_id uuid primary key references public.product_entities(id) on delete cascade,
-  owner_id uuid,
   items jsonb not null default '[]'::jsonb,
   sources jsonb not null default '[]'::jsonb,
   model text,

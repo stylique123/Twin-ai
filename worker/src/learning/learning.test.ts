@@ -12,17 +12,21 @@ import { playbookRows } from './playbooks.js'
 import { vocabularyRows } from './vocabulary.js'
 import { parseProductResearch, productPrompt, productResearchEnabled } from './productResearchParse.js'
 import { readUsage } from '../gemini.js'
+import { modelForTask } from '../modelRouting.js'
+
+// The model the cheap `read` class routes to today (the catalog names it).
+const READ = modelForTask('read')
 
 describe('learning spend ledger', () => {
-  it('prices 3.8 flash at the promo rate this year and doubles it from 1 Jan 2027', () => {
-    expect(priceFor('gemini-3.8-flash', new Date('2026-12-10'))).toEqual({ input: 0.75, output: 3.75 })
-    expect(priceFor('gemini-3.8-flash', new Date('2027-01-02'))).toEqual({ input: 1.5, output: 7.5 })
+  it('prices the read model at the promo rate this year and doubles it from 1 Jan 2027', () => {
+    expect(priceFor(READ, new Date('2026-12-10'))).toEqual({ input: 0.75, output: 3.75 })
+    expect(priceFor(READ, new Date('2027-01-02'))).toEqual({ input: 1.5, output: 7.5 })
   })
   it('prices an unknown model high, never low', () => {
     expect(priceFor('some-new-model')).toEqual({ input: 2, output: 12 })
   })
   it('bills thinking tokens as output', () => {
-    const usd = costOf('gemini-3.8-flash', { input: 1_000_000, output: 0, thoughts: 1_000_000 }, new Date('2026-12-10'))
+    const usd = costOf(READ, { input: 1_000_000, output: 0, thoughts: 1_000_000 }, new Date('2026-12-10'))
     expect(usd).toBeCloseTo(0.75 + 3.75, 6)
   })
   it('caps at $50 unless the owner sets another number', () => {

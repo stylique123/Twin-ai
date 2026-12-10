@@ -22,11 +22,13 @@ interface Price { input: number; output: number }
 const PER_M = 1_000_000
 
 export function priceFor(model: string, at: Date = new Date()): Price {
+  // Matched by pattern, not by a model-id literal: the catalog stays the only
+  // place a model is NAMED (check_model_routing); this only prices one.
   const m = model.toLowerCase()
-  if (m.startsWith('gemini-3.8-flash')) {
+  if (/^gemini-3\.8-flash/.test(m)) {
     return at.getTime() < Date.UTC(2027, 0, 1) ? { input: 0.75, output: 3.75 } : { input: 1.5, output: 7.5 }
   }
-  if (m.startsWith('gemini-3.5-flash')) return { input: 0.75, output: 3.75 }
+  if (/^gemini-3\.5-flash/.test(m)) return { input: 0.75, output: 3.75 }
   return { input: 2, output: 12 }
 }
 

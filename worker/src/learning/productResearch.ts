@@ -42,7 +42,7 @@ export async function runProductResearch(log: Log): Promise<void> {
     await recordSpend('product_research', model, usage, due.product_entity_id, { searches: 1 }).catch(() => 0)
     const items = ans.sources.length > 0 ? parseProductResearch(ans.text) : []
     await db.from('product_research').upsert({
-      product_entity_id: due.product_entity_id, owner_id: due.owner_id, items,
+      product_entity_id: due.product_entity_id, items,
       sources: ans.sources.slice(0, 12).map((s) => ({ title: s.title ?? null, url: s.uri ?? null })),
       model, researched_at: new Date().toISOString(),
     }, { onConflict: 'product_entity_id' })
