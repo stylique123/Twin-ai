@@ -46,6 +46,8 @@ const SOURCES = [
   ['packages/shared/src/script/beatPrompt.ts', 'supabase/functions/_shared/beatPrompt.ts'],
   ['packages/shared/src/script/emphasis.ts', 'supabase/functions/_shared/emphasis.ts'],
   ['packages/shared/src/script/beatAsk.ts', 'supabase/functions/_shared/beatAsk.ts'],
+  ['packages/shared/src/script/questionSharpen.ts', 'supabase/functions/_shared/questionSharpen.ts'],
+  ['packages/shared/src/script/scanQuestions.ts', 'supabase/functions/_shared/scanQuestions.ts'],
   ['packages/shared/src/script/shotLabel.ts', 'supabase/functions/_shared/shotLabel.ts'],
   // ⚠️ THE PHYSICAL-DIRECTION TAXONOMY, GENERATED FOR THE REASON THE HOOK
   // CONTRACT IS. This table decides whether a creator is told to hold her own

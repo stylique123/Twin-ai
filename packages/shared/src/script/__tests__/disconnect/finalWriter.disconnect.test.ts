@@ -79,6 +79,8 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'const fwStep = finalNow() ? flowStepOf(body as { flow_step?: unknown; angle?: unknown }) : null',
       "if (finalNow() && fwStep === 'directions') {",
       "if (finalNow() && fwStep === 'questions' && d.action === 'write') {",
+      // Ask thread (10 Dec night): the picked questions are worded from her own material.
+      "    if (finalNow() && d.action === 'ask' && d.questions.length && apiKey) {",
       "...(finalNow() && fwStep === 'questions' ? { flow_step: 'questions', ...v1GoalOut } : {}) }",
       "finalNow() && fwStep === 'questions' ? 200 : 409)",
       "if (finalNow() && fwAsk) console.log(JSON.stringify({ event: 'final_after_check_ask',",
