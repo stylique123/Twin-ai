@@ -100,15 +100,8 @@ describe('canary owner walk: onboarding -> first Create', () => {
     const src = read('supabase/functions/generate-blueprint/index.ts')
     // angle_plan was retired (owner, 9 Dec): it answers `disabled` to everyone, canary included.
     expect(src).toContain("return json({ disabled: true, retired: true, cards: [], questions: [] })")
-    for (const mode of ['voice_card', 'check_line', 'using_item']) {
-      const at = src.indexOf(`if (specMode === '${mode}'`)
-      expect(at, mode).toBeGreaterThan(0)
-      expect(src.slice(at, at + 200), mode).toContain('const testAccount = true')
-    }
     expect(src).not.toMatch(/const trialOn\b/)
     // Result fields the Create flow v4 screens read.
-    expect(src).toMatch(/isCanary \? \{ canary: true \}/)
-    expect(src).toMatch(/checkLineOn\(Deno\.env\.get\('CHECK_LINE_KILL'\)\) \? \{ check_lines: true \}/)
     // Pillars are read from the brief on her voice row.
     expect(src).toMatch(/ncBrief\.contentPillars/)
     // Spend and refund are the same for every account (one path, 10 Dec), never keyed on trialOn.

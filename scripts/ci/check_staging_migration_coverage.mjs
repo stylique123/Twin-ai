@@ -72,6 +72,16 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0315_corpus_top100_playbooks':
+    'Learning loop (owner 10 Dec): learning_spend ledger, corpus_deep_reads, niche_playbooks, product_research and their service-role ranking functions. Read gallery_items/brand_voices/product_entities, which staging does not have (gallery_items is guarded off in staging); the editor matrix never touches them. NOT yet applied (file only, owner applies by hand).',
+  '0313_learning_loops_weekly':
+    'Learning loops L6: one read-only report function over corpus_reads, scraped_posts, generations, generation_outcomes and niche_reddit. The editor matrix never calls it or reads those tables; NOT yet applied (file only, owner applies by hand).',
+  '0312_niche_reddit_active_weekly':
+    'Learning loops L5: niche_reddit_due() picks the next active niche for the worker Reddit refresh (brain sweep, off unless NICHE_REDDIT_ENABLED). Function only; the editor matrix never runs the brain sweep; NOT yet applied (file only, owner applies by hand).',
+  '0311_account_rescan_due':
+    'Learning loops L3: account_rescan_due() picks real voices due a monthly scrape_dna re-read. Function only; the editor matrix never runs the brain sweep or DNA scans; NOT yet applied (file only, owner applies by hand).',
+  '0310_corpus_views_saved_and_scored':
+    'Learning loops L1: backfills corpus_reads.views and adds views_vs_normal + corpus_score_views(). Staging does not hold the niche-brain corpus (0227 is excluded) and the editor matrix never reads it; NOT yet applied (file only, owner applies by hand).',
   '0314_a_saved_take_means_she_filmed_it':
     'Learning loop W2: AFTER triggers on generations (take/source/approved output/accepted final) and edit_projects mark the unanswered generation_outcomes row filmed, plus a one-time backfill. The editor matrix never reads was_filmed; checked on staging by hand in its own slot. NOT yet applied (file only, owner applies by hand).',
   '0309_calendar_and_results':

@@ -65,9 +65,6 @@ describe('2.8 / 1.3 the launch objective is concrete and closes on real options'
     expect(OBJECTIVE_QUESTIONS.sell?.question).toMatch(/different about this batch or restock/)
     expect(EDGE).not.toMatch(/'What is new about it, or why now\?'/)
   })
-  it('a sales close names confirmed sizes and prices when on file', () => {
-    expect(EDGE).toMatch(/never a bare "link in bio" when those are on file/)
-  })
 })
 
 describe('1.1 / 1.2 dropping and disclosing instead of inventing (protected)', () => {

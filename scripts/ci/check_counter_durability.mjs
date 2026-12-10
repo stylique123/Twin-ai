@@ -56,6 +56,7 @@ const REPO = join(fileURLToPath(import.meta.url), '..', '..', '..')
 const EVENTS = {
   ai_usage_ledger_write_failed: { kind: 'incident', why: 'A script request\'s model usage could not be written to ai_usage_ledger (fail-open: the script still ships). Per occurrence, because unrecorded spend makes the cost report lie.' },
   apify_record_failed: { kind: 'incident', why: 'A creator Apify read could not be written to apify_spend_ledger (v6.4: record-only, the read still runs). Per occurrence, because unrecorded spend makes the cost report lie.' },
+  scan_failed: { kind: 'incident', why: 'A creator account scan (scrape_dna) failed, with its class (e.g. a Gemini quota 429). Per occurrence: on 26 Oct four real scans died on quota and nothing said so. The job result keeps ok:false and failure_class; account_rescan_due retries quota failures after 24 h.' },
   apify_spend_anomaly: { kind: 'incident', why: 'Today\'s Apify spend passed 3x the trailing 7-day daily average (plan v6.4 §30 alert). The ledger rows themselves are the durable record; this is the ops alert.' },
   // ── COUNTERS WITH A HOME ────────────────────────────────────────────────
   substance_route_shadow: {
@@ -83,14 +84,7 @@ const EVENTS = {
   // legacy key" means the migration is unfinished; "found no credential at
   // all" means the function cannot work. Pooling them would hide an outage
   // inside a migration signal.
-  switch_state: {
-    kind: 'counter_ephemeral',
-    why: 'Per edge isolate boot: the effective on/off value of each writer switch (never secret text), read once from the function logs to lock each switch to its production value before it is removed.',
-  },
-  knowledge_off_purpose: {
-    kind: 'counter_ephemeral',
-    why: 'Per generation: facts held back because their purpose label does not serve this objective. Recomputable from creator_knowledge.serves and the generation goal.',
-  },
+
   objective_has_no_fitting_fact: {
     kind: 'counter_ephemeral',
     why: 'Per generation: no stored fact served the objective and she gave too few words, so one question was asked instead of writing. Visible as the READINESS_INCOMPLETE refusal.',
@@ -303,6 +297,42 @@ const EVENTS = {
     why: 'How many notes brain_learn() re-credited. The credit itself is durable on '
       + '`brain_notes` (used/filmed/posted/outcome_views) and recomputed from '
       + '`brain_note_uses`, so the count is derivable.',
+  },
+  learning_cap_reached: {
+    kind: 'counter_ephemeral',
+    why: 'Logged once when the learning spend cap stops the corpus deep read. Durable as the '
+      + 'sum of `learning_spend.usd` (learning_spend_total()) against LEARNING_SPEND_CAP_USD.',
+  },
+  corpus_deep_read: {
+    kind: 'counter_ephemeral',
+    why: 'Outcomes of one deep-read tick. Durable per video in `corpus_deep_reads` (status, '
+      + 'read_at, cost_usd), so progress and spend are a query.',
+  },
+  niche_playbooks: {
+    kind: 'counter_ephemeral',
+    why: 'How many playbooks one refresh wrote. Durable in `niche_playbooks` (videos, computed_at).',
+  },
+  post_views_linked: {
+    kind: 'counter_ephemeral',
+    why: 'Posts whose views the re-scan carried back. Durable on `posts.views` and '
+      + '`generation_outcomes.views_24h/views_7d`.',
+  },
+  niche_vocabulary: {
+    kind: 'counter_ephemeral',
+    why: 'One vocabulary refresh. Durable in `niche_vocabulary` (terms, creators_in_bucket, computed_at).',
+  },
+  product_research: {
+    kind: 'counter_ephemeral',
+    why: 'One product researched. Durable in `product_research` (items, sources, researched_at) '
+      + 'and `learning_spend` (one row per search).',
+  },
+  corpus_score_views: {
+    kind: 'counter_ephemeral',
+    why: 'Learning loops L1: how many corpus_reads rows corpus_score_views() re-scored. The score is durable on corpus_reads (views, account_median_views, account_videos, views_vs_normal), so every count is a query.',
+  },
+  account_rescan: {
+    kind: 'counter_ephemeral',
+    why: 'Learning loops L3: re-scans queued this cycle (monthly / quota_retry counts only). Durable as the scrape_dna jobs rows themselves (payload.reason, keep_profile), so every count is a query.',
   },
   moments: {
     kind: 'counter_ephemeral',
@@ -848,7 +878,6 @@ const EVENTS = {
   one_story: { kind: 'counter_ephemeral', why: 'Per script (trial): story-kind rows beyond one, or resting, kept from the writer. The supplied ids are durable in creator_knowledge_uses.' },
   novel_detail_removed: { kind: 'counter_ephemeral', why: 'Per script (trial): sentences with a specific absent from her material removed. Visible in the stored script; the batch reviewer logs novel_details.' },
   empty_product_answer_fills_no_slot: { kind: 'counter_ephemeral', why: 'Per request: her answer about an empty product named no slot, so the question is asked again. Durable as the readiness question shown.' },
-  knowledge_off_ask: { kind: 'counter_ephemeral', why: 'Per script (trial): scanned rows sharing no distinctive word with the product or ask, held back. Rows stay in creator_knowledge.' },
   asked_story_restored: { kind: 'counter_ephemeral', why: 'Per script (trial + STORY_FIRST): the story her note names was put back after the purpose/ask filters held it. Id only; story_used on the blueprint is the durable record.' },
   spoken_placeholder_blocked: { kind: 'counter_ephemeral', why: 'Per script (trial): bracket spans removed from spoken lines by the final check. The count lands durably in blueprint.placeholder_block.' },
   writer_attempt_skipped_deadline: { kind: 'counter_ephemeral', why: 'Per request (trial + WRITER_DEADLINE): a writer attempt not started because too little wall-clock was left. The attempt ladder rows (script_attempts) record the outcome durably.' },
@@ -861,8 +890,6 @@ const EVENTS = {
   mn_answer: { kind: 'counter_ephemeral', why: 'Plan v5.1 M (trial): answer/skip per angle question; durable in question_asks.outcome (option_id mn).' },
   spec_question_rejected: { kind: 'counter_ephemeral', why: 'A generated question failed validation and was not shown.' },
   spec_question_skipped: { kind: 'counter_ephemeral', why: 'The wording call failed or was slow; no question shown.' },
-  niche_pack_flags: { kind: 'counter_ephemeral', why: 'Report-only count and reasons of niche-pack banned claims in the shipped script (NICHE_PACKS, default off); the beat indexes ride on the blueprint, the log line is not stored.' },
-  writer_guidance: { kind: 'counter_ephemeral', why: 'Whether the flagged creator-type and niche-pack blocks reached the writer prompt (W12.2, both default off); a log line, not a table.' },
   recently_said: { kind: 'counter_ephemeral', why: 'How many lines her last scripts repeat; the lines go to the writer, not a table.' },
   her_cta_picked: { kind: 'counter_ephemeral', why: 'Which of her CTAs (by job) a video got; the CTA itself ships in the script.' },
   board_traced: { kind: 'counter_ephemeral', why: 'How many lines of one script trace to audience, niche or world material; durable on generations.blueprint.board_trace.' },
@@ -896,7 +923,6 @@ const EVENTS = {
   writer_degraded: { kind: 'counter', stored: 'generations.blueprint', why: 'Trial + async polish (panel-current-9): no writer result by the 125 s end, so a degraded blueprint (Plan B or the general version) shipped instead of a 500. One ops_events row per request; blueprint.degraded marks the script.' },
   spoken_dedup_held: { kind: 'counter_ephemeral', why: 'Trial (panel-current-9): the spoken de-dup was undone because it would take the script under the spoken floor. Marked durably as blueprint.spoken_dedup.held_for_floor.' },
   story_dedup_held: { kind: 'counter_ephemeral', why: 'Trial (panel-current-9): the story de-dup was undone because it would take the script under the spoken floor; the script keeps its lines.' },
-  floor_refill: { kind: 'counter_ephemeral', why: 'Trial (panel-current-9): her own items added to reach the spoken floor instead of SCRIPT_EMPTIED_BY_CHECKS. The count lands durably in blueprint.floor_refill.' },
   story_dedup: { kind: 'counter_ephemeral', why: 'Trial only (plan v5.3 section 19): paraphrases of a story item the script also tells verbatim, removed. The count lands durably in blueprint.story_dedup.' },
   spine_complete: { kind: 'counter', stored: 'generations.blueprint', why: 'Trial, test accounts, DEFAULT OFF (SPINE_COMPLETE=on; craft rubric v1 C). Counts only; stored as blueprint.spine_complete {problem_added, ctas_removed, cta_moved, cta_appended}.' },
   spine_problem_answer_stored: { kind: 'incident', why: 'Trial, test accounts, DEFAULT OFF (SPINE_COMPLETE=on). Per generation that carried her answer to the missing_problem question: whether it was stored as her fact (source asked, source_ref asked:spine:problem). A failed store means the question comes back next time; this video still uses her words.' },
@@ -917,6 +943,8 @@ const EVENTS = {
   final_writer_plan: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): whether a lead and a supporting story were chosen, how many other stories were shown as context, and where the request is in the flow. Counts only; the blueprint carries the per-line record.' },
   final_writer_check: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): the single check on the edge and in the worker; counts of lines cut, replaced by her own words, restored and added to length. The per-line table is on the blueprint.' },
   final_answer_not_saved: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): a non-answer to a question (the skip text, "just write it") was not saved as hers. Reason only, no text. Read from the edge logs during a proof run.' },
+  questions_sharpened: { kind: 'counter_ephemeral', why: 'Ask thread (owner, 10 Dec): per questions step, how many picked questions were re-worded from her material vs kept, refusal reasons, ms and whether a playbook/pains were present. No text. The durable record of what was asked is question_asks.wording (the sharpened sentence is what is recorded there). Read from the edge logs for the prod check.' },
+  scan_questions: { kind: 'counter_ephemeral', why: 'Ask thread (owner, 10 Dec): onboarding post-scan questions built from her posts: rows read, anchors, rewritten, shown, ms. No text. What she answers is durable in creator_knowledge (source asked, source_ref asked:scan_*) and creator_questions_put.' },
   final_flow_step: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (owner, 9 Dec): the free questions or directions step of the questions → directions → write flow, with counts only (questions, cards, ready cards). Nothing is written or spent on these steps. Read from the edge logs during a proof run.' },
   final_stop: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): every stop without a script, with its reason, the planned words and the kinds of material to add. Counts and kinds only; the reply to the client carries the same reason. Read from the edge logs during a proof run.' },
   final_cleanup_last: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (owner, 10 Dec rule 4): the repeat and story clean-up that runs after the final check, with no refill after it; counts of sentences and retold events cut. The blueprint carries final_cleanup.' },
@@ -946,19 +974,9 @@ const EVENTS = {
   panel_final_pass_failed: { kind: 'counter', stored: 'generations.blueprint', why: 'The panel final pass threw in the worker; the script stands and blueprint.panel_final_pass = {error: true}. Error name only.' },
   quality_controller_failed: { kind: 'counter', stored: 'generations.blueprint', why: 'The QC threw; the script stands and blueprint.qc_report = {error: true}. Error name only.' },
   polish_reorder: { kind: 'counter', stored: 'generations.blueprint', why: 'Trial, test accounts, DEFAULT OFF (POLISH_REORDER=on; craft rubric v1 F). Counts only; stored as blueprint.polish_reorder {moved_specific, cta_last, trimmed, applied, reason}.' },
-  plan_b_assembled: { kind: 'counter', stored: 'generations.blueprint', why: 'Trial only (owner decision 5, Plan B): the code-assembled, line-sourced body. Counts only; stored as blueprint.plan_b {lines, sourced, polished, fell_back}.' },
-  plan_b_skipped: { kind: 'counter_ephemeral', why: 'Trial only (owner decision 5, Plan B): Plan B was on but no story or fact was on file, so the writer path stayed. Reason only.' },
   spoken_dedup: { kind: 'counter_ephemeral', why: 'Trial only (panel-current-7): spoken sentences removed as repeats of the hook or a near line. The count lands durably in blueprint.spoken_dedup.' },
-  word_budget_enforced: { kind: 'counter_ephemeral', why: 'Trial only (panel-current-3): the duration-profile word budget check + repair (trimmed / lengthened from ledger items / short_no_material); stored on blueprint.word_budget (ids and counts only).' },
   questions_capped: { kind: 'counter_ephemeral', why: 'Trial only (panel-current-3): question lines over the cap rephrased or dropped; stored on blueprint.question_cap (counts only).' },
   writer_guards: { kind: 'counter_ephemeral', why: 'Trial only (panel-current-5): sentences and hook options dropped by the deterministic writer guards; stored on blueprint.writer_guards (rule ids and counts only).' },
-  script_template_retry_fallback: { kind: 'counter_ephemeral', why: 'Trial only: the writer retry ran without the template block (attempt 0 timed out or failed with it), so template checks were skipped; stored on blueprint.template.fallback (ids only).' },
-  script_template_applied: { kind: 'counter_ephemeral', why: 'Trial only (quality sprint stage 2): which script template a script was held to, how many slots were asked, whether the promised count was paid, bridges n/m and hook-shape matches; stored on blueprint.template (ids only).' },
-  plan_adherence: { kind: 'counter_ephemeral', why: 'Trial only (planner spine, Phase 4.1): beats in the plan, spine item count, dropped items, planner questions, and how many script beats cite a planned item / are a transition or CTA / cite nothing; stored on blueprint.plan (ids and counts only).' },
-  hook_engine: { kind: 'counter_ephemeral', why: 'Trial only (A5 hook engine): eligible shapes, candidates requested/received/passed/failed, and the picked shape ids and scores; no hook text. Stored on blueprint.hook_candidates and blueprint.hook_pick.' },
-  spine_fill: { kind: 'counter_ephemeral', why: 'Trial only (Twin plan v5.1 item H): which spine beats were filled verbatim from an item, and CTA counts before/after the one-CTA rule; roles and counts only, no text. Stored on blueprint.plan.spine_fill.' },
-  spine_beats: { kind: 'counter_ephemeral', why: 'Trial only (A6 spine contract): spine beat roles, whether the objection move was used, whether creator truth had material, and per-beat met flags; no text. Stored on blueprint.plan.spine_beats.' },
-  title_promise: { kind: 'counter_ephemeral', why: 'Trial only (A6): whether the first title carries the picked hook promise, the action (kept/rewritten/flagged) and reason ids; no text. Stored on blueprint.title_promise_match.' },
   hook_family_audit: { kind: 'counter_ephemeral', why: 'Which creator family a script was written for and how many distinct hook moves its hook set used (owner brief 2026-10-01); stored on blueprint.hook_audit.' },
   published_text_ruled: { kind: 'counter_ephemeral', why: 'Sentences in captions, titles, thumbnail text, visual hook or shot notes that were private, excluded, named an unpicked product or asked for a follow were removed (audit 2026-10-01 S2).' },
   script_rule_removed: { kind: 'counter_ephemeral', why: 'Sentences naming an unpicked product/brand or asking for a follow she did not choose were removed (audit 2026-09-30); recorded on the blueprint as guardrail_report.' },
