@@ -114,6 +114,35 @@ jobs:
       - name: Build web
         run: npm run web:build
 
+  # THE CREATE FLOW AT PHONE SIZE (owner, 10 Dec: "phone-first, 360px+").
+  # Builds the real Create screens with fixed fictional answers in place of the
+  # account and the server (apps/web/phone-check), opens them at 360x740 and
+  # walks Start, Goal, Questions, Directions: nothing may scroll sideways and
+  # every button must be thumb-size. Screenshots are fictional data only.
+  phone-create:
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - name: Install Playwright (Chromium)
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Build the phone harness
+        working-directory: apps/web
+        run: npx vite build --config phone-check/vite.config.ts
+      - name: Create flow at 360px
+        run: node scripts/e2e/phone-create.spec.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: phone-create-screens
+          path: phone-check-shots/
+          retention-days: 7
+
   worker:
     runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
     steps:
@@ -346,6 +375,28 @@ jobs:
   # use new names, not resurrect these. NOTE: the generic word "timeline" is NOT
   # forbidden — the recording Scene Timeline and future internal planning code use
   # it legitimately; behavior is reviewed separately.
+  # The repository is public, so a key that lands in ANY commit of a PR branch is
+  # leaked, even if a later commit removes it. This scans every commit in the PR
+  # and every tracked file. Findings print file:line and rule, never the value.
+  secret-scan:
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: No live credentials in the tree or in this PR's commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          node scripts/ci/check_no_secrets.mjs --selftest
+          node scripts/ci/check_no_secrets.mjs
+          if [ -n "$BASE" ] && [ -n "$HEAD" ]; then
+            node scripts/ci/check_no_secrets.mjs --commits "$BASE..$HEAD"
+          fi
+
   no-legacy-editor:
     runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
     steps:
@@ -1105,6 +1156,12 @@ jobs:
       # a database as in sync precisely about the file nobody checked.
       - name: migration-presence (parser selftest against the real migrations tree)
         run: node scripts/db-tests/migration-presence/probe.mjs --selftest
+      # deploy-drift (.github/workflows/deploy-drift.yml) compares production with
+      # main hourly. Its judging logic is offline; this keeps it honest on PRs.
+      - name: deploy-drift (offline selftest of the live-vs-main judge)
+        run: node scripts/ops/deploy_drift.mjs --selftest
+      - name: apply-prod-migrations (offline selftest of plan, dry-run and apply SQL)
+        run: node scripts/ops/apply_migrations.mjs --selftest
 
   # Phase-7 Gate 0 MANDATORY real-token evidence: run the provider countTokens on
   # the EXACT maximum-legal Director envelope and FAIL CLOSED if GEMINI_API_KEY is

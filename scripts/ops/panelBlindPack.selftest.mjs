@@ -118,3 +118,16 @@ console.log('panelBlindPack selftest: ok')
   assert.match(pk.blind, /2\. \[BACK\] Flip to the back camera/)
 }
 console.log('product shot score selftest ok')
+
+// FULL FLOW (owner, 10 Dec): questions and answers go in qa.md under the same blind id, never in blind.md.
+{
+  const qa = [{ question: 'What happened that day?', field: 'f', answer: 'The kiln cracked.', skipped: false, used_in_script: true }]
+  const pk = buildBlindPack([row(1, { scenario: { ...row(1).scenario, qa } }), row(2, { status: 409, code: 'NEEDS_STORY', script_text: null, scenario: { ...row(2).scenario, qa } })], {}, () => null, rand)
+  assert.doesNotMatch(pk.blind, /What happened that day/)
+  const id = pk.blind.match(/## (S-[0-9A-F]+)/)[1]
+  assert.match(pk.qa, new RegExp(`## ${id}`))
+  assert.match(pk.qa, /\(not written\) clay-kiln · asked/)
+  assert.match(pk.qa, /A: The kiln cracked\.\n   In the script: yes/)
+  assert.deepEqual(pk.report.qa, { rows_with_questions: 2, rows_1_to_3: 2, questions: 2, answered: 2, skipped: 0, used_in_script: 2 })
+}
+console.log('panelBlindPack qa selftest ok')

@@ -180,7 +180,8 @@ describe('5. a creator with no material is asked before a short script', () => {
   it('only the skip path asks nothing, and the harness can keep a request off it', () => {
     expect(SKIPPED.find((x) => x.n === 30)!.res.asked.every((q) => !q.answered)).toBe(true)
     expect(HARNESS).toContain("export const panelSkipPath = (n, filter = {}) => n % 5 === 4 && filter.noSkip !== 'all' && !(Array.isArray(filter.noSkip) && filter.noSkip.includes(n + 1))")
-    expect(HARNESS).toContain('const skipPath = panelSkipPath(sc.request_n ?? sc.n, filter)')
+    // FULL FLOW (owner, 10 Dec): the skip path is off in the default full-flow run; `panel-old-flow` brings it back.
+    expect(HARNESS).toContain('const skipPath = !fullFlow && panelSkipPath(sc.request_n ?? sc.n, filter)')
   })
 })
 
