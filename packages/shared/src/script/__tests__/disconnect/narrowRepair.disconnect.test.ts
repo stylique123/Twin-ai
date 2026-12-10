@@ -39,7 +39,6 @@ describe('narrow repair / story de-dup gate flags', () => {
     expect(gateExtras({})).toMatchObject({ narrow_repair: true, story_dedup: true })
     expect(gateExtras({ NARROW_REPAIR: 'false' }).narrow_repair).toBeUndefined()
     expect(gateExtras({ STORY_DEDUP: 'false' }).story_dedup).toBeUndefined()
-    expect(gateExtras({}, false)).toEqual({})
   })
 })
 
@@ -59,7 +58,7 @@ describe('repeats by meaning (STORY_DEDUP) on the edge', () => {
     expect(off).toHaveLength(4)
   })
   it('the edge still calls dedupByStoryItem under STORY_DEDUP', () => {
-    expect(edgeAfter("if (trialOn && Deno.env.get('STORY_DEDUP') !== 'false'", 500)).toContain('dedupByStoryItem(')
+    expect(edgeAfter("if (Deno.env.get('STORY_DEDUP') !== 'false'", 500)).toContain('dedupByStoryItem(')
   })
 })
 
@@ -73,7 +72,6 @@ describe('hooks: bare-fact and first-person claim check (HOOK_BARE_FACT, HOOK_CL
   it('the edge options follow the switches', () => {
     expect(hookOpts({})).toEqual({ noBareFact: true, claimCheck: true })
     expect(hookOpts({ HOOK_BARE_FACT: 'false', HOOK_CLAIM_CHECK: 'false' })).toEqual({ noBareFact: false, claimCheck: false })
-    expect(hookOpts({}, false)).toEqual({ noBareFact: false, claimCheck: false })
   })
   it('on: the bare-fact hook and the unbacked first-person hook fail; off: they pass', () => {
     const on = run({})

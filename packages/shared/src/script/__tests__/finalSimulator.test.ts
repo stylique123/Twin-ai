@@ -295,7 +295,7 @@ describe('Phase 2 on the edge: plan once, ask up to 3, never a dead end', () => 
   it('the plan counted at the question step is the plan that is written', () => {
     expect(EDGE).toContain('fwGapPlan = gs.beatPlan')
     expect(EDGE).toContain('fwPlan = fwGapPlanOk ? fwGapPlan : buildBeatPlan(foItems, { format: fwFormat, reference: fwReference, allowRepeats: fwAllowRepeats, anyTopic: fwOffTopic, sel: fwSel,')
-    expect(EDGE).toContain("askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3 })")
+    expect(EDGE).toContain("askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3, questionsStep: flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions' })")
   })
   it('a request is asked up to 3 questions over its rounds, and the count travels with the question', () => {
     expect(EDGE).toContain("fwAskedHere = Math.min(9, Math.max(foAnsHere.length, Number((body as { fo_asked?: unknown }).fo_asked) || 0))")

@@ -31,7 +31,6 @@ describe('STORY_FIRST disconnect', () => {
   it('the edge gate: on for the trial, off with STORY_FIRST=false', () => {
     expect(gate({})).toBe(true)
     expect(gate({ STORY_FIRST: 'false' })).toBe(false)
-    expect(gate({}, false)).toBe(false)
   })
   it('on: her named story is restored and told word for word; off: the embellished retelling ships', () => {
     const on = runFor(gate({}))

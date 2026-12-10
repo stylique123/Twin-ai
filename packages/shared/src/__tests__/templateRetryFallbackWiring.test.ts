@@ -13,7 +13,7 @@ const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/inde
 
 describe('the writer retry drops the template block', () => {
   it('builds the retry brief from the plain hook rule, not the one carrying the template block', () => {
-    expect(EDGE).toMatch(/const familyHookRulePlain = oldBrief\(renderFamilyHookRule\(family, trialOn \? \{ examples: false \} : \{\}\)\)\n/)
+    expect(EDGE).toMatch(/const familyHookRulePlain = oldBrief\(renderFamilyHookRule\(family, \{ examples: false \}\)\)\n/)
     // The retry keeps the hook-candidate block (panel-current-5) but never the template block.
     // Plan v7.1 S4: the retry now keeps the short spine block too; it still
     // carries no template skeleton (asserted below on the brief itself).
@@ -31,7 +31,7 @@ describe('the writer retry drops the template block', () => {
   })
 
   it('only trial runs with a template get a ladder', () => {
-    expect(EDGE).toMatch(/const writerLadder: WriterLadder \| undefined = trialOn && templatePlan\n/)
+    expect(EDGE).toMatch(/const writerLadder: WriterLadder \| undefined = templatePlan\n/)
   })
 
   it('the attempt loop sends the retry prompt on attempt index >= 1 and keeps the timeouts', () => {
@@ -43,7 +43,7 @@ describe('the writer retry drops the template block', () => {
 
   it('records the fallback (ids only) and skips template checks for that script', () => {
     expect(EDGE).toMatch(/template = \{ id: templatePlan\.template\.id, fallback: 'retry_without_template' \}/)
-    expect(EDGE).toMatch(/if \(trialOn && templatePlan && !templateFallback && blueprint && typeof blueprint === 'object'\) \{\n\s+try \{\n\s+const bpt = blueprint/)
+    expect(EDGE).toMatch(/if \(templatePlan && !templateFallback && blueprint && typeof blueprint === 'object'\) \{\n\s+try \{\n\s+const bpt = blueprint/)
     expect(EDGE).toMatch(/event: 'script_template_retry_fallback'/)
   })
 })

@@ -105,14 +105,14 @@ describe('canary owner walk: onboarding -> first Create', () => {
       expect(at, mode).toBeGreaterThan(0)
       expect(src.slice(at, at + 200), mode).toContain('const testAccount = true')
     }
-    expect(src).toContain('const trialOn: boolean = true')
+    expect(src).not.toMatch(/const trialOn\b/)
     // Result fields the Create flow v4 screens read.
     expect(src).toMatch(/isCanary \? \{ canary: true \}/)
-    expect(src).toMatch(/trialOn && checkLineOn\(Deno\.env\.get\('CHECK_LINE_KILL'\)\) \? \{ check_lines: true \}/)
+    expect(src).toMatch(/checkLineOn\(Deno\.env\.get\('CHECK_LINE_KILL'\)\) \? \{ check_lines: true \}/)
     // Pillars are read from the brief on her voice row.
     expect(src).toMatch(/ncBrief\.contentPillars/)
-    // Spend and refund are keyed on the panel / shadow run, never on trialOn.
-    expect(src).toMatch(/const \{ error: spendErr \} = isPanel \?/)
+    // Spend and refund are the same for every account (one path, 10 Dec), never keyed on trialOn.
+    expect(src).toMatch(/const \{ error: spendErr \} = await admin\.rpc\('spend_credits'/)
     expect(src).not.toMatch(/trialOn[^\n]{0,40}spend_credits/)
   })
 

@@ -392,6 +392,8 @@ function coveredBy(q: FoQuestion, rel: readonly WriterItem[], opinions: readonly
 export interface GapRow { id?: unknown; kind?: unknown; text?: unknown; basis?: unknown; product_entity_id?: unknown; sensitive?: unknown; creator_excluded_at?: unknown }
 export interface GapStepInput {
   req: FoRequest
+  /** CREATE v1 Questions step (owner, 10 Dec: "every [script] should ask 1 to 3 questions"): at least one question is asked. */
+  questionsStep?: boolean
   /** C14: the requested format (`requestFormat`), handed to the plan. */
   format?: FinalFormat | null
   /** Her knowledge rows as the edge reads them (stories, facts, opinions, saved answers). */
@@ -660,6 +662,16 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
     else check = null
   }
   if (i.qe?.objectiveAskedHere) { askNow = false; check = null }
+  // 1–3 QUESTIONS, ALWAYS (owner, 10 Dec): on the Questions step of the first round she is asked at least one question,
+  // the most useful one for THIS idea that she has not answered: a piece of her lead story, then what the request still
+  // lacks, then a story of hers for it. Never more than 3, and she can still skip in the app.
+  if (i.questionsStep && !askNow && left > 0 && askedHere === 0 && !i.answeredHere && !i.regenerate) {
+    if (!qs.length && lead) push(finalPieceQuestion(lead, { ...ctx, savedForStory: savedByStory.get(lead.id) ?? [], lastPiece: lastPieceAsked(i.history) }))
+    if (!qs.length && picture) for (const q of improvingQuestions(picture, { asked, lastKind: lastKindAsked(i.history), seen: [...(i.qe?.seen ?? [])] })) push(q)
+    if (!qs.length) push(i.req.product ? productMomentQuestion(i.req) : null)
+    if (!qs.length) push(firstStoryQuestion(i.req), storyTexts)
+    if (qs.length) { askNow = true; nAsk = Math.max(1, Math.min(nAsk, left, FINAL_MAX_QUESTIONS)) }
+  }
   if (askNow) {
     const tier: 'deepen' | 'gaps' | 'first_story' = /^mn:fo:piece:/.test(qs[0]!.key) ? 'deepen' : /^mn:fo:(?:story|product):/.test(qs[0]!.key) && !gap ? 'first_story' : 'gaps'
     return { ...base, ...(i.floor != null ? { check } : {}), plan: { action: 'ask', tier, story: lead?.id ?? null, questions: qs.slice(0, nAsk), ...(qeTier ? { qe_tier: qeTier } : {}) }, planWords: count.words, planSentences: count.sentences ?? 0, beatPlan, allowRepeats: false, questionsLeft: left - Math.min(nAsk, qs.length) }

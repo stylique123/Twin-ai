@@ -83,6 +83,10 @@ const EVENTS = {
   // legacy key" means the migration is unfinished; "found no credential at
   // all" means the function cannot work. Pooling them would hide an outage
   // inside a migration signal.
+  switch_state: {
+    kind: 'counter_ephemeral',
+    why: 'Per edge isolate boot: the effective on/off value of each writer switch (never secret text), read once from the function logs to lock each switch to its production value before it is removed.',
+  },
   knowledge_off_purpose: {
     kind: 'counter_ephemeral',
     why: 'Per generation: facts held back because their purpose label does not serve this objective. Recomputable from creator_knowledge.serves and the generation goal.',
@@ -265,7 +269,11 @@ const EVENTS = {
   },
   social_stats_sync: {
     kind: 'counter_ephemeral',
-    why: 'Per cron tick: posts whose views were read back. Durable on `posts` (views, likes, comments, stats_synced_at) and `generation_outcomes` (views_24h, views_7d).',
+    why: 'Per cron tick: posts whose views (and, where the platform gives it, retention) were read back. Durable on `posts` (views, likes, comments, avg_watch_seconds, retention_pct, stats_synced_at), `post_stat_snapshots` and `generation_outcomes` (views_24h, views_7d).',
+  },
+  post_move_refused: {
+    kind: 'incident',
+    why: 'A calendar move was refused (bad time, post not hers, or a platform already publishing/posted, or a race with the publish cron). One occurrence matters; nothing changed, so there is no row to keep.',
   },
   personal_use_gate: {
     kind: 'counter_ephemeral',
