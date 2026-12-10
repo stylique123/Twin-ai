@@ -113,6 +113,7 @@ insert into t_result
   from (select s.tbl, (select count(*) > 0 from public.credit_events where user_id = '11111111-1111-4111-8111-111111111111') or s.tbl <> 'credit_events' as ok
         from t_seeded s where s.ok and s.tbl = 'credit_events') x;
 
+select '  file purges queued (no owner): ' || count(*) from public.jobs where type = 'purge_media' and owner_id is null;
 select case when ok then '  PASS  ' else '  FAIL  ' end || name || coalesce('  ' || detail, '') from t_result;
 do $$ begin if exists (select 1 from t_result where not ok) then raise exception 'PRIVACY SUITE FAILED'; end if; end $$;
 select 'PRIVACY SUITE: PASSED';

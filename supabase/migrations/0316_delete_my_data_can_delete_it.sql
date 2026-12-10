@@ -268,6 +268,13 @@ begin
   if array_length(still, 1) is not null then
     raise exception 'still referenced after % passes: %', pass, array_to_string(still, ', ') using errcode = 'foreign_key_violation';
   end if;
+  -- Deleting her media_assets queues purge_media jobs that remove the FILES
+  -- from storage (0099). They are still owned by her because her auth row
+  -- exists until after this runs. Keep the purge, drop her name from it:
+  -- the job is addressed by bucket and path and runs as the service role.
+  update public.jobs set owner_id = null where owner_id = v_owner and type = 'purge_media';
+  get diagnostics n = row_count;
+  counts := counts || jsonb_build_object('file_purges_queued', n);
   perform set_config('twin.erasure', 'off', true);
   update public.data_deletion_requests
      set status = 'done', processed_at = now(), deleted_counts = counts
