@@ -885,6 +885,16 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
       if (r.json) r.json.blueprint = bp
       console.log(JSON.stringify({ event: 'await_checked', waited_ms: w.waited_ms, polls: w.polls, timed_out: w.timed_out }))
     }
+    // ⚖️ TEST VIEWERS ON (owner 10 Dec, one flow): a live-38 script is read only
+    // after the viewers have run on it (worker nicheBrain/crowd.ts), exactly as a
+    // creator gets it. The viewer arms (panel-viewer-arms) still record both.
+    if (r.json?.id && !viewerArmsOn && !checkUnsettled(bp)) {
+      const v = await awaitViewers(async (id) => (await admin.from('audience_tests').select('status').eq('generation_id', id).maybeSingle()).data?.status ?? null,
+        r.json.id, { timeoutMs: 1000 * Number(process.env.PANEL_VIEWER_WAIT_S ?? 600) })
+      const after = await blueprintLoader(admin)(r.json.id).catch(() => null)
+      if (after) { bp = after; if (r.json) r.json.blueprint = bp }
+      console.log(JSON.stringify({ event: 'panel_viewers', n: sc.n, viewers: v.status, waited_ms: v.waited_ms, crowd: bp?.crowd?.why ?? null, votes: bp?.crowd?.votes ?? null }))
+    }
     const lines = Array.isArray(bp?.script) ? bp.script.map((b) => String(b?.line ?? '')).filter(Boolean) : []
     const qrec = questionRecord({ mode, fields, answers: body.readiness_answers, lines, bp })
     // Plan v7.1 WP12: the angle loop's counts, and whether her answers reached the script.
@@ -893,10 +903,8 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
     const fout = { ...finalOutcome(r, bp, lines), questions_asked: fields.length, rounds }
     ;(outcomesBy.get(batch) ?? outcomesBy.set(batch, []).get(batch)).push(fout)
     console.log(JSON.stringify({ event: 'panel_final_outcome', batch, n: sc.n, ...fout }))
-    // No viewer panel on a measure run: claim the script before the worker's poll can.
-    // With the viewer arms on, the viewers must run, so nothing is claimed.
+    // The viewers run on every live-38 script (they used to be skipped here).
     const viewerArms = viewerArmsOn
-    if (r.json?.id && !viewerArms) await admin.from('audience_tests').upsert({ generation_id: r.json.id, owner_id: sc.owner_id, status: 'failed', failure: 'skipped: fictional panel measure run', created_at: new Date().toISOString() }, { onConflict: 'generation_id', ignoreDuplicates: true })
     const row = (arm, armBp, armLines, extra = {}) => ({
       batch, n: sc.n,
       scenario: { group: 'panel', ...(arm ? { viewer_arm: arm, ...extra } : {}), mode: sc.mode, label: sc.label, creator: sc.creator, kind: sc.kind, product: sc.product, fictional: true, ...(timedOut !== null ? { timed_out: timedOut, collected_after_timeout: collected } : {}), final: fout, answers_simulated: asked.length > 0, ...(qaPairs.length ? { qa: qaRecord(qaPairs, lines) } : {}), ...(flowRec ? { full_flow: flowRec } : {}), answer_style: asked.length ? mode : null, questions: qrec, ...(asked.length ? { asked_questions: asked.slice(0, 9) } : {}), template: templateOf(bp), ...(body.skip_questions ? { skipped_questions: true } : {}), ...(bp?.facts_only_question ? { optional_question: String(bp.facts_only_question.question ?? '') } : {}), ...(r.json?.next_steps ? { next_steps: r.json.next_steps.length } : {}), panel_arm: bp?.panel_arm ?? (armBody(accounts, sc.request_n ?? sc.n).panel_arm ?? null), refill_arm: bp?.refill_arm ?? (armBody(accounts, sc.request_n ?? sc.n).refill_arm ?? null), quality_profile: sc.quality_profile ?? bp?.quality_profile?.profile ?? null, request_n: sc.request_n ?? sc.n, word_budget: bp?.word_budget ?? null, body },

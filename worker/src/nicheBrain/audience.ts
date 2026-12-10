@@ -1,20 +1,16 @@
 // TEST VIEWERS — runs every new script past ~10 pretend viewers from her
-// audience, saves what they said, and files their questions into her brain.
+// audience (crowd.ts: they critique, the writer revises, they pick blind), then
+// grades the script she has and saves what they said for the app.
 //
 // ⚖️ ON TOP OF THE SYSTEM. Kicked, never awaited; one script at a time; any
 // failure is stamped 'failed' so the script is not retried forever. The script
-// is improved only when a rewrite tests better on the same viewers.
+// is changed only when the viewers prefer the writer's revision, blind.
 
 import { db } from '../db.js'
 import { syncShotListSpokenText } from '../generated/shotListSync.js'
-import { rewriteIsSafe, guardScript, isPrivate } from '../generated/privacyGuard.js'
-import { enforceScriptRules } from '../generated/scriptRules.js'
-import { findNovelDetails } from '../generated/novelDetail.js'
-import { cleanBeats, dropEchoCloser, dropWriterNotes } from '../generated/beatCleanup.js'
+import { rewriteIsSafe, isPrivate } from '../generated/privacyGuard.js'
 import { geminiJson, geminiEmbed } from '../gemini.js'
 import { modelForTask } from '../modelRouting.js'
-import { noteKey } from './librarian.js'
-import { fileNote } from './sweep.js'
 import { insertKnowledge } from '../knowledgeInsert.js'
 import { runMentionFinder, fileConfirmedMentions } from './mentions.js'
 import { runCommentMiner, fileConfirmedComments, postQuestionsToCandidates } from './commentMining.js'
@@ -25,16 +21,11 @@ import { runNicheQuestions } from './nicheQuestions.js'
 import {
   AUDIENCE_SCHEMA, AUDIENCE_SYSTEM, PANEL_SCHEMA, PANEL_SIZE, PANEL_SYSTEM,
   audiencePrompt, normalizeAudience, normalizePanel, scriptFromBlueprint, type Persona,
-  HOOK_TARGET, HOOK_ROUNDS, HOOK_REWRITE_SYSTEM, HOOK_REWRITE_SCHEMA, hookRewritePrompt, cleanNewHooks,
-  SCRIPT_TARGET, SCRIPT_ROUNDS, SCRIPT_REWRITE_SYSTEM, SCRIPT_REWRITE_SCHEMA, scriptRewritePrompt,
-  applyLineRewrites, watchedToEnd, cleanAddedLines,
-  orderHooksBestFirst, defaultHookAfterTest,
-  keepRewrite, rewriteFixTags, resolveGaps, openingWithHook, type Gap, type NeedsHer,
-  MAX_TESTED_HOOKS, PANEL_VERSION, ANSWER_REWRITE_SYSTEM, answerRewritePrompt,
+  applyLineRewrites, SCRIPT_REWRITE_SCHEMA, PANEL_VERSION, ANSWER_REWRITE_SYSTEM, answerRewritePrompt,
 } from './audienceParse.js'
 import { FAMILY_SHAPE } from '../generated/scriptFamily.js'
 import { createEmptyProbeGate } from '../idleBackoff.js'
-import { decideBeatCameras } from '../generated/beatCamera.js'
+import { runCrowd } from './crowd.js'
 
 type Log = (level: string, msg: string, extra?: Record<string, unknown>) => void
 export const AUDIENCE_INTERVAL_MS = 15 * 1000
@@ -116,15 +107,6 @@ export function checkSettled(bp: unknown): boolean {
   return cs === undefined || cs === null || (FINAL_CHECK as readonly unknown[]).includes(cs)
 }
 
-/** AUDIENCE_REWRITE: unset/off → nobody; 'all' (or 'on'/'true') → everyone; a comma list → those user ids. */
-export function audienceRewriteOn(flag: string | undefined | null, userId: string | null | undefined): boolean {
-  const f = String(flag ?? '').trim().toLowerCase()
-  if (!f || f === 'off' || f === 'false' || f === '0') return false
-  if (f === 'all' || f === 'on' || f === 'true') return true
-  const id = String(userId ?? '').trim().toLowerCase()
-  return !!id && f.split(',').map((x) => x.trim()).includes(id)
-}
-
 export async function runAudienceTests(log: Log): Promise<void> {
   if (!untestedGate.due()) return
   // ⚠️ THE HONESTY CHECK RUNS AFTER THE SAVE, IN THE BACKGROUND (advisor,
@@ -136,17 +118,33 @@ export async function runAudienceTests(log: Log): Promise<void> {
   const rows = Array.isArray(data) ? data as Array<{ blueprint: unknown }> : []
   const waiting = rows.filter((x) => !checkSettled(x.blueprint)).length
   if (waiting) log('info', 'audience_waits_for_check', { event: 'audience_waits_for_check', waiting })
-  const g = (rows.find((x) => checkSettled(x.blueprint)) ?? null) as
-    { id: string; user_id: string; blueprint: unknown; reference_note: string | null; profile: Record<string, unknown> | null; voice_id: string | null } | null
-  if (!g) { untestedGate.empty(); return }
+  type Untested = { id: string; user_id: string; blueprint: unknown; reference_note: string | null; profile: Record<string, unknown> | null; voice_id: string | null }
+  // Up to CROWD_PARALLEL scripts at once: a live-38 run saves many in a row,
+  // and each one's viewers take about a minute.
+  const ready = rows.filter((x) => checkSettled(x.blueprint)).slice(0, CROWD_PARALLEL) as unknown as Untested[]
+  if (!ready.length) { untestedGate.empty(); return }
   untestedGate.found()
+  await Promise.all(ready.map((g) => testOne(g, log)))
+}
+
+/** Scripts the viewers take at once. */
+export const CROWD_PARALLEL = 3
+
+async function testOne(g: { id: string; user_id: string; blueprint: unknown; reference_note: string | null; profile: Record<string, unknown> | null; voice_id: string | null }, log: Log): Promise<void> {
   const model = modelForTask('read')
-  const s = scriptFromBlueprint(g.blueprint)
   const stamp = (row: Record<string, unknown>) =>
     db.from('audience_tests').upsert({ generation_id: g.id, owner_id: g.user_id, model, created_at: new Date().toISOString(), ...row }, { onConflict: 'generation_id' })
-  if (!s) { await stamp({ status: 'failed', failure: 'no hooks or script lines' }); return }
-
   try {
+    // ⚖️ TEST VIEWERS v2 (owner 10 Dec, one flow, on for everyone): the viewers
+    // critique and pick; the writer revises; the writer's own check runs; the
+    // revision ships only if the viewers prefer it blind. See crowd.ts. The old
+    // loop that rewrote lines and swapped line 1 for a tested hook is gone: it
+    // took the offline score from 6.62 to 5.22.
+    const c = await runCrowd(g, log)
+    if (c.blueprint) g = { ...g, blueprint: c.blueprint }
+    const s = scriptFromBlueprint(g.blueprint)
+    if (!s) { await stamp({ status: 'failed', failure: 'no hooks or script lines' }); return }
+    // The grade the app shows (Result → Test viewers), on the script she now has.
     const p = g.profile ?? {}
     const emb = await geminiEmbed([s.concept, p.sub_niche, p.niche, p.audience].filter(Boolean).join(' | '))
     const [notes, lessons, product, panelRow] = await Promise.all([
@@ -158,348 +156,33 @@ export async function runAudienceTests(log: Log): Promise<void> {
         : null,
     ])
     const panel = (Array.isArray(panelRow?.personas) ? panelRow.personas : []) as Persona[]
-    // ⚠️ AUDIT 2026-09-29 #1: THE PANEL REWRITES A SCRIPT THAT ALREADY PASSED
-    // THE PRIVACY GUARD, and wrote straight back. A new hook or line may now
-    // only say what the checked script and its product already say: no private
-    // term, no private fact's wording, no quantity that was not there.
-    const privateFacts: string[] = await db.from('creator_knowledge').select('text, evidence')
-      // ⚠️ AUDIT 2026-10-01 (B3): facts she switched off are refused too, not only private ones.
-      .eq('owner_id', g.user_id).or('sensitive.eq.true,creator_excluded_at.not.is.null,superseded_at.not.is.null').limit(200)
-      .then((r) => (r.data ?? []).map((k: { text?: string | null; evidence?: string | null }) => `${k.text ?? ''}. ${k.evidence ?? ''}`), () => [])
-    // ⚠️ AUDIT 2026-10-01 (D): what she has actually said, so a viewer can never
-    // credit a confident detail that traces to nothing (an invented "scorching",
-    // invented gram weights). The same store the writer's fact guards read.
-    const excludedIds = (((g.blueprint as { rule_context?: { excluded_ids?: unknown } } | null)?.rule_context?.excluded_ids) ?? []) as unknown[]
     const facts: string[] = await db.from('creator_knowledge').select('id, text')
       .eq('owner_id', g.user_id).eq('sensitive', false).is('creator_excluded_at', null).is('superseded_at', null)
-      // ⚠️ SET 5 / STORY-LOAD (2026-10-07): an idea script picked up another
-      // product's origin ("Colombia") here. A product's own facts reach the
-      // panel through `productFacts`; this list is the facts about HER only.
       .is('product_entity_id', null)
       .in('basis', ['stated', 'demonstrated']).order('times_seen', { ascending: false }).limit(40)
-      .then((r) => (r.data ?? []).filter((k: { id?: string }) => !excludedIds.includes(String(k.id ?? ''))).map((k: { text?: string | null }) => String(k.text ?? '')).filter(Boolean), () => [])
+      .then((r) => (r.data ?? []).map((k: { text?: string | null }) => String(k.text ?? '')).filter(Boolean), () => [])
     const bpIn = (g.blueprint && typeof g.blueprint === 'object' ? g.blueprint : {}) as Record<string, unknown>
     const family = typeof bpIn.script_family === 'string' ? bpIn.script_family : null
     const shape = family ? FAMILY_SHAPE[family as keyof typeof FAMILY_SHAPE] ?? null : null
-    // ⚠️ OWNER 2026-10-03: "anything they improve should actually be improved".
-    // Her own stated facts were shown to the rewriter but refused by this check,
-    // so a fix that needed one of her real details never landed.
-    const allowedText = [...s.hooks, ...s.lines, product ?? '', ...facts].join('\n')
-    // ⚠️ AUDIT 2026-10-01 (S1): this rewrite runs AFTER every guard in the
-    // writer, so it is held to the writer's rules too: no unpicked product or
-    // brand, no follow ask she did not choose. The writer left the context.
-    const rc = ((g.blueprint as { rule_context?: { unpicked?: unknown; follow_allowed?: unknown } } | null)?.rule_context) ?? {}
-    const ruleOpts = {
-      unpicked: Array.isArray(rc.unpicked) ? rc.unpicked.filter((x): x is string => typeof x === 'string') : [],
-      followAllowed: rc.follow_allowed === true,
-    }
-    // ⚖️ WS1 (owner 2026-10-05): a viewer gap ("name the gear") must not be
-    // filled with an invented detail. A rewritten or added line may carry no
-    // specific (ratio, duration, time word, relative, emotion, event) that is
-    // not already in the script or her facts.
-    let novelRefused = 0
-    const safe = (t: string) => {
-      const ok = rewriteIsSafe(t, { allowedText, excludedTexts: privateFacts })
-        && enforceScriptRules([{ line: t }], ruleOpts).removed.length === 0
-      if (!ok) return false
-      if (findNovelDetails([t], allowedText).length) { novelRefused++; return false }
-      return true
-    }
-    let refused = 0
     const objections = (Array.isArray(notes) ? notes : [])
-      // Only her own questions or her exact sub-niche's: other accounts' objections are not her viewers'.
-      .filter((n: { kind: string; is_hers?: boolean; sub_niche?: string | null }) => n.kind === 'objection'
+      // Only her own questions or her exact sub-niche's, and never a question a test viewer asked (not a real person).
+      .filter((n: { kind: string; is_hers?: boolean; sub_niche?: string | null; body?: string | null }) => n.kind === 'objection' && !/asked by a test viewer/i.test(String(n.body ?? ''))
         && (n.is_hers || (typeof p.sub_niche === 'string' && (n.sub_niche ?? '').toLowerCase() === p.sub_niche.toLowerCase())))
       .map((n: { title: string }) => n.title)
     const dna = { niche: p.niche, sub_niche: p.sub_niche, audience: p.audience, tone: p.voice ?? p.tone, goal: p.goal }
-    const raw = await geminiJson(AUDIENCE_SYSTEM, audiencePrompt(s, { dna, product, objections, lessons, panel, family, shape, facts }), AUDIENCE_SCHEMA, 45_000, 0, model)
-    let r = normalizeAudience(raw, s)
+    const r = normalizeAudience(await geminiJson(AUDIENCE_SYSTEM, audiencePrompt(s, { dna, product, objections, lessons, panel, family, shape, facts }), AUDIENCE_SCHEMA, 45_000, 0, model), s)
     if (!r) { await stamp({ status: 'failed', failure: 'panel too small' }); return }
-    const hookBefore = { best: Math.max(0, ...r.hooks.map((h) => h.stopped)), watched: watchedToEnd(r.viewers) }
-    // ⚠️ THE PANEL NOW CHANGES THE SCRIPT, NOT ONLY GRADES IT. While the best
-    // hook stops fewer than HOOK_TARGET of 10, write new hooks from what the
-    // viewers said and test them on the same viewers (at most HOOK_ROUNDS).
-    let tested = s
-    // ⚖️ AUDIENCE_REWRITE (owner 5 Nov; advisor review of #1353): default OFF.
-    // Off = the ONE grading call above and the audience_tests row only: no
-    // rewrite rounds, and nothing written to the generation (script, shot list,
-    // hook order, opening line, selected hook, promise, gaps).
-    const rewriteOn = audienceRewriteOn(process.env.AUDIENCE_REWRITE, g.user_id)
-    let rounds = 0
-    const scoreOf = (x: NonNullable<typeof r>) => Math.round((Math.max(0, ...x.hooks.map((h) => h.stopped)) / Math.max(1, x.viewers.length)) * 10)
-    while (rewriteOn && rounds < HOOK_ROUNDS && scoreOf(r) < HOOK_TARGET && tested.hooks.length < MAX_TESTED_HOOKS) {
-      rounds += 1
-      const drafted = cleanNewHooks(await geminiJson(HOOK_REWRITE_SYSTEM, hookRewritePrompt(tested, r.hooks, r.viewers), HOOK_REWRITE_SCHEMA, 30_000, 0, model), tested.hooks)
-      const fresh = drafted.filter(safe).slice(0, MAX_TESTED_HOOKS - tested.hooks.length)
-      refused += drafted.length - fresh.length
-      if (fresh.length === 0) break
-      const next = { ...tested, hooks: [...tested.hooks, ...fresh] }
-      const again = normalizeAudience(await geminiJson(AUDIENCE_SYSTEM, audiencePrompt(next, { dna, product, objections, lessons, panel, family, shape, facts }), AUDIENCE_SCHEMA, 45_000, 0, model), next)
-      if (!again) break
-      tested = next; r = again
-    }
-    // Then the body: lines and scenes. A rewrite is kept only if more viewers
-    // stay to the end on the same panel (or as many stay and fewer of their
-    // fixes remain); otherwise the tested version stands. ⚠️ OWNER 2026-10-03:
-    // it also runs while the viewers still name fixes, and may ADD a missing
-    // line from her facts. `origin[i]` is where tested line i came from in the
-    // writer's script (null = added by the panel).
-    let lineRounds = 0
-    let origin: Array<number | null> = s.lines.map((_, i) => i)
-    let added = new Map<number, { action: string; camera: 'front' | 'back' }>()
-    let addsLeft = 2
-    const knownForRewrite = facts.join('\n')
-    // ⚠️ AUDIT 2026-10-03 (Part 6): 78 of 516 named gaps were fixed. Every gap
-    // the viewers name is now carried by id until it is fixed in the delivered
-    // script or recorded with the reason it could not be.
-    const gaps: Gap[] = []
-    const gapKey = (issue: string, beat: number) => `${issue}|${beat}`
-    const noteGaps = (fixes: ReadonlyArray<{ issue: Gap['issue']; fix: string; beat: number }>) => {
-      for (const f of fixes) {
-        const beat = f.beat >= 0 ? (origin[f.beat] ?? -1) : -1
-        if (!gaps.some((g) => gapKey(g.issue, g.beat) === gapKey(f.issue, beat))) gaps.push({ id: gaps.length, issue: f.issue, fix: f.fix, beat })
-      }
-    }
-    noteGaps(r.fixes)
-    const fixedBy = new Set<number>()
-    const attempts = new Map<number, 'refused' | 'tested_worse'>()
-    const cannot = new Map<number, { reason: string; question: string | null }>()
-    while (rewriteOn && lineRounds < SCRIPT_ROUNDS && (watchedToEnd(r.viewers) < SCRIPT_TARGET || r.promise_kept === false || gaps.some((g) => !fixedBy.has(g.id) && !cannot.has(g.id)))) {
-      lineRounds += 1
-      const open = gaps.filter((g) => !fixedBy.has(g.id) && !cannot.has(g.id))
-        .map((g) => ({ ...g, beat: g.beat >= 0 ? origin.indexOf(g.beat) : -1 }))
-      const raw = await geminiJson(SCRIPT_REWRITE_SYSTEM, scriptRewritePrompt(tested, r, facts, open), SCRIPT_REWRITE_SCHEMA, 30_000, 0, model)
-      const tags = rewriteFixTags(raw)
-      for (const c of tags.cannot) if (open.some((g) => g.id === c.fix)) cannot.set(c.fix, { reason: c.reason, question: c.question })
-      const drafted = applyLineRewrites(tested.lines, raw, knownForRewrite)
-      const unsafe = drafted ? drafted.changed.filter((i) => !safe(drafted.lines[i])) : []
-      refused += unsafe.length
-      const lines = drafted ? drafted.lines.map((l, i) => (unsafe.includes(i) ? tested.lines[i] : l)) : [...tested.lines]
-      const addsAll = cleanAddedLines(tested.lines, raw, knownForRewrite)
-      const adds = addsAll.filter((a) => safe(a.text)).slice(0, addsLeft)
-      // A line claimed for a fix that did not land (a new number, name or
-      // private detail) is a refused attempt — that gap becomes her question.
-      const landed = new Set<number>()
-      for (const [i, f] of tags.lines) if (lines[i] !== undefined && lines[i] !== tested.lines[i]) landed.add(f)
-      for (const a of adds) if (typeof a.fix === 'number') landed.add(a.fix)
-      for (const f of [...tags.lines.values(), ...tags.adds.values()]) if (!landed.has(f) && !fixedBy.has(f)) attempts.set(f, 'refused')
-      if (lines.every((l, i) => l === tested.lines[i]) && adds.length === 0) {
-        if (open.every((g) => cannot.has(g.id) || attempts.has(g.id))) break
-        continue
-      }
-      let nextLines = [...lines]
-      let nextOrigin = [...origin]
-      let nextAdded = new Map(added)
-      for (const a of [...adds].sort((x, y) => y.after - x.after)) {
-        nextLines.splice(a.after + 1, 0, a.text)
-        nextOrigin.splice(a.after + 1, 0, null)
-        const shifted = new Map<number, { action: string; camera: 'front' | 'back' }>()
-        for (const [k, v] of nextAdded) shifted.set(k > a.after ? k + 1 : k, v)
-        shifted.set(a.after + 1, { action: a.action, camera: a.camera })
-        nextAdded = shifted
-      }
-      const next = { ...tested, lines: nextLines }
-      const again = normalizeAudience(await geminiJson(AUDIENCE_SYSTEM, audiencePrompt(next, { dna, product, objections, lessons, panel, family, shape, facts }), AUDIENCE_SCHEMA, 45_000, 0, model), next)
-      const closes = [...landed].some((f) => gaps.some((g) => g.id === f))
-        || lines.some((l, i) => l !== tested.lines[i]) || adds.length > 0
-      if (!again || !keepRewrite(r, again, closes && open.length > 0)) {
-        for (const f of landed) if (!fixedBy.has(f)) attempts.set(f, 'tested_worse')
-        break
-      }
-      for (const f of landed) { fixedBy.add(f); attempts.delete(f) }
-      tested = next; r = again; origin = nextOrigin; added = nextAdded; addsLeft -= adds.length
-      noteGaps(r.fixes)
-    }
-    if (refused) log('warn', 'audience_rewrite_refused', { event: 'audience_rewrite_refused', generation_id: g.id, refused, novel_detail: novelRefused })
-    const lineChanges = origin.flatMap((o, i) => (o !== null && tested.lines[i] !== s.lines[o] ? [{ line: o, before: s.lines[o], after: tested.lines[i] }] : []))
-    const lineAdds = origin.flatMap((o, i) => {
-      if (o !== null) return []
-      let prev = -1
-      for (let k = i - 1; k >= 0; k--) if (origin[k] !== null) { prev = origin[k] as number; break }
-      return [{ after: prev, line: tested.lines[i], ...(added.get(i) ?? { action: '', camera: 'front' as const }) }]
-    })
-    const gapOutcomes = resolveGaps(gaps,
-      { fixedBy, changedLines: lineChanges.map((c) => c.line), addedAfter: lineAdds.map((a) => a.after) },
-      attempts, cannot)
-    // A gap that needs a fact she has not given becomes her question on the
-    // page; her answer is written into the line by runPanelAnswers.
-    const needsHer: NeedsHer[] = [...r.needs_her]
-    for (const o of gapOutcomes) {
-      if (o.status !== 'needs_her' || !o.question || needsHer.some((q) => q.question === o.question)) continue
-      if (guardScript([{ line: o.question }], { allowedText: '', excludedTexts: privateFacts }).removed.length) continue
-      needsHer.push({ question: o.question, why: `A test viewer gap (${o.issue}): ${o.fix}`.slice(0, 200), beat: o.beat >= 0 ? Math.max(-1, origin.indexOf(o.beat)) : -1 })
-    }
-    log('info', 'audience_gaps', { event: 'audience_gaps', generation_id: g.id, gaps: gapOutcomes.length,
-      fixed: gapOutcomes.filter((x) => x.status === 'fixed').length, needs_her: gapOutcomes.filter((x) => x.status === 'needs_her').length,
-      tested_worse: gapOutcomes.filter((x) => x.status === 'tested_worse').length, not_fixed: gapOutcomes.filter((x) => x.status === 'not_fixed').length })
-    // ⚠️ THE SCRIPT'S HOOK WAS NOT THE AUDIENCE'S BEST HOOK (7 of 9 coffee
-    // runs): the list said "recommended" over option 1 and the script was built
-    // on it, while the viewers starred another. Options are now always ordered
-    // by how many viewers stopped, a hook that stopped nobody is dropped when
-    // three others did better, and the default hook is the starred one unless
-    // she picked one herself.
-    const ordered = orderHooksBestFirst(r.hooks)
-    const bp = (g.blueprint && typeof g.blueprint === 'object' ? g.blueprint : {}) as Record<string, unknown>
-    const oldOrder = Array.isArray(bp.hook_options) ? (bp.hook_options as unknown[]).join('\u0000') : ''
-    const reordered = ordered.length > 0 && ordered.join('\u0000') !== oldOrder
-    const shown = (bp.shown_audit && typeof bp.shown_audit === 'object' ? bp.shown_audit : null) as Record<string, unknown> | null
-    const promiseChanged = r.promise_kept !== null && (shown?.promiseKept ?? null) !== r.promise_kept
-    // Whose hook opens the video: hers if she picked one, else the panel's top hook.
-    const { data: cur } = await db.from('generations').select('selected_hook, hook_choice').eq('id', g.id).maybeSingle()
-    const picked = (cur?.hook_choice as { source?: string } | null)?.source === 'creator'
-    const want = ordered[0] ? defaultHookAfterTest(ordered, picked ? String(cur?.selected_hook ?? '') : null) : null
-    let openingSwapped = false
-    // ⚖️ SHE IS ALREADY WORKING ON IT (advisor, 28 Oct): once she has edited,
-    // rated or started recording this script, the viewers' line rewrites are
-    // NOT applied. The words she has seen stay the words she works from; the
-    // test result is still stored. Hook order follows her pick, as before.
-    const herWork = await Promise.all(['script_edits', 'script_ratings', 'source_capture_intents'].map((t) =>
-      db.from(t).select('generation_id', { count: 'exact', head: true }).eq('generation_id', g.id).then((x) => x.count ?? 0, () => 0)))
-    if (!rewriteOn) log('info', 'audience_rewrite_off', { event: 'audience_rewrite_off', generation_id: g.id, reordered, promise_changed: promiseChanged, gaps: gapOutcomes.length, top_hook: !!want })
-    if (herWork.some((n) => n > 0) && (lineChanges.length > 0 || lineAdds.length > 0)) {
-      log('info', 'audience_rewrite_held', { event: 'audience_rewrite_held', generation_id: g.id, changes: lineChanges.length, adds: lineAdds.length })
-      lineChanges.length = 0
-      lineAdds.length = 0
-    }
-    if (rewriteOn && (reordered || lineChanges.length > 0 || lineAdds.length > 0 || promiseChanged || gapOutcomes.length > 0 || (want && !picked))) {
-      // Only the version that tested best is what she sees: better lines
-      // replace the old ones on the teleprompter AND on the shot card.
-      const next: Record<string, unknown> = { ...bp }
-      if (reordered) next.hook_options = ordered
-      // Owner brief 2026-10-01 (1.6): did the video close what its hook opened?
-      if (r.promise_kept !== null) next.shown_audit = { ...(shown ?? {}), promiseKept: r.promise_kept }
-      if ((lineChanges.length > 0 || lineAdds.length > 0) && Array.isArray(bp.script)) {
-        const script = [...(bp.script as Array<Record<string, unknown>>)]
-        const shots = Array.isArray(bp.shot_list) ? [...(bp.shot_list as Array<Record<string, unknown>>)] : null
-        for (const c of lineChanges) {
-          const at = s.at?.[c.line]
-          if (at === undefined || !script[at]) continue
-          script[at] = { ...script[at], line: c.after }
-        }
-        if (lineAdds.length === 0) {
-          next.script = script
-          // ⚠️ ROUND 3, 2.2: the old exact-text patch missed any shot whose line had
-          // drifted, so the two documents could say the same wrong thing two ways.
-          // The shot list is re-derived from the script, position by position —
-          // the same rule the writer applies (shotListSync).
-          if (shots) next.shot_list = syncShotListSpokenText(shots, script).shots
-        } else {
-          // A line the panel added goes in after the beat it follows, with its own
-          // action and camera, and its own shot right after that beat's shot.
-          const out: Array<Record<string, unknown>> = []
-          const shotOut = shots ? [] as Array<Record<string, unknown>> : null
-          const synced = shots ? syncShotListSpokenText(shots, script).shots as Array<Record<string, unknown>> : null
-          const originOfText = new Map<string, number>()
-          origin.forEach((o, i) => { if (o !== null) originOfText.set(tested.lines[i].trim(), o) })
-          script.forEach((beat, i) => {
-            out.push(beat)
-            const o = s.at?.indexOf(i) ?? -1
-            for (const a of lineAdds.filter((x) => x.after === o && o >= 0)) {
-              out.push({ section: 'Body', line: a.line, action_posing: a.action, camera: a.camera, direction: '', shown_job: a.camera === 'back' ? 'demo' : 'talk', substance: 'creator_knowledge', added_by: 'test_viewers' })
-            }
-          })
-          next.script = out
-          if (synced && shotOut) {
-            for (const sh of synced) {
-              shotOut.push(sh)
-              const o = originOfText.get(String(sh.spoken_text ?? '').trim()) ?? -1
-              for (const a of lineAdds.filter((x) => x.after === o && o >= 0)) {
-                shotOut.push({ shot: 'Added', shot_type: 'talking_head', camera: a.camera, framing: a.camera === 'back' ? 'Back camera, close-up' : 'Talking to camera', notes: a.action, spoken_text: a.line })
-              }
-            }
-            next.shot_list = shotOut
-          }
-        }
-      }
-      // ⚠️ AUDIT 2026-10-03 (Part 5): the opening line was the top-scored hook
-      // in 43.5% of scripts and never tested in 78. Unless she picked her own,
-      // the shipped opening line IS the panel's top hook — same beat, same
-      // action and camera — on the teleprompter and the shot card alike.
-      if (want && !picked && Array.isArray(next.script)) {
-        const script = [...(next.script as Array<Record<string, unknown>>)]
-        const first = script.findIndex((b) => typeof b?.line === 'string' && b.line.trim() !== '')
-        if (first >= 0) {
-          const line = String(script[first].line)
-          const swapped = openingWithHook(line, tested.hooks, want)
-          if (swapped !== line) {
-            script[first] = { ...script[first], line: swapped }
-            next.script = script
-            next.opening_hook = { hook: want, source: 'audience_top', replaced: line.slice(0, 300) }
-            openingSwapped = true
-          }
-        }
-      }
-      // ⚠️ PAIRED SET 2026-10-07: "stick around" (8A, 8B, 15B), stored notes
-      // ("no numbers, just first steps", 12A, 19A) and repeated asks (10A, 10B)
-      // reached the shipped script through this rewrite, which runs after the
-      // writer's cleanup. The same cleanup now runs on what the panel ships.
-      if (Array.isArray(next.script)) {
-        const lines = (next.script as Array<Record<string, unknown>>)
-          .map((b) => (typeof b?.line === 'string' ? { ...b, line: dropWriterNotes(b.line) } : b))
-          .filter((b) => typeof b?.line !== 'string' || String(b.line).trim() !== '')
-        const cleaned = dropEchoCloser(cleanBeats(lines, ruleOpts.followAllowed ? 'followers' : 'other').beats)
-        if (JSON.stringify(cleaned) !== JSON.stringify(next.script)) {
-          next.script = cleaned
-          log('info', 'panel_cleanup', { event: 'panel_cleanup', generation_id: g.id })
-        }
-      }
-      // ⚠️ AUDIT 2026-10-03 (Part 12): one camera per scene, decided from what
-      // the beat does — also for lines the panel rewrote or added.
-      if (Array.isArray(next.script)) {
-        const script = decideBeatCameras(next.script as Array<Record<string, unknown>>).script
-        next.script = script
-        if (Array.isArray(next.shot_list)) {
-          const byLine = new Map<string, string>()
-          for (const b of script) if (typeof b?.line === 'string' && b.line.trim()) byLine.set(b.line.trim(), String(b.camera))
-          next.shot_list = (syncShotListSpokenText(next.shot_list as Array<Record<string, unknown>>, script).shots as Array<Record<string, unknown>>)
-            .map((sh) => {
-              const cam = typeof sh?.spoken_text === 'string' ? byLine.get(sh.spoken_text.trim()) : undefined
-              return cam && sh.camera !== cam ? { ...sh, camera: cam } : sh
-            })
-        }
-      }
-      // Every named gap and what became of it, on the generation itself.
-      if (gapOutcomes.length > 0) next.panel_gaps = gapOutcomes
-      if (JSON.stringify(next) !== JSON.stringify(bp)) await db.from('generations').update({ blueprint: next }).eq('id', g.id)
-    }
-    log('info', 'audience_opening_hook', { event: 'audience_opening_hook', generation_id: g.id, swapped: openingSwapped, creator_picked: picked, has_top: !!ordered[0] })
-    if (rewriteOn && ordered[0] && want) {
-      if (!picked && cur?.selected_hook !== want) {
-        await db.from('generations').update({ selected_hook: want, hook_choice: { source: 'default', index: 0 } }).eq('id', g.id)
-      }
-    }
     await stamp({
       status: 'done', panel_size: r.viewers.length, hooks: r.hooks, best_hook: r.best_hook,
       viewers: r.viewers, fixes: r.fixes, summary: r.summary,
       panel_voice_id: panel.length ? g.voice_id : null,
-      working: r.working, needs_her: needsHer, unverified: r.unverified, out_of_scope: r.out_of_scope,
-      improved: {
-        before: hookBefore,
-        after: { best: Math.max(0, ...r.hooks.map((h) => h.stopped)), watched: watchedToEnd(r.viewers) },
-        hooks_added: tested.hooks.length - s.hooks.length, lines: lineChanges, lines_added: lineAdds,
-        gaps: gapOutcomes, opening_hook: openingSwapped ? want : null,
-      },
+      working: r.working, needs_her: r.needs_her, unverified: r.unverified, out_of_scope: r.out_of_scope,
+      improved: { crowd: c.record },
     })
-
-    // ── LEARN: her viewers' questions become her private objection notes, so
-    // the next script answers them before any panel has to ask.
-    let filed = 0
-    const sub = typeof p.sub_niche === 'string' ? p.sub_niche.toLowerCase().slice(0, 60) : null
-    for (const q of new Set(r.viewers.map((v) => v.question).filter((x): x is string => !!x))) {
-      const key = noteKey(q)
-      if (key.length < 3) continue
-      // ⚠️ AUDIT 2026-09-30: "Did the neighbor come talk to you first before
-      // calling code enforcement?" was filed as her objection although she had
-      // marked that matter private. A question that touches it is never filed.
-      if (guardScript([{ line: q }], { allowedText: '', excludedTexts: privateFacts }).removed.length) continue
-      const id = await fileNote(
-        { kind: 'objection', bucket: null, sub_niche: sub, mode: null, goal: null, key, title: q, body: 'asked by a test viewer' },
-        g.id, 0, g.user_id,
-      )
-      if (id) filed += 1
-    }
-    await db.from('audience_tests').update({ learned_at: new Date().toISOString() }).eq('generation_id', g.id)
-    log('info', 'audience_test', { event: 'audience_test', generation: g.id, panel: r.viewers.length, of: PANEL_SIZE, best_hook: r.best_hook, rounds, line_rounds: lineRounds, lines_changed: lineChanges.length, lines_added: lineAdds.length, fixes: r.fixes.length, filed, her_panel: panel.length > 0, closed_hooks: r.hooks.filter((h) => h.closed).length, promise_kept: r.promise_kept, needs_her: needsHer.length, unverified: r.unverified.length, out_of_scope: r.out_of_scope, working: r.working.length })
+    // ⚖️ A TEST VIEWER IS NOT A REAL PERSON (owner rule: never invent a fact).
+    // Their questions used to be filed as her objection notes, and came back to
+    // the writer as "what her audience asks". They are kept on the test row only.
+    log('info', 'audience_test', { event: 'audience_test', generation: g.id, panel: r.viewers.length, of: PANEL_SIZE, best_hook: r.best_hook, crowd: c.record.why, fixes: r.fixes.length, her_panel: panel.length > 0, promise_kept: r.promise_kept, needs_her: r.needs_her.length })
   } catch (err) {
     const failure = err instanceof Error ? err.message.slice(0, 300) : 'unknown'
     // A quota wall says nothing about the script: leave it untested so the next tick retries.

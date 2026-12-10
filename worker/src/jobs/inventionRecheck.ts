@@ -108,6 +108,47 @@ export function applyPasses(bp: Record<string, unknown>, extra: Record<string, u
   applyScriptCleanupV1(bp, extra, ledger, products, generationId)
   applyFactsOnly(bp, extra, ledger, generationId, products, target, approved)
 }
+/** The final writer's check, as the edge ran it: the plan the edge built and
+ *  put on the job, her items from the gate's ledger, and the same options.
+ *  Shared by the gate (applyFactsOnly) and the test viewers (nicheBrain/crowd),
+ *  so a line the viewers change passes exactly the check the writer's did.
+ *  null when the job is not on the final writer. */
+export interface FinalCheckContext {
+  plan: BeatPlan
+  items: ReturnType<typeof writerItems>
+  ckOpts: Parameters<typeof checkAgainstPlan>[3]
+  finOpts: Parameters<typeof finishScript>[2]
+}
+export function finalCheckContext(extra: Record<string, unknown>, ledger: Parameters<typeof writerItems>[0], products: Array<{ id: string; name: string }> = [], target: string | null = null): FinalCheckContext | null {
+  if (extra.facts_only !== true || extra.final_writer !== true) return null
+  const plan = rec(extra.final_plan) as unknown as BeatPlan
+  if (!plan || !Array.isArray(plan.beats)) return null
+  const layers = rec(extra.facts_only_layers)
+  const style = styleItems(Array.isArray(layers.style) ? layers.style.map(String) : [])
+  const items = writerItems(ledger)
+  const fwTarget = typeof plan.product === 'string' && plan.product ? plan.product : target
+  const finOpts = { rested: Array.isArray(extra.final_rested) ? extra.final_rested.map(String) : [], recentOpenings: Array.isArray(extra.final_openings) ? extra.final_openings.map(String) : [], requiredLines: Array.isArray(extra.final_required) ? extra.final_required.map(String) : [], productName: products.find((p) => p.id === fwTarget)?.name ?? null }
+  const ckOpts = { targetProductId: fwTarget, products, styleTexts: style.map((x) => x.text), profileTexts: items.filter((it) => it.profile).map((it) => it.text), note: typeof extra.request_note === 'string' ? extra.request_note : typeof extra.final_note === 'string' ? extra.final_note : '', requiredLines: Array.isArray(extra.final_required) ? extra.final_required.map(String) : [] }
+  return { plan, items, ckOpts, finOpts }
+}
+/** check → polish → finish, once. */
+export function checkOnce(script: Array<Record<string, unknown>>, fc: FinalCheckContext): { ck: ReturnType<typeof checkAgainstPlan<Record<string, unknown>>>; checked: Array<Record<string, unknown>> } {
+  const ck = checkAgainstPlan(script, fc.plan, fc.items, fc.ckOpts)
+  const checked = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>, { keepOrdinals: true }).beats, fc.plan, fc.finOpts).beats as Array<Record<string, unknown>>
+  return { ck, checked }
+}
+/** The whole final chain on a candidate script (the viewers' revision): the
+ *  check, the polish, the finish, the repeat clean-up, then the hooks rebuilt
+ *  through the same gate. The same steps applyFactsOnly runs, in order. */
+export function runFinalChain(script: Array<Record<string, unknown>>, hooksIn: string[], fc: FinalCheckContext, productNames: string[]): { script: Array<Record<string, unknown>>; hooks: string[]; cut: number } {
+  const { ck, checked } = checkOnce(script, fc)
+  const rc = finalRepeatCleanup(checked, fc.plan, fc.items, productNames)
+  const out = (rc.record.repeat + rc.record.story_repeat ? rc.beats : checked) as Array<Record<string, unknown>>
+  const opening = out.map((b) => (typeof b?.line === 'string' ? b.line.trim() : '')).find((l) => l) ?? null
+  const hooks = buildHooks(fc.plan, fc.items, hooksIn, fc.ckOpts, { opening }) as string[]
+  return { script: out, hooks, cut: Number(ck.record.cut ?? 0) }
+}
+
 /** ⚖️ FACTS_ONLY_WRITER (default OFF). Runs last, only when the edge put
  *  `facts_only: true` on the job: the polish, the QC and the gate's refills can
  *  add a line after the edge's pass, so every sentence is traced to the facts
@@ -127,13 +168,12 @@ export function applyFactsOnly(bp: Record<string, unknown>, extra: Record<string
     // FINAL_WRITER: the one check, the same as on the edge, against the plan the
     // edge built. The worker's polish can change a line after the edge's check;
     // it is read again here. Never fewer lines than the server approved.
-    const plan = extra.final_writer === true ? rec(extra.final_plan) as unknown as BeatPlan : null
-    if (plan && Array.isArray(plan.beats)) {
-      const fwTarget = typeof plan.product === 'string' && plan.product ? plan.product : target
-      const finOpts = { rested: Array.isArray(extra.final_rested) ? extra.final_rested.map(String) : [], recentOpenings: Array.isArray(extra.final_openings) ? extra.final_openings.map(String) : [], requiredLines: Array.isArray(extra.final_required) ? extra.final_required.map(String) : [], productName: products.find((p) => p.id === fwTarget)?.name ?? null }
-      const ckOpts = { targetProductId: fwTarget, products, styleTexts: style.map((x) => x.text), profileTexts: items.filter((it) => it.profile).map((it) => it.text), note: typeof extra.request_note === 'string' ? extra.request_note : typeof extra.final_note === 'string' ? extra.final_note : '', requiredLines: Array.isArray(extra.final_required) ? extra.final_required.map(String) : [] }
-      let ck = checkAgainstPlan(bp.script as Array<Record<string, unknown>>, plan, items, ckOpts)
-      let checked = finishScript(polishFactsOnly(ck.beats as Array<Record<string, unknown> & { line?: unknown }>, { keepOrdinals: true }).beats, plan, finOpts).beats
+    const fctx = finalCheckContext(extra, ledger, products, target)
+    if (fctx) {
+      const { plan, ckOpts } = fctx
+      const first = checkOnce(bp.script as Array<Record<string, unknown>>, fctx)
+      let ck = first.ck
+      let checked = first.checked
       const thinW = scriptThin(checked as Array<{ line?: unknown; section?: unknown }>)
       const approvedW = approved ? scriptThin(approved.script as Array<{ line?: unknown }>) : null
       // Never fewer lines than the server approved, and never an unchecked line:
@@ -143,21 +183,22 @@ export function applyFactsOnly(bp: Record<string, unknown>, extra: Record<string
       let rechecked: { worker_words: number; worker_lines: number; server_lines: number; used: 'server_rechecked' | 'worker' } | null = null
       // Thin on the final path: under 40 spoken words or under 3 spoken sentences.
       if (approved && approvedW && (finalScriptThin(checked as Array<{ line?: unknown; section?: unknown }>).thin || thinW.lines < approvedW.lines)) {
-        const ckS = checkAgainstPlan(approved.script as Array<Record<string, unknown>>, plan, items, ckOpts)
-        const serverChecked = finishScript(polishFactsOnly(ckS.beats as Array<Record<string, unknown> & { line?: unknown }>, { keepOrdinals: true }).beats, plan, finOpts).beats
+        const server = checkOnce(approved.script as Array<Record<string, unknown>>, fctx)
+        const ckS = server.ck
+        const serverChecked = server.checked
         const thinS = scriptThin(serverChecked as Array<{ line?: unknown; section?: unknown }>)
         const useServer = thinS.lines > thinW.lines || (thinS.lines === thinW.lines && thinS.words > thinW.words)
         if (useServer) { ck = ckS; checked = serverChecked }
         rechecked = { worker_words: thinW.words, worker_lines: thinW.lines, server_lines: approvedW.lines, used: useServer ? 'server_rechecked' : 'worker' }
       }
       // Owner, 10 Dec (rule 4): the repeat and story clean-up runs after the check, with no refill after it (no cap on story repeats).
-      const rc = finalRepeatCleanup(checked as Array<Record<string, unknown>>, plan, items, products.map((p) => p.name))
+      const rc = finalRepeatCleanup(checked as Array<Record<string, unknown>>, plan, fctx.items, products.map((p) => p.name))
       bp.script = rc.record.repeat + rc.record.story_repeat ? rc.beats : checked
       // Owner, 10 Dec (rule 6): the hooks go through the same fact gate here too. A hook the model rewrote is kept only if it is
       // her planned line; the rest are rebuilt from her beats (3 to 5, each a different angle).
       const hooksIn = Array.isArray(bp.hook_options) ? (bp.hook_options as unknown[]).filter((h): h is string => typeof h === 'string' && !!h.trim()) : []
       const opening = (bp.script as Array<{ line?: unknown }>).map((b) => (typeof b?.line === 'string' ? b.line.trim() : '')).find((l) => l) ?? null
-      bp.hook_options = buildHooks(plan, items, hooksIn, ckOpts, { opening })
+      bp.hook_options = buildHooks(plan, fctx.items, hooksIn, ckOpts, { opening })
       bp.hook_moves = (bp.hook_options as string[]).map(() => 'other')
       resyncShotListToScript(bp)
       const thinAfter = finalScriptThin(bp.script as Array<{ line?: unknown; section?: unknown }>)
@@ -404,25 +445,12 @@ export async function runInventionRecheck(job: Job, deps: RecheckDeps): Promise<
   }
 }
 
-async function runInventionRecheckOnce(job: Job, deps: RecheckDeps): Promise<Record<string, unknown>> {
-  const payload = rec(job.payload)
-  const generationId = typeof payload.generation_id === 'string' ? payload.generation_id : ''
-  if (!generationId) throw new PermanentJobError('invention_recheck: payload has no generation_id', 'generation_missing')
-  const gen = await deps.loadGeneration(generationId)
-  if (!gen || !gen.blueprint) throw new PermanentJobError('invention_recheck: generation not found', 'generation_missing')
-  const bp = { ...gen.blueprint }
-  // compare-3 proof fixes (owner, 27 Nov): the script the server approved. The
-  // worker never ships fewer lines than this (see applyFactsOnly).
-  const approved = Array.isArray((gen.blueprint as Record<string, unknown> | null)?.script) ? { script: JSON.parse(JSON.stringify((gen.blueprint as Record<string, unknown>).script)) as unknown[], shot_list: JSON.parse(JSON.stringify((gen.blueprint as Record<string, unknown>).shot_list ?? null)) as unknown } : null
-  // Already checked (a retry after a successful write, or a second enqueue): nothing to do.
-  if (bp.check_status && bp.check_status !== 'unchecked') {
-    return { generation_id: generationId, skipped: 'already_checked', check_status: bp.check_status }
-  }
-
-  const extra = rec(payload.ledger)
-  // SCRIPT_CLEANUP_V1 (default OFF): URL-safe splitting for this job only when the edge flagged it.
-  setUrlSafeSplitting(extra.script_cleanup_v1 === true)
-  const used = await deps.loadKnowledge(generationId)
+/** The gate's inputs for one generation, from the job payload the edge wrote:
+ *  the ledger (what she has said, her answers, her products, the outside
+ *  items the writer was shown), her products and the target product. Shared
+ *  by the gate and the test viewers (nicheBrain/crowd). */
+export async function recheckInputs(gen: RecheckGeneration, bp: Record<string, unknown>, extra: Record<string, unknown>, deps: Pick<RecheckDeps, 'loadKnowledge' | 'loadProducts' | 'loadOnboarding' | 'onboardingLedgerFlag'>): Promise<{ ledger: ReturnType<typeof buildLedger>; products: Array<{ id: string; name: string }>; target: string | null }> {
+  const used = await deps.loadKnowledge(gen.id)
   // ⚖️ PLAN v5.4 §20 (owner): her ONBOARDING ANSWERS (niche, profile, story,
   // product slot, pillars, background) are first-party items. A line that says
   // them is hers. Trial only (hold_asks is set under trialOn); kill ONBOARDING_LEDGER=false.
@@ -446,6 +474,28 @@ async function runInventionRecheckOnce(job: Job, deps: RecheckDeps): Promise<Rec
     outside: Array.isArray(extra.outside) ? extra.outside as Array<{ id?: unknown; kind?: unknown; text?: unknown }> : [],
     now: Date.now(),
   })
+  return { ledger, products, target }
+}
+
+async function runInventionRecheckOnce(job: Job, deps: RecheckDeps): Promise<Record<string, unknown>> {
+  const payload = rec(job.payload)
+  const generationId = typeof payload.generation_id === 'string' ? payload.generation_id : ''
+  if (!generationId) throw new PermanentJobError('invention_recheck: payload has no generation_id', 'generation_missing')
+  const gen = await deps.loadGeneration(generationId)
+  if (!gen || !gen.blueprint) throw new PermanentJobError('invention_recheck: generation not found', 'generation_missing')
+  const bp = { ...gen.blueprint }
+  // compare-3 proof fixes (owner, 27 Nov): the script the server approved. The
+  // worker never ships fewer lines than this (see applyFactsOnly).
+  const approved = Array.isArray((gen.blueprint as Record<string, unknown> | null)?.script) ? { script: JSON.parse(JSON.stringify((gen.blueprint as Record<string, unknown>).script)) as unknown[], shot_list: JSON.parse(JSON.stringify((gen.blueprint as Record<string, unknown>).shot_list ?? null)) as unknown } : null
+  // Already checked (a retry after a successful write, or a second enqueue): nothing to do.
+  if (bp.check_status && bp.check_status !== 'unchecked') {
+    return { generation_id: generationId, skipped: 'already_checked', check_status: bp.check_status }
+  }
+
+  const extra = rec(payload.ledger)
+  // SCRIPT_CLEANUP_V1 (default OFF): URL-safe splitting for this job only when the edge flagged it.
+  setUrlSafeSplitting(extra.script_cleanup_v1 === true)
+  const { ledger, products, target } = await recheckInputs(gen, bp, extra, deps)
 
   // STEP EVENTS. Serialized (one write in flight, last one wins) and throttled
   // for chunk ticks; a failed progress write is ignored — it never fails the gate.
@@ -680,14 +730,18 @@ export function recheckCallModel(geminiJson: GeminiJsonFn, model: string): Reche
 }
 
 export async function handleInventionRecheck(job: Job): Promise<Record<string, unknown>> {
-  const { db } = await import('../db.js')
-  const { geminiJson } = await import('../gemini.js')
   const { modelForTask } = await import('../modelRouting.js')
   const model = modelForTask(INVENTION_RECHECK_TASK)
   const strongModel = modelForTask(INVENTION_RECHECK_STRONG_TASK)
-  return runInventionRecheck(job, {
+  return runInventionRecheck(job, { ...(await liveRecheckDeps(model)), strongModel })
+}
+
+/** The gate's live dependencies (database reads and writes, the model call). */
+export async function liveRecheckDeps(model: string): Promise<RecheckDeps> {
+  const { db } = await import('../db.js')
+  const { geminiJson } = await import('../gemini.js')
+  return {
     model,
-    strongModel,
     async saveProgress(id, blueprint) {
       await db.from('generations').update({ blueprint }).eq('id', id).eq('blueprint->>check_status', 'unchecked')
     },
@@ -727,5 +781,5 @@ export async function handleInventionRecheck(job: Job): Promise<Record<string, u
     targetedFlagsFlag: process.env.TARGETED_FLAGS,
     targetedFlagsV2Flag: process.env.TARGETED_FLAGS_V2,
     wrongProductBlockFlag: process.env.WRONG_PRODUCT_BLOCK,
-  })
+  }
 }
