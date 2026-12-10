@@ -131,3 +131,14 @@ describe('the patterns are generated, never hand-copied', () => {
     expect(COPY).toMatch(/from '\.\/assessed\.js'/)
   })
 })
+
+// Learning loops, 10 Dec: 8,207 cards were never shaped because the sweep wrote
+// with an upsert of {id + shape columns}, which Postgres refuses on the NOT NULL
+// url/platform before it reaches ON CONFLICT. Existing rows are UPDATEd by id.
+describe('the sweep updates rows that exist, never inserts them', () => {
+  it('writes with update().eq(id), not upsert', () => {
+    const body = INDEX.slice(INDEX.indexOf('async function sweepCaptionShapes'), INDEX.indexOf('async function tick'))
+    expect(body).not.toMatch(/from\('gallery_items'\)\.upsert\(/)
+    expect(body).toMatch(/from\('gallery_items'\)\.update\(patch\)\.eq\('id', id\)/)
+  })
+})
