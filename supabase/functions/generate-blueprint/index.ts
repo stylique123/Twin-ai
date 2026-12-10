@@ -7134,6 +7134,8 @@ async function handle(req: Request): Promise<Response> {
   let fwFrom: 'material' | 'product_facts' = 'material'
   // The content of the script, decided in code from her own words before the model writes.
   let fwPlan: BeatPlan | null = null
+  // The niche playbook row read at the write step (#1455): kept whole for the scene setups (#1490: playbook.set, label).
+  let fwPlaybookRow: (PlaybookRow & { label?: string | null }) | null = null
   // Filler phrases her last script used: none of them in this one (quality round, fix 2).
   let fwRested: string[] = []
   // Lane A (4 Dec): spoken lines of her last 5 scripts, and this request's question state, for the final path only.
@@ -13516,10 +13518,11 @@ This is the video's position. Every field below must serve it. If the reference'
             if (fwPbKeys.length) {
               const pbCtrl = new AbortController()
               const pbTimer = setTimeout(() => pbCtrl.abort(), 1500)
-              const { data: pbRows } = await admin.from('niche_playbooks').select('key, videos, playbook').in('key', fwPbKeys).abortSignal(pbCtrl.signal)
+              const { data: pbRows } = await admin.from('niche_playbooks').select('key, videos, playbook, label').in('key', fwPbKeys).abortSignal(pbCtrl.signal)
               clearTimeout(pbTimer)
               const pb = pickPlaybook((pbRows ?? []) as PlaybookRow[], fwPbKeys)
               fwPlaybook = playbookLines(pb as WriterPlaybook | null)
+              fwPlaybookRow = pb as (PlaybookRow & { label?: string | null }) | null
               console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: !!pb, key_kind: pb ? (pb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (pb.key.includes('#') ? '+goal' : '') : null, videos: pb?.videos ?? 0, lines: fwPlaybook.length }))
             }
           } catch (e) { console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: false, read_error: String((e as Error)?.message ?? e).slice(0, 160) })) }
