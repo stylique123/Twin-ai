@@ -346,13 +346,9 @@ export default function App() {
             path="/internal/owner"
             element={<Protected><AppShell><Page><OwnerConsole /></Page></AppShell></Protected>}
           />
-          {/* Switched off 10 Dec (clean-up PR 1): the visual pilot pages
-              (/internal/review/visual/start, /internal/review/visual/:pilotRunId)
-              and the watched-session page (/internal/watch). Last pilot use
-              24 Aug, watched sessions never used, 0 views in 90 days. The page
-              files and edge functions stay for now; they are deleted in a later
-              PR once production shows nothing needed them. Revert = re-add the
-              three routes. These paths now fall through to "*" (home). */}
+          {/* The visual pilot and watched-session pages were removed 10 Dec
+              (#1457, one flow). Their old URLs fall through to "*" (home).
+              scripts/ci/check_one_way.mjs keeps them from coming back. */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AnimatePresence>

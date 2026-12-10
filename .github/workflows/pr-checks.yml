@@ -819,6 +819,13 @@ jobs:
         run: |
           node scripts/ci/check_symbol_readers.mjs --selftest
           node scripts/ci/check_symbol_readers.mjs
+      # ONE WAY PER JOB (owner, 10 Dec): a removed path may not come back, and
+      # the known duplication (inline copies, writer switches, dead trialOn
+      # branches, hand-kept _shared copies) may only go down.
+      - name: One way per job (no removed path back, no second copy)
+        run: |
+          node scripts/ci/check_one_way.mjs --selftest
+          node scripts/ci/check_one_way.mjs
       # PLAN PART 0: a feature in the wiring ledger that is unplugged from its
       # caller, loses its flag argument or stops emitting its event fails here.
       - name: Wiring ledger (a feature nobody calls is not built)
