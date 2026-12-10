@@ -92,10 +92,14 @@ end $$;
 do $$
 declare rid uuid; res jsonb; st text; fail text; left_over text;
 begin
-  insert into public.data_deletion_requests (owner_id) values ('11111111-1111-4111-8111-111111111111') returning id into rid;
-  res := public.process_data_deletion(rid);
+  -- She asks; nobody touches it; the DAILY JOB processes it.
+  insert into public.data_deletion_requests (owner_id, requested_at) values ('11111111-1111-4111-8111-111111111111', now() - interval '8 days') returning id into rid;
+  insert into t_result values ('an 8-day-old pending request shows as overdue', exists (select 1 from public.data_deletion_overdue() o where o.request_id = rid), null);
+  res := public.process_pending_data_deletions(50);
+  insert into t_result values ('the daily job processed it', res = '{"done": 1, "failed": 0}'::jsonb, res::text);
+  insert into t_result values ('nothing overdue after the daily job', not exists (select 1 from public.data_deletion_overdue()), null);
   select status, failure into st, fail from public.data_deletion_requests where id = rid;
-  insert into t_result values ('deletion request ends done', st = 'done', coalesce(fail, res::text));
+  insert into t_result values ('deletion request ends done', st = 'done', fail);
 end $$;
 do $$
 declare r record; n bigint; bad text := '';
@@ -109,11 +113,16 @@ begin
   insert into t_result values ('no row of hers left outside the retained tables', bad = '', bad);
 end $$;
 insert into t_result
-  select 'retained tables keep their rows', bool_and(ok), string_agg(tbl, ' ') filter (where not ok)
+  select 'billing rows (credit_events) are kept', bool_and(ok), string_agg(tbl, ' ') filter (where not ok)
   from (select s.tbl, (select count(*) > 0 from public.credit_events where user_id = '11111111-1111-4111-8111-111111111111') or s.tbl <> 'credit_events' as ok
         from t_seeded s where s.ok and s.tbl = 'credit_events') x;
 
 select '  file purges queued (no owner): ' || count(*) from public.jobs where type = 'purge_media' and owner_id is null;
+do $$ declare n int; begin
+  if to_regclass('cron.job') is null then raise notice 'daily deletion job: pg_cron not on this copy (prod has it)';
+  else execute $q$select count(*) from cron.job where jobname = 'twinai-process-data-deletions'$q$ into n;
+       raise notice 'daily deletion job scheduled: %', n; end if;
+end $$;
 select case when ok then '  PASS  ' else '  FAIL  ' end || name || coalesce('  ' || detail, '') from t_result;
 do $$ begin if exists (select 1 from t_result where not ok) then raise exception 'PRIVACY SUITE FAILED'; end if; end $$;
 select 'PRIVACY SUITE: PASSED';
