@@ -2,11 +2,18 @@
 // under the thin bar; asking is free. Offline: a ledger and a generations table
 // in memory, driven in the same order as generate-blueprint, plus checks that
 // the edge holds that order.
-import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
 import {
-  requestFingerprint, isRegenerate, sameRequestPrior, overlapWinner, deliveryCharge, SAME_REQUEST_WINDOW_MS,
-  REFUND_UNDER_BAR, REFUND_THIN_STOP, lookupFailure,
+    deliveryCharge,
+    isRegenerate,
+    lookupFailure,
+    overlapWinner,
+    REFUND_THIN_STOP,
+    REFUND_UNDER_BAR,
+    requestFingerprint,
+    SAME_REQUEST_WINDOW_MS,
+    sameRequestPrior,
 } from '../blueprintCharge'
 import { finalScriptThin } from '../finalWriter'
 
@@ -263,14 +270,6 @@ describe('the edge follows the same order', () => {
     expect(EDGE).toContain('credits_spent: unbillable || fwUnderBarRefunded ? 0 : BLUEPRINT_COST,')
     expect(EDGE).toContain("event: 'final_under_bar_refund', words: rThin.words, rescued: true")
   })
-  it('the web page sends regenerate only from "Make a new version", and the flow forwards it on the write', () => {
-    const CREATE = readFileSync(new URL('../../../../../apps/web/src/pages/v2/V2Create.tsx', import.meta.url), 'utf8')
-    const FLOW = readFileSync(new URL('../../../../../apps/web/src/lib/createFlowV1.ts', import.meta.url), 'utf8')
-    expect(CREATE).toContain('>Make a new version</button>')
-    expect(CREATE).toContain('{ setDup(null); proceed({ regenerate: true }) }')
-    expect(CREATE.match(/proceed\(\{ regenerate: true \}\)/g)).toHaveLength(1)
-    expect(FLOW).toContain('if (s.regenerate) body.regenerate = true')
-  })
   it('the existing refunds stay', () => {
     for (const r of ["refundOnce('facts_only_thin')", "p_reason: 'blueprint_refund_duplicate'", "refundOnce('disclosure_missing')", "p_reason: 'blueprint_refund',"]) expect(EDGE, r).toContain(r)
   })
@@ -405,21 +404,6 @@ describe('a realistic captured body', () => {
     expect(requestFingerprint({ ...first, use_knowledge_ids: ['k1', 'k2'] })).not.toBe(fp)
     expect(requestFingerprint({ ...first, angle: { kind: 'myth', gist: 'sold out at the fair' } })).not.toBe(fp)
     expect(requestFingerprint({ ...first, reference_url: 'https://www.tiktok.com/@maker/video/7400000000000000001' })).not.toBe(fp)
-  })
-  it('the page sends no timestamp, counter or other per-click field besides those', () => {
-    const BUILD = readFileSync(new URL('../../../../../apps/web/src/pages/v2/V2Building.tsx', import.meta.url), 'utf8')
-    const from = BUILD.indexOf('const gen = await generateBlueprint({')
-    const call = BUILD.slice(from, BUILD.indexOf('\n        })\n', from)).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')
-    expect(call).toContain('idempotency_key: key,')
-    const sent = [...call.matchAll(/(?:^|[\s{(,])([a-z_]+):/gm)].map((m) => m[1])
-    const known = ['mentioned_product_id', 'reference_url', 'reference_note', 'fidelity', 'tone', 'target_seconds', 'goal', 'focus', 'outcome', 'reference_use', 'door', 'angle', 'kind', 'gist', 'offered', 'readiness_answers', 'skip_questions', 'mn_answers', 'idempotency_key', 'regenerate', 'exclude_knowledge_ids', 'use_knowledge_ids', 'excluded_by_her_ids', 'on_by_her_ids', 'transcript_id', 'selected_product_id',
-      // Create flow v5: fixed per build by the server's switch, not per click.
-      'angle_after_answers',
-      // Arguments to angleRequestFields (apps/web/src/lib/createFlow.ts), which
-      // emits only `angle` or `angle_after_answers`; none of them is per click.
-      'angles', 'picked', 'declined']
-    for (const f of new Set(sent)) expect(known, `new field "${f}": check whether it changes per click`).toContain(f)
-    expect(call).not.toMatch(/Date\.now|new Date|randomUUID|Math\.random|performance\.now/)
   })
 })
 

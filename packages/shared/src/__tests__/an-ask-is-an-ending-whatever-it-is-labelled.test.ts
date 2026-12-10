@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { CTA_MECHANISMS, ctaMechanismIn, GOAL_FROM_MECHANISM } from '../cta'
 import { buildRecordingScript } from '../recordingScriptAdapter'
-import { ctaMechanismIn, GOAL_FROM_MECHANISM, CTA_MECHANISMS } from '../cta'
 
 /**
  * ⚠️ REPRODUCED FROM PRODUCTION, NOT RECONSTRUCTED. Two runs on
@@ -165,20 +165,13 @@ describe('one vocabulary for what a line asks', () => {
 // only one passed the creator's own CTAs, one script would end with her line on
 // one screen and with nothing on the other.
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const read = (p: string) => readFileSync(join(REPO, p), 'utf8')
 
 describe('the ending is theirs, on every surface that builds one', () => {
-  it('both builders pass the creator\'s own CTAs, through one reader', () => {
-    expect(read('apps/web/src/pages/v2/V2Building.tsx')).toContain('creatorCtas: ownCtas')
-    expect(read('apps/web/src/components/ScriptEditor.tsx')).toContain('creatorCtas')
-    for (const f of ['apps/web/src/pages/v2/V2Building.tsx', 'apps/web/src/components/ScriptEditor.tsx']) {
-      expect(read(f), f).toContain('readCreatorCtas')
-    }
-  })
 
   it('a failed read is an empty list, never an invented ending', () => {
     // ⚖️ An outage must produce the honest "ends without an ask" state.

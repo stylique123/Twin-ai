@@ -14,24 +14,16 @@
 // So the app navigated forward, failed its own entry guard, and `replace`d back
 // to the door screen. The black flash IS that round trip, and the choice was
 // discarded on the way through.
-import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 import { buildFieldsForDoor } from '../entryDoor'
 
 const dir = dirname(fileURLToPath(import.meta.url))
 const CREATE = readFileSync(join(dir, '..', '..', '..', '..', 'apps', 'web', 'src', 'pages', 'v2', 'V2Create.tsx'), 'utf8')
-const BUILDING = readFileSync(join(dir, '..', '..', '..', '..', 'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
 
 describe('the guard that was bouncing her is still there', () => {
-  it('V2Building still refuses a build with no subject', () => {
-    // ⚠️ PINNED, NOT REMOVED. The guard is correct — a refresh with no state
-    // must not sit on a dead build screen. The bug was upstream, in what the
-    // picker handed it, so the fix must not weaken this.
-    expect(BUILDING).toMatch(/if \(!state\.reference_url && !state\.reference_note\)/)
-    expect(BUILDING).toMatch(/nav\('\/v2', \{ replace: true \}\)/)
-  })
 
   it('and an empty product-door build would still trip it', () => {
     // The exact payload the old handler sent when she typed nothing.

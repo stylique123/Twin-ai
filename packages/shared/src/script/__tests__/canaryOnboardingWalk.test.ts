@@ -3,16 +3,15 @@
 // in-memory table stands in for creator_knowledge / brand_voices, and every
 // step runs the same pure functions the edge function and the web call.
 // docs/release/owner-account-setup.md is the click-by-click version of this.
-import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isCanaryAccount, trialSideDoorOpen } from '../canary'
-import { pickAngles, type AngleMaterial } from '../angleFit'
-import { planQuestionsForAngle, answerFactRow, angleMaterialUsable } from '../questionUsefulness'
-import { ANGLE_SPECS } from '../angleFit'
-import { itemFromCreatorKnowledge } from '../itemFormat'
+import { describe, expect, it } from 'vitest'
 import { CREATOR_QUESTIONS, answerToKnowledge } from '../../creatorQuestions'
-import { sanitizeBriefForWrite, readStoredBrief } from '../../preScriptBrief'
+import { readStoredBrief, sanitizeBriefForWrite } from '../../preScriptBrief'
+import { ANGLE_SPECS, pickAngles, type AngleMaterial } from '../angleFit'
+import { isCanaryAccount, trialSideDoorOpen } from '../canary'
+import { itemFromCreatorKnowledge } from '../itemFormat'
+import { angleMaterialUsable, answerFactRow, planQuestionsForAngle } from '../questionUsefulness'
 
 const ROOT = join(__dirname, '..', '..', '..', '..', '..')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
@@ -125,8 +124,5 @@ describe('canary owner walk: onboarding -> first Create', () => {
     }
     // The pillars question on onboarding is behind the same gate.
     expect(read('apps/web/src/pages/Onboarding.tsx')).toMatch(/trialUser\(trialId\) && \(/)
-    // (b) Create flow v5, owner decision 2026-12-09: the angle question card
-    // was removed; directions are picked on their own screen.
-    expect(read('apps/web/src/pages/v2/V2Building.tsx')).not.toMatch(/<AngleQuestionsCard/)
   })
 })

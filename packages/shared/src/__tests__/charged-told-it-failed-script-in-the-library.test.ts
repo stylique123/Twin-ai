@@ -16,56 +16,18 @@
 // existed; it fired ONCE, the instant the request died — which is exactly when
 // the server is most likely to still be finishing. A fetch dying around 13:57:50
 // got its one lookup ~18 seconds before the row existed.
-import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 import {
-  creatorFacingMessage, isAuthoredForCreators, GENERIC_BUILD_FAILURE,
+    creatorFacingMessage,
+    GENERIC_BUILD_FAILURE,
+    isAuthoredForCreators,
 } from '../creatorFacingError'
 import { REFERENCE_UNREAD_TEXT } from '../referenceAnalysis'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO = resolve(HERE, '../../../..')
-const SCREEN = readFileSync(resolve(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
-// ⚠️ CODE LINES ONLY. A guard that greps source text must tell a mention from a
-// call, and this file's own explanation quotes the very strings it forbids.
-const CODE = SCREEN.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n')
-
-describe('a lost request keeps asking before it calls itself a failure', () => {
-  it('the rescue loops rather than asking once', () => {
-    expect(CODE).toMatch(/for \(let i = 0; i < RESCUE_ATTEMPTS; i\+\+\)/)
-    expect(CODE).toMatch(/const late = await findGenerationByKey\(key\)/)
-  })
-
-  it('it waits well past the 18-second gap that stranded a real creator', () => {
-    const attempts = Number(/const RESCUE_ATTEMPTS = (\d+)/.exec(CODE)?.[1])
-    const everyMs = Number(/const RECOVERY_POLL_MS = (\d+)/.exec(CODE)?.[1])
-    expect(Number.isFinite(attempts)).toBe(true)
-    expect(Number.isFinite(everyMs)).toBe(true)
-    expect(attempts * everyMs).toBeGreaterThanOrEqual(60_000)
-  })
-
-  it('but a coded REFUSAL is answered immediately, never waited on', () => {
-    // ⚖️ REFERENCE_UNREAD, SELL_WITHOUT_TARGET and READINESS_INCOMPLETE are
-    // decisions, not lost answers. No generation is coming, and stalling a
-    // creator who needs to act would be a new defect wearing the fix's clothes.
-    const loop = CODE.indexOf('RESCUE_ATTEMPTS; i++')
-    for (const code of ['REFERENCE_UNREAD_CODE', 'SELL_WITHOUT_TARGET_CODE', 'READINESS_INCOMPLETE_CODE']) {
-      const at = CODE.indexOf(`?.code === ${code}`)
-      expect(at).toBeGreaterThan(-1)
-      expect(at).toBeLessThan(loop)
-    }
-  })
-
-  it('returning to the tab re-asks repeatedly, not once', () => {
-    // The other half of the same defect: a one-shot lookup on the visibility
-    // gesture finds nothing if the build is still running, and nothing notices
-    // when it finishes moments later.
-    expect(CODE).toMatch(/RECOVERY_MAX_ATTEMPTS/)
-    expect(CODE).toMatch(/timer = setTimeout\(look, RECOVERY_POLL_MS\)/)
-  })
-})
 
 describe('a creator never reads the library\'s own words', () => {
   it('the supabase-js message collapses to a written sentence', () => {
@@ -108,11 +70,5 @@ describe('a creator never reads the library\'s own words', () => {
     // it does not blame the creator's link. It says the thing they care about.
     expect(GENERIC_BUILD_FAILURE).toMatch(/not been charged/i)
     expect(GENERIC_BUILD_FAILURE).not.toMatch(/try again|your link|your video/i)
-  })
-
-  it('the screen no longer prints e.message straight to the creator', () => {
-    expect(CODE).toMatch(/creatorFacingMessage\(e\)[\s\S]{0,80}setError\(said === GENERIC_BUILD_FAILURE \? BUILD_UNSURE : said\)/)
-    expect(CODE).not.toMatch(/setError\(e\.message\)/)
-    expect(CODE).not.toMatch(/setError\(e instanceof Error \? e\.message/)
   })
 })

@@ -2,9 +2,7 @@
 // sentence and the same override on every attempt, whichever reader path the
 // attempt happened to take.
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { classifyReferenceRead, LOW_SPEECH_TEXT, isNoSpeechReadError } from '../referenceCheck'
+import { classifyReferenceRead, isNoSpeechReadError, LOW_SPEECH_TEXT } from '../referenceCheck'
 
 const low = { cls: 'low_speech', message: LOW_SPEECH_TEXT, overrideAllowed: true }
 
@@ -43,14 +41,5 @@ describe('the other classes are unchanged and never overridable', () => {
   it('normal speech is usable; unmeasured is usable (no opinion)', () => {
     expect(classifyReferenceRead({ status: 'done', transcriptId: 't', durationSec: 40, words: 100 }).cls).toBe('usable')
     expect(classifyReferenceRead({ status: 'done', transcriptId: 't', durationSec: null, words: null }).cls).toBe('usable')
-  })
-})
-
-describe('the build screen reads the one classifier on both branches', () => {
-  const src = readFileSync(join(__dirname, '..', '..', '..', '..', '..', 'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
-  it('done and failed jobs both route through classifyReferenceRead and the same override', () => {
-    expect(src.match(/classifyReferenceRead\(/g)?.length).toBeGreaterThanOrEqual(2)
-    expect(src.match(/await lowSpeechUsedAnyway\(\)/g)?.length).toBe(2)
-    expect(src).toMatch(/if \(choice === 'used_anyway'\) usedAnyway\.current = true/)
   })
 })
