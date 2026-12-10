@@ -83,18 +83,16 @@ describe('idea mode has no original to keep', () => {
   })
 
   it('the screen and its gate both read the filtered list, not the raw one', () => {
-    // ⚠️ TWO CALL SITES, ONE RULE. The completeness gate decides whether the
-    // build proceeds; the question list decides what appears. If either goes
-    // back to INTENT_QUESTIONS, idea mode is blocked again — and the symptom
-    // (a build that will not start) points nowhere near this file.
-    expect(BUILDING).toContain('intentQuestionsFor({')
-    expect(BUILDING).toContain('const intentAnswered = applicableQuestions.every(')
-    expect(BUILDING).toContain('const unanswered = applicableQuestions.filter(')
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    expect(BUILDING).not.toMatch(/intentQuestionsFor\(/)
+    expect(BUILDING).not.toMatch(/const unanswered = applicableQuestions\.filter\(/)
   })
 
   it('the filter is driven by the reference url, not by a mode flag', () => {
-    // There is no "idea mode" boolean in state — idea mode IS the absence of
-    // a reference url, which is what the rest of the screen already reads.
-    expect(BUILDING).toContain("hasReference: !!(state.reference_url || '').trim()")
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    // Idea mode is still the absence of a reference url, not a mode flag.
+    expect(BUILDING).toContain("const isIdea = !(state.reference_url || '').trim()")
   })
 })

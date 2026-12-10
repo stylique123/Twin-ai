@@ -124,7 +124,8 @@ describe('canary owner walk: onboarding -> first Create', () => {
     }
     // The pillars question on onboarding is behind the same gate.
     expect(read('apps/web/src/pages/Onboarding.tsx')).toMatch(/trialUser\(trialId\) && \(/)
-    // The angle card gets the picked product.
-    expect(read('apps/web/src/pages/v2/V2Building.tsx')).toMatch(/<AngleQuestionsCard[\s\S]{0,200}productId=/)
+    // (b) Create flow v5, owner decision 2026-12-09: the angle question card
+    // was removed; directions are picked on their own screen.
+    expect(read('apps/web/src/pages/v2/V2Building.tsx')).not.toMatch(/<AngleQuestionsCard/)
   })
 })

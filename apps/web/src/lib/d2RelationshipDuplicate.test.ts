@@ -92,50 +92,6 @@ describe('D2: the courtesy pre-check resolves relationship from Product Library'
   // ⚖️ SO IT ASSERTS THE ORDER, WHICH IS THE CLAIM. Every entity-derived source
   // must precede the brief-derived ones; adding another entity source cannot
   // fail this, and demoting one below `vBrief` still does.
-  it('feeds the entity relationship into assessReadiness ahead of the legacy brief field', () => {
-    const line = WEB.slice(WEB.indexOf('relationship: '), WEB.indexOf('cta:', WEB.indexOf('relationship: ')))
-    const picked = line.indexOf('chosen?.relationship')
-    const library = line.indexOf('libraryRelationship(')
-    const brief = line.indexOf('vBrief.promotes')
-    expect(picked, 'the picked entity is not consulted').toBeGreaterThan(-1)
-    expect(library, 'libraryRelationship is not consulted').toBeGreaterThan(-1)
-    expect(brief, 'the legacy brief field is no longer the fallback').toBeGreaterThan(-1)
-    expect(picked).toBeLessThan(library)
-    expect(library).toBeLessThan(brief)
-  })
-
-  // ⚠️ RE-PINNED 2026-09-14. "Prefers a name match" was always right; "then the
-  // sole answered entity" was the wrong MECHANISM for it. Counting answered
-  // products made two products that AGREED resolve to null, and null means
-  // readiness reports `relationship` as MISSING_REQUIRED — the ask whose only
-  // action is "Open Product Library to set it →", a page where it is already
-  // set. Measured on production per voice: 11 voices had exactly one answered
-  // product (fine), 3 had several that were UNANIMOUS (dead-ended by the count),
-  // 2 genuinely disagreed (null is correct there). The 3 + 2 are the owner's
-  // five accounts on which the commercial path was dead.
-  //
-  // ⚖️ SO IT PINS UNANIMITY, NOT COUNT, and still pins the name match first.
-  it('libraryRelationship prefers a name match, then a unanimous answer', () => {
-    expect(WEB).toMatch(/function libraryRelationship\(/)
-    const body = WEB.slice(WEB.indexOf('function libraryRelationship('))
-    const fn = body.slice(0, body.indexOf('\n}\n'))
-    // The name match must come first and must return before the fallback.
-    const nameHit = fn.indexOf('answered.find(')
-    const unanimous = fn.indexOf('distinct.size === 1')
-    expect(nameHit, 'the offer-name match is gone').toBeGreaterThan(-1)
-    expect(unanimous, 'the fallback no longer tests unanimity').toBeGreaterThan(-1)
-    expect(nameHit).toBeLessThan(unanimous)
-    expect(fn).toMatch(/new Set\(answered\.map\(\(p\) => p\.relationship\)\)/)
-    // The count check is the defect. It must not come back.
-    //
-    // ⚠️ STRIP WHOLE-LINE COMMENTS FIRST. The fix's own comment QUOTES the
-    // defect it replaced, so a raw grep finds the count check in the prose
-    // explaining why the count check is wrong — a guard reporting success on
-    // the very thing it exists to catch, inverted.
-    const code = fn.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
-    expect(code).not.toMatch(/answered\.length === 1/)
-    expect(code).toMatch(/distinct\.size === 1/)
-  })
 })
 
 describe('D2: the server gate prefers the entity over a typed answer', () => {

@@ -159,9 +159,10 @@ describe('the objective rule (design 3): the card was on screen, so the step nev
   it('over the whole fixture mix, no request asks; the would-be questions go back with a stop', () => {
     const runs = mix({ qe: { objectiveAskedHere: true } })
     expect(runs.every((x) => x.res.asked.length === 0)).toBe(true)
-    // It writes from what is known (the owner's rule), and stops only with nothing true on file.
-    const stops = runs.filter((x) => x.res.result === 'none')
-    expect(stops.length).toBeLessThanOrEqual(ON.filter((x) => x.res.result === 'none').length + 1)
+    // Owner, 10 Dec (rule 3): thin = ask, never write short. With no question allowed here, a thin request stops with a note that
+    // names what is missing (and the question goes back with it); it is never a silent stop and never a short script.
+    for (const x of runs.filter((r) => r.res.result === 'none')) expect(x.res.missing.join(' ').length, x.r.note).toBeGreaterThan(20)
+    expect(runs.filter((x) => x.res.result === 'script').length).toBeGreaterThan(0)
   })
   it('the edge reads objective_shown and the inline objective answer, and logs a possible double ask', () => {
     expect(EDGE).toContain("const objectiveAskedHere = objShown || objectiveAnswerInline(answers) != null")
@@ -169,23 +170,24 @@ describe('the objective rule (design 3): the card was on screen, so the step nev
   })
 })
 
-describe('the skip rule (owner override): a skipped blocking question writes with a note, never the stop screen', () => {
-  it('every blocking request, skipped, is written short with a note unless she has nothing true on file', () => {
+describe('the skip rule (owner, 10 Dec rule 3 replaces the 4 Dec override): a skipped blocking question never ships a short script; it stops with a note', () => {
+  it('every blocking request, skipped: a full script, or a stop whose note says what is missing', () => {
     const skipped = mix({ skip: true })
     const blocking = skipped.filter((x) => x.res.asked.some((a) => a.round === 0 && a.tier === 'blocking'))
     expect(blocking.length).toBeGreaterThan(0)
     for (const x of blocking) {
       if (x.res.result === 'script') expect(x.res.short || x.res.missing.length > 0 || x.res.words >= PRODUCT_ASK_UNDER, x.r.note).toBe(true)
-      else expect(x.c.stories.length + x.c.products.length, x.r.note).toBeLessThanOrEqual(1)
+      else expect(x.res.missing.join(' ').length, x.r.note).toBeGreaterThan(20)
     }
   })
-  it('a thin request with one true line: blocking asks, and a skip writes it with a note', () => {
+  it('a thin request with one true line: blocking asks, and a skip stops with a note (never a 3-word script)', () => {
     const items: WriterItem[] = [{ ref: 'F1', id: 'r1', origin: 'her_story', layer: 'fact', text: 'My skin stung.' } as WriterItem]
     const base = { req: { note: 'why my skin stung', goal: 'educate', product: null }, knowledgeRows: [{ id: 'r1', kind: 'experience', text: 'My skin stung.' }], savedRows: [], history: [], closedKeys: [], items, storyKinds: new Set(['experience']), qe: { request: { note: 'why my skin stung' }, objectiveAskedHere: false, nag: false } }
     const g = finalGapStep(base)
     if (g.plan.action === 'ask') expect(g.plan.questions.length).toBeLessThanOrEqual(FINAL_MAX_QUESTIONS)
     const s = finalGapStep({ ...base, skip: true })
-    expect(s.plan).toMatchObject({ action: 'write', short: true })
+    expect(s.plan.action).toBe('stop')
+    expect((s.plan as { missing?: string[] }).missing?.length ?? 0).toBeGreaterThan(0)
   })
 })
 

@@ -99,7 +99,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       '...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {})',
       'const thin = offRequest && !(finalNow() && thin0.words > 0) ? { ...thin0, thin: true } : thin0',
       'if (finalNow() && offRequest && thin0.words > 0 && !fwMissing.length) {',
-      'if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {',
+      'if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0 || thin.thin)) {',
       // (its second use: the final path stops for an after-check question even when the script is over the thin bar)
       '(thin.thin || (finalNow() && !!fwThinQ))',
       ": finalNow() && fwAsk && fwAsk !== 'thin' ? fwAsk : offRequest ? 'request_unanswered' : 'thin_after_check'",
@@ -107,6 +107,8 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       '      if (finalNow() && !isShadowRun) {\n        if (thin.thin && !fwShort) {',
       // The 12: her number never changes on the final path (the old path still renumbers).
       '{ keepOrdinals: finalNow() })',
+      // Owner, 10 Dec (rule 4): on the final path the panel pass and cleanup v1 wait until after the final check.
+      'const fwCleanLater = factsOnlyNow() && finalNow() && !!fwPlan',
     ]
     for (const u of uses) expect(EDGE, u).toContain(u)
     // No use outside the list (the definition line is not a call).
@@ -170,7 +172,9 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     // The final writer's check and its 'checked' status run only when the job says final_writer.
     expect(WORKER).toContain("const plan = extra.final_writer === true ? rec(extra.final_plan) as unknown as BeatPlan : null")
     expect(WORKER).toContain("const finalChecked = extra.final_writer === true && ")
-    expect(WORKER.match(/final_writer === true/g)).toHaveLength(2)
+    // The third: the pass order (owner, 10 Dec rule 4: on the final path the clean-up runs after the check).
+    expect(WORKER.match(/final_writer === true/g)).toHaveLength(3)
+    expect(WORKER).toContain("if (extra.final_writer === true) {\n    applyFactsOnly(")
     expect(WORKER).toContain("supportId: typeof extra.facts_only_support === 'string' ? extra.facts_only_support : null")
   })
   it('on the final path the model gate only measures (a log): it never rewrites', () => {

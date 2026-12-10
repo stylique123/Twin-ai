@@ -25,12 +25,15 @@ describe('the CTA question is never asked when a CTA is on record (§2.5)', () =
   })
 
   it('the card feeds the CTA on record (product OR brand) to readiness, so it is not asked', () => {
+    // (a) RE-POINTED: Create flow v5 (owner, 2026-12-09) — no client readiness
+    // call; the CTA on record (product, else brand) is prefilled into the request.
     expect(BUILD).toMatch(/brandCtaOnRecord\(chosenBrand\.id, libraryProducts\)/)
-    expect(BUILD).toMatch(/cta: productCta \?\? str\(vBrief\.defaultCta\)/)
+    expect(BUILD).toMatch(/if \(productCta && !\(answersRef\.current\.cta \?\? ''\)\.trim\(\)\) prefill\('cta', productCta\)/)
   })
 
   it('a CTA on record is prefilled as the answer, never added as a box', () => {
-    expect(BUILD).toMatch(/if \(productCta && !ask\.some\(\(q\) => q\.field === 'cta'\)[^\n]*\n\s*answer\('cta', productCta\)/)
+    // (a) RE-POINTED: Create flow v5 (owner, 2026-12-09).
+    expect(BUILD).toMatch(/if \(productCta && !\(answersRef\.current\.cta \?\? ''\)\.trim\(\)\) prefill\('cta', productCta\)/)
     expect(BUILD).not.toMatch(/ask\.push\(\{ field: 'cta'/)
   })
 

@@ -182,56 +182,43 @@ describe('the three questions open with the remix', () => {
   })
 
   it('asks the intent questions for EVERY video, not only on a refusal', () => {
-    // ⚖️ They are not a repair for an incomplete profile. They are about a video
-    // that does not exist yet, so there is nothing to be complete about.
-    // ⚠️ ANCHORED ON `applicableQuestions`, NOT ON `INTENT_QUESTIONS`, AND THE
-    // DIFFERENCE IS A REAL RULE. Idea mode has no original, so the reference
-    // question is not asked there — see `intentQuestionsFor`. The claim this
-    // test makes is unchanged: every question that APPLIES is asked for every
-    // video, never only as a repair.
-    expect(BUILD).toMatch(/const applicableQuestions = intentQuestionsFor\(\{/)
-    expect(BUILD).toMatch(/const unanswered = applicableQuestions\.filter\(/)
-    // ⚖️ THE CLAIM IS NARROWED, AND DELIBERATELY. `unanswered` still leads the
-    // list, so the intent chips are asked for every video — EXCEPT the goal,
-    // which the creator already answered during onboarding and which the card
-    // now DISPLAYS with a "Change" affordance instead of re-asking. That is the
-    // one filter in the expression below; everything else is as it was.
-    expect(BUILD).toMatch(/\.\.\.unanswered\.filter\(\(q\) => !\(goalIsDisplayed && q\.field === 'video_goal'\)\)/)
-    expect(BUILD).toMatch(/\.\.\.relevant\.slice\(0, MAX_TEXT_QUESTIONS\)/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    expect(BUILD).not.toMatch(/intentQuestionsFor\(/)
+    expect(BUILD).not.toMatch(/const unanswered = applicableQuestions\.filter\(/)
   })
 
   it('CAPS the free-text tail, which is what made the card a form', () => {
-    // ⚠️ REPORTED WITH A SCREENSHOT: three chip rows and three text boxes,
-    // twenty-five options, in one scroll. The chips are never trimmed — dropping
-    // one would silently unask a question that changes retrieval.
-    expect(BUILD).toMatch(/const MAX_TEXT_QUESTIONS = 1/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    expect(BUILD).not.toMatch(/MAX_TEXT_QUESTIONS/)
+    // The server's questions are capped at three on screen.
+    expect(BUILD).toMatch(/setAskQuestions\(qs\.slice\(0, 3\)\)/)
   })
 
   it('asks them BEFORE the two-minute ingest, like the readiness ones', () => {
-    // ⚠️ THIS TEST PASSED VACUOUSLY WHEN ITS ANCHOR MOVED. `indexOf` returns
-    // -1 for a string that is not there, and -1 is less than every real index
-    // — so a rename silently turned an ordering assertion into a tautology.
-    // Both positions are now required to EXIST before they are compared.
-    const asked = BUILD.indexOf('const unanswered = applicableQuestions.filter(')
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    // What the screen still settles before the ingest is the direction pick.
+    const dir = BUILD.indexOf('if (wantDirections && angles.length >= 2)')
     const ingest = BUILD.indexOf('await (earlyIngestRef.current ?? ingestReference(')
-    expect(asked).toBeGreaterThan(-1)
+    expect(dir).toBeGreaterThan(-1)
     expect(ingest).toBeGreaterThan(-1)
-    expect(asked).toBeLessThan(ingest)
+    expect(dir).toBeLessThan(ingest)
   })
 
   it('does NOT re-ask one already answered for this build', () => {
-    // ⚠️ A tab reclaimed mid-answer restores what was picked; re-asking it
-    // would throw the creator's own answer away in front of them.
-    const at = BUILD.indexOf('const unanswered = applicableQuestions.filter(')
-    expect(at).toBeGreaterThan(-1)
-    const filt = BUILD.slice(at)
-    expect(filt.slice(0, 200)).toMatch(/!\(answersRef\.current\[q\.field\] \?\? ''\)\.trim\(\)/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    // Prefills never overwrite an answer already on this build.
+    expect(BUILD).toMatch(/if \(productCta && !\(answersRef\.current\.cta \?\? ''\)\.trim\(\)\) prefill/)
+    expect(BUILD).toMatch(/!hasGoal\(\)\) prefill\('video_goal'/)
   })
 
   it('the gate asks what is UNANSWERED, not whether anything was answered', () => {
-    // The old form skipped the whole pre-check the moment one answer existed —
-    // correct when every question was a repair, wrong now.
-    expect(BUILD).toMatch(/const intentAnswered = applicableQuestions\.every\(/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    expect(BUILD).not.toMatch(/const intentAnswered = applicableQuestions\.every\(/)
     expect(BUILD).not.toMatch(/if \(!askQuestions && !Object\.keys\(answersRef\.current\)\.length\)/)
   })
 

@@ -229,7 +229,10 @@ export default function V2Create() {
   const [myBrands, setMyBrands] = useState<Array<{ id: string; name: string }>>([])
   useEffect(() => {
     let alive = true
-    void loadBrands().then((b) => { if (alive) setMyBrands(b.filter((x) => (x.name ?? '').trim() !== '').map((x) => ({ id: x.id, name: x.name }))) })
+    // ⚖️ ONLY BRANDS SHE CONFIRMED CAN BE A VIDEO'S SUBJECT (0224). The server
+    // resolves `brand:<id>` confirmed-only, so an unconfirmed one would be a
+    // pick that silently does nothing.
+    void loadBrands().then((b) => b.filter((x) => x.confirmed)).then((b) => { if (alive) setMyBrands(b.filter((x) => (x.name ?? '').trim() !== '').map((x) => ({ id: x.id, name: x.name }))) })
       .catch(() => { /* brands are optional here */ })
     return () => { alive = false }
   }, [])
@@ -329,7 +332,10 @@ export default function V2Create() {
         target_seconds: target,
         idempotency_key: crypto.randomUUID(),
         goal: goalFor(),
-        idea_product_id: mention && mention !== 'none' && !mention.startsWith(BRAND_CHOICE_PREFIX) ? mention : undefined,
+        // ⚖️ CREATE FLOW v5: the whole business travels too (as `brand:<id>`); the
+        // build screen sends it as `selected_product_id`, where the server
+        // reads a business as the subject. A product stays a mention.
+        idea_product_id: mention && mention !== 'none' ? mention : undefined,
         ...(opts.regenerate ? { regenerate: true } : {}),
         // ⚠️ THE LIBRARY WAS A LIST, NOT A SELECTOR. It showed a creator every
         // product they own and offered no way to make a video about one — so
@@ -439,8 +445,11 @@ export default function V2Create() {
     browse: 'Pick a video doing well in your niche. Twin takes how it’s built.',
   }
   const buildsHere = (['reference', 'idea', 'product'] as EntryDoor[]).includes(door)
-  const own = (myProducts ?? []).filter((p) => p.relationship === 'OWN_PRODUCT' || p.relationship === 'OWN_SERVICE' || !p.relationship)
-  const others = (myProducts ?? []).filter((p) => !own.includes(p))
+  // Owner, 2026-12-09: review-only products are hidden from the picker, since
+  // the server rejects them as `selected_product_id`. Brands are unaffected.
+  const pickable = (myProducts ?? []).filter((p) => p.relationship !== 'REVIEW_ONLY')
+  const own = pickable.filter((p) => p.relationship === 'OWN_PRODUCT' || p.relationship === 'OWN_SERVICE' || !p.relationship)
+  const others = pickable.filter((p) => !own.includes(p))
   const TAG: Record<string, [string, string]> = { AFFILIATE: ['AFFILIATE', 'text-teal'], SPONSOR: ['SPONSORED', 'text-coral-soft'], REVIEW_ONLY: ['REVIEW', 'text-label'] }
   const productName = chosenProduct ? ((chosenProduct.name ?? '').trim() || 'Not named yet') : ''
   const nameOf = (id: string | null): string => {
@@ -572,7 +581,7 @@ export default function V2Create() {
           We could not read your products just now.{' '}
           <button type="button" className="border-0 bg-transparent p-0 font-[inherit] text-coral-soft underline" onClick={() => nav('/products')}>Open your library</button>
         </p>
-      ) : myProducts.length === 0 && myBrands.length === 0 ? (
+      ) : pickable.length === 0 && myBrands.length === 0 ? (
         <p className="m-0 text-[14px] leading-[1.55] text-sand">
           Nothing in your library yet. Add the thing you sell once, and Twin knows what it may claim about it in every script after that.
         </p>
@@ -603,13 +612,13 @@ export default function V2Create() {
               </button>
             )
           })}
-          {myProducts.length === 0 ? (
+          {pickable.length === 0 ? (
             <p className="m-0 text-[13px] text-label">No products in your library yet, only the business itself.</p>
           ) : (
             <div className={cn('flex flex-col gap-2', myBrands.length > 0 && 'ml-[10px] border-l border-white/10 pl-[14px] md:ml-[22px] md:pl-[18px]')}>
               {own.length > 0 && <span className="text-[12.5px] text-label">{myBrands.length ? 'Or one thing it sells' : 'Things you sell'}</span>}
               <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 md:grid-cols-2">
-                {myProducts.map((p) => own.includes(p) ? productCard(p, () => {
+                {pickable.map((p) => own.includes(p) ? productCard(p, () => {
                   if (isProd) { setChosenProduct(p); pickSubject(p); return }
                   setMention(p.id)
                 }) : null)}

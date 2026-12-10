@@ -114,7 +114,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyWriterOn, factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { finalWriterOn, writerOldAllowed, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, flowStepOf, directionCards, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { finalWriterOn, writerOldAllowed, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -18724,7 +18724,9 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // line, invented pressure / customer behaviour / false cause, the "one
     // change" request carries her change, a story or fact said again. Cuts and
     // splits only (plus her own change sentence). Counts only in logs.
-    if (isPanel && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
+    // Owner, 10 Dec (rule 4): CLEAN-UP RUNS LAST. On the final path these passes run after the final writer's check (below), never before it.
+    const fwCleanLater = factsOnlyNow() && finalNow() && !!fwPlan
+    if (isPanel && !fwCleanLater && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
       try {
         const bpf = blueprint as Record<string, unknown>
         const fp = panelFinalPass(bpf.script as Array<Record<string, unknown>>, panelFinalCtx())
@@ -18741,7 +18743,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // any account once on): cut a dangling last line, a fact said twice and the
     // weaker of two tellings of one story. Cuts only; hook, CTA and questions
     // never cut; at most 2 cuts and ~30% of words. Counts only in logs.
-    if (cleanupV1 && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
+    if (cleanupV1 && !fwCleanLater && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
       try {
         const bpc = blueprint as Record<string, unknown>
         const c = panelFinalCtx()
@@ -18809,6 +18811,27 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           // NEVER EMPTY: with nothing left of the script, the last valid version is the plan itself.
           if (fwWords(fin.beats) === 0 && fwPlan.beats.length) { fin = { ...fin, beats: scriptFromPlan(fwPlan) as unknown as typeof fin.beats }; fwFromPlan = true; fwFallback('empty_after_check', { plan_beats: fwPlan.beats.length }) }
           bpo.script = fin.beats
+          // ⚖️ CLEAN-UP RUNS LAST (owner, 10 Dec rule 4), for every account, and nothing refills after it: one event is told once
+          // (no cap on story repeats), a sentence said twice goes; then the panel pass and cleanup v1 (dangling line, fact said twice).
+          // A script this leaves under the bar is never shipped: the thin stop below asks or stops (rule 3).
+          try {
+            const rc = finalRepeatCleanup(bpo.script as Array<Record<string, unknown>>, fwPlan, foItems, fwProducts.map((p) => p.name))
+            if (rc.record.repeat + rc.record.story_repeat) bpo.script = rc.beats
+            bpo.final_cleanup = rc.record
+            if (isPanel) {
+              const fp = panelFinalPass(bpo.script as Array<Record<string, unknown>>, panelFinalCtx())
+              if (Object.values(fp.cut).reduce((a, b) => a + b, 0)) bpo.script = fp.beats
+              bpo.panel_final_pass = fp.cut
+            }
+            if (cleanupV1) {
+              const c = panelFinalCtx()
+              const r = scriptCleanupV1(bpo.script as Array<Record<string, unknown>>, { products: c.products, stories: c.stories, offers: c.offers }, 3, { priorCuts: finalPassCuts(bpo.panel_final_pass) })
+              if (r.cut.dangling_last + r.cut.fact_repeat + r.cut.story_repeat) bpo.script = r.beats
+              bpo.script_cleanup_v1 = r.cut
+              bpo.script_cuts_total = r.cut.total
+            }
+            console.log(JSON.stringify({ event: 'final_cleanup_last', ...rc.record, panel: !!isPanel, cleanup_v1: !!cleanupV1 }))
+          } catch { /* a cleanup never fails a build */ }
           // Hook options: built in code from her planned beats (plus the writing call's own, under the same rules), each through the same check. No model call.
           const fwModelHooks = Array.isArray(bpo.hook_options) ? (bpo.hook_options as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim()) : []
           // Owner, 8 Dec: never a copy of the script's own first line; three kinds of hook first.
@@ -18962,7 +18985,9 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         return json(finalStopBody(finalNextSteps(foReqT, fwLead ?? (foItems.find((it) => it.id === fwPlan?.lead) ?? null), foItems, fwPlan?.words ?? 0), { reason: fwNoAsk.reason, missing: [fwNoAsk.missing] }), 409)
       }
       if (finalNow() && fwAsk) console.log(JSON.stringify({ event: 'final_after_check_ask', where: 'safety_net', reason: fwAsk, asked: !!fwThinQ, words: thin0.words, floor: finalFloorWords(body.target_seconds, softwareTargetSec != null), asked_here: fwAskedHere }))
-      if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0)) {
+      // Owner, 10 Dec (rule 3): THIN = ASK, NOT WRITE. On the final path a script under the bar is never shipped short: it asks while
+      // asking is allowed, else it stops (refunded) with what is missing.
+      if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0 || thin.thin)) {
         const q = finalNow() ? fwThinQ : thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null
         console.log(JSON.stringify({ event: 'facts_only_thin_stop', words: thin.words, lines: thin.lines, asked: !!q }))
         const fwThinSteps = finalNow() ? finalNextSteps(foReqT, fwLead ?? (foItems.find((it) => it.id === fwPlan?.lead) ?? null), foItems, fwPlan?.words ?? 0) : []

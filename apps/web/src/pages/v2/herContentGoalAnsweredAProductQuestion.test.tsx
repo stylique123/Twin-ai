@@ -67,15 +67,15 @@ describe('a standing content goal may not answer the product objective', () => {
   it('the prefill is gated on it NOT being a product subject', () => {
     const at = BUILD.indexOf('const standingGoal = defaultVideoGoalFromContentGoals')
     expect(at, 'the standing prefill must exist').toBeGreaterThan(-1)
-    const block = BUILD.slice(at, BUILD.indexOf('const goalIsDisplayed', at))
-    expect(block).toMatch(/if \(standingGoal\s*\n\s*&& !isProductSubject/)
+    const block = BUILD.slice(at, BUILD.indexOf('const isIdea', at))
+    expect(block).toMatch(/if \(standingGoal && !isProductSubject/)
   })
 
   it('and the chip follows the same condition rather than restating it', () => {
     // ⚖️ TWO COPIES OF "DID WE PREFILL" IS HOW ONE KEEPS THE OLD ANSWER. This
     // file already records that exact failure one screen up, where a value read
     // back out of `answersRef` saw a stale write.
-    expect(BUILD).toMatch(/const goalIsDisplayed = Boolean\(standingGoal\) && !isProductSubject/)
+    expect(BUILD).toMatch(/if \(state\.objective && isProductSubject && !hasGoal\(\)\) prefill\('video_goal', state\.objective\)/)
   })
 
   it('isProductSubject is one definition, not re-derived at each site', () => {
@@ -93,7 +93,7 @@ describe('a standing content goal may not answer the product objective', () => {
     // on the generic question the standing answer still answers the question
     // that is actually being asked.
     const at = BUILD.indexOf('const standingGoal = defaultVideoGoalFromContentGoals')
-    const block = BUILD.slice(at, BUILD.indexOf('const goalIsDisplayed', at))
-    expect(block).toMatch(/answer\('video_goal', standingGoal(, true)?\)/)
+    const block = BUILD.slice(at, BUILD.indexOf('const isIdea', at))
+    expect(block).toMatch(/prefill\('video_goal', standingGoal(, true)?\)/)
   })
 })
