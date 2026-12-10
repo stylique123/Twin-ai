@@ -99,22 +99,3 @@ assert.equal(cmp.report.true_stops, 1)
 assert.equal(cmp.report.optional_questions, 1)
 assert.equal(cmp.report.scripts, 1)
 console.log('panelBlindPack selftest: ok')
-
-// Owner 10 Dec: "product shown and filmable", counted in code from the blueprint.
-{
-  const { productShotCheck } = await import('./productShotScore.mjs')
-  const good = { script: [{ line: 'a', camera: 'front', action_posing: 'Lean in toward the lens.' }, { line: 'b', camera: 'back', action_posing: 'Flip to the back camera. Close to the lens, open the jar.' }] }
-  assert.deepEqual(productShotCheck(good, true), { product: true, shown: true, filmable: true, ok: true, why: [] })
-  const selfieOnBack = { script: [{ line: 'a', camera: 'back', action_posing: 'Hold the tin steady at chest height.' }] }
-  assert.equal(productShotCheck(selfieOnBack, true).filmable, false)
-  const neverShown = { script: [{ line: 'a', camera: 'front', action_posing: 'Nod once.' }] }
-  assert.deepEqual(productShotCheck(neverShown, true).why, ['product never shown'])
-  assert.equal(productShotCheck(neverShown, false).ok, true)
-  assert.equal(productShotCheck({ ...neverShown, product_shots: { kind: 'talk_only' } }, true).ok, true)
-  assert.equal(productShotCheck({ script: [{ line: 'a', camera: 'back', action_posing: 'Insert b-roll of the shop.' }] }, false).ok, false)
-  const pk = buildBlindPack([row(1, { scenario: { ...row(1).scenario, body: { ...row(1).scenario.body, selected_product_id: 'p1' } } })], { [row(1).generation_id]: good }, () => null, rand)
-  assert.deepEqual(pk.report.product_shots, { scripts: 1, ok: 1, filmable: 1, product_scripts: 1, product_shown: 1 })
-  assert.match(pk.blind, /Product shown and filmable \(code check\): yes/)
-  assert.match(pk.blind, /2\. \[BACK\] Flip to the back camera/)
-}
-console.log('product shot score selftest ok')

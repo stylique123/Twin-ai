@@ -7,7 +7,7 @@
       "consumer": "supabase/functions/generate-blueprint/index.ts",
       "symbol": "decideBeatCameras",
       "mustContain": [
-        "jobFirst: true"
+        "jobFirst: trialOn"
       ],
       "event": "beat_camera_decided"
     },
@@ -16,17 +16,6 @@
       "feature": "Close-up shot type",
       "consumer": "supabase/functions/generate-blueprint/index.ts",
       "symbol": "applyCloseUpShots"
-    },
-    {
-      "id": "3.1c",
-      "feature": "Product shown by one playbook, every beat has a camera (owner 10 Dec)",
-      "consumer": "supabase/functions/generate-blueprint/index.ts",
-      "symbol": "applyProductShots",
-      "mustContain": [
-        "productShotBrief(",
-        "fillBeatCameras("
-      ],
-      "event": "product_shown_ensured"
     },
     {
       "id": "3.3",

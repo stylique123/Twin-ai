@@ -3203,7 +3203,7 @@ const RESULT_LINE = /\d|\b(?:now|since then|halved|doubled|sold out|every (?:one
  * THREE DIRECTION CARDS (owner, 10 Dec), built only from her items: each opens on a line of hers, lists what it uses, and says
  * plainly what is missing. No model call; nothing is spent. A yes-or-no request leads with "answer the question".
  */
-export function directionCards(i: { note: string; items: readonly WriterItem[]; lead: { id: string; text: string } | null; productNames?: readonly string[]; missing?: readonly string[]; /** Create v1: every candidate, so the niche playbook can choose the 3. */ all?: boolean }): DirectionCard[] {
+export function directionCards(i: { note: string; items: readonly WriterItem[]; lead: { id: string; text: string } | null; productNames?: readonly string[]; missing?: readonly string[] }): DirectionCard[] {
   const names = i.productNames ?? []
   const usable = i.items.filter((it) => it.layer === 'fact' && !it.profile && it.id !== 'note' && it.origin !== 'offer' && it.origin !== 'urgency' && !!it.text.trim() && !metaInstruction(it.text))
   const fit = usable.filter((it) => fitsTopic(it.text, i.note, names))
@@ -3223,5 +3223,5 @@ export function directionCards(i: { note: string; items: readonly WriterItem[]; 
   out.push(card('feeling_story', story, 'One real moment of yours this is about.', 'Open on what happened to you.'))
   out.push(card('contrarian_claim', opinion, 'Your own view on this, in one sentence.', 'Say what most people get wrong.'))
   out.push(card('result_first', result, 'A result you saw, with a number if you have one.', 'Lead with what changed.'))
-  return i.all ? out : out.slice(0, 3)
+  return out.slice(0, 3)
 }
