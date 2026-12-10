@@ -112,7 +112,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, type WriterGoal } from '../_shared/createFlowV1.ts'
+import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, type WriterGoal } from '../_shared/createFlowV1.ts'
 import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
@@ -9626,7 +9626,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         qeIn = { request: { note: String(foReq.note ?? ''), product: foReq.product ?? null, referenceUrl: reference_url || null, angle: angleRaw && typeof angleRaw === 'object' ? { kind: String((angleRaw as { kind?: unknown }).kind ?? ''), gist: angleGist } : angleGist }, objectiveAskedHere, nag, seen }
         fwQStep.nag_guard = nag; fwQStep.objective_asked_here = objectiveAskedHere
       }
-      const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate, recentLines: fwRecentLines, answerIds: foAnswerIdsOf(body.readiness_answers), askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3 })
+      const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate, recentLines: fwRecentLines, answerIds: foAnswerIdsOf(body.readiness_answers), askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3, questionsStep: flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions' })
       fwAskedKeys = [...closedKeys, ...(histRows as Array<{ slot_id?: unknown }>).map((r) => String(r.slot_id ?? '')).filter(Boolean)]
       fwSel = gs.sel
       fwPicture = gs.picture ?? null
@@ -9648,7 +9648,13 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         if (fwShort) console.log(JSON.stringify({ event: 'final_short', where: 'gap', plan_words: gs.planWords, asked_here: fwAskedHere, skip, off_topic: fwOffTopic, repeats_allowed: gs.allowRepeats, gap: gs.gap?.kind ?? null }))
       }
       if (pf.action === 'ask') console.log(JSON.stringify({ event: 'final_ask', where: 'gap', tier: pf.tier, questions: pf.questions.length, asked_here: fwAskedHere, questions_left: gs.questionsLeft, plan_words: gs.planWords, gap: gs.gap?.kind ?? null, quick: pf.questions.filter((q) => q.quick?.length).length }))
-      dFinal = pf
+      // 1–3 QUESTIONS, NO STOP ON THE QUESTIONS STEP (owner, 10 Dec: "they should not stop"): with too little of hers to write
+      // yet, the Questions step asks the stop's own questions (free), instead of a stop. A stop can still come at the write.
+      const stopQs = pf.action === 'stop' ? (pf.retry ?? []) : []
+      if (pf.action === 'stop' && stopQs.length && flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions') {
+        console.log(JSON.stringify({ event: 'final_ask', where: 'questions_step_instead_of_stop', questions: Math.min(3, stopQs.length), reason: pf.reason ?? null }))
+        dFinal = { action: 'ask', tier: 'first_story', story: null, questions: stopQs.slice(0, 3), qe_tier: 'blocking' }
+      } else dFinal = pf
     }
     const d = dFinal ?? planAskFirst(foReq, foItemsGap, { ledger: gapLedger, closedKeys, savedAnswers: savedRows.map((r) => String(r.text ?? '')), askedKeys, askedTexts, storiesOnFile, skip, answeredHere, namedStoryId: namedGap?.id ? String(namedGap.id) : null, restingIds: restingGap, savedByStory })
     foGapCtx = { closedKeys, saved: savedRows.map((r) => String(r.text ?? '')), product: foReq.product, askedKeys, askedTexts, optional: null }
@@ -9691,7 +9697,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
           { ...base, slot_id: `mn:fo:stop:${qeQuestionLink({ key: 'mn:fo:stop', kind: 'stop' }, qc, 'stop').request_key}`, angle: 'facts_only:stop', wording: '-', ...qeQuestionLink({ key: 'mn:fo:stop', kind: 'stop' }, qc, 'stop') },
         ])
       }
-      return json(stopLog ? finalStopBody(steps, { reason: stopLog.reason, missing: stopMissing, retry: retryQs }) : thinStopBody(steps, false), 409)
+      return json(stopLog ? withV1Stop(finalStopBody(steps, { reason: stopLog.reason, missing: stopMissing, retry: retryQs }), false) : thinStopBody(steps, false), 409)
     }
     if (d.action === 'ask') {
       // Shown once: recorded so none of them is ever asked again.
@@ -9699,7 +9705,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         const qc = fwQeCtx(String(foReq.note ?? ''), foReq.product ?? null, fwAngleGist || null)
         await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, qc, (d as { qe_tier?: string }).qe_tier ?? d.tier) })))
       } else await admin.from('question_asks').insert(d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }))).then(() => {}, () => {})
-      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : d.tier === 'first_story' ? 'One question first: a real story of yours for this script. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, key: q.key, ingredient: ingredientOf({ key: q.key, kind: q.kind }), can_skip: true, kind: q.kind, question: q.question, ...((q as { quick?: readonly string[] }).quick?.length ? { quick: (q as { quick?: readonly string[] }).quick } : {}) })), ...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {}), ...(finalNow() && fwStep === 'questions' ? { flow_step: 'questions', ...v1GoalOut } : {}) }, finalNow() && fwStep === 'questions' ? 200 : 409)
+      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : d.tier === 'first_story' ? 'One question first: a real story of yours for this script. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, key: q.key, ingredient: ingredientOf({ key: q.key, kind: q.kind }), can_skip: true, kind: q.kind, question: q.question, ...((q as { quick?: readonly string[] }).quick?.length ? { quick: (q as { quick?: readonly string[] }).quick } : {}) })), ...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true, ...haveMissing(d.questions) } : {}), ...(finalNow() && fwStep === 'questions' ? { flow_step: 'questions', ...v1GoalOut } : {}) }, finalNow() && fwStep === 'questions' ? 200 : 409)
     }
   }
   // The panel final pass's view of her material (panel 13b; read at the end).
@@ -18887,7 +18893,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       if (finalNow() && fwNoAsk) {
         console.log(JSON.stringify({ event: 'final_stop', where: 'after_check', reason: fwNoAsk.reason, asked: false, words: thin0.words, plan_words: fwPlan?.words ?? 0, skip: fwSkip, answered_here: fwAnsweredHere }))
         await refundOnce('facts_only_thin')
-        return json(finalStopBody(finalNextSteps(foReqT, fwLead ?? (foItems.find((it) => it.id === fwPlan?.lead) ?? null), foItems, fwPlan?.words ?? 0), { reason: fwNoAsk.reason, missing: [fwNoAsk.missing] }), 409)
+        return json(withV1Stop(finalStopBody(finalNextSteps(foReqT, fwLead ?? (foItems.find((it) => it.id === fwPlan?.lead) ?? null), foItems, fwPlan?.words ?? 0), { reason: fwNoAsk.reason, missing: [fwNoAsk.missing] }), true), 409)
       }
       if (finalNow() && fwAsk) console.log(JSON.stringify({ event: 'final_after_check_ask', where: 'safety_net', reason: fwAsk, asked: !!fwThinQ, words: thin0.words, floor: finalFloorWords(body.target_seconds, softwareTargetSec != null), asked_here: fwAskedHere }))
       // Owner, 10 Dec (rule 3): THIN = ASK, NOT WRITE. On the final path a script under the bar is never shipped short: it asks while
@@ -18902,8 +18908,8 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         if (q && finalNow()) await recordShownFinal(admin, [{ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, fwQeCtx(String(foReqT.note ?? ''), foReqT.product ?? null, null), 'thin') }])
         else if (q) await admin.from('question_asks').insert({ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }).then(() => {}, () => {})
         return json(q
-          ? { code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, thin: true, error: 'One specific question first: what you have told Twin is not enough for this script yet.', questions: [{ field: q.key, kind: q.kind, question: q.question }], ...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true } : {}) }
-          : finalNow() ? finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }) : thinStopBody(thinNextSteps(foReqT), true), 409)
+          ? { code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, thin: true, error: 'One specific question first: what you have told Twin is not enough for this script yet.', questions: [{ field: q.key, key: q.key, ingredient: ingredientOf({ key: q.key, kind: q.kind }), can_skip: true, kind: q.kind, question: q.question }], ...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true } : {}), ...haveMissing([{ key: q.key, kind: q.kind }]) }
+          : finalNow() ? withV1Stop(finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }), true) : thinStopBody(thinNextSteps(foReqT), true), 409)
       }
       if (finalNow()) {
         if (thin.thin && !fwShort) { fwShort = true; fwFallback('short_after_check', { words: thin.words, plan_words: fwPlan?.words ?? 0 }) }
@@ -19165,7 +19171,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       if (keys.length) await admin.from('question_asks').update({ generation_id: (gen as { id: string }).id }).eq('owner_id', user.id).in('slot_id', keys).eq('outcome', 'answered').is('generation_id', null).then(() => {}, () => {})
     }
     // QE v2 (contract 6): the final path says so on the 200 too, not only inside the blueprint.
-    return json(finalNow() ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)
+    return json(finalNow() ? { ...(gen as Record<string, unknown>), final_writer: true, flow_step: 'write' } : gen)
   } catch (err) {
     // ── THE PAID SCRIPT IS SAVED BEFORE ANYTHING IS REFUNDED ─────────────────
     //

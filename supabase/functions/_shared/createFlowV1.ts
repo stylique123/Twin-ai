@@ -212,3 +212,25 @@ export function v1Directions(cards: readonly V1Card[], p: PlaybookRow | null, op
     playbook: p ? { key: p.key, videos: p.videos } : null,
   }))
 }
+
+// ── CONTRACT SHAPES (spec create-flow-final.md, screens 10 Dec). Additive: the status codes stay as they are
+// (the client already reads both), and every v1 field the spec names is present.
+
+const ALL_INGREDIENTS: readonly Ingredient[] = ['hook', 'problem', 'proof', 'payoff']
+
+/** Questions step: what her material already gives (have) and what the questions ask for (missing). */
+export function haveMissing(questions: ReadonlyArray<{ key?: string; kind?: string }>): { have: Ingredient[]; missing: Ingredient[] } {
+  const missing = [...new Set(questions.map((q) => ingredientOf(q)))]
+  return { have: ALL_INGREDIENTS.filter((x) => !missing.includes(x)), missing }
+}
+
+/** A stop body (finalStopBody / thinStopBody) with the v1 stop fields: flow_step, reason, missing, questions, refunded. */
+export function withV1Stop(body: Record<string, unknown>, refunded: boolean): Record<string, unknown> {
+  const steps = Array.isArray(body.next_steps) ? (body.next_steps as Array<{ kind?: unknown; field?: unknown; suggestion?: unknown }>) : []
+  const questions = steps.filter((s) => s?.kind === 'question' && String(s.field ?? '').trim()).slice(0, 3).map((s) => {
+    const key = String(s.field)
+    return { key, field: key, ingredient: ingredientOf({ key }), question: String(s.suggestion ?? ''), can_skip: true }
+  })
+  const missing = Array.isArray(body.missing) ? (body.missing as unknown[]).map(String) : []
+  return { ...body, flow_step: 'stop', reason: String(body.stop_reason ?? 'no_material'), missing, questions, refunded }
+}
