@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leadsNextStepQuestion, NEXT_STEP_KEY, spokenCta, requestUnanswered, addedToBeat, audienceWordsFrom, audienceTopic } from '../finalWriter.js'
+import { leadsNextStepQuestion, NEXT_STEP_KEY, spokenCta, requestUnanswered, addedToBeat, audienceWordsFrom, audienceTopic, playbookLines, renderWidePlan } from '../finalWriter.js'
 
 describe('quality to 7 (offline blind live-38, 10 Dec)', () => {
   it('a leads request with no call to action asks for her next step, and her answer is keyed as one', () => {
@@ -44,5 +44,22 @@ describe('her audience words (owner, 10 Dec: craft lines draw on the corpus, loo
     const t = audienceTopic(p).join(' ')
     expect(t).toMatch(/Glazing/)
     expect(t).not.toMatch(/customers|40|weeks/)
+  })
+})
+
+describe('the niche playbook reaches the writer (structure only)', () => {
+  const pb = { key: 'handmade pottery#personal_brand', videos: 40, playbook: { opening: [{ id: 'story_cold_open', share: 0.45 }, { id: 'other', share: 0.3 }], hook: { moves: [{ id: 'result_first', share: 0.3 }] }, story: { share: 0.6, median_at_pct: 0.1 }, close: [{ id: 'question_to_viewer', share: 0.35 }] } }
+  it('turns the playbook into plain structure lines, and none under 10 videos', () => {
+    const lines = playbookLines(pb)
+    expect(lines.join(' ')).toMatch(/dropping straight into the story \(45%\)/)
+    expect(lines.join(' ')).toMatch(/close with a question to the viewer \(35%\)/)
+    expect(lines.join(' ')).not.toMatch(/other/)
+    expect(playbookLines({ ...pb, videos: 6 })).toEqual([])
+    expect(playbookLines(null)).toEqual([])
+  })
+  it('is shown to the writer only when the plan carries it', () => {
+    const plan = { beats: [{ n: 1, ref: 'P1', role: 'lead', source: 's1', story: 's1', text: 'I threw out a whole kiln load.', must: true }], words: 7, budget: { words: 80, min: 40, max: 120 }, lead: 's1', support: null, writerOrder: true } as any
+    expect(renderWidePlan(plan)).not.toMatch(/TOP VIDEOS IN HER NICHE/)
+    expect(renderWidePlan({ ...plan, playbook: playbookLines(pb) })).toMatch(/TOP VIDEOS IN HER NICHE ARE BUILT/)
   })
 })

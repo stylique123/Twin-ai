@@ -112,8 +112,8 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, type WriterGoal } from '../_shared/createFlowV1.ts'
-import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, playbookKeys, pickPlaybook, type PlaybookRow, type WriterGoal } from '../_shared/createFlowV1.ts'
+import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { writerLoopOn, inventionGateOn, lateChecksOn, loopFlagFor, renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -126,7 +126,7 @@ import { askedStory, enforceStoryFirst, restoreAskedStory } from '../_shared/sto
 import { renderHookCandidateRule, runHookEngine, type HookCandidateInput } from '../_shared/hookEngine.ts'
 import { guardScript as writerGuardScript, applyHookPick } from '../_shared/writerGuards.ts'
 import { hookShape } from '../_shared/hookShapes.ts'
-import { resolveNicheLabels } from '../_shared/nicheLabels.ts'
+import { resolveNicheLabels, nicheKeyOf as nicheKeyOfInline } from '../_shared/nicheLabels.ts'
 import { dropNovelSentences, findNovelDetails } from '../_shared/novelDetail.ts'
 import { blueprintCompliance } from '../_shared/blueprintCompliance.ts'
 import { restRepeatedLines } from '../_shared/lineRepeat.ts'
@@ -13507,7 +13507,23 @@ This is the video's position. Every field below must serve it. If the reference'
           // optional beats, so the writer builds one thread (still checked line by line by checkAgainstPlan, here and in the worker).
           // OWNER (10 Dec): her fact-free craft lines speak her audience's own words: the niche's top-video notes and Reddit (outside
           // board items), the learning loop's pain themes, her niche and audience line (foBackground), closest to this request first.
-          fwPlan = widenPlan({ ...fwPlan, goal: fwPlan.goal ?? (typeof body.goal === 'string' ? body.goal : null) }, foItems, { note: String(reference_note ?? ''), products: fwProductsP, recentLines: fwRecentLines, audience: audienceWordsFrom([...foItems, ...foBackground], fwPlan, String(reference_note ?? '')) })
+          // THE NICHE PLAYBOOK (#1455, owner 10 Dec: the craft lines draw on the corpus): how her niche's top videos for this goal
+          // hook, open and close. Structure only. Niche+goal, niche, bucket+goal, bucket; fail-open (no table yet = no playbook).
+          const fwGoalNow = fwPlan.goal ?? (typeof body.goal === 'string' ? body.goal : null)
+          const fwPbKeys = [...new Set([...playbookKeys(nicheLabels.lookupKey, fwGoalNow, null), ...playbookKeys(nicheKeyOfInline(nicheLabels.lookupNiche), fwGoalNow, nicheLabels.lookupBucket)])].filter(Boolean)
+          let fwPlaybook: string[] = []
+          try {
+            if (fwPbKeys.length) {
+              const pbCtrl = new AbortController()
+              const pbTimer = setTimeout(() => pbCtrl.abort(), 1500)
+              const { data: pbRows } = await admin.from('niche_playbooks').select('key, videos, playbook').in('key', fwPbKeys).abortSignal(pbCtrl.signal)
+              clearTimeout(pbTimer)
+              const pb = pickPlaybook((pbRows ?? []) as PlaybookRow[], fwPbKeys)
+              fwPlaybook = playbookLines(pb as WriterPlaybook | null)
+              console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: !!pb, key_kind: pb ? (pb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (pb.key.includes('#') ? '+goal' : '') : null, videos: pb?.videos ?? 0, lines: fwPlaybook.length }))
+            }
+          } catch (e) { console.log(JSON.stringify({ event: 'writer_playbook_failed', error: String((e as Error)?.message ?? e).slice(0, 160) })) }
+          fwPlan = widenPlan({ ...fwPlan, goal: fwGoalNow }, foItems, { note: String(reference_note ?? ''), products: fwProductsP, recentLines: fwRecentLines, audience: audienceWordsFrom([...foItems, ...foBackground], fwPlan, String(reference_note ?? '')), playbook: fwPlaybook })
           console.log(JSON.stringify({ event: 'feature_fired', feature: 'audience_words', count: fwPlan.audience?.length ?? 0, outside: foItems.filter((it) => it.layer === 'background' && !it.opinion && !it.profile).length, background: foBackground.length }))
           try {
             const { data: lastGen } = await admin.from('generations').select('script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
