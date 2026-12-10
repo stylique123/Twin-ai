@@ -28,10 +28,7 @@ const Brands = lazy(() => import('./pages/Brands'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Billing = lazy(() => import('./pages/Billing'))
 const Metrics = lazy(() => import('./pages/Metrics'))
-const PilotVisualReview = lazy(() => import('./pages/PilotVisualReview'))
-const PilotVisualStart = lazy(() => import('./pages/PilotVisualStart'))
 const OwnerConsole = lazy(() => import('./pages/OwnerConsole'))
-const WatchedSession = lazy(() => import('./pages/WatchedSession'))
 const Calendar = lazy(() => import('./pages/Calendar'))
 const ClientReport = lazy(() => import('./pages/ClientReport'))
 const ReviewApproval = lazy(() => import('./pages/ReviewApproval'))
@@ -334,27 +331,13 @@ export default function App() {
             path="/internal/owner"
             element={<Protected><AppShell><Page><OwnerConsole /></Page></AppShell></Protected>}
           />
-          {/* Starting a pilot. Protected is convenience -- pilot-start
-              re-checks platform_admins with the service role and refuses
-              everything else it is handed, and THAT is the boundary. */}
-          <Route
-            path="/internal/review/visual/start"
-            element={<Protected><AppShell><Page><PilotVisualStart /></Page></AppShell></Protected>}
-          />
-          {/* D1's observer page. Protected is convenience — watched-session
-              re-checks platform_admins with the service role AND that the
-              observer owns the session, and those are the real boundary. */}
-          <Route
-            path="/internal/watch"
-            element={<Protected><AppShell><Page><WatchedSession /></Page></AppShell></Protected>}
-          />
-          {/* The visual pilot's labelling page. Protected is convenience -- the
-              pilot-review edge function re-checks platform_admins with the
-              service role, and that check is the actual boundary. */}
-          <Route
-            path="/internal/review/visual/:pilotRunId"
-            element={<Protected><AppShell><Page><PilotVisualReview /></Page></AppShell></Protected>}
-          />
+          {/* Switched off 10 Dec (clean-up PR 1): the visual pilot pages
+              (/internal/review/visual/start, /internal/review/visual/:pilotRunId)
+              and the watched-session page (/internal/watch). Last pilot use
+              24 Aug, watched sessions never used, 0 views in 90 days. The page
+              files and edge functions stay for now; they are deleted in a later
+              PR once production shows nothing needed them. Revert = re-add the
+              three routes. These paths now fall through to "*" (home). */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AnimatePresence>
