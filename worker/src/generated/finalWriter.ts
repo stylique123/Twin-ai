@@ -1598,15 +1598,22 @@ const CONNECT = new Set('and but so then when while because since though althoug
 const NUM_WORD_VALUE: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90, hundred: 100 }
 const UNIT_WORD: Record<string, RegExp> = { dollar: /\$|\bdollars?\b|\busd\b/, milliliter: /\bml\b|millilit/, ounce: /\boz\b|ounce/, percent: /%|percent/, gram: /\d\s*g\b|gram/ }
 const LIGHT_VERB = new Set('last lasted see saw seen send sent spend spent build built building leave leaving left happen happened happens believe believed take takes took taken give gave given come came comes run ran work worked working share shared hold holds cost costs make made get got go went keep kept start started try tried use used'.split(' ').map((w) => w.replace(/(?:ing|ed|es|s)$/, '')).concat('last lasted see saw seen send sent spend spent build built building leave leaving left happen happened happens believe believed take takes took taken give gave given come came comes run ran work worked working share shared hold holds cost costs make made get got go went keep kept start started try tried use used'.split(' ')))
+/** Past forms that do not stem to their verb. */
+const IRREGULAR: Record<string, string> = { threw: 'throw', thrown: 'throw', began: 'begin', begun: 'begin', wove: 'weave', woven: 'weave', spoke: 'speak', spoken: 'speak', broke: 'break', broken: 'break', wrote: 'write', written: 'write', sold: 'sell', bought: 'buy', taught: 'teach', thought: 'think', felt: 'feel', found: 'find', lost: 'lose', kept: 'keep', left: 'leave', made: 'make', took: 'take', taken: 'take', gave: 'give', given: 'give', came: 'come', ran: 'run', sent: 'send', spent: 'spend', built: 'build', told: 'tell', said: 'say', saw: 'see', seen: 'see', got: 'get', went: 'go', gone: 'go', held: 'hold', brought: 'bring', caught: 'catch', fell: 'fall', grew: 'grow', grown: 'grow', knew: 'know', known: 'know', paid: 'pay', stood: 'stand', sat: 'sit', won: 'win', meant: 'mean', heard: 'hear', fed: 'feed', led: 'lead', drew: 'draw', drawn: 'draw', wore: 'wear', worn: 'wear', chose: 'choose', chosen: 'choose', froze: 'freeze', frozen: 'freeze', hung: 'hang', shook: 'shake', stuck: 'stick', swore: 'swear', tore: 'tear', torn: 'tear', woke: 'wake', ate: 'eat', eaten: 'eat', drove: 'drive', driven: 'drive', rode: 'ride', rose: 'rise', fought: 'fight', sought: 'seek', dug: 'dig', spun: 'spin', bent: 'bend', lent: 'lend', burnt: 'burn', dealt: 'deal', learnt: 'learn' }
+/** A word compared by its verb and stem, with no final e ("threw" = "throw", "firing" = "fire"). */
+function normW(w: string): string { return stemW(IRREGULAR[w] ?? w).replace(/e$/, '') }
 for (const w of 'running building spending getting leaving taking giving coming working sharing holding making going keeping starting trying using sending'.split(' ')) LIGHT_VERB.add(stemW(w))
 /** Plain words a retelling may add that carry no fact ("the exact same email", "a single month", "it includes"). */
-const NEUTRAL_ADD = new Set('exact exactly single inside include includes included including during end getting leaving stopped spoke caused cause piece together'.split(' ').map((w) => stemW(w)))
+const NEUTRAL_ADD = new Set('exact exactly single inside include includes included including during end getting leaving stopped spoke caused cause piece together price priced'.split(' ').flatMap((w) => [stemW(w), normW(w)]))
+for (const w of [...LIGHT_VERB]) LIGHT_VERB.add(normW(w))
+for (const w of 'last lasted see saw seen send sent spend spent build built building leave leaving left happen happened happens believe believed take takes took taken give gave given come came comes run ran work worked working share shared hold holds cost costs make made get got go went keep kept start started try tried use used'.split(' ')) LIGHT_VERB.add(normW(w))
 const NUM_WORDS = 'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|half'
 export function addedToBeat(sentence: string, sources: readonly string[]): { words: string[]; quantities: string[]; numbers: string[] } {
   const src = sources.join(' ')
-  const have = new Set(tok(src).map(stemW))
+  const have = new Set(tok(src).flatMap((w) => [stemW(w), normW(w)]))
   // Numbers said in words, hyphenated or not ("twenty-eight dollars"), are compared as numbers below, never as words.
-  const words = [...new Set(tok(normalizeNumbers(sentence)).filter((w) => !COMMON.has(w)).map(stemW).filter((w) => w.length >= 3 && !have.has(w) && !CONNECT.has(w)))]
+  // "throw" says her "threw", "firing" her "fire" (offline real13).
+  const words = [...new Set(tok(normalizeNumbers(sentence)).filter((w) => !COMMON.has(w)).filter((w) => !CONNECT.has(stemW(w))).map(normW).filter((w) => w.length >= 3 && !have.has(w)))]
   // "over" and "about" are a quantity only before a number ("over 40", "about two weeks"); "over most of that winter" adds nothing.
   const q = (t: string) => [...new Set((t.match(QUANTITY) ?? []).filter((w) => !/^(?:over|about)$/i.test(w) || new RegExp(`\\b${w}\\s+(?:\\d|a (?:dozen|hundred|thousand)|${NUM_WORDS})`, 'i').test(t)).map((w) => stemW(w.toLowerCase())))]
   const haveQ = new Set(q(src))
@@ -1621,7 +1628,8 @@ export function addedToBeat(sentence: string, sources: readonly string[]): { wor
   // as a number, never as an added word (offline real10: "FlowDesk is twelve dollars per month…").
   const srcLow = src.toLowerCase()
   const wordNums: string[] = []
-  const kept = words.filter((w) => {
+  const kept = words.filter((w0) => {
+    const w = UNIT_WORD[w0] || NUM_WORD_VALUE[w0] != null || ORD_PLACE[w0] != null ? w0 : UNIT_WORD[`${w0}e`] || NUM_WORD_VALUE[`${w0}e`] != null ? `${w0}e` : w0
     const v = NUM_WORD_VALUE[w]
     if (v != null) { if (!srcNums.has(String(v)) && !have.has(w)) wordNums.push(String(v)); return false }
     if (UNIT_WORD[w]) return !UNIT_WORD[w]!.test(srcLow)
@@ -1752,7 +1760,7 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
   // one event's, so nothing is added. Two different events never share a line this way.
   // ONE WORD OF HERS FROM ANOTHER LINE (widened plan, offline real10: "I fixed it live on a call…" took "live" from her other
   // telling of that call). One plain word that is in her planned lines, no number, no feeling: not a new fact.
-  const planStems = new Set(plan.beats.flatMap((x) => tok(x.text).map(stemW)))
+  const planStems = new Set(plan.beats.flatMap((x) => tok(x.text).flatMap((w) => [stemW(w), normW(w)])))
   // Plain verbs a retelling uses for her own event ("lasted", "saw", "spent", "happened") add no fact either, when every noun and number is hers.
   const borrowedWord = (a: readonly string[], b: readonly string[]) => {
     const all = [...new Set([...a, ...b])]
@@ -1880,7 +1888,10 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
   /** A beat is in the script when her own line is, or the kept lines voicing it really say it. */
   // A story beat the writer told across two lines (the hook, then the rest of it) is said: its story's kept lines together say it.
   const saidForStory = (pb: PlanBeat) => pb.story ? out.flatMap((o) => o.parts).filter((p) => p.plan != null && plan.beats.some((x) => x.n === p.plan && x.story === pb.story)).map((p) => p.text).join(' ') : ''
-  const covered = (pb: PlanBeat) => emitted.has(pb.n) || saysBeat(saidFor(pb), pb.text) >= COVERS_BEAT || (!!pb.story && (wc(pb.text) >= 12 || !!plan.writerOrder) && saysBeat(saidForStory(pb), pb.text) >= (plan.writerOrder ? STORY_COVERS_WIDE : COVERS_BEAT)) || out.some((o) => o.parts.some((p) => saysBeat(p.text, pb.text) >= 0.9))
+  // Her product line with a number (the price, the size) is said only when its number is (offline real13, request 67: "Melt Balm
+  // comes in a 90 g tin." counted as "Melt Balm is $22 for a 90 g tin.").
+  const numbersSaid = (pb: PlanBeat) => pb.role !== 'product' || numbersOf(pb.text).every((x) => out.some((o) => o.parts.some((p) => numbersOf(p.text).includes(x))))
+  const covered = (pb: PlanBeat) => emitted.has(pb.n) || (numbersSaid(pb) && (saysBeat(saidFor(pb), pb.text) >= COVERS_BEAT || (!!pb.story && (wc(pb.text) >= 12 || !!plan.writerOrder) && saysBeat(saidForStory(pb), pb.text) >= (plan.writerOrder ? STORY_COVERS_WIDE : COVERS_BEAT)) || out.some((o) => o.parts.some((p) => saysBeat(p.text, pb.text) >= 0.9))))
   const insert = (pb: PlanBeat, why: 'restored' | 'lengthened') => {
     // The lines that only gestured at this beat give way to her real sentence.
     for (const o of out) {
@@ -2428,7 +2439,7 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
     r.sents = r.sents.flatMap((s) => {
       const isProduct = r.role === 'product'
       // "The Moss Bowl is…", "Each one holds about 20 oz…" name her product as well as "Moss Bowl is…" (offline real12, request 38).
-      const bad = brokenSentence(s) || (isProduct && (!VERBISH.test(s) || (!!name && !new RegExp(`^(?:(?:the\\s+)?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|it|each one|this one|every one)\\b`, 'i').test(s))))
+      const bad = brokenSentence(s) || (isProduct && (!VERBISH.test(s) || (!!name && !new RegExp(`^(?:(?:the\\s+)?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|it|each one|this one|every one)\\b`, 'i').test(s.replace(/^(?:the|each|every|one|a|this)\s+/i, '')) && !/^(?:the|this|that|each|every|my|our)\s+[a-z]+(?:\s+[a-z]+)?\s+(?:is|are|was|has|holds|comes|costs)\b/i.test(s))))
       if (!bad) return [s]
       rec.broken++
       const pool = (isProduct ? productBeats : plan.beats.filter((x) => r.srcs.includes(x.source))).filter((x) => !brokenSentence(x.text))
@@ -2516,10 +2527,17 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
   }
   // 5b. PRODUCT CLOSE (owner, 8 Dec): with a story of hers in the script, her product is one or two spoken lines, then the call to action.
   if (plan.beats.some((x) => x.role !== 'product' && x.role !== 'cta')) {
-    let said = 0
-    for (const r of rows) {
-      if (r.role !== 'product') continue
-      r.sents = r.sents.filter(() => { said++; if (said <= FINAL_PRODUCT_LINES) return true; rec.product_cut = (rec.product_cut ?? 0) + 1; return false })
+    // Her price is the line a sale needs most (the blind grader marked 5 sell scripts "no price" in offline real13): when product
+    // lines must go, the price line stays and a line without a number goes first.
+    const all = rows.filter((r) => r.role === 'product').flatMap((r) => r.sents.map((x) => ({ r, x })))
+    if (all.length > FINAL_PRODUCT_LINES) {
+      const price = all.find((c) => /[$€£]|\b(?:dollars?|usd|eur|euros?|gbp|pounds?|price[ds]?|costs?)\b/i.test(c.x) && numbersOf(c.x).length > 0)
+      const keep = new Set(all.slice(0, FINAL_PRODUCT_LINES).map((c) => c.x))
+      if (price && !keep.has(price.x)) { keep.delete(all.slice(0, FINAL_PRODUCT_LINES).reverse().find((c) => !numbersOf(c.x).length)?.x ?? all[FINAL_PRODUCT_LINES - 1]!.x); keep.add(price.x) }
+      for (const r of rows) {
+        if (r.role !== 'product') continue
+        r.sents = r.sents.filter((x) => { if (keep.has(x)) return true; rec.product_cut = (rec.product_cut ?? 0) + 1; return false })
+      }
     }
   }
   // (Nothing is cut here for repeats or topic fit: those rules run once, at the
