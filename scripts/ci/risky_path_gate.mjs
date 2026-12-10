@@ -29,9 +29,29 @@ export const RISKY_PATTERNS = Object.freeze([
   /^scripts\/staging-integration\//,
 ])
 
+// OWNER RULE, 10 Dec 2026: writer changes merge on CI green plus a prod check,
+// with no staging run. The worker keeps a GENERATED copy of the shared writer
+// (scripts/ci/generate_shared_pilot_core.mjs writes it from
+// packages/shared/src/script/finalWriter.ts), so a writer change always touches
+// worker/. That copy is not hand-written worker code: it is exempt here ONLY
+// because the workflow re-runs the BASE branch's generator with --check on the
+// head tree whenever an exempt mirror is in the diff, and fails if the copy is
+// not byte-for-byte what the source generates. Any other worker file stays risky.
+export const GENERATED_MIRRORS = Object.freeze([
+  'worker/src/generated/finalWriter.ts',
+])
+
+export function isGeneratedMirror(path) {
+  return GENERATED_MIRRORS.includes(String(path).trim().replace(/^\.\//, ''))
+}
+
 export function isRisky(path) {
   const p = String(path).trim().replace(/^\.\//, '')
-  return p !== '' && RISKY_PATTERNS.some((re) => re.test(p))
+  return p !== '' && !isGeneratedMirror(p) && RISKY_PATTERNS.some((re) => re.test(p))
+}
+
+export function mirrorsIn(files) {
+  return (Array.isArray(files) ? files : []).map((f) => String(f).trim()).filter(isGeneratedMirror)
 }
 
 export function riskyFiles(files) {
@@ -83,6 +103,10 @@ function selftest() {
     'supabase/functions/_shared/serviceKey.ts': true,
     'supabase/functions/_shared/postCalendar.ts': false,
     'worker/src/main.ts': true,
+    'worker/src/generated/finalWriter.ts': false,
+    './worker/src/generated/finalWriter.ts': false,
+    'worker/src/generated/inventionGate.ts': true,
+    'worker/src/generated/finalWriter.ts.bak': true,
     '.github/workflows/staging-integration.yml': true,
     '.github/workflows/staging-cleanup.yml': true,
     'scripts/staging-integration/phase2.mjs': true,
@@ -123,6 +147,9 @@ function selftest() {
     eq(d.conclusion, want, m)
     eq(['success', 'failure'].includes(d.conclusion), true, `${m}: never pending`)
   }
+  eq(decide({ files: ['worker/src/generated/finalWriter.ts', 'packages/shared/src/script/finalWriter.ts'], runs: [], headSha: S }).conclusion, 'success', 'writer mirror alone is not risky')
+  eq(decide({ files: ['worker/src/generated/finalWriter.ts', 'worker/src/main.ts'], runs: [], headSha: S }).conclusion, 'failure', 'mirror does not excuse other worker files')
+  eq(mirrorsIn(['worker/src/generated/finalWriter.ts', 'docs/a.md']).length, 1, 'mirrorsIn finds the mirror')
   eq(decide({ files: R, runs: [], headSha: S }).summary.includes('Run staging-integration on this head'), true, 'how-to message')
   console.log(`risky_path_gate selftest: ${n} assertions OK`)
 }
@@ -137,6 +164,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (arg('--runs')) {
     try { const j = JSON.parse(readFileSync(arg('--runs'), 'utf8')); runs = Array.isArray(j.workflow_runs) ? j.workflow_runs : null } catch { runs = null }
   }
+  if (args.includes('--mirrors')) { console.log(mirrorsIn(files).join('\n')); process.exit(0) }
   const d = decide({ files, runs, headSha: arg('--head') })
   console.log(JSON.stringify(d))
   process.exit(d.conclusion === 'success' ? 0 : 1)
