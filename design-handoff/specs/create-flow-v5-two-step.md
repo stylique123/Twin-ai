@@ -1,5 +1,8 @@
 # Create flow v5: the two-step reply (contract)
 
+> **Superseded 10 Dec 2026.** The server shipped its own two free steps (`flow_step: 'questions' | 'directions'`, see `flowStepOf` in `supabase/functions/_shared/finalWriter.ts`), and the screens now use those for every account: Questions → Pick a direction → Write. `angle_after_answers` and `PICK_ANGLE` are not used by the server and must not be added. The client side is `apps/web/src/lib/createFlow.ts` (`angleRequestFields`, `readFlowStepReply`).
+
+
 Owner decision, 2026-12-09: the creator answers the questions first, then picks a
 direction, then Twin writes. Today `generate-blueprint` gets one request that
 already carries the angle, so the client keeps today's order until the server

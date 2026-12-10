@@ -1,13 +1,19 @@
 /**
- * Create flow v5 (owner decisions 2026-12-09): Questions, Pick a direction and
- * Write are three separate screens. Their ORDER is the one switch below.
+ * Create flow v5 (owner decisions 2026-12-09/10): Questions, Pick a direction and
+ * Write are three separate screens, in this order, for every account:
  *
- *   two-step (server says it can):   Questions → Pick a direction → Write
- *   today (server has not said so):  Pick a direction → Write → (NEEDS_STORY) Questions → Write
+ *   Questions → Pick a direction → Write   (only the write is charged)
  *
- * The contract is written up in design-handoff/specs/create-flow-v5-two-step.md.
- * Everything here is a pure reader or a tiny per-account memory, so both orders
- * are tested without rendering the screen.
+ * It speaks the server's own two free steps (generate-blueprint, final writer,
+ * `flowStepOf` in supabase/functions/_shared/finalWriter.ts):
+ *   1. `flow_step: 'questions'`  → a NEEDS_STORY body with its questions, or
+ *      `{ flow_step: 'questions', questions: [] }` when there is nothing to ask.
+ *   2. `flow_step: 'directions'` → `{ flow_step: 'directions', directions: [...] }`.
+ *   3. the same request with `angle` → the script (the only charged step).
+ * A request with neither `flow_step` nor `angle` is the old single request (it
+ * writes), used only when the server offered no direction to pick.
+ *
+ * Everything here is a pure reader, so the order is tested without the screen.
  */
 
 /** Request field (client → server) and signal field (server → client). */
@@ -19,6 +25,8 @@ export interface FlowAngle { kind: string; label: string; gist: string }
 export type FlowStep = 'questions' | 'direction' | 'write'
 
 /** The screens in the order a creator meets them. */
+export const FLOW_STEP_FIELD = 'flow_step'
+
 export function flowOrder(twoStep: boolean): FlowStep[] {
   return twoStep ? ['questions', 'direction', 'write'] : ['direction', 'write', 'questions', 'write']
 }
@@ -48,18 +56,40 @@ export function readPickAngle(body: unknown): { angles: FlowAngle[]; lead: strin
   return { angles: readAngles(o.angles), lead: str(o.error) }
 }
 
-/** What the next generate-blueprint request carries about the angle. */
+/** What the next generate-blueprint request carries about the angle and step. */
 export function angleRequestFields(o: {
   twoStep: boolean
   angles: readonly FlowAngle[]
   picked: string | null
-  /** The server asked for a pick and offered nothing: write without one. */
+  /** The server offered nothing to pick: write without one. */
   declined?: boolean
-}): { angle?: { kind: string; gist: string; offered: string[] }; angle_after_answers?: boolean } {
+  /** The question step is over (nothing left to ask, or she skipped). */
+  questionsDone?: boolean
+}): { angle?: { kind: string; gist: string; offered: string[] }; flow_step?: 'questions' | 'directions' } {
   const a = o.angles.find((x) => x.kind === o.picked)
   if (a) return { angle: { kind: a.kind, gist: a.gist, offered: o.angles.map((x) => x.kind) } }
-  if (o.twoStep) return { [ANGLE_AFTER_ANSWERS_FIELD]: !o.declined }
-  return {}
+  if (!o.twoStep || o.declined) return {}
+  return { [FLOW_STEP_FIELD]: o.questionsDone ? 'directions' : 'questions' } as { flow_step: 'questions' | 'directions' }
+}
+
+export type FlowStepReply =
+  | { kind: 'questions'; body: Record<string, unknown> }
+  | { kind: 'no_questions' }
+  | { kind: 'directions'; angles: FlowAngle[] }
+
+/**
+ * A 200 reply to a free step, or null when the reply is a written script.
+ * ⚠️ READ BEFORE THE REPLY IS TREATED AS A GENERATION: a step reply has no id,
+ * and treating it as a script would send her to /result/undefined.
+ */
+export function readFlowStepReply(body: unknown): FlowStepReply | null {
+  const o = (body ?? {}) as Record<string, unknown>
+  if (o[FLOW_STEP_FIELD] === 'questions') {
+    const qs = Array.isArray(o.questions) ? o.questions : []
+    return qs.length ? { kind: 'questions', body: { ...o, code: 'NEEDS_STORY' } } : { kind: 'no_questions' }
+  }
+  if (o[FLOW_STEP_FIELD] === 'directions') return { kind: 'directions', angles: readAngles(o.directions) }
+  return null
 }
 
 // ── memory, per account (like the final-writer flag in qeV2.ts) ─────────────
