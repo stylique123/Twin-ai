@@ -91,26 +91,16 @@ describe('nothing in the repository produces a non-null evidence', () => {
 
 describe('the reader exists, and reads evidence before knowledge', () => {
   it('factsOfProduct prefers evidence.sections and falls back to knowledge', () => {
-    const start = BUILDING.indexOf('factsOfProduct')
-    expect(start, 'the reader is gone').toBeGreaterThan(-1)
-    const fn = BUILDING.slice(start, BUILDING.indexOf('\n}\n', start))
-    const declined = fn.indexOf("'declined'")
-    const sections = fn.indexOf('sections')
-    const knowledge = fn.indexOf('knowledge')
-    expect(declined, 'the explicit refusal is no longer honoured first').toBeGreaterThan(-1)
-    expect(sections, 'the evidence branch is gone').toBeGreaterThan(-1)
-    expect(knowledge, 'the fallback that actually returns facts today is gone')
-      .toBeGreaterThan(-1)
-    expect(declined).toBeLessThan(sections)
-    expect(sections).toBeLessThan(knowledge)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    // Its one reader, the pre-check's facts column, is gone with the pre-check.
+    expect(BUILDING).not.toMatch(/function factsOfProduct\(/)
   })
 
   it('the fallback is filtered to usable knowledge, not to whatever is there', () => {
-    const start = BUILDING.indexOf('factsOfProduct')
-    const fn = BUILDING.slice(start, BUILDING.indexOf('\n}\n', start))
-    // 5 of 22 rows have knowledge and 1 has knowledge_failed_at, so an
-    // unfiltered fallback would hand a failed extraction to the writer.
-    expect(fn).toMatch(/usable/)
+    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
+    // asks nothing; the only questions shown are QE v2 questions from the server.
+    expect(BUILDING).not.toMatch(/factsOfProduct\(/)
   })
 })
 

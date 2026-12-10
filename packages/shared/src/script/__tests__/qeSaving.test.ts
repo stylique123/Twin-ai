@@ -28,7 +28,8 @@ describe('fix O1 (storeAngleAnswer, both paths): a question is answered only whe
     expect(close).toBeGreaterThan(decide)
     // Old path: insert accepted is unchanged from today (same row, same 'mn' question row).
     expect(store).toContain("await sb.from('question_asks').insert({ owner_id: user.id, entity_key: pid ? `product:${pid}` : 'none', option_id: 'mn', slot_id: key, angle: 'first', wording: '-', outcome })")
-    expect(EDGE).toContain('const { outcome, saved } = await storeAngleAnswer(sb, user, b, pid)')
+    // angle_answer door retired (owner, 9 Dec): only the QC and final paths call storeAngleAnswer now.
+    expect(EDGE).not.toContain('const { outcome, saved } = await storeAngleAnswer(sb, user, b, pid)')
   })
 })
 
@@ -83,7 +84,7 @@ describe('final-path saving (design 8.1)', () => {
     expect(EDGE.match(/source: 'asked'/g)).toHaveLength(3)
     expect(EDGE).toContain("owner_id: user.id, kind: slot.type === 'moment' ? 'experience' : 'claim', source: 'asked',")
     expect(EDGE).toContain("basis: 'inferred', source: 'asked', confidence: 0.9, times_seen: 1, source_ref: `asked:hold:${objectiveAnswer.sourceRef}`")
-    expect(EDGE.match(/await storeAngleAnswer\(/g)).toHaveLength(4)
+    expect(EDGE.match(/await storeAngleAnswer\(/g)).toHaveLength(3)
   })
 })
 

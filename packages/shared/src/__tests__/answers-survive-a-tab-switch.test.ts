@@ -73,10 +73,12 @@ describe('what it keeps and what it drops', () => {
   })
 
   it('records the questions wherever they are opened — both paths', () => {
-    // The client pre-check and the server refusal each open the card; one of
-    // them not recording would restore a half state.
-    const hits = BUILD.match(/rememberAsk\((key|buildKey\(state\)), (ask|qs|null)\)/g) ?? []
+    // (b) Create flow v5, owner decision 2026-12-09: the client pre-check asks
+    // nothing, so only the server refusals open the card (NEEDS_STORY and
+    // READINESS_INCOMPLETE), plus the clear on submit. Each still records.
+    const hits = BUILD.match(/rememberAsk\((key|buildKey\(state\)), (ask|qs|qs\.slice\(0, 3\)|null)\)/g) ?? []
     expect(hits.length).toBeGreaterThanOrEqual(3)
+    expect(BUILD).toMatch(/rememberAsk\(key, qs\.slice\(0, 3\)\); setAskQuestions\(qs\.slice\(0, 3\)\)/)
   })
 
   it('is parked under the BUILD KEY, so it cannot leak into the next video', () => {

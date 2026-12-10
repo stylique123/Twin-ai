@@ -2,10 +2,9 @@
 // list that names what the AI is doing (never a naked spinner), with a skeleton
 // of the Plan screen behind it. Runs the real build, then auto-advances to the
 // Plan screen the instant the timeline is ready. See PRODUCT_VISION §13.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AngleQuestionsCard } from '../../components/AngleQuestionsCard'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Check, Loader2, Eye, Wand2, FileText, Clapperboard, Captions } from 'lucide-react'
+import { Eye, Wand2, FileText, Clapperboard, Captions } from 'lucide-react'
 import { generateBlueprint, ingestReference, getJob, findGenerationByKey, listBrandVoices } from '../../lib/api'
 import { NameTheReference } from '../../components/NameTheReference'
 import { creatorFacingMessage, GENERIC_BUILD_FAILURE, concreteness, CONCRETE_HINT } from '@twinai/shared'
@@ -14,7 +13,6 @@ import { creatorFacingMessage, GENERIC_BUILD_FAILURE, concreteness, CONCRETE_HIN
 const BUILD_UNSURE = "We're not sure if this finished. Check your Library in a few minutes, or try again."
 import { loadProductEntities, loadBrands, type Brand } from '../../lib/api'
 import type { ProductEntityRecord } from '../../lib/api'
-import { assessReadiness, isCommercialField } from '../../lib/api'
 import { judgeFit, warningForPickedVideo, recordTalkingHeadChoice } from '../../lib/api'
 import type { FitWarning, FitReason } from '../../lib/api'
 import { TalkingHeadWarning } from '../../components/TalkingHeadWarning'
@@ -23,15 +21,15 @@ import { compileVideoIntent, showsCommercialBlock } from '@twinai/shared'
 import { recognitionLines, RECOGNITION_CITATION, type RecognitionLine } from '@twinai/shared'
 import { readProfileAnswers } from '../../lib/profileAnswersRead'
 import { storeTypedMaterial } from '../../lib/creatorAnswers'
-import { namedAlternatives, BUSINESS_OBJECTIVES, BUSINESS_OBJECTIVE_QUESTIONS, readIdeaParagraph, IDEA_PURPOSES, type IdeaRead } from '@twinai/shared'
+import { BUSINESS_OBJECTIVES, BUSINESS_OBJECTIVE_QUESTIONS, readIdeaParagraph, type IdeaRead } from '@twinai/shared'
 import { productCtaOnRecord, brandCtaOnRecord } from '@twinai/shared'
 import { readCreatorCtas } from '../../lib/creatorCtasRead'
 import {
   VIDEO_GOALS, CONTENT_FOCUS, VIEWER_OUTCOMES, REFERENCE_USE,
   // ⚖️ THE WRITER'S OWN TARGET, shown to the creator before the money moves.
   targetSeconds, spokenTime,
-  INTENT_QUESTIONS, intentQuestionsFor, choiceFollowUp, followUpLines, FOLLOWUP_PREFIX, ideaLines, ideaCardLines, REQUIRED_FOLLOW_UPS, NOTHING_SPECIFIC_SUFFIX, WHY_ASK_WHAT_HAPPENED, type IntentQuestion, type VideoGoal, focusForGoal,
-  mustAskWhichProduct, promotedObjectiveQuestion, PRODUCT_CHOICE_FIELD, NO_PRODUCT_CHOICE, NO_PRODUCT_EXPLANATION, BRAND_CHOICE_PREFIX,
+  INTENT_QUESTIONS, choiceFollowUp, followUpLines, FOLLOWUP_PREFIX, ideaLines, ideaCardLines, REQUIRED_FOLLOW_UPS, NOTHING_SPECIFIC_SUFFIX, WHY_ASK_WHAT_HAPPENED, type IntentQuestion, type VideoGoal, focusForGoal,
+  promotedObjectiveQuestion, PRODUCT_CHOICE_FIELD, NO_PRODUCT_CHOICE, NO_PRODUCT_EXPLANATION, BRAND_CHOICE_PREFIX,
   selectProduct,
   productChoiceConstraint,
   // ⚖️ THIS BRANCH'S OWN ADDITION, kept alongside main's rather than instead of
@@ -61,9 +59,12 @@ import { VideoPlanCard } from '../../components/VideoPlanCard'
 import type { VideoPlanInput } from '@twinai/shared'
 import { loadKnowledgeForPlan, loadObjectiveAnswers, rememberLeftOut } from '../../lib/creatorAnswers'
 import { LogoMark } from '../../components/Logo'
+import WaitReading from './WaitReading'
+import WaitMaking from './WaitMaking'
 import { buildRecordingScript } from '../../lib/api'
 import { saveRecordingScript } from '../../lib/api'
-import { readNeedsStory, readFinalWriter, rememberFinalWriter, finalWriterKnown, rememberAskedSoFar, recallAskedSoFar, echoFields, progressAt, QE_DEFAULT_SKIP_LABEL, QE_RENDER_FALLBACK_MS } from '../../lib/qeV2'
+import { readPickAngle, readTwoStepSignal, rememberTwoStep, twoStepKnown, angleRequestFields, rememberDirection, directionChosen, isYesNo, questionCountLead, SKIP_BUTTON_LABEL } from '../../lib/createFlow'
+import { readNeedsStory, readFinalWriter, rememberFinalWriter, rememberAskedSoFar, recallAskedSoFar, echoFields, progressAt, QE_DEFAULT_SKIP_LABEL, QE_RENDER_FALLBACK_MS } from '../../lib/qeV2'
 
 const STEPS = [
   { label: 'Watching your reference', icon: Eye },
@@ -296,19 +297,6 @@ type AskItem = (ReadinessQuestion | ChipQuestion) & {
 }
 // One read per build key: a reclaimed tab or a re-render must not re-ask the model.
 const IDEA_READS = new Map<string, Promise<IdeaRead>>()
-/** Whether she tapped a purpose herself on this build (kept across a reclaimed tab). */
-function rememberedPick(key: string): boolean {
-  try { return sessionStorage.getItem(`twin.purpose.${key}`) === '1' } catch { return false }
-}
-function rememberPick(key: string, paragraph?: string, value?: string): void {
-  try {
-    sessionStorage.setItem(`twin.purpose.${key}`, '1')
-    // ⚠️ AUDIT 2026-09-29 #12: the pick was keyed to one click's build key, so
-    // the SAME idea sent again forgot it and the guess won. Also kept by the
-    // paragraph itself, so re-sending that idea keeps what she chose.
-    if (paragraph?.trim() && value) sessionStorage.setItem(`twin.purposeFor.${paragraph.trim().toLowerCase().slice(0, 300)}`, value)
-  } catch { /* fine */ }
-}
 /** What she picked the last time she sent this exact idea, if she did. */
 function pickedFor(paragraph: string): string | null {
   try { return paragraph.trim() ? sessionStorage.getItem(`twin.purposeFor.${paragraph.trim().toLowerCase().slice(0, 300)}`) : null } catch { return null }
@@ -333,73 +321,6 @@ function ideaReadLines(answers: Readonly<Record<string, string | undefined>>, qu
 const isChip = (q: AskItem): q is ChipQuestion =>
   Array.isArray((q as ChipQuestion).options)
 
-// ── D2: THE RELATIONSHIP CHIP LIVES IN ONE PLACE, AND THIS IS NOT IT ──────
-//
-// ⚠️ THIS SCREEN USED TO ASK IT AGAIN, AS FREE TEXT. Product Library already
-// has the real question — four chips, own it / earn from it / paid to
-// feature it / just covering it — writing straight to
-// `product_entities.relationship`, the enum every claim rule and disclosure
-// check reads. This screen's own copy asked the same thing in prose and sent
-// it to `readiness_answers.relationship`, which the server read only to
-// satisfy a boolean gate (`READINESS_RELATIONSHIPS.includes(...)` — an
-// exact-string match, never a parse), then discarded. It was never
-// interpolated into a script and never written to a column. Typing "I get
-// paid to feature it" did nothing a creator could see; only the four exact
-// enum spellings, typed verbatim, ever passed the gate — which never
-// happened in practice. A duplicate question with a dead-end answer.
-//
-// ⚖️ SO THE GATE NOW READS THE ENTITY DIRECTLY. `libraryRelationship` below
-// resolves the same fact from Product Library instead, and the free-text box
-// is gone — see `renderAsk`'s `relationship` branch, which is a link to
-// Product Library, not an `<input>`.
-/** Resolve the creator's relationship to the named offer from what Product
- *  Library already has on record, so the readiness check can be satisfied
- *  without ever re-asking it here.
- *
- *  ⚖️ NAME MATCH FIRST, SOLE ANSWER SECOND. A creator with several products
- *  is disambiguated by the offer name this build already settled on; a
- *  creator with exactly one answered product needs no disambiguation at
- *  all — asking them to match a name to itself would be its own tiny
- *  duplicate question. */
-function libraryRelationship(
-  products: readonly ProductEntityRecord[] | null,
-  offer: string | null | undefined,
-): string | null {
-  if (!products?.length) return null
-  const answered = products.filter((p) => p.relationship && p.relationship !== 'NONE')
-  if (!answered.length) return null
-  const offerNorm = (offer ?? '').trim().toLowerCase()
-  if (offerNorm) {
-    const hit = answered.find((p) => (p.name ?? '').trim().toLowerCase() === offerNorm)
-    if (hit) return hit.relationship
-  }
-  // ⚠️⚠️ THIS WAS `answered.length === 1 ? ... : null`, AND TWO PRODUCTS THAT
-  // AGREED ANSWERED NOTHING. With one product it resolved; with two it returned
-  // null even when BOTH said the same thing — and null means readiness reports
-  // `relationship` as MISSING_REQUIRED, which renders the ask whose only action
-  // is "Open Product Library to set it →", a page where it is already set. The
-  // creator goes, sees it set, comes back, and is asked again.
-  //
-  // MEASURED ON PRODUCTION 2026-09-14, per voice, over unarchived products with
-  // an answered relationship:
-  //
-  //   exactly one ................................ 11  (resolved today)
-  //   MORE THAN ONE, ALL AGREEING ................  3  (returned null: BROKEN)
-  //   more than one, genuinely disagreeing .......  2
-  //
-  // Three plus two is the five accounts the owner measured as unable to complete
-  // `Sell something` or `Get leads`. The account that reported it holds two
-  // products per voice, both OWN_PRODUCT — which is why "a complete, named
-  // product with a set relationship" still dead-ended.
-  //
-  // ⚖️ UNANIMITY IS AN ANSWER; DISAGREEMENT IS NOT. If every answered product
-  // says the same thing, that is what this creator's relationship to their work
-  // IS, and the count was never the question. When they genuinely differ the
-  // null stands, because picking one for them would guess at which product this
-  // video is about — and that is a different question, with its own picker.
-  const distinct = new Set(answered.map((p) => p.relationship))
-  return distinct.size === 1 ? answered[0].relationship : null
-}
 
 /** THE PRODUCT SHE ACTUALLY PICKED.
  *
@@ -433,10 +354,6 @@ function pickedProduct(
   if (!id || id === NO_PRODUCT_CHOICE) return null
   return products?.find((p) => p.id === id) ?? null
 }
-
-/** The facts already extracted for one specific product, in the shape
- *  `assessReadiness` expects — the same derivation `libraryFacts` does, minus
- *  the name-matching it only needs because it has no id to work from. */
 /** ⚠️ COFFEE REPORT 3.1: one line on each product row saying what is on file,
  *  so she can see before picking that a blank product gives a general script. */
 function onFileLine(p: ProductEntityRecord): string {
@@ -447,98 +364,7 @@ function onFileLine(p: ProductEntityRecord): string {
   return 'Little on file yet, so the script stays general.'
 }
 
-function factsOfProduct(p: ProductEntityRecord | null): readonly string[] | null {
-  const ev = p?.evidence
-  // ⚠️ DECLINED IS AN ANSWER, AND IT IS "NO". A creator who refused to hand over
-  // the product page has not got facts on file, and falling through to the
-  // extraction below would treat a refusal as a source.
-  if (ev === 'declined') return null
-  if (ev && typeof ev === 'object' && Array.isArray(ev.sections)) {
-    const labels = ev.sections.map((s) => String(s?.label ?? '')).filter((x) => x.trim() !== '')
-    if (labels.length > 0) return labels
-  }
-  // ── THE FACTS WERE IN THE OTHER COLUMN ────────────────────────────────────
-  //
-  // ⚠️⚠️ THIS FUNCTION READ ONLY `evidence.sections`, WHICH IS EMPTY ON EVERY
-  // PRODUCTION ROW. MEASURED 2026-09-14 across all 22 product_entities (all
-  // unarchived):
-  //
-  //     evidence populated .......  0 of 22
-  //     knowledge populated ......  5 of 22   (extracted, graded, array)
-  //     knowledge extraction failed  1
-  //
-  // So `factsOfProduct` returned null on 100% of runs, `productFacts` reached
-  // `assessReadiness` as "unknown", and `claims` fired as MISSING_REQUIRED for
-  // creators whose product already had facts Twin had extracted and they had
-  // reviewed. `generationReadiness`'s own note describes that exact harm —
-  // "asked, then silently discarded server-side once readyFacts.length > 0".
-  //
-  // ⚖️ TWO COLUMNS, TWO THINGS. `evidence.sections` is what the product PAGE
-  // looked like; `knowledge` is the graded facts pulled out of it, the same
-  // notion the server's `usableProductFacts` works from. For "does Twin already
-  // have something it may say about this product", the graded facts are the
-  // answer — and this file already reads them 1,600 lines below to tell the
-  // creator "N things Twin can say about it". One file, two readers, one of them
-  // pointed at the empty column.
-  //
-  // ⚖️ ADDITIVE, NEVER A REPLACEMENT, so this cannot regress anybody.
-  // `evidence.sections` still wins when it has anything, and this only speaks
-  // where the old read returned nothing. If a flow does start populating
-  // `evidence`, its answer is unchanged.
-  //
-  // ⚖️ AND ONLY `usable` GRADES COUNT. `needs_confirmation` is a fact the
-  // creator has not stood behind, and treating it as material would let the
-  // claims question be skipped on the strength of something nobody confirmed.
-  // `readStoredFact` degrades an unreadable grade to `needs_confirmation`
-  // precisely so junk in the column cannot become permission.
-  const knowledge = (p as { knowledge?: unknown } | null)?.knowledge
-  if (!Array.isArray(knowledge)) return null
-  const usable = knowledge
-    .filter((f): f is { trust?: unknown; value?: unknown } => !!f && typeof f === 'object')
-    .filter((f) => f.trust === 'usable')
-    .map((f) => String(f.value ?? '').trim())
-    .filter((v) => v !== '')
-  // ⚖️ AN EMPTY EXTRACTION IS NOT A STATED ABSENCE. `assessReadiness` treats
-  // `[]` as "nothing was supplied" and `null` as "unknown", and a product whose
-  // page yielded no usable fact is the second, not the first — it has not been
-  // asked yet. Returning `[]` here would report a hole as an answer.
-  return usable.length > 0 ? usable : null
-}
 
-/** The product's NAME, resolved the same way its relationship is, for the one
- *  purpose of putting it in a sentence.
- *
- *  ⚠️ MEASURED 2026-09-12, AND IT IS WHY THIS EXISTS: 0 of 53 brand_voices
- *  carry `pre_script_brief.offer`. Nothing writes that key. So the offer name
- *  this file passed to `assessReadiness` was ALWAYS undefined, and every
- *  creator who reached the claims question read the literal word OFFER while
- *  `claimsQuestionFor` — written to say "What does the Candle Kit actually
- *  do?" — sat correct and unreachable behind it.
- *
- *  ⚖️ IT NAMES, IT DOES NOT ANSWER. The return value goes to
- *  `offerNameForWording`, never to `offer`: knowing what her product is called
- *  is not evidence that THIS video promotes it, and passing a name as the offer
- *  is the exact mistake recorded beside `promoting` — a scan's guess became a
- *  demand for a commercial relationship to a product that did not exist. */
-function libraryOfferName(
-  products: readonly ProductEntityRecord[] | null,
-  offer: string | null | undefined,
-): string | null {
-  if (!products?.length) return null
-  const answered = products.filter((p) => p.relationship && p.relationship !== 'NONE')
-  if (!answered.length) return null
-  const offerNorm = (offer ?? '').trim().toLowerCase()
-  if (offerNorm) {
-    const hit = answered.find((p) => (p.name ?? '').trim().toLowerCase() === offerNorm)
-    if (hit) return (hit.name ?? '').trim() || null
-  }
-  // ⚖️ SOLE ANSWERED PRODUCT ONLY — the same bar `libraryRelationship` uses one
-  // field over. With two on file there is a real ambiguity, and naming the
-  // wrong one is worse than naming none: she would answer the question about a
-  // product this video is not about.
-  if (answered.length !== 1) return null
-  return (answered[0].name ?? '').trim() || null
-}
 
 // ⚖️ D3: THE SAME FALLBACK SHAPE AS D2, ONE FIELD OVER. The server
 // (`generate-blueprint/index.ts`, `readyFacts`) already treats the
@@ -597,18 +423,6 @@ function markPlanShown(key: string): void {
 // Recorded so the follow-up is a decision rather than a discovery.
 // ⚠️ RETIRED (owner, 2026-09-28): "Don't show this again" hid the only place
 // she learns something is missing. The screen is now skipped only when there
-// is nothing to show and nothing missing; an old stored preference is ignored.
-
-// ⚠️ HOW MANY QUESTIONS MAY SHARE ONE CARD. Reported with a screenshot: three
-// chip rows and three free-text boxes, twenty-five options, in one scroll. The
-// three intent chips are the normal path; a readiness question is an exception
-// and more than one at a time is a form.
-//
-// ⚖️ THE CHIPS ARE NEVER TRIMMED — they are the contract, and dropping one would
-// silently unask a question whose answer changes retrieval. Only the free-text
-// tail is capped, and what is dropped is asked by the server a moment later if
-// it truly blocks.
-const MAX_TEXT_QUESTIONS = 1
 
 function rememberAsk(key: string, qs: AskItem[] | null): void {
   try {
@@ -760,7 +574,6 @@ export default function V2Building() {
   // an outage would tell a creator "I have nothing from you" about a store that
   // is full.
   const [plan, setPlan] = useState<VideoPlanInput | null>(null)
-  const [askPlan, setAskPlan] = useState<VideoPlanInput | null>(null)
   // Stories/numbers she tapped to leave out of THIS script; sent to the writer.
   const [excludedKnowledge, setExcludedKnowledge] = useState<Set<string>>(new Set())
   const ideaPurposeLabel = useRef<string | null>(null)
@@ -768,10 +581,15 @@ export default function V2Building() {
   // read, shown before any script is written. Her pick rides the request.
   const [ideaAngles, setIdeaAngles] = useState<Array<{ kind: string; label: string; gist: string }>>([])
   const [pickedAngle, setPickedAngle] = useState<string | null>(null)
-  // Plan v5.1 M+N (trial only; the server returns `disabled` for real creators,
-  // and the card then renders nothing): answers to the angle questions.
-  const mnAnswersRef = useRef<Record<string, string>>({})
-  const onMnAnswers = useCallback((a: Record<string, string>) => { mnAnswersRef.current = a }, [])
+  // ⚖️ CREATE FLOW v5: "Pick a direction" is its own screen. Open while she
+  // picks; the build waits for it. The ORDER of the screens is one switch
+  // (`twoStep`, lib/createFlow.ts), on only once the server has said it can
+  // send the directions after the answers.
+  const [directionOpen, setDirectionOpen] = useState(false)
+  const [directionLead, setDirectionLead] = useState('')
+  const twoStepRef = useRef(twoStepKnown(profile?.id))
+  // The server asked for a pick and offered none: the next request writes without one.
+  const angleDeclinedRef = useRef(false)
   // She said she has no concrete detail for the objective's question.
   const [noDetail, setNoDetail] = useState(false)
   // compare-3: facts-only question step offers "Skip and write now".
@@ -884,8 +702,6 @@ export default function V2Building() {
   // ⚖️ THE ONE PIECE OF STATE THE "CHANGE" AFFORDANCE NEEDS. False is the whole
   // point: the standing goal is shown, not asked, and the eight chips exist for
   // the exception rather than the rule.
-  const [changingGoal, setChangingGoal] = useState(false)
-  const [changingPurpose, setChangingPurpose] = useState(false)
   // ⚠️ ADDING A PRODUCT MUST NOT LOSE HER PLACE (owner, 2026-09-28). The link
   // navigated away and the draft was gone. It opens the library in a NEW TAB;
   // when she comes back to this tab the list re-reads, so the new product can
@@ -900,12 +716,7 @@ export default function V2Building() {
   // so it can never be treated as the video's claimed subject.
   const [ideaProduct, setIdeaProduct] = useState<string | null>(null)
   // Round 2 (2.1/2.2): the product line is a guess with "Change", like purpose.
-  const [ideaProductOpen, setIdeaProductOpen] = useState(false)
   const [ideaBrands, setIdeaBrands] = useState<{ id: string; name: string }[]>([])
-  // ⚖️ THE OBJECTIVE'S QUESTION IS ITS OWN STEP. It used to render on the same
-  // card as the objective chips, so the question changed under her finger as
-  // she tapped. Now: choose the objective, then answer its question (with Back).
-  const [askStep, setAskStep] = useState<'choose' | 'answer'>('choose')
   // Answered objective-question rows, for rotation. null = not loaded yet.
   const [objectiveAnswers, setObjectiveAnswers] = useState<Array<{ source_ref: string; last_observed_at: string | null; created_at: string | null }> | null>(null)
   const [retryNonce, setRetryNonce] = useState(0)
@@ -1105,13 +916,10 @@ export default function V2Building() {
         // ⚖️ HOISTED BECAUSE THE STANDING PREFILL BELOW HAS TO READ IT. It used
         // to live inline in this call, which is why that prefill could not tell
         // which question it was answering.
-        const applicableQuestions = intentQuestionsFor({
-          hasReference: !!(state.reference_url || '').trim(),
-          isProductSubject,
-        })
-        const intentAnswered = applicableQuestions.every(
-          (q) => (answersRef.current[q.field] ?? '').trim())
-        if (!askQuestions && !(intentAnswered && Object.keys(answersRef.current).length)) {
+        // ⚖️ CREATE FLOW v5: RUN ON EVERY PASS. It asks nothing now, so the
+        // old "skip once the intent chips are answered" gate would only skip
+        // the goal prefill and the directions; the reads are cheap and cached.
+        if (!askQuestions) {
           try {
             // ⚖️ THE LIBRARY IS READ ALONGSIDE THE VOICE, NOT AFTER IT. Both are
             // cheap indexed reads, and the relationship verdict below needs the
@@ -1150,7 +958,6 @@ export default function V2Building() {
             const chosenBrand = pickedId.startsWith(BRAND_CHOICE_PREFIX)
               ? libraryBrands.find((b) => `${BRAND_CHOICE_PREFIX}${b.id}` === pickedId) ?? null
               : null
-            const chosenName = (chosenBrand?.name ?? chosen?.name ?? '').trim()
             // ⚖️ ITEM 28: THE CTA ON RECORD FOR THIS PRODUCT. When it exists the
             // generic "what should viewers do" question is not asked; the card
             // shows the value that will be used, as an editable box.
@@ -1158,379 +965,70 @@ export default function V2Building() {
             // re-asked it. Her products under that brand answer it.
             const productCta = productCtaOnRecord(chosen as { knowledge?: unknown; offer?: unknown } | null)
               ?? (chosenBrand ? brandCtaOnRecord(chosenBrand.id, libraryProducts) : null)
-            const verdict = assessReadiness({
-              goal: state.goal ?? str(vBrief.goal) ?? null,
-              angle: state.reference_note || refUrl || str(vBrief.idea) || null,
-              // ⚠️ THE CREATOR'S OWN WORDS ONLY. `profile.offer` is the scan's
-              // guess and the scan prompt forbids a blank, so passing it here
-              // made every creator "promoting" and put two mandatory product
-              // questions on the card — including for one whose stored answer
-              // was `nothing_to_sell`.
-              // ⚖️ HER PICK IS HER OWN WORDS, AND OUTRANKS THE BRIEF. The long
-              // note below this line forbids passing a GUESS as the offer — the
-              // scan's invented one set `promoting` and demanded a commercial
-              // relationship for a product that did not exist. A product she
-              // selected for this video is the opposite of a guess: it is the
-              // answer to the very question `offer` asks, given explicitly, and
-              // the picker only appears for a video that may use a product at
-              // all (`mayUseAProduct`).
-              offer: (chosenName || undefined) ?? str(vBrief.offer) ?? null,
-              // ⚖️ ONE FACT, ONE OWNER (D2). Product Library's entity is the
-              // real answer to this question — read it first, matched against
-              // the same offer name just above. `vBrief.promotes` is what a
-              // NON-owned tie (affiliate, sponsor) is recorded under, for a
-              // creator whose product row is not theirs to answer for.
-              // "Nothing to sell" is an ANSWER too, and passing it through as
-              // the relationship keeps `assessReadiness` from treating it as a
-              // gap.
-              relationship: chosen?.relationship ?? (chosenBrand ? 'OWN_PRODUCT' : null)
-                ?? libraryRelationship(libraryProducts, str(vBrief.offer)) ?? str(vBrief.promotes) ?? null,
-              // ⚖️ THE NAME ONLY. Deliberately a separate input from `offer`
-              // above, which stays the creator's own words — see
-              // `libraryOfferName` for why a name must never settle the field.
-              offerNameForWording: (chosenName || null) ?? libraryOfferName(libraryProducts, str(vBrief.offer)),
-              // ⚠️ HER ENTITY'S OWN TYPE, SO THE QUESTION FITS WHAT SHE SELLS.
-              // Three of the eight objective questions are ungrammatical for a
-              // service -- "what is new about IT", "how IT WORKS", "made you
-              // BUILD IT" -- and a creator reading a question that does not fit
-              // her business answers the wrong thing or nothing.
-              //
-              // ⚖️ KEYED HERE RATHER THAN ON `pre_script_brief.workKind`
-              // BECAUSE OF COVERAGE. Measured 2026-09-14: every one of the 22
-              // live product_entities rows carries a type, while workKind is
-              // filled on 19 of 56 voices. The owner's ruling is that a
-              // hand-written table capping at 30 of 47 creators is why four
-              // previous fixes stalled; this cannot cap, because having an
-              // entity is what makes this a product build at all.
-              offerEntityType: chosen?.type ?? null,
-              // ⚖️ THE OBJECTIVE SHE PICKED, AND ONLY IN THE PRODUCT DOOR.
-              // `intentQuestionsFor` substitutes PRODUCT_OBJECTIVES onto the
-              // SAME `video_goal` field, so this is her objective when the
-              // build is a product build and her generic goal otherwise —
-              // which is why it is gated rather than read raw. A generic goal
-              // must not select a product question.
-              objective: isProductSubject ? (answersRef.current.video_goal ?? null) : null,
-              // ⚠️ `brief.cta` WAS NEVER A STORED KEY — `defaultCta` is (see
-              // cta.ts) — so this read undefined for everyone and every
-              // commercial product build asked the generic CTA question.
-              cta: productCta ?? str(vBrief.defaultCta) ?? str(vBrief.cta) ?? null,
-              audience: str(vBrief.audience) ?? str(v?.profile?.audience) ?? null,
-              referenceRead: Boolean(refUrl),
-              hasCreatorKnowledge: Boolean(v?.profile),
-              // D3: same source the server falls back to (`readyFacts`) — a
-              // product entity with usable evidence means the free-text
-              // claims question is not needed, here or on the server.
-              // ⚖️ THE PICKED PRODUCT'S OWN FACTS, BY ID. `libraryFacts` matches
-              // on a name it never has, then falls back to "only if she owns
-              // exactly one" — so a creator with two products was asked to
-              // retype what Twin had already extracted from her page.
-              productFacts: factsOfProduct(chosen)
-                ?? (chosenBrand?.description ? [chosenBrand.description] : null)
-                ?? libraryFacts(libraryProducts, str(vBrief.offer)),
-            })
-            const missing: AskItem[] = verdict.fields
-              .filter((f) => f.state === 'MISSING_REQUIRED' && f.question)
-              .map((f) => ({ field: f.field, question: f.question as string }))
-            // ⚠️ THE INTENT QUESTIONS ARE ASKED FOR EVERY VIDEO, not only when
-            // something is missing. They are not a repair for an incomplete
-            // profile — they are about a video that does not exist yet, so
-            // there is nothing to be complete about. Asked FIRST because they
-            // are three taps and the readiness ones are typing.
+            // ⚖️ CREATE FLOW v5 (owner, 2026-12-09): THIS PRE-CHECK ASKS
+            // NOTHING. What it used to ask here (what the video is for, the
+            // offer, which product) is chosen on the Create screen and rides the
+            // request as `goal` and `selected_product_id`; every question a
+            // creator sees now comes from the server (QE v2). What stays is what
+            // needs no answer: the goal she already gave, the CTA on record, and
+            // the directions for "Pick a direction".
             //
-            // ⚖️ ONLY THE ONES NOT ALREADY ANSWERED FOR THIS BUILD. A tab
-            // reclaimed mid-answer restores what was picked, and re-asking it
-            // would throw the creator's own answer away in front of them.
-            const unanswered = applicableQuestions.filter(
-              (q) => !(answersRef.current[q.field] ?? '').trim())
-            // ⚖️ CAPPED, NOT DISCARDED. `assessReadiness` already orders these
-            // by what unblocks the most, so the first is the one worth asking.
-            // ── AND NOT THE COMMERCIAL ONES, IF THIS VIDEO SELLS NOTHING ──
-            //
-            // ⚠️ REPORTED FROM A SCREENSHOT: a relationship question, a claims
-            // question and "what does the OFFER do?" on a card belonging to
-            // somebody with an empty Product Library who had just chosen "build
-            // authority" and "a hot take". `assessReadiness` resolves those
-            // itself when the PROFILE says nothing is promoted — but the verdict
-            // above is computed before the creator answers the chips beside it,
-            // so this video's own answer never reached it.
-            //
-            // ⚖️ ONLY WHEN THEY HAVE ACTUALLY ANSWERED. An unanswered card says
-            // nothing about commerce, and suppressing on silence would hide a
-            // question from somebody who simply had not tapped yet. The server
-            // gate is unchanged either way — this drops a question we would have
-            // asked early, never one that protects a charge.
-            const answeredIntent = compileVideoIntent({
-              goal: answersRef.current.video_goal,
-              focus: answersRef.current.content_focus,
-            })
-            const decidedCommercially = Boolean(
-              (answersRef.current.video_goal ?? '').trim() && (answersRef.current.content_focus ?? '').trim())
-            const relevant = decidedCommercially && !showsCommercialBlock(answeredIntent, { isProductSubject })
-              ? missing.filter((m) => !isCommercialField(m.field))
-              : missing
-            // ⚠️ THE GOAL IS DISPLAYED, NOT ASKED — AND THIS IS WHERE THAT
-            // HAPPENS. `contentGoals` is a standing preference the creator
-            // already gave Twin during onboarding; re-asking it every single
-            // video is the same fact owned in two places, and the previous fix
-            // (pre-select the chip, still show all eight) only made the
-            // duplicate question cheaper to answer, not gone.
-            //
-            // ⚖️ SO: PRE-ANSWER IT AND TAKE IT OUT OF THE QUESTION LIST. The
-            // card then renders it as one line — "For: Teach something ·
-            // Change" — which is zero taps when their standing goal is right
-            // and one tap when it is not. The value is still SENT, so the
-            // per-video answer still wins on the server.
-            //
-            // ⚖️ AND ONLY WHEN THERE IS A STANDING GOAL TO SHOW. A creator who
-            // never gave one still gets the full question, because displaying a
-            // fact nobody owns would be inventing one.
+            // ⚠️ WRITTEN TO THE REF AS WELL AS THE FORM. The ref is what the
+            // request reads, and with no card there is no button to copy one
+            // into the other.
+            const prefill = (field: string, value: string, auto = false): void => {
+              answersRef.current[field] = value
+              answer(field, value, auto)
+            }
+            const hasGoal = (): boolean => !!(answersRef.current.video_goal ?? '').trim()
             const standingGoal = defaultVideoGoalFromContentGoals(
               Array.isArray(vBrief.contentGoals) ? vBrief.contentGoals as string[] : null)
-            // ⚖️ WRITTEN BEFORE THE LIST IS BUILT, because the list is what asks
-            // and this is what stops it asking. Only when the chip was actually
-            // going to be asked, and only when nothing was already picked or
-            // restored for THIS build — a tab reclaimed mid-answer must not
-            // have the creator's own choice overwritten in front of them.
-            // ⚠️⚠️ AND IT MAY NOT ANSWER THE PRODUCT OBJECTIVE, WHICH IS A
-            // DIFFERENT QUESTION WEARING THE SAME FIELD NAME.
-            // `intentQuestionsFor` substitutes `PRODUCT_OBJECTIVE_QUESTION` and
-            // `PRODUCT_OBJECTIVES` onto the SAME `video_goal` field, so this
-            // prefill — which matches on the field — could not tell "what is
-            // your content generally for" from "what does this video need to do
-            // for THIS PRODUCT". It answered both and suppressed both.
-            //
-            // ⚠️ ONE CAUSE, THREE SYMPTOMS, ALL OBSERVED ON LIVE PRODUCT RUNS:
-            // she never saw the ten commercial objectives at all; the chip then
-            // showed the GENERIC label ("Sell something") rather than the
-            // objective she would have picked ("Launch it"); and it carried
-            // "From what you told us your content is for" — true about where the
-            // value came from, false about the question it was presented as
-            // answering. "She chose neither" was exactly right.
-            //
-            // ⚖️ A STANDING CONTENT GOAL IS STILL HONOURED ON THE GENERIC
-            // QUESTION, because there it answers the question actually asked and
-            // the zero-taps affordance is worth keeping. What it may not do is
-            // cross from a standing preference into a per-video commercial
-            // decision — the distinction the product sheet exists to draw.
-            // ⚖️ MENU REDESIGN: outside Product mode the goal is no longer asked
-            // or shown, but her standing goal is still SENT, so the writer keeps
-            // the directive she gave at onboarding.
-            // ⚖️ THE IDEA CARD'S GOAL COMES FIRST. She clicked a card that said
-            // what the video is for; her standing goal is the fallback only.
-            if (state.objective
-              && isProductSubject
-              && !(answersRef.current.video_goal ?? '').trim()
-              && !(askAnswers.video_goal ?? '').trim()) {
-              answer('video_goal', state.objective)
-            }
-            if (state.goal
-              && !isProductSubject
-              && !(answersRef.current.video_goal ?? '').trim()
-              && !(askAnswers.video_goal ?? '').trim()) {
-              answer('video_goal', state.goal, true)
-            } else if (standingGoal
-              && !isProductSubject
-              && !(answersRef.current.video_goal ?? '').trim()
-              && !(askAnswers.video_goal ?? '').trim()) {
-              answer('video_goal', standingGoal, true)
-            }
-            // ⚠️ NOT READ BACK OUT OF `answersRef`, AND THAT WAS THE BUG WAITING
-            // TO HAPPEN. `answer` writes React state; `answersRef` is only
-            // reconciled when the build button is pressed. Reading the ref
-            // immediately after writing would have seen the OLD value, silently
-            // left the goal in the question list, and re-asked it anyway — the
-            // exact thing this change exists to stop.
-            // ⚖️ AND THE CHIP FOLLOWS THE PREFILL RATHER THAN RESTATING ITS
-            // CONDITION. Two copies of "did we prefill" is how one of them keeps
-            // the old answer — the defect this file already records one screen up.
-            const goalIsDisplayed = Boolean(standingGoal) && !isProductSubject
-            // ── WHICH PRODUCT, WHEN THEY OWN MORE THAN ONE ────────────────
-            //
-            // ⚠️ THE SERVER READS THE OLDEST ONE. Deterministic, and still not
-            // "the one this video is about" — three of five real accounts own
-            // two things. The writer must not break the tie: choosing among
-            // them would infer commercial intent from nothing the creator
-            // said, the entitlement `entryDoor.ts` clamps against. So the card
-            // asks, here, where it is already asking what this video is for.
-            //
-            // ⚖️ ONLY WHEN THE VIDEO IS COMMERCIAL, on the SAME expression the
-            // commercial block uses. A second notion of "is this a selling
-            // video" would be two answers to one question.
-            // ⚠️ PAID TIES ARE SELECTABLE NOW, AND THAT IS THE DECISION THAT
-            // MAKES WAVE 1.3 REAL. Until this line a sponsored or affiliate
-            // product could not be picked, named or scripted at all — so
-            // `disclosureRequired` in generate-blueprint was structurally always
-            // false, a live-looking branch guarding a state the system could not
-            // enter. A creator with a sponsor in their Library simply could not
-            // make a video about it.
-            //
-            // ⚖️ AND THE OBLIGATION TRAVELS WITH THEM. `productChoiceConstraint`
-            // already states "this one has to be disclosed as paid" beside the
-            // option, and the edge refuses a script that names one without
-            // saying so. Offering the choice without the check would be the
-            // measured defect made reachable on purpose.
-            const ownedProducts = libraryProducts.filter(
-              (p) => (p.relationship === 'OWN_PRODUCT' || p.relationship === 'OWN_SERVICE'
-                || p.relationship === 'AFFILIATE' || p.relationship === 'SPONSOR')
-                && p.archivedAt === null)
-            const brandChoices = libraryBrands.map((b) => ({
-              value: `${BRAND_CHOICE_PREFIX}${b.id}`, label: `${b.name} (the whole brand)`,
-            }))
-            // ⚠️⚠️ ITEM 25: THE PICKER WAS DECIDED BEFORE THE CHIPS WERE TAPPED.
-            // In idea mode the goal/focus are unanswered on this pass, so
-            // `showsCommercialBlock` was false, the picker was dropped, and the
-            // second pass (after "Create my version") skips this block entirely.
-            // A creator who then chose "My product or service" / a selling goal
-            // was never asked WHICH product. So: if there is a tie to break and
-            // the intent could still become commercial, the picker rides along
-            // flagged `whenCommercial`, and the card shows it the moment the
-            // live answers make the video carry a product.
-            const productCommercialNow = showsCommercialBlock(answeredIntent, { isProductSubject })
-            const intentStillOpen = unanswered.some((q) => q.field === 'video_goal' || q.field === 'content_focus')
-            const productQuestion: AskItem[] =
-              (productCommercialNow || intentStillOpen) && mustAskWhichProduct({
-                ownedProductIds: [...ownedProducts.map((p) => p.id), ...brandChoices.map((b) => b.value)],
-                // ⚖️ THE DOOR'S CHOICE COUNTS AS AN ANSWER. Without this the
-                // screen re-asks "which one is this video about?" straight
-                // after the creator picked one to get here.
-                chosenId: productChoice(answersRef.current),
-                mayUseAProduct: true,
-              })
-                ? [{
-                    ...(productCommercialNow ? {} : { whenCommercial: true }),
-                    field: PRODUCT_CHOICE_FIELD,
-                    question: 'Which one is this video about?',
-                    // ⚖️ THEIR OWN NAMES, NOT A SUMMARY. The label is what they
-                    // typed into Product Library; a paraphrase here would be a
-                    // second name for one thing.
-                    options: [
-                      // ⚖️ HER BRANDS FIRST: "a video about Dog Days Co" is a
-                      // real answer, and it is the one the old picker could
-                      // not express.
-                      ...brandChoices,
-                      ...ownedProducts.map((p) => ({ value: p.id, label: p.name })),
-                      // ⚠️ AUDIT 2026-09-25: "None of these" WAS REMOVED. A script
-                      // built under it carried no relationship, no claim limits and
-                      // no disclosure — reopening the fabrication risk the entity
-                      // gate closed. The whole brand is the honest general answer;
-                      // anything else is added to the library first.
-                    ],
-                  } as AskItem]
-                : []
-            // ── SHE NAMED BOTH ANSWERS, AND NOTHING ASKED ────────────────
-            //
-            // ⚠️ MEASURED ON 25 REAL IDEA PARAGRAPHS: eleven say "idk", and TWO
-            // also name the two subjects they are torn between — "idk if that's
-            // a story about the work or about why handmade even matters". She
-            // has done the hardest part and the build then picks one silently.
-            //
-            // ⚖️ ONLY WHEN SHE NAMED THEM. The other nine say they are unsure
-            // without proposing anything, and a menu of subjects SHE never
-            // proposed is an invention wearing her doubt as a prompt.
-            //
-            // ⚖️ HER WORDS AS THE LABELS, and "All of it" last — because a
-            // paragraph holding two videos can legitimately be one video about
-            // both, and removing that answer would force a split she did not ask
-            // for.
-            const torn = namedAlternatives(state.reference_note)
-            const focusQuestion: AskItem[] = torn && !(answersRef.current[IDEA_FOCUS_FIELD] ?? '').trim()
-              ? [{
-                  field: IDEA_FOCUS_FIELD,
-                  question: 'You weren\u2019t sure which this is about. Which one?',
-                  options: [
-                    { value: torn.options[0], label: torn.options[0] },
-                    { value: torn.options[1], label: torn.options[1] },
-                    { value: IDEA_FOCUS_ALL, label: 'All of it' },
-                  ],
-                } as AskItem]
-              : []
-            // Idea mode (no reference, not a product): ask about HER paragraph.
-            // ⚠️ COFFEE REPORT 2.1: two fixed questions appeared unchanged on four
-            // different ideas. Now one small call reads the paragraph and returns
-            // 0-3 questions that each quote her words — none when it is rich
-            // enough — and its reading of why the video exists, shown once as
-            // a pre-selected line she can change (2.2). Fails open.
+            // Her tap on the Create screen first; her standing goal only outside Product mode.
+            if (state.objective && isProductSubject && !hasGoal()) prefill('video_goal', state.objective)
+            if (state.goal && !isProductSubject && !hasGoal()) prefill('video_goal', state.goal, true)
+            else if (standingGoal && !isProductSubject && !hasGoal()) prefill('video_goal', standingGoal, true)
+            // ⚖️ ITEM 28: the CTA on record is USED, never asked.
+            if (productCta && !(answersRef.current.cta ?? '').trim()) prefill('cta', productCta)
             const isIdea = !(state.reference_url || '').trim() && !isProductSubject && !state.idea_ready
-            const ideaRead = isIdea ? await readIdeaOnce(key, state.reference_note || '') : null
-            if (!alive) return
-            // ⚠️ OWNER, 2026-09-28: the purpose is decided SILENTLY and shown as a
-            // caption with [Change] — no row of chips, no per-chip questions. At
-            // most ONE question: the missing fact, or (paragraph too thin to
-            // tell) what the video is for.
-            const guess = ideaRead?.purpose ?? null
-            const ideaQuestions: AskItem[] = isIdea && !guess ? [] : (ideaRead?.questions ?? []).slice(0, 1)
-              .map((q, i) => ({ field: `${FOLLOWUP_PREFIX}idea_q${i}`, question: q.question, idea: true } as AskItem))
-              .filter((q) => !(answersRef.current[q.field] ?? '').trim())
-            ideaQuestionText.current = Object.fromEntries((ideaRead?.questions ?? []).slice(0, 1).map((q, i) => [`${FOLLOWUP_PREFIX}idea_q${i}`, q.question]))
-            const purposeQuestion: AskItem[] = []
-            ideaPurposeLabel.current = guess?.label ?? null
-            // Idea mode reads its angles here; every other mode reads them from
-            // its subject below (owner, 2026-10-04: the angle is every mode's).
-            if (isIdea) {
-              setIdeaAngles(ideaRead?.angles ?? [])
-              // Her earlier pick survives only if it is still one of the options for
-              // THIS reading; an edited idea otherwise starts on the new first one.
-              setPickedAngle((p) => ((ideaRead?.angles ?? []).some((a) => a.kind === p) ? p : ideaRead?.angles?.[0]?.kind ?? null))
-            }
-            if (isIdea) {
-              // The paragraph outranks the standing onboarding goal for THIS video;
-              // an earlier pick she made on this card (a reclaimed tab) is kept.
-              const hers = pickedFor(state.reference_note || '')
-              if (hers && !rememberedPick(key)) answer('video_goal', hers, true)
-              else if (guess && !rememberedPick(key)) answer('video_goal', guess.value, true)
-              purposeQuestion.push({
-                field: 'video_goal',
-                question: guess ? 'Reading this as' : 'What is this video for?',
-                options: IDEA_PURPOSES.map((p) => ({ value: p.value, label: p.label })),
-                purpose: true,
-                purposeGuessed: !!guess,
-              } as AskItem)
-            }
-            // ⚠️ COFFEE REPORT 3.3: the whole-business row had no question box at
-            // all, so nothing was ever asked. Its wording follows the objective.
-            const businessAsk: AskItem[] = isProductSubject && chosenBrand
-              && !missing.some((q) => q.field === 'claims') && !(answersRef.current.claims ?? '').trim()
-              ? [{ field: 'claims', question: 'What should this video say about your business?' } as AskItem]
-              : []
-            // QE v2 Option B / 3.E-1: on an account the server last said is on
-            // the final writer, the objective card is not shown; the gap step
-            // asks instead. With nothing stored, the card shows exactly as today.
-            const hideObjective = isProductSubject && finalWriterKnown(profile?.id)
-            const ask: AskItem[] = [
-              ...unanswered.filter((q) => !(goalIsDisplayed && q.field === 'video_goal')),
-              ...businessAsk,
-              ...purposeQuestion,
-              ...ideaQuestions,
-              ...focusQuestion,
-              ...productQuestion,
-              ...relevant.slice(0, MAX_TEXT_QUESTIONS),
-            ].filter((q) => !(hideObjective && q.field === 'claims'))
-            // ⚖️ ITEM 28: SHOWN, NOT ASKED. When the card is up anyway and the
-            // product carries a CTA, the creator sees what will be used and can
-            // edit it — prefilled, so leaving it alone is an answer.
-            // ⚠️ AUDIT 2026-09-25: the box appeared on every objective tested even
-            // though the product's CTA was already extracted and wired — and it
-            // did not change when the objective did. The CTA on record is USED
-            // (prefilled as the answer) but no longer asked; the server's
-            // goal-fidelity repair shapes the close for whichever goal she picks.
-            if (productCta && !ask.some((q) => q.field === 'cta') && !(answersRef.current.cta ?? '').trim()) {
-              answer('cta', productCta)
-            }
-            if (ask.length && alive) {
-              // No spend, no ingest, no wait — and `active` stays at 0 so the
-              // bar does not pretend work is happening behind the card.
-              // ⚖️ ONE SCREEN (owner, 2026-09-28): the questions card also shows
-              // what Twin may use and what is missing, with one "Create" button,
-              // instead of a second "Before I write this" screen after it.
-              const planItems = await loadKnowledgeForPlan()
+            ideaQuestionText.current = {}
+            const wantDirections = !twoStepRef.current && !directionChosen(key)
+            let angles: Array<{ kind: string; label: string; gist: string }> = []
+            if (isIdea && (wantDirections || !hasGoal())) {
+              const ideaRead = await readIdeaOnce(key, state.reference_note || '')
               if (!alive) return
-              setAskPlan(planItems ? {
-                angle: null,
-                knowledge: planItems,
-                readyFacts: libraryFacts(libraryProducts, str(vBrief.offer)),
-              } : null)
-              rememberAsk(key, ask)
-              setAskQuestions(ask)
+              // "Let Twin decide" on Create: the reading of her paragraph decides.
+              const guess = ideaRead?.purpose ?? null
+              ideaPurposeLabel.current = guess?.label ?? null
+              const hers = pickedFor(state.reference_note || '')
+              if (!hasGoal() && hers) prefill('video_goal', hers, true)
+              else if (!hasGoal() && guess) prefill('video_goal', guess.value, true)
+              angles = ideaRead?.angles ?? []
+            } else if (!isIdea && wantDirections) {
+              // Not an idea: the directions are read from the subject she brought
+              // (the product or business she picked, the reference, her note) and
+              // the goal, through the same one small read idea mode uses.
+              const subjectName = chosenBrand ? `${chosenBrand.name} (the whole business)` : (chosen?.name ?? '').trim()
+              const subject = [
+                subjectName ? `A video about ${subjectName}.` : '',
+                refUrl ? `Made in the style of this reference video: ${refUrl}` : '',
+                (state.reference_note || '').trim(),
+                (answersRef.current.video_goal || '').trim() ? `What it is for: ${(answersRef.current.video_goal || '').trim()}.` : '',
+              ].filter(Boolean).join(' ').slice(0, 2000)
+              if (subject.length >= 12) {
+                const r = await readIdeaOnce(`angle:${subject}`, subject).catch(() => null)
+                if (!alive) return
+                angles = r?.angles ?? []
+              }
+            }
+            // ── PICK A DIRECTION, ITS OWN SCREEN, BEFORE ANY SPEND ──────────
+            // ⚖️ THE CARD SHOWS ONLY WHAT THE SERVER SENT, and nothing is
+            // pre-selected. Fewer than two directions is no choice: the build
+            // goes on without the screen and the server picks.
+            if (wantDirections && angles.length >= 2) {
+              setIdeaAngles(angles)
+              setPickedAngle((p) => (angles.some((a) => a.kind === p) ? p : null))
+              setDirectionLead('')
+              setDirectionOpen(true)
               setActive(0)
               setIngesting(false)
               return
@@ -1892,14 +1390,14 @@ export default function V2Building() {
           // build it was. Sent only when she said; an absent door reaches the
           // server as absent and is stored as null, never as a default.
           ...(state.door ? { door: state.door } : {}),
-          // The angle she picked on the card, with what she was offered (her pick
-          // over the first becomes a lesson).
-          ...((a) => (a ? { angle: { kind: a.kind, gist: a.gist, offered: ideaAngles.map((x) => x.kind) } } : {}))(ideaAngles.find((x) => x.kind === pickedAngle)),
+          // The angle she picked on "Pick a direction", with what she was
+          // offered (her pick over the first becomes a lesson). In the two-step
+          // order the first request goes without one and says so.
+          ...angleRequestFields({ twoStep: twoStepRef.current, angles: ideaAngles, picked: pickedAngle, declined: angleDeclinedRef.current }),
           ...(Object.keys(readinessAnswers).length ? { readiness_answers: readinessAnswers } : {}),
           ...(skipQuestionsRef.current ? { skip_questions: true } : {}),
           ...echoFields(askedSoFarRef.current),
-          ...(Object.keys(mnAnswersRef.current).length ? { mn_answers: { ...mnAnswersRef.current } } : {}),
-          // Same intent → same key → the server returns the build it already
+                    // Same intent → same key → the server returns the build it already
           // made instead of charging for it twice (0119).
           idempotency_key: key,
           ...(state.regenerate ? { regenerate: true } : {}),
@@ -2024,6 +1522,28 @@ export default function V2Building() {
           setActive(0)
           return
         }
+        // ── CREATE FLOW v5, TWO-STEP: THE ANSWERS ARE IN, PICK A DIRECTION ──
+        // Not a failure and not a charge. The server sends the directions now
+        // (design-handoff/specs/create-flow-v5-two-step.md); her pick is sent
+        // back on the same request with everything else it already carried.
+        const pick = readPickAngle((e as { body?: unknown }).body)
+        if (pick) {
+          twoStepRef.current = true
+          rememberTwoStep(profile?.id, true)
+          if (pick.angles.length === 0) {
+            // Nothing to choose between: write now, without a direction.
+            angleDeclinedRef.current = true
+            started.current = false
+            setRetryNonce((n) => n + 1)
+            return
+          }
+          setIdeaAngles(pick.angles)
+          setPickedAngle(null)
+          setDirectionLead(pick.lead)
+          setDirectionOpen(true)
+          setActive(0)
+          return
+        }
         // Facts-only (test accounts): too little of her material and nothing
         // left to ask. Not a failure, not a charge: show the next steps.
         if ((e as { code?: string } | null)?.code === NEEDS_STORY_CODE) {
@@ -2035,6 +1555,8 @@ export default function V2Building() {
             next_steps: (e as { nextSteps?: unknown }).nextSteps, can_skip: (e as { canSkip?: unknown }).canSkip,
           }
           rememberFinalWriter(profile?.id, readFinalWriter(raw))
+          // The switch for the screen order: only the server's own word moves it.
+          rememberTwoStep(profile?.id, readTwoStepSignal(raw))
           const needs = readNeedsStory(raw)
           // compare-3 / Phase 2: the question step before the script, 1-3
           // questions, with the server's skip button. Its count is kept and
@@ -2066,8 +1588,12 @@ export default function V2Building() {
         }
         // Not a failure and not a charge — the build is waiting on the creator.
         if ((e as { code?: string } | null)?.code === READINESS_INCOMPLETE_CODE) {
+          // ⚠️ THE SERVER CAN STILL SEND THIS (generate-blueprint, after the
+          // facts-only stand-down: audience, CTA, offer). It renders on the one
+          // question screen, with "Write it" and "Start over", so it can never
+          // strand her; nothing on it blocks the button but a chip left empty.
           const qs = (e as { questions?: ReadinessQuestion[] }).questions ?? []
-          if (qs.length) { rememberAsk(key, qs); setAskQuestions(qs); setActive(0); return }
+          if (qs.length) { setQeLead(e instanceof Error ? e.message : ''); setCanSkipAsk(false); rememberAsk(key, qs.slice(0, 3)); setAskQuestions(qs.slice(0, 3)); setActive(0); return }
           // A code with no questions is a server we do not understand. Falling
           // through to the generic error beats rendering an empty form.
         }
@@ -2297,6 +1823,7 @@ export default function V2Building() {
   // A voice-not-ready failure has a specific fix (set up your brand voice), not just
   // "try a different reference".
   const isVoiceIssue = /voice/i.test(error ?? '')
+  const cancelBuild = () => { cancelled.current = true; try { sessionStorage.removeItem(LAST_BUILD_SLOT) } catch { /* fine */ } nav('/v2', { replace: true }) }
 
   // ── THE CARD IS TWO BLOCKS, AND THEY ARE NOT THE SAME KIND OF THING ───────
   //
@@ -2352,7 +1879,7 @@ export default function V2Building() {
   // the writer gets (`use_knowledge_ids`). Only her taps change it after that.
   const seededFor = useRef<string | null>(null)
   useEffect(() => {
-    const src = askPlan ?? plan
+    const src = plan
     if (!src) return
     const items = planUseItems(src.knowledge as never, state.reference_note || '', askAnswers.video_goal ?? answersRef.current.video_goal ?? null)
     const sig = items.map((i) => i.id).join('|')
@@ -2362,7 +1889,7 @@ export default function V2Building() {
     let saved: string[] | null = null
     try { saved = JSON.parse(sessionStorage.getItem(`twinai.excluded.${buildKey(state)}`) ?? 'null') } catch { /* storage off */ }
     setExcludedKnowledge(new Set(Array.isArray(saved) ? saved.map(String) : defaultExcluded(items)))
-  }, [askPlan, plan, state.reference_note])
+  }, [plan, state.reference_note])
   useEffect(() => {
     if (!seededFor.current) return
     try { sessionStorage.setItem(`twinai.excluded.${buildKey(state)}`, JSON.stringify([...excludedKnowledge])) } catch { /* storage off */ }
@@ -2384,27 +1911,6 @@ export default function V2Building() {
     : pickedSubjectId.startsWith(BRAND_CHOICE_PREFIX)
       ? `${ideaBrands.find((b) => `${BRAND_CHOICE_PREFIX}${b.id}` === pickedSubjectId)?.name ?? 'Your business'} (the whole business)`
       : (products ?? []).find((p) => p.id === pickedSubjectId)?.name ?? null
-  // Not an idea: the angles are read from the subject she brought (the
-  // product or business she picked, the reference, her note) and the goal,
-  // through the same one small read idea mode uses.
-  const isIdeaFlow = !(state.reference_url || '').trim() && !isProductSubject && !state.idea_ready
-  const angleSubject = isIdeaFlow ? '' : [
-    pickedSubjectName ? `A video about ${pickedSubjectName}.` : '',
-    (state.reference_url || '').trim() ? `Made in the style of this reference video: ${(state.reference_url || '').trim()}` : '',
-    (state.reference_note || '').trim(),
-    (askAnswers.video_goal || '').trim() ? `What it is for: ${(askAnswers.video_goal || '').trim()}.` : '',
-  ].filter(Boolean).join(' ').slice(0, 2000)
-  useEffect(() => {
-    if (isIdeaFlow || angleSubject.length < 12) return
-    let alive = true
-    void readIdeaOnce(`angle:${angleSubject}`, angleSubject).then((r) => {
-      if (!alive) return
-      const angles = r?.angles ?? []
-      setIdeaAngles(angles)
-      setPickedAngle((p) => (angles.some((a) => a.kind === p) ? p : angles[0]?.kind ?? null))
-    }).catch(() => { /* fails open: no angle row */ })
-    return () => { alive = false }
-  }, [isIdeaFlow, angleSubject])
   useEffect(() => {
     if (!pickedSubjectName || !askQuestions?.some((q) => q.field === 'offer')) return
     if ((askAnswers.offer ?? '').trim()) return
@@ -2419,7 +1925,7 @@ export default function V2Building() {
   // twins out (the card shows one of a pair), and is saved to her rows at once
   // so the writer's view honours it even if the request does not.
   const toggleLeftOut = (id: string): void => {
-    const src = askPlan ?? plan
+    const src = plan
     const ids = twinIds((src?.knowledge ?? []) as never, id)
     const leaving = !excludedKnowledge.has(id)
     setExcludedKnowledge((prev) => {
@@ -2433,27 +1939,27 @@ export default function V2Building() {
   // what starts off by default (private, unconfirmed numbers, off-topic) is not.
   const herExclusionsAtWrite = useRef<string[] | null>(null)
   const excludedByHer = useMemo(() => {
-    const src = askPlan ?? plan
+    const src = plan
     if (!src) return null
     const defaults = new Set(defaultExcluded(planUseItems(src.knowledge as never, state.reference_note || '', askAnswers.video_goal ?? answersRef.current.video_goal ?? null)))
     return [...excludedKnowledge].filter((id) => !defaults.has(id))
-  }, [askPlan, plan, state.reference_note, excludedKnowledge])
+  }, [plan, state.reference_note, excludedKnowledge])
   // Facts she switched ON although they start off (off-purpose, private, left
   // out before): her own choice, sent so the writer lets exactly these through
   // and the learner counts them as votes (0268).
   const onByHer = useMemo(() => {
-    const src = askPlan ?? plan
+    const src = plan
     if (!src) return null
     const items = planUseItems(src.knowledge as never, state.reference_note || '', askAnswers.video_goal ?? answersRef.current.video_goal ?? null)
     const defaults = new Set(defaultExcluded(items))
     return items.filter((i) => defaults.has(i.id) && !excludedKnowledge.has(i.id)).map((i) => i.id)
-  }, [askPlan, plan, state.reference_note, excludedKnowledge, askAnswers.video_goal])
+  }, [plan, state.reference_note, excludedKnowledge, askAnswers.video_goal])
   const usedKnowledgeIds = useMemo(() => {
-    const src = askPlan ?? plan
+    const src = plan
     if (!src) return null
     return planUseItems(src.knowledge as never, state.reference_note || '', askAnswers.video_goal ?? answersRef.current.video_goal ?? null)
       .filter((i) => !excludedKnowledge.has(i.id)).map((i) => i.id)
-  }, [askPlan, plan, state.reference_note, excludedKnowledge])
+  }, [plan, state.reference_note, excludedKnowledge])
 
   // ⚖️ WHICH POOLED QUESTIONS SHE HAS ANSWERED, loaded only on a product build
   // that is asking the claims question. A failed read is [] — pool order.
@@ -2475,13 +1981,6 @@ export default function V2Building() {
   // ⚠️ THE PRODUCT FORM ON A PRODUCT BUILD. "Change" used to reopen the generic
   // sheet, so a product creator changing her objective was offered a different
   // question with different words for the same values.
-  const goalQuestion = intentQuestionsFor({ hasReference: true, isProductSubject })
-    .find((q) => q.field === 'video_goal') ?? null
-  const displayedGoal = isProductSubject && !(askQuestions ?? []).some((q) => q.field === 'video_goal')
-    ? ((VIDEO_GOALS as readonly string[]).includes(askAnswers.video_goal ?? '')
-      ? askAnswers.video_goal as VideoGoal : null)
-    : null
-
   // ── THE QUESTION RENDERED BEFORE THE OBJECTIVE ──────────────────────────
   //
   // ⚠️⚠️ THE TEN OBJECTIVE-KEYED CLAIMS WORDINGS COULD NOT RENDER, AND THE GATE
@@ -2592,15 +2091,9 @@ export default function V2Building() {
   // slot, on the same card.
   const objectiveInline = isProductSubject && pooledQuestion !== null
     && visibleAsk.some((q) => q.field === 'claims')
-  const splitObjectiveStep = false as boolean
-  void askStep; void setAskStep
-  const onAnswerStep = false as boolean
-  const decisions = onAnswerStep ? [] : visibleAsk.filter(isChip)
-  const ideaAsk = onAnswerStep ? [] : visibleAsk.filter((q) => q.idea)
-  const commercial = onAnswerStep
-    ? visibleAsk.filter((q) => q.field === 'claims')
-    : visibleAsk.filter((q) => !isChip(q) && !q.idea && !(objectiveInline && q.field === 'claims') && !(pickedSubjectName && q.field === 'offer'))
-  const hasTwoBlocks = decisions.length > 0 && commercial.length > 0
+  const decisions = visibleAsk.filter(isChip)
+  const ideaAsk = visibleAsk.filter((q) => q.idea)
+  const commercial = visibleAsk.filter((q) => !isChip(q) && !q.idea && !(objectiveInline && q.field === 'claims') && !(pickedSubjectName && q.field === 'offer'))
   // ⚖️ MENU REDESIGN PART 4: the objective's answer must be concrete, or she
   // says plainly she has none — never a vague line the writer would pad out.
   const answerConcreteness = concreteness(askAnswers.claims)
@@ -2665,36 +2158,6 @@ export default function V2Building() {
       </div>
     )
   }
-  const renderPurpose = (q: AskItem) => {
-    const value = askAnswers.video_goal ?? ''
-    const label = IDEA_PURPOSES.find((p) => p.value === value)?.label
-    const showChips = changingPurpose || !q.purposeGuessed || !label
-    return (
-      <div key="purpose" className="block" data-testid="idea-purpose">
-        {!showChips ? (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm text-cream"><span className="text-stone">Reading this as:</span> {label}</span>
-            <button type="button" onClick={() => setChangingPurpose(true)}
-              className="text-[12px] text-stone underline underline-offset-2 hover:text-cream">Change</button>
-          </div>
-        ) : (
-          <>
-            <span className="text-[15px] font-semibold leading-[1.4] text-cream">{q.purposeGuessed ? 'What is this video for?' : q.question}</span>
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {IDEA_PURPOSES.map((p) => (
-                <button key={p.value} type="button" aria-pressed={value === p.value}
-                  onClick={() => { answer('video_goal', p.value); rememberPick(buildKey(state), state.reference_note || '', p.value); setChangingPurpose(false) }}
-                  className={cn('min-h-11 rounded-full border px-[14px] py-2 text-[14px] transition-colors md:min-h-0',
-                    value === p.value ? 'border-coral/50 bg-coral/[0.08] text-cream' : 'border-white/12 text-sand hover:border-white/25')}
-                >{p.label}</button>
-              ))}
-            </div>
-          </>
-        )}
-        {renderAngles()}
-      </div>
-    )
-  }
   // ⚖️ THE ANGLE IS EVERY MODE'S (owner, 2026-10-04): idea, product,
   // reference and brand all offer the same pick before the build.
   // ── 2 · ANGLES (v4 board) ─────────────────────────────────────────────────
@@ -2702,72 +2165,81 @@ export default function V2Building() {
   // { kind, label, gist }; the board's type names and "Feels:" lines are a fixed
   // design table keyed on kind, never generated. Opening line, Uses and Needs
   // are not on the wire yet, so they are not drawn rather than invented.
-  const ANGLE_TYPE: Record<string, [string, string]> = {
-    feeling_story: ['TELL THE MOMENT', 'personal and warm'],
-    contrarian_claim: ['BUST A MYTH', 'confident, a little surprising'],
-    result_first: ['SHOW IT WORKING', 'hands-on, proof'],
-    problem_question: ['ANSWER THE QUESTION', 'helpful and direct'],
-  }
   const recapProduct = (products ?? []).find((p) => p.id === state.selected_product_id)?.name?.trim() ?? ''
   const recapGoalRaw = answersRef.current.video_goal ?? ''
   const recapGoal = (VIDEO_GOALS as readonly string[]).includes(recapGoalRaw)
     ? goalDisplayLabel(recapGoalRaw as VideoGoal, { isProductSubject }) : ''
   const recap = [recapProduct, recapGoal, state.target_seconds ? `${state.target_seconds}s` : ''].filter(Boolean)
-  const renderAngles = () => (
-    <>
-        {ideaAngles.length >= 2 && (
-        <div className="mt-4 flex flex-col gap-6" data-testid="idea-angles">
-          {recap.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] border border-white/[0.07] bg-row px-4 py-3 text-[14px]">
-              {recap.map((t, i) => (
-                <span key={t} className="flex items-center gap-3">{i > 0 && <span className="text-stone-dim">·</span>}<span className="font-semibold text-cream">{t}</span></span>
-              ))}
-              <span className="flex-grow" />
-              <span className="flex flex-wrap items-center gap-[14px] text-[13px] text-stone-dim">Change:
-                {(['Product', 'What it’s for', 'Length'] as const).map((c) => (
-                  <button key={c} type="button" onClick={() => nav('/v2')} className="min-h-11 border-0 bg-transparent p-0 font-[inherit] text-[13px] font-semibold text-coral-soft md:min-h-0">{c}</button>
-                ))}
-              </span>
-            </div>
-          )}
-          <div className="flex flex-wrap items-end gap-[10px]">
-            <div className="flex flex-grow flex-col gap-[6px]">
-              <h2 className="m-0 text-[28px] font-bold tracking-[-0.03em] text-cream md:text-[34px]">Pick a direction</h2>
-              <span className="text-[15px] text-sand-muted">Three different ways to tell it. Tap one to see what Twin needs.</span>
-            </div>
-            <button type="button" onClick={() => setPickedAngle(ideaAngles[0].kind)} className="min-h-11 rounded-[12px] border border-white/[0.12] bg-transparent px-4 py-[11px] font-[inherit] text-[14px] font-semibold text-sand-soft">Let Twin pick</button>
-          </div>
-          {ideaAngles.length < 3 && (
-            <span className="text-[14px] text-amber-soft">You haven’t told Twin much about this yet. These need no personal story.</span>
-          )}
-          <div role="radiogroup" aria-label="Pick a direction" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {ideaAngles.map((a) => {
-              const sel = pickedAngle === a.kind
-              const [type, feel] = ANGLE_TYPE[a.kind] ?? [a.label.toUpperCase(), '']
-              return (
-                <button key={a.kind} type="button" role="radio" aria-checked={sel} onClick={() => setPickedAngle(a.kind)}
-                  className={cn('relative flex flex-col gap-[14px] rounded-[20px] border-[1.5px] p-[22px] text-left font-[inherit] text-cream transition-[opacity,border-color] duration-[250ms] [touch-action:manipulation]',
-                    sel ? 'border-coral bg-[rgba(255,91,123,0.07)]' : 'border-white/[0.09] bg-card',
-                    pickedAngle && !sel && 'opacity-[0.55]')}>
-                  <span className="flex min-h-6 items-center gap-2">
-                    <span className="text-[12px] font-extrabold tracking-[.14em] text-amber">{type}</span>
-                    <span className="flex-grow" />
-                    {sel && <span className="flex h-6 w-6 items-center justify-center rounded-full bg-coral text-[13px] font-black text-ink">✓</span>}
-                  </span>
-                  <span className="flex flex-col gap-[5px]">
-                    <span className="text-[19px] font-bold leading-[1.25]">{a.gist}</span>
-                    {feel && <span className="text-[13.5px] text-sand-muted">Feels: {feel}</span>}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
+  // "Write it" on Pick a direction: her pick rides the next request; the
+  // build carries on from where it stopped (no screen is shown twice).
+  const writeDirection = (kind: string | null): void => {
+    if (kind) setPickedAngle(kind)
+    rememberDirection(buildKey(state))
+    // ⚖️ ONE SCREEN BETWEEN HER AND THE SCRIPT: the plan pause is not added after it.
+    markPlanShown(buildKey(state))
+    setDirectionOpen(false)
+    started.current = false
+    setError(null)
+    setActive(0)
+    setPct(6)
+    setRetryNonce((n) => n + 1)
+  }
+  const directionCount = ideaAngles.length === 2 ? 'Two' : 'Three'
+  // ── PICK A DIRECTION, ITS OWN SCREEN (create-flow v5; board 13) ──────────
+  // ⚖️ THE CARD SHOWS ONLY WHAT THE SERVER SENT: { kind, label, gist }. The
+  // board's opening line, Uses, Needs and "Feels:" are not on the wire, so
+  // they are not drawn rather than invented. Nothing is pre-selected.
+  const renderDirection = () => (
+    <div className="flex flex-col gap-6" data-testid="pick-direction">
+      {recap.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] border border-white/[0.07] bg-row px-4 py-3 text-[14px]" data-testid="direction-recap">
+          {recap.map((t, i) => (
+            <span key={t} className="flex items-center gap-3">{i > 0 && <span className="text-stone-dim">·</span>}<span className="font-semibold text-cream">{t}</span></span>
+          ))}
+          <span className="flex-grow" />
+          <span className="flex flex-wrap items-center gap-[14px] text-[13px] text-stone-dim">Change:
+            {(['Product', 'What it’s for', 'Length'] as const).map((c) => (
+              <button key={c} type="button" onClick={() => nav('/v2')} className="min-h-11 border-0 bg-transparent p-0 font-[inherit] text-[13px] font-semibold text-coral-soft">{c}</button>
+            ))}
+          </span>
         </div>
       )}
-      <AngleQuestionsCard goal={answersRef.current.video_goal || undefined} productId={/^[0-9a-f-]{36}$/i.test(state.selected_product_id ?? '') ? state.selected_product_id : undefined} door={state.door || undefined} idea={(state.reference_note || '').trim().slice(0, 400) || undefined} onAnswers={onMnAnswers} />
-    </>
+      <div className="flex flex-wrap items-end gap-[10px]">
+        <div className="flex flex-grow flex-col gap-[6px]">
+          <h2 className="m-0 text-[28px] font-bold tracking-[-0.03em] text-cream md:text-[34px]">Pick a direction</h2>
+          <span className="text-[15px] text-sand-muted">{directionLead || `${directionCount} different ways to tell it. Tap one to see what Twin needs.`}</span>
+        </div>
+        <button type="button" data-testid="let-twin-pick" onClick={() => writeDirection(ideaAngles[0]?.kind ?? null)} className="min-h-11 rounded-[12px] border border-white/[0.12] bg-transparent px-4 py-[11px] font-[inherit] text-[14px] font-semibold text-sand-soft">Let Twin pick</button>
+      </div>
+      {ideaAngles.length < 3 && (
+        <span className="text-[14px] text-amber-soft">You haven’t told Twin much about this yet. These need no personal story.</span>
+      )}
+      <div role="radiogroup" aria-label="Pick a direction" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {ideaAngles.map((a) => {
+          const sel = pickedAngle === a.kind
+          return (
+            <button key={a.kind} type="button" role="radio" aria-checked={sel} onClick={() => setPickedAngle(a.kind)}
+              className={cn('relative flex min-h-11 flex-col gap-[14px] rounded-[20px] border-[1.5px] p-[22px] text-left font-[inherit] text-cream transition-[opacity,border-color] duration-[250ms] [touch-action:manipulation]',
+                sel ? 'border-coral bg-[rgba(255,91,123,0.07)]' : 'border-white/[0.09] bg-card',
+                pickedAngle && !sel && 'opacity-[0.55]')}>
+              <span className="flex min-h-6 items-center gap-2">
+                <span className="text-[12px] font-extrabold uppercase tracking-[.14em] text-amber">{a.label}</span>
+                <span className="flex-grow" />
+                {sel && <span className="flex h-6 w-6 items-center justify-center rounded-full bg-coral text-[13px] font-black text-ink">✓</span>}
+              </span>
+              <span className="text-[19px] font-bold leading-[1.25]">{a.gist}</span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="flex flex-col gap-3 md:max-w-[420px]">
+        <button type="button" data-testid="direction-write" disabled={!pickedAngle} onClick={() => writeDirection(pickedAngle)}
+          className="ob-cta ob-gbtn min-h-11 w-full rounded-[12px] border-0 py-[14px] font-[inherit] text-[15.5px] font-bold text-ink disabled:opacity-40">Write it</button>
+        <button type="button" onClick={() => nav('/v2', { replace: true })} className="btn-board-ghost min-h-11 w-full">Start over</button>
+      </div>
+    </div>
   )
-  const renderAsk = (q: AskItem) => q.purpose ? renderPurpose(q) : renderAskInner(q)
+  const renderAsk = (q: AskItem) => renderAskInner(q)
   const renderAskInner = (q: AskItem) => (
             <div key={q.field} className="block">
               <span className="text-[15px] font-semibold leading-[1.4] text-cream">
@@ -3085,7 +2557,23 @@ export default function V2Building() {
                 </div>
               ) : (
                 <>
-                {/* QE v2: quick answers the server sent (`quick`, e.g. Yes / No).
+                {/* ⚖️ A YES/NO QUESTION IS TWO BUTTONS AND NO BOX. The server marks
+                    it with `quick: ['Yes', 'No']` (finalWriter.ts); nothing is
+                    guessed from the wording. */}
+                {isYesNo(q as { quick?: string[] }) ? (
+                  <div className="mt-2.5 grid grid-cols-2 gap-3" role="radiogroup" aria-label={q.question} data-testid="qe-yes-no">
+                    {((q as { quick?: string[] }).quick ?? []).map((c) => {
+                      const on = (askAnswers[q.field] ?? '') === c
+                      return (
+                        <button key={c} type="button" role="radio" aria-checked={on} onClick={() => answer(q.field, on ? '' : c)}
+                          className={cn('min-h-11 rounded-[12px] border px-4 py-3 text-[16px] font-semibold transition-colors',
+                            on ? 'border-coral bg-coral/[0.1] text-cream' : 'border-white/12 text-sand hover:border-white/25')}
+                        >{c}</button>
+                      )
+                    })}
+                  </div>
+                ) : (<>
+                {/* QE v2: quick answers the server sent (`quick`).
                     A tap fills the box; she can still type a line of her own. */}
                 {Array.isArray((q as { quick?: unknown }).quick) && ((q as { quick?: string[] }).quick ?? []).length > 0 && (
                   <div className="mt-2.5 flex flex-wrap gap-2" data-testid="qe-quick">
@@ -3125,6 +2613,7 @@ export default function V2Building() {
                   placeholder="Your answer"
                 />
                 )}
+                </>)}
                 </>
               )}
               {q.field === 'claims' && objectiveInline && !noDetail && answerConcreteness !== 'concrete' && (
@@ -3171,7 +2660,7 @@ export default function V2Building() {
           other state here — building, refused, errored — is a single narrow
           column, and stretching it to three inches of whitespace on a desktop
           to keep one class name simple would make every one of them worse. */}
-      <div className={cn('relative mx-auto w-full max-w-[900px]', hasTwoBlocks && 'lg:max-w-3xl', hasTwoBlocks && 'lg:!max-w-[900px]')}>
+      <div className="relative mx-auto w-full max-w-[900px]">
         {/* ⚠️ THE PLAN SITS AHEAD OF THE QUESTION CARD IN THIS CHAIN AND CAN
             NEVER COLLIDE WITH IT: it is only ever set once `askQuestions` came
             back empty, which is the one path that reaches it. Ordered this way
@@ -3200,250 +2689,83 @@ export default function V2Building() {
               setRetryNonce((n) => n + 1)
             }}
           />
+        ) : directionOpen && ideaAngles.length > 0 ? (
+          renderDirection()
         ) : askQuestions ? (
-          // NOT an error, and the copy leads with the thing that protects the
-          // creator: nothing was charged. Twin declined to write a script it
-          // would have had to fill with questions, and is asking the few things
-          // that turn it into a real one.
-          <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[30px]">
-            <h2 className="m-0 text-[28px] font-bold tracking-[-0.03em] md:text-[34px]">
-              {isProductSubject && askQuestions.some(isChip) ? 'What is this video for?' : 'Before I write this'}
-            </h2>
-            {(isProductSubject || pickedSubjectName) && (
+          // ── QUESTIONS, ITS OWN SCREEN (create-flow v5) ─────────────────────
+          // NOT an error, and nothing was charged. Only the server's questions
+          // reach this card now (QE v2, or a READINESS_INCOMPLETE it can still
+          // send): the client pre-check asks nothing.
+          <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[30px]" data-testid="qe-questions">
+            <h2 className="m-0 text-[28px] font-bold tracking-[-0.03em] md:text-[34px]">Before I write this</h2>
+            {pickedSubjectName && (
               <p className="mt-2 text-[14px] text-label" data-testid="subject-line">
-                About: <span className="text-cream">{pickedSubjectName ?? 'no product or business'}</span>
+                About: <span className="text-cream">{pickedSubjectName}</span>
               </p>
             )}
-            <p className="mt-2 text-[15px] leading-[1.5] text-sand-muted">
-              {canSkipAsk && qeLead
-                // QE v2: the server says why it is asking (its lead line).
+            <p className="mt-2 text-[15px] leading-[1.5] text-sand-muted" data-testid="qe-lead">
+              {/* ⚖️ THE INTRO COUNTS WHAT IS ON SCREEN (one, two or three); the
+                  rest of the server's own lead is kept. */}
+              {questionCountLead(visibleAsk.length, canSkipAsk && qeLead
                 ? qeLead
-                : askQuestions.some(isChip)
-                // ⚖️ THE CARD IS NO LONGER ONLY A REFUSAL. Three of these are
-                // asked for every video, so leading with "no remix has been
-                // used" would read as an accusation on the happy path.
-                //
-                // ⚠️ AND IT STILL SAID THE COUNT. "No remix has been used yet"
-                // is our accounting, in our noun, looking backwards — a creator
-                // who has never thought about her balance is being told
-                // something about it. "Three taps" is the same mistake one
-                // clause over: it measures the form instead of saying what the
-                // form is for, and it goes stale the moment a question is added
-                // or dropped.
-                //
-                // ⚖️ SAY THE THING. What she actually needs to know is that
-                // answering costs her nothing, which is forward-looking and
-                // stays true however many chips there are. The sentence after it
-                // is unchanged on purpose — it explains WHY in terms of her own
-                // risk, which is the one line here that was already right.
-                ? 'Nothing is charged until you make it.'
-                // ⚖️ THE REFUSAL BRANCH KEEPS ITS WORDING, DELIBERATELY. Here
-                // nothing was charged for a build that did not happen, and
-                // saying so is the reassurance — the same job `No remix was
-                // used` does on the three failure paths below, which
-                // `the-refund-is-never-silent` and `cdpEdgeParity` both pin.
-                : 'No remix has been used. Twin would rather ask than guess — a guess here ends up as a claim in your voice.'}
+                : qeLead || 'No remix has been used. Twin would rather ask than guess — a guess here ends up as a claim in your voice.')}
             </p>
-            {/* ⚖️ TWO COLUMNS ONLY WHERE THERE IS ROOM, AND ONLY WHEN THERE ARE
-                TWO BLOCKS. On a phone this is the same single stack it always
-                was; the split exists because on a desktop the three decisions
-                and the offer questions were separated by a scroll. */}
-            <div className={cn('mt-6', hasTwoBlocks && 'lg:grid lg:grid-cols-2 lg:gap-8')}>
-              <div className="space-y-4">
-                {hasTwoBlocks && (
-                  <span className="block text-[12px] uppercase tracking-wide text-stone/70">What this video is for</span>
-                )}
-                {/* ⚠️ ONE FACT, ONE OWNER, DISPLAYED WITH A WAY TO CHANGE IT.
-                    The creator told Twin what their content is for during
-                    onboarding. Re-asking that here, every video, is the same
-                    question in two places — so this SHOWS the answer and offers
-                    to change it. Zero taps when it is right, one tap when it is
-                    not, and the value is still sent so the per-video answer
-                    still outranks the standing one on the server. */}
-                {!onAnswerStep && <NameTheReference early={earlyIngest} />}
-                {onAnswerStep && (() => {
-                  const g = asOneOf(VIDEO_GOALS, askAnswers.video_goal)
-                  return g ? (
-                    <span data-testid="objective-question-step" className="block text-[12px] uppercase tracking-wide text-stone/70">
-                      {goalDisplayLabel(g, { isProductSubject })}
-                    </span>
-                  ) : null
-                })()}
-                {!onAnswerStep && displayedGoal && !changingGoal && (
-                  <div className="block">
-                    <span className="text-[15px] font-semibold leading-[1.4] text-cream">This video is for</span>
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                      <span className="rounded-full border border-coral/50 bg-coral/[0.08] px-3.5 py-2 text-[13px] text-cream">
-                        {goalDisplayLabel(displayedGoal, { isProductSubject })}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setChangingGoal(true)}
-                        className="rounded-full px-2 py-1 text-[12px] text-stone underline underline-offset-2 transition-colors hover:text-cream"
-                      >Change</button>
-                    </div>
-                    {/* ⚖️ SAYING WHERE IT CAME FROM IS WHAT MAKES IT A DISPLAY
-                        RATHER THAN A GUESS. A prefilled value with no
-                        provenance is indistinguishable from Twin deciding. */}
-                    <span className="mt-1.5 block text-[12px] leading-snug text-stone/70">
-                      {isProductSubject
-                        ? 'What this video needs to do for the product. Changing it here only affects this video.'
-                        : 'From what you told us your content is for. Changing it here only affects this video.'}
-                    </span>
-                    {renderFollowUp('video_goal', askAnswers.video_goal || displayedGoal)}
-                  </div>
-                )}
-                {/* ⚖️ NOT GATED ON `displayedGoal`, DELIBERATELY. Tapping an active
-                    chip clears it, so the displayed value can legitimately
-                    become empty while the creator is mid-change — gating on it
-                    would make the whole question vanish under their finger. */}
-                {!onAnswerStep && changingGoal && goalQuestion && renderAsk(goalQuestion)}
-                {decisions.map(renderAsk)}
-                {objectiveInline && (
-                  <div className="min-h-[8.5rem]" data-testid="objective-question-slot">
-                    {(askAnswers.video_goal ?? '').trim()
-                      ? visibleAsk.filter((q) => q.field === 'claims').map(renderAsk)
-                      : <p className="text-[13px] leading-relaxed text-stone">Pick what this video should do, and its one question appears here.</p>}
-                  </div>
-                )}
-                {ideaAsk.map((q) => (
-                  <label key={q.field} className="block" data-testid={`idea-question-${q.field}`}>
-                    <span className="text-[15px] font-semibold leading-[1.4] text-cream">{q.question}</span>
-                    <textarea
-                      value={askAnswers[q.field] ?? ''}
-                      onChange={(e) => answer(q.field, e.target.value.slice(0, 600))}
-                      rows={2}
-                      placeholder="In your own words — optional"
-                      className="ob-inp mt-2 w-full rounded-[12px] border border-white/10 bg-ink px-4 py-3 text-[16px] text-cream outline-none placeholder:text-label md:text-[15px]"
-                    />
-                  </label>
-                ))}
-                {!isIdeaFlow && renderAngles()}
-              </div>
-              {commercial.length > 0 && (
-                <div className="mt-6 space-y-4 lg:mt-0">
-                  {/* ⚠️ NAMED AS OPTIONAL IN THE HEADING ITSELF, because these
-                      boxes fire from an INFERRED offer and the button does not
-                      wait for them. A creator who cannot answer one must be able
-                      to see that without discovering it by clicking. */}
-                  {canSkipAsk ? (
-                    // QE v2 round: board panel A's eyebrow, only when it is true.
-                    commercial.length === 1 && (
-                      <span className="block text-[12px] font-bold uppercase tracking-[0.14em] text-amber" data-testid="qe-eyebrow">One question</span>
-                    )
-                  ) : (
-                  <span className="block text-[12px] uppercase tracking-wide text-stone/70">
-                    About what you sell <span className="normal-case tracking-normal text-stone/50">— optional</span>
-                  </span>
-                  )}
-                  {commercial.map(renderAsk)}
-                </div>
-              )}
+            <div className="mt-6 space-y-5">
+              <NameTheReference early={earlyIngest} />
+              {decisions.map(renderAsk)}
+              {ideaAsk.map((q) => (
+                <label key={q.field} className="block" data-testid={`idea-question-${q.field}`}>
+                  <span className="text-[15px] font-semibold leading-[1.4] text-cream">{q.question}</span>
+                  <textarea
+                    value={askAnswers[q.field] ?? ''}
+                    onChange={(e) => answer(q.field, e.target.value.slice(0, 600))}
+                    rows={2}
+                    placeholder="In your own words — optional"
+                    className="ob-inp mt-2 w-full rounded-[12px] border border-white/10 bg-ink px-4 py-3 text-[16px] text-cream outline-none placeholder:text-label md:text-[15px]"
+                  />
+                </label>
+              ))}
+              {objectiveInline && (askAnswers.video_goal ?? '').trim() && visibleAsk.filter((q) => q.field === 'claims').map(renderAsk)}
+              {commercial.map(renderAsk)}
             </div>
-            {askQuestions.some((q) => q.purpose) && !liveCommercial && (
-              <div className="mt-5 border-t border-white/8 pt-4" data-testid="idea-product-row">
-                {/* ⚖️ ROUND 2 (2.1/2.2): A GUESS WITH "Change", LIKE THE PURPOSE LINE.
-                    The paragraph pre-selects a product it names; the choices —
-                    the whole business, one product, or none — appear only on
-                    Change, never as an open dropdown by default. */}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm text-cream">
-                    <span className="text-stone">Product:</span>{' '}
-                    {ideaProduct?.startsWith(BRAND_CHOICE_PREFIX)
-                      ? `${ideaBrands.find((b) => `${BRAND_CHOICE_PREFIX}${b.id}` === ideaProduct)?.name ?? 'Your business'} (the whole business)`
-                      : (products ?? []).find((p) => p.id === ideaProduct)?.name ?? 'None'}
-                  </span>
-                  <button type="button" onClick={() => setIdeaProductOpen(!ideaProductOpen)}
-                    className="text-[12px] text-stone underline underline-offset-2 hover:text-cream">
-                    {ideaProductOpen ? 'Done' : 'Change'}
-                  </button>
-                </div>
-                {ideaProductOpen && (
-                  <div className="mt-2 flex flex-wrap gap-1.5" data-testid="idea-product-choices">
-                    {[
-                      { v: '', label: 'None' },
-                      ...ideaBrands.map((b) => ({ v: `${BRAND_CHOICE_PREFIX}${b.id}`, label: `${b.name} (the whole business)` })),
-                      ...(products ?? []).map((p) => ({ v: p.id, label: String(p.name ?? '') })),
-                    ].map((o) => (
-                      <button key={o.v || 'none'} type="button"
-                        onClick={() => { setIdeaProduct(o.v); setIdeaProductOpen(false) }}
-                        className={cn('rounded-full border px-2.5 py-1 text-[12px]',
-                          (ideaProduct ?? '') === o.v ? 'border-cream text-cream' : 'border-white/12 text-sand hover:border-white/25')}>
-                        {o.label}
-                      </button>
-                    ))}
-                    <button type="button" onClick={openAddProduct} className="rounded-full px-2.5 py-1 text-[12px] text-stone underline underline-offset-2 hover:text-cream">+ Add one</button>
-                  </div>
-                )}
-              </div>
-            )}
-            {askPlan && (
-              <div className="mt-4 border-t border-white/8 pt-4">
-                <VideoPlanCard
-                  input={askPlan}
-                  about={state.reference_note || ''}
-                  needsProduct={liveCommercial && !productPicked}
-                  onAddProduct={openAddProduct}
-                  excluded={excludedKnowledge}
-                  onToggle={toggleLeftOut}
-                  goal={askAnswers.video_goal ?? answersRef.current.video_goal ?? null}
-                />
-              </div>
-            )}
-            <button
-              type="button"
-              // Every question must be answered: each one is here because
-              // guessing it would put a claim in the creator's mouth, so a
-              // partial answer would send us back to the same refusal.
-              // ⚠️ ONLY THE CHIPS BLOCK, AND THE OLD RULE WAS AN UNESCAPABLE CARD.
-              // Requiring every question meant a creator who picked all three
-              // chips and left the free-text boxes empty could not click this
-              // button at all — and those boxes fire from an INFERRED offer, so
-              // for most creators they were unanswerable as well as mandatory.
-              //
-              // ⚖️ THE CHIPS ARE THE CONTRACT. They are three taps, always
-              // answerable, and they are what the build actually needs. A
-              // readiness question left blank is a thinner script; a card that
-              // cannot be dismissed is no script at all.
-              disabled={visibleAsk.some(
-                (q) => isChip(q) && !(askAnswers[q.field] ?? '').trim()) || answerBlocked || followUpBlocked}
-              onClick={() => {
-                // ⚖️ STEP ONE ENDS HERE WHEN THE OBJECTIVE HAS A QUESTION: the
-                // question is shown on its own, after the choice, never beside it.
-                if (splitObjectiveStep && askStep === 'choose') {
-                  setAskStep('answer')
-                  return
-                }
-                answersRef.current = { ...answersRef.current, ...askAnswers }
-                attachObjectiveAnswer()
-                dropHiddenPick()
-                // ⚖️ THE ANSWERS OUTLIVE THE CARD, THE CARD DOES NOT. Keeping
-                // the answers means a tab reclaimed mid-build still sends them;
-                // clearing the questions means it does not re-ask what was just
-                // answered.
-                rememberAnswers(buildKey(state), answersRef.current)
-                rememberAsk(buildKey(state), null)
-                // ⚖️ ONE INTERSTITIAL, NOT TWO: having answered the question card,
-                // she does not get a second "Before I write this" screen.
-                markPlanShown(buildKey(state))
-                setAskQuestions(null)
-                started.current = false
-                setError(null)
-                setActive(0)
-                setPct(6)
-                setRetryNonce((n) => n + 1)
-              }}
-              className="ob-cta ob-gbtn mt-6 min-h-11 w-full rounded-[12px] border-0 py-[14px] font-[inherit] text-[15.5px] font-bold text-ink disabled:opacity-40 md:w-auto md:px-[30px]"
-            >
-              {splitObjectiveStep && askStep === 'choose' ? 'Next' : 'Write it'}
-            </button>
-            {onAnswerStep && (
-              <button type="button" onClick={() => setAskStep('choose')} className="btn-board-ghost mt-3 w-full">Back</button>
-            )}
-            {canSkipAsk && (
-              <button type="button" data-testid="skip-and-write" onClick={skipAndWrite} className="btn-board-ghost mt-3 w-full">{skipLabel}</button>
-            )}
-            <button onClick={() => nav('/v2', { replace: true })} className="btn-board-ghost mt-3 w-full">Start over</button>
+            {/* ⚠️ THE STRAY LINE UNDER THE QUESTIONS WAS A DIVIDER AROUND AN EMPTY
+                PLAN CARD. The plan no longer rides this screen, and VideoPlanCard
+                draws nothing when it has nothing (videoPlanHasContent). */}
+            {/* ⚖️ ONE COLUMN OF EQUAL BUTTONS, phone and laptop alike. */}
+            <div className="mt-6 flex flex-col gap-3 md:mx-auto md:max-w-[420px]" data-testid="qe-actions">
+              <button
+                type="button"
+                data-testid="qe-write"
+                // ⚖️ ONLY A CHIP LEFT EMPTY BLOCKS, so the card can never be a
+                // dead end: a text box left blank is a thinner script, and
+                // "Start over" is always there.
+                disabled={visibleAsk.some(
+                  (q) => isChip(q) && !(askAnswers[q.field] ?? '').trim()) || answerBlocked || followUpBlocked}
+                onClick={() => {
+                  answersRef.current = { ...answersRef.current, ...askAnswers }
+                  attachObjectiveAnswer()
+                  dropHiddenPick()
+                  // ⚖️ THE ANSWERS OUTLIVE THE CARD, THE CARD DOES NOT.
+                  rememberAnswers(buildKey(state), answersRef.current)
+                  rememberAsk(buildKey(state), null)
+                  markPlanShown(buildKey(state))
+                  setAskQuestions(null)
+                  started.current = false
+                  setError(null)
+                  setActive(0)
+                  setPct(6)
+                  setRetryNonce((n) => n + 1)
+                }}
+                className="ob-cta ob-gbtn min-h-11 w-full rounded-[12px] border-0 py-[14px] font-[inherit] text-[15.5px] font-bold text-ink disabled:opacity-40"
+              >
+                Write it
+              </button>
+              {canSkipAsk && (
+                // The server may send its own skip label; the button says "Skip".
+                <button type="button" data-testid="skip-and-write" data-server-label={skipLabel} onClick={skipAndWrite} className="btn-board-ghost min-h-11 w-full">{SKIP_BUTTON_LABEL}</button>
+              )}
+              <button type="button" onClick={() => nav('/v2', { replace: true })} className="btn-board-ghost min-h-11 w-full">Start over</button>
+            </div>
           </div>
         ) : thinStop ? (
           <div className="rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[30px] text-center" data-testid="thin-next-steps">
@@ -3458,7 +2780,10 @@ export default function V2Building() {
                 </ul>
               </div>
             )}
-            <ul className="mt-4 space-y-2 text-left text-sm text-sand">
+            {thinStop.steps.length > 0 && (
+              <p className="mt-4 text-left text-xs font-semibold uppercase tracking-wide text-stone" data-testid="qe-next-steps">What to do next</p>
+            )}
+            <ul className="mt-1.5 space-y-2 text-left text-sm text-sand">
               {thinStop.steps.map((x) => (
                 <li key={x.kind + x.suggestion}>
                   · {x.suggestion}{' '}
@@ -3636,83 +2961,21 @@ export default function V2Building() {
             )}
           </div>
         ) : (
-          // Wait 2 · Making (Create board): ring with the real percent, the step
-          // in progress, and the step list. Progress is local and honest: it
-          // eases toward the next step and stops when the request is gone.
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col items-center gap-5 rounded-[20px] border border-white/[0.08] bg-[#131318] p-6 text-center md:flex-row md:p-[30px] md:text-left">
-              <div className={`relative h-[130px] w-[130px] shrink-0 ${rescuing ? 'hidden' : ''}`} aria-hidden="true">
-                <svg viewBox="0 0 130 130" className="h-full w-full -rotate-90">
-                  <defs><linearGradient id="bld-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#65E5D8" /><stop offset="0.5" stopColor="#FF5B7B" /><stop offset="1" stopColor="#FFB347" /></linearGradient></defs>
-                  <circle cx="65" cy="65" r="60" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="3" />
-                  <circle cx="65" cy="65" r="60" fill="none" stroke="url(#bld-ring)" strokeWidth="3" strokeLinecap="round"
-                    strokeDasharray={`${(shownPct / 100) * 377} 377`} className="transition-[stroke-dasharray] duration-200 ease-out" />
-                </svg>
-                <span className="absolute inset-0 flex flex-col items-center justify-center gap-1">
-                  <LogoMark size={22} />
-                  <span className="font-mono text-[26px] font-bold tabular-nums text-cream">{shownPct}%</span>
-                </span>
-              </div>
-              <div className="flex min-w-0 flex-grow flex-col gap-2">
-                <h1 className="m-0 flex items-center justify-center gap-2 text-[17px] font-semibold text-cream md:justify-start">
-                  {!rescuing && <span className="ob-dots" aria-hidden="true"><span /> <span /> <span /></span>}
-                  {rescuing ? 'Checking whether your script finished' : 'Building your video plan'}
-                </h1>
-                {/* ⚖️ THE LENGTH IS A DECISION, SO IT IS STATED — but not during
-                    the rescue loop, where the only honest claim is that we are
-                    asking the server what happened. */}
-                {!rescuing && (
-                  <p className="m-0 text-[13px] text-label">
-                    Aiming for about {spokenTime(targetSec)}.
-                  </p>
-                )}
-                <p className="m-0 text-[14px] text-sand-muted">
-                  {/* ⚠️ During the rescue loop the honest sentence is that we are
-                      looking, not that it failed and not that it is still writing. */}
-                  {rescuing
-                    ? 'We lost touch with the server. Checking whether your script finished — one moment.'
-                    : echo}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-              <div className="flex min-w-0 flex-grow flex-col gap-4 rounded-[20px] border border-white/[0.08] bg-[#131318] p-5 md:p-[22px]">
-                {/* Steps — done / active / pending */}
-                <ul className={`m-0 flex list-none flex-col gap-[18px] p-0 ${rescuing ? 'hidden' : ''}`}>
-                  {STEPS.map((s, i) => {
-                    const done = i < active
-                    const isActive = i === active
-                    return (
-                      <li key={i} className="flex items-start gap-3">
-                        {done ? (
-                          <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-teal"><Check className="h-[14px] w-[14px] text-ink" /></span>
-                        ) : isActive ? (
-                          <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[rgba(255,91,123,0.15)]"><Loader2 className="h-[18px] w-[18px] animate-spin text-coral" /></span>
-                        ) : (
-                          <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-white/[0.05] text-[12px] text-label">·</span>
-                        )}
-                        <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                          <span className={cn('text-[15px]', done ? 'text-sand' : isActive ? 'font-semibold text-cream' : 'font-semibold text-label')}>{stepLabel(i, s.label)}</span>
-                          {isActive && <span className="text-[13px] text-label">Working…</span>}
-                          {done && <span className="text-[13px] text-teal-soft">Done</span>}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-                <p className="m-0 text-[13px] leading-[1.5] text-label">
-                  {/* ROUND 4, 3.8: the wait is about WRITING, never the video's length,
-                      and past 90 seconds she gets the honest state and a place to look. */}
-                  {slow
-                    ? <>Writing is taking longer than usual (over 90 seconds). Keep this page open; if it has not finished in a few minutes, check your <a href="/history" className="text-coral-soft underline underline-offset-2">Library</a> before trying again.</>
-                    : 'Writing your script usually takes 30–60 seconds. Please keep this page open.'}
-                </p>
-                <button type="button" onClick={() => { cancelled.current = true; try { sessionStorage.removeItem(LAST_BUILD_SLOT) } catch { /* fine */ } nav('/v2', { replace: true }) }} className="btn-board-ghost self-start">
-                  Cancel
-                </button>
-              </div>
-
+          // Wait 1 · Reading while the reading step runs; Wait 2 · Making after.
+          // Both draw the progress this screen already keeps.
+          active === 0 && !rescuing ? (
+            <WaitReading pct={shownPct} step={stepLabel(0, STEPS[0].label)} slow={slow} onBack={cancelBuild} />
+          ) : (
+            <WaitMaking
+              pct={shownPct}
+              steps={STEPS.map((s, i) => stepLabel(i, s.label))}
+              active={active}
+              slow={slow}
+              rescuing={rescuing}
+              aim={`Aiming for about ${spokenTime(targetSec)}.`}
+              echo={echo}
+              onCancel={cancelBuild}
+              aside={<>
               {/* ⚖️ RECOGNITION BEFORE THE SCRIPT — and only ever things they
                   actually said. Hidden during the rescue loop. */}
               {!rescuing && statedLines.length > 0 && (
@@ -3727,8 +2990,9 @@ export default function V2Building() {
                   </ul>
                 </div>
               )}
-            </div>
-          </div>
+              </>}
+            />
+          )
         )}
       </div>
     </div>

@@ -1,7 +1,7 @@
 // risky-path-gate: a path-filtered merge gate that is NEVER pending.
 //
-// A PR that touches a risky path (migrations, edge functions, worker, workflows,
-// auth/billing code) may merge only when a `staging-integration` run concluded
+// A PR that touches a risky path (migrations, editor edge functions, worker,
+// staging workflows and harness) may merge only when a `staging-integration` run concluded
 // `success` at the PR's exact head SHA. Anything else is a FAILURE with a
 // message saying how to fix it -- never a pending/expected state.
 // A PR touching no risky path passes immediately.
@@ -14,14 +14,19 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
+// OWNER RULE, 10 Dec 2026: a staging run is required only where staging
+// actually tests the change -- the editor, the worker, migrations, and the
+// staging workflows themselves. staging-integration deploys only the editor
+// edge functions (source-asset, start-editor-v2, editor-output; ci-bootstrap
+// hands it its keys) and never exercises generate-blueprint, billing, social or
+// the web app, so requiring it there bought an hour of queue and no evidence.
 export const RISKY_PATTERNS = Object.freeze([
   /^supabase\/migrations\//,
-  /^supabase\/functions\//, // covers billing*, billing-webhook, referral
+  /^supabase\/functions\/(?:source-asset|start-editor-v2|editor-output|ci-bootstrap)\//,
+  /^supabase\/functions\/_shared\/serviceKey\.ts$/, // imported by the editor functions
   /^worker\//,
-  /^\.github\/workflows\//,
-  /^apps\/web\/src\/(?:.*\/)?[^/]*auth[^/]*$/i, // auth files anywhere under web src
-  /^apps\/web\/src\/(?:.*\/)?auth[^/]*\//i, // auth* directories
-  /^apps\/web\/src\/(?:.*\/)?[^/]*(?:billing|referral)[^/]*$/i,
+  /^\.github\/workflows\/staging-[^/]*$/,
+  /^scripts\/staging-integration\//,
 ])
 
 export function isRisky(path) {
@@ -71,16 +76,21 @@ function selftest() {
   const eq = (a, b, m) => { n++; if (a !== b) { console.error(`FAIL: ${m}: got ${a}, want ${b}`); process.exit(1) } }
   const cls = {
     'supabase/migrations/20260101_x.sql': true,
-    'supabase/functions/billing-webhook/index.ts': true,
-    'supabase/functions/referral/index.ts': true,
-    'supabase/functions/billing/index.ts': true,
+    'supabase/functions/source-asset/index.ts': true,
+    'supabase/functions/start-editor-v2/index.ts': true,
+    'supabase/functions/editor-output/index.ts': true,
+    'supabase/functions/ci-bootstrap/index.ts': true,
+    'supabase/functions/_shared/serviceKey.ts': true,
+    'supabase/functions/_shared/postCalendar.ts': false,
     'worker/src/main.ts': true,
-    '.github/workflows/pr-checks.yml': true,
-    'apps/web/src/contexts/AuthContext.tsx': true,
-    'apps/web/src/lib/authRouting.ts': true,
-    'apps/web/src/pages/Auth.tsx': true,
-    'apps/web/src/auth/x.ts': true,
-    'apps/web/src/pages/Billing.tsx': true,
+    '.github/workflows/staging-integration.yml': true,
+    '.github/workflows/staging-cleanup.yml': true,
+    'scripts/staging-integration/phase2.mjs': true,
+    'supabase/functions/generate-blueprint/index.ts': false,
+    'supabase/functions/billing-webhook/index.ts': false,
+    'supabase/functions/social/index.ts': false,
+    '.github/workflows/pr-checks.yml': false,
+    'apps/web/src/pages/Billing.tsx': false,
     'docs/README.md': false,
     'scripts/ci/risky_path_gate.mjs': false,
     'apps/web/src/components/Button.tsx': false,
