@@ -71,6 +71,66 @@ const MIG = join(REPO, 'supabase', 'migrations')
 // ⚠️ EVERY ENTRY IS A DECISION SOMEBODY MADE, WITH A DATE. An unregistered
 // unread column fails the build; a registered one is a debt that was named.
 export const REGISTRY = {
+  'visual_pilot_claims.canonical_values': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_claims.cited_frames': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_claims.claim_path': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_claims.claim_value': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_references.failure_stage': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_references.terminal_state': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_references.turned_out_to_have_speech': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_runs.expected_max_downloads': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_runs.frozen_size': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_runs.requested_size': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_runs.sample_digest': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_runs.selection_version': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'watched_sessions.finished_at': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'watched_sessions.observer_user_id': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'watched_sessions.subject_user_id': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
   'extraction_parity_replications.schema_digest': {
     why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
       + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
