@@ -55,8 +55,10 @@ describe('the pick is held, not navigated on', () => {
   })
 
   it('the screen shows what she chose, where she chose it', () => {
-    expect(rowFn).toMatch(/aria-checked=\{productId === id\}/)
-    expect(rowFn).toMatch(/className=\{row\(productId === id\)\}/)
+    expect(rowFn).toMatch(/const on = productId === id/)
+    expect(rowFn).toMatch(/aria-checked=\{on\}/)
+    // And the chosen one shows on the Goal screen's product row.
+    expect(CREATE).toMatch(/picked \? picked\.name : 'Add a product'/)
   })
 
   it('the build carries the product AND a subject the guard accepts', () => {
@@ -68,7 +70,7 @@ describe('the pick is held, not navigated on', () => {
 
   it('the start travels, so the server knows it is a product video', () => {
     expect(CREATE).toMatch(/product: 'product'/)
-    expect(CREATE).toMatch(/nav\('\/v2\/building', \{ state: \{ setup \} \}\)/)
+    expect(CREATE).toMatch(/nav\('\/v2\/building', \{ state: \{ setup, display \} \}\)/)
   })
 
   it('the button says what will happen next, and what is still missing', () => {

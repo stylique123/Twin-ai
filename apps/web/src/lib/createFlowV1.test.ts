@@ -45,8 +45,8 @@ describe('reading the replies', () => {
     if (r?.step === 'questions') { expect(r.questions).toHaveLength(3); expect(r.questions[0].ingredient).toBe('proof'); expect(r.goalResolved).toBe('educate') }
   })
   it('directions keep label, gist, her hook, uses and needs', () => {
-    const r = readFlowReply({ flow_step: 'directions', directions: [{ kind: 'result_first', label: 'Show it working', gist: 'g', hook: 'It sold out by nine.', uses: [{ id: 'u', text: 'sold out' }], needs: [] }] })
-    expect(r).toEqual({ step: 'directions', goalResolved: null, directions: [{ kind: 'result_first', label: 'Show it working', gist: 'g', hook: 'It sold out by nine.', uses: [{ id: 'u', text: 'sold out' }], needs: [] }] })
+    const r = readFlowReply({ flow_step: 'directions', directions: [{ kind: 'result_first', label: 'Show it working', gist: 'g', hook: 'It sold out by nine.', uses: [{ id: 'u', text: 'sold out' }], needs: [], playbook: { key: 'coffee#teach', videos: 112 } }] })
+    expect(r).toEqual({ step: 'directions', goalResolved: null, directions: [{ kind: 'result_first', label: 'Show it working', gist: 'g', hook: 'It sold out by nine.', uses: [{ id: 'u', text: 'sold out' }], needs: [], playbookVideos: 112 }] })
   })
   it('a write needs an id; a stop says what is missing', () => {
     expect(readFlowReply({ flow_step: 'write' })).toBeNull()
@@ -69,6 +69,17 @@ describe('"Make a new version"', () => {
     const setup = { start: 'reference', reference_url: 'https://youtube.com/shorts/abcDEF12345', goal: 'teach', target_seconds: 60, regenerate: true } as const
     expect(flowBody({ setup, step: 'directions', answers: {}, skip: false, transcriptId: 't' })).not.toHaveProperty('regenerate')
     expect(flowBody({ setup, step: 'write', answers: {}, skip: false, transcriptId: 't', direction: { kind: 'k', gist: 'g' }, idempotencyKey: 'x' }).regenerate).toBe(true)
+  })
+})
+
+describe('the script parts', () => {
+  it('questions carry what she has and what is missing, and nothing unknown', () => {
+    const r = readFlowReply({ flow_step: 'questions', questions: [], have: ['hook', 'problem', 'vibe'], missing: ['proof'] })
+    expect(r).toMatchObject({ step: 'questions', have: ['hook', 'problem'], missing: ['proof'] })
+  })
+  it('a playbook of null shows nothing', () => {
+    const r = readFlowReply({ flow_step: 'directions', directions: [{ kind: 'k', gist: 'g', playbook: null }] })
+    expect(r).toMatchObject({ directions: [{ playbookVideos: null }] })
   })
 })
 

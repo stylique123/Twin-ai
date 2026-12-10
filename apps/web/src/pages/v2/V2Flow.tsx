@@ -7,7 +7,7 @@
 // Phone-first: one question per screen, thumb-size buttons (48px+), one column.
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, Navigate } from 'react-router-dom'
-import { ChevronLeft } from 'lucide-react'
+import { Bookmark, Check } from 'lucide-react'
 import {
   buildRecordingScript, saveRecordingScript, ingestReference, getJob, judgeFit, warningForPickedVideo,
   recordTalkingHeadChoice, classifyReferenceRead, REFERENCE_UNREAD_TEXT, isReadCapacityExhausted,
@@ -19,11 +19,10 @@ import { readCreatorCtas } from '../../lib/creatorCtasRead'
 import { useAuth } from '../../context/AuthContext'
 import {
   callFlow, flowBody, setupProblem, isLinkStart,
-  type FlowSetup, type FlowQuestion, type FlowDirection, type FlowStepName, type FlowCall,
+  type FlowSetup, type FlowQuestion, type FlowDirection, type FlowStepName, type FlowCall, type Ingredient,
 } from '../../lib/createFlowV1'
-import WaitMaking from './WaitMaking'
+import { CreatePage, StepHeader, MainButton, QuietButton, CostPill, PartsRow, SoFar, tap, hairline, eyebrow, titleCls } from './createUi'
 import { cn } from '../../lib/cn'
-import '../../styles/onboarding.css'
 import '../../styles/app.css'
 
 type Phase =
@@ -37,20 +36,28 @@ type Phase =
   | { kind: 'lowSpeech'; text: string; resolve: (useIt: boolean) => void }
 
 const WRITE_STEPS = ['Reading what you told Twin', 'Finding the strongest hook', 'Writing your script', 'Writing your caption and title']
-const tap = 'min-h-12 [touch-action:manipulation]'
-const btnMain = cn(tap, 'ob-cta ob-gbtn w-full rounded-[14px] border-0 px-6 py-4 font-[inherit] text-[16px] font-bold text-ink disabled:opacity-40')
-const btnGhost = cn(tap, 'w-full rounded-[14px] border border-white/15 bg-transparent px-6 py-3 font-[inherit] text-[15px] font-semibold text-sand-soft')
+/** The line under each question, by the script part it fills (handoff A3). */
+const NEED_LINE: Record<Ingredient, string> = {
+  hook: 'Twin needs one surprising moment from you. It never makes one up.',
+  problem: 'Twin needs the problem in your words. It never makes one up.',
+  proof: 'Twin needs one real result from you. It never makes one up.',
+  payoff: 'Twin needs what they should take away. It never makes one up.',
+}
 
 export default function V2Flow() {
   const nav = useNavigate()
   const { refreshProfile } = useAuth()
-  const setup = (useLocation().state as { setup?: FlowSetup } | null)?.setup ?? null
+  const navState = useLocation().state as { setup?: FlowSetup; display?: Record<string, string> } | null
+  const setup = navState?.setup ?? null
+  const display = navState?.display ?? null
+  const [have, setHave] = useState<Ingredient[]>([])
   const [phase, setPhase] = useState<Phase>({ kind: 'loading', label: 'Looking at what Twin knows' })
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [draft, setDraft] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
   const [pct, setPct] = useState(6)
   const [active, setActive] = useState(0)
+  const [writingHook, setWritingHook] = useState<string | null>(null)
   const transcriptRef = useRef<string | null>(null)
   const answersRef = useRef(answers)
   answersRef.current = answers
@@ -72,13 +79,15 @@ export default function V2Flow() {
     }
     const r = call.reply
     if (r.step === 'questions') {
+      setHave(r.have ?? [])
       if (r.questions.length === 0) { void step('directions', false); return }
       setDraft(answersRef.current[r.questions[0].key] ?? '')
       setPhase({ kind: 'question', questions: r.questions, at: 0 })
       return
     }
     if (r.step === 'directions') {
-      setPicked(null)
+      // The first card is picked by default (handoff A4).
+      setPicked(r.directions[0]?.kind ?? null)
       setPhase({ kind: 'directions', directions: r.directions })
       return
     }
@@ -104,6 +113,7 @@ export default function V2Flow() {
   const resent = useRef(false)
   const write = async (d: FlowDirection, key: string = crypto.randomUUID()) => {
     if (!setup) return
+    setWritingHook(d.hook)
     setPhase({ kind: 'writing' }); setPct(10); setActive(0)
     const ticker = setInterval(() => {
       setActive((a) => Math.min(a + 1, WRITE_STEPS.length - 1))
@@ -191,23 +201,23 @@ export default function V2Flow() {
   if (!setup) return <Navigate to="/v2" replace />
   const problem = setupProblem(setup)
 
-  const shell = (children: React.ReactNode, testid: string) => (
-    <div className="page-glow relative min-h-[100dvh] overflow-clip text-cream">
-      <main className="relative mx-auto flex w-full max-w-[560px] flex-col gap-6 px-4 pb-[calc(env(safe-area-inset-bottom)+48px)] pt-4 md:pt-10" data-testid={testid}>
-        <button type="button" onClick={() => nav('/v2')} className={cn(tap, 'flex w-fit items-center gap-1 border-0 bg-transparent p-0 font-[inherit] text-[14px] text-label')}>
-          <ChevronLeft className="h-4 w-4" /> Start over
-        </button>
-        {children}
-      </main>
-    </div>
+  const aside = display
+    ? <SoFar rows={Object.entries(display)} onChange={() => nav('/v2')} parts={<PartsRow have={have} current={phase.kind === 'question' ? phase.questions[phase.at]?.ingredient ?? null : null} />} />
+    : undefined
+  const back = () => nav('/v2')
+  const shell = (children: React.ReactNode, testid: string, stepNo: 1 | 2 | 3 = 2) => (
+    <CreatePage testid={testid} aside={aside}>
+      <StepHeader step={stepNo} onBack={back} />
+      {children}
+    </CreatePage>
   )
 
   if (problem) {
-    return shell(<><h1 className="m-0 text-[24px] font-bold">{problem}</h1><button type="button" className={btnMain} onClick={() => nav('/v2')}>Back to Create</button></>, 'flow-problem')
+    return shell(<><h1 className={titleCls}>{problem}</h1><MainButton onClick={back}>Back to Create</MainButton></>, 'flow-problem')
   }
 
   if (phase.kind === 'loading') {
-    return shell(<p role="status" aria-live="polite" className="m-0 text-[17px] text-sand-muted">{phase.label}…</p>, 'flow-loading')
+    return shell(<p role="status" aria-live="polite" className="m-0 text-[17px] text-sand">{phase.label}…</p>, 'flow-loading')
   }
 
   if (phase.kind === 'fit') {
@@ -217,24 +227,34 @@ export default function V2Flow() {
   if (phase.kind === 'lowSpeech') {
     const r = phase.resolve
     return shell(<>
-      <p role="alert" className="m-0 text-[16px] leading-[1.5] text-sand">{phase.text}</p>
-      <button type="button" className={btnMain} onClick={() => r(true)}>Use it anyway</button>
-      <button type="button" className={btnGhost} onClick={() => r(false)}>Pick another</button>
+      <p role="alert" className="m-0 text-[16px] leading-[1.5] text-amber">{phase.text}</p>
+      <div className="mt-auto flex flex-col gap-1">
+        <MainButton pinned={false} onClick={() => r(true)}>Use it anyway</MainButton>
+        <QuietButton onClick={() => r(false)}>Pick another</QuietButton>
+      </div>
     </>, 'flow-low-speech')
   }
 
   if (phase.kind === 'writing') {
     return (
-      <WaitMaking pct={pct} steps={WRITE_STEPS} active={active} slow={false} rescuing={false} aim={null}
-        echo="Only this step uses a video." onCancel={() => nav('/v2')} />
+      <CreatePage testid="flow-writing" aside={aside}>
+        <div className="flex flex-1 flex-col items-center justify-center gap-5 py-16 text-center" role="status" aria-live="polite">
+          <h1 className="m-0 text-[28px] font-bold tracking-[-0.02em]">Writing your script</h1>
+          <div className="h-1 w-full max-w-[320px] overflow-hidden rounded-full bg-white/[.12]">
+            <div className="btn-gradient block h-full !rounded-full !p-0 transition-[width] duration-700" style={{ width: `${pct}%` }} />
+          </div>
+          <span className="text-[13.5px] text-sand">{WRITE_STEPS[Math.min(active, WRITE_STEPS.length - 1)]}</span>
+          {writingHook && <p className="m-0 max-w-[420px] text-[17px] text-sand">“{writingHook}”</p>}
+        </div>
+      </CreatePage>
     )
   }
 
   if (phase.kind === 'error') {
     return shell(<>
-      <h1 className="m-0 text-[24px] font-bold">That didn’t work</h1>
-      <p role="alert" className="m-0 text-[15px] text-sand-muted">{phase.text}</p>
-      <button type="button" className={btnMain} onClick={phase.retry}>Try again</button>
+      <h1 className={titleCls}>That didn’t work</h1>
+      <p role="alert" className="m-0 text-[16px] text-sand">{phase.text}</p>
+      <MainButton onClick={phase.retry}>Try again</MainButton>
     </>, 'flow-error')
   }
 
@@ -255,63 +275,85 @@ export default function V2Flow() {
       void step('questions', false)
     }
     return shell(<>
-      <span className="text-[13px] font-semibold text-label" data-testid="question-count">Question {phase.at + 1} of {phase.questions.length}</span>
-      <label className="flex flex-col gap-3">
-        <h1 className="m-0 text-[22px] font-bold leading-[1.3]" data-testid="question-text">{q.question}</h1>
-        <textarea value={draft} onChange={(e) => setDraft(e.target.value.slice(0, 600))} rows={4} data-testid="question-answer"
-          placeholder="In your own words"
-          className="w-full rounded-[14px] border border-white/10 bg-row p-4 font-[inherit] text-[16px] text-cream placeholder:text-label" />
-      </label>
+      <div className="lg:hidden"><PartsRow have={have} current={q.ingredient} /></div>
       <div className="flex flex-col gap-3">
-        <button type="button" className={btnMain} data-testid="question-next" disabled={!draft.trim()} onClick={next}>{last ? 'Continue' : 'Next question'}</button>
-        <button type="button" className={btnGhost} data-testid="skip-and-write" onClick={() => { save(); void step('directions', true) }}>Skip and write</button>
+        <span className="text-[14px] text-sand" data-testid="question-count">Question {phase.at + 1} of {phase.questions.length}</span>
+        <h1 className="m-0 text-[30px] font-bold leading-[1.1] tracking-[-0.02em] lg:text-[44px]" data-testid="question-text">{q.question}</h1>
+        <p className="m-0 text-[15px] text-sand">{NEED_LINE[q.ingredient ?? 'proof']}</p>
       </div>
-    </>, 'flow-questions')
+      <textarea value={draft} onChange={(e) => setDraft(e.target.value.slice(0, 600))} data-testid="question-answer" aria-label={q.question}
+        placeholder="Say it like you would tell a friend"
+        className={cn(hairline, 'h-[168px] w-full resize-none rounded-[18px] bg-ink3 p-4 font-[inherit] text-[17px] text-cream placeholder:text-stone focus:outline focus:outline-2 focus:outline-coral')} />
+      <p className="m-0 flex items-center gap-2 text-[13.5px] text-sand"><Bookmark className="h-4 w-4 shrink-0" aria-hidden />Saved to what Twin knows. You are never asked twice.</p>
+      <div className="mt-auto flex flex-col gap-1">
+        <MainButton pinned={false} data-testid="question-next" disabled={!draft.trim() && !q.canSkip} onClick={next}>{last ? 'See directions' : 'Next question'}</MainButton>
+        <QuietButton data-testid="skip-and-write" onClick={() => { save(); void step('directions', true) }}>Skip and write</QuietButton>
+      </div>
+    </>, 'flow-questions', 2)
   }
 
   if (phase.kind === 'directions') {
     const chosen = phase.directions.find((d) => d.kind === picked) ?? null
     if (phase.directions.length === 0) {
       return shell(<>
-        <h1 className="m-0 text-[24px] font-bold">Twin needs a little more from you</h1>
-        <button type="button" className={btnMain} onClick={() => void step('questions', false)}>Answer a question</button>
-      </>, 'flow-directions')
+        <h1 className={titleCls}>Twin needs a little more from you</h1>
+        <MainButton onClick={() => void step('questions', false)}>Answer a question</MainButton>
+      </>, 'flow-directions', 3)
     }
     return shell(<>
-      <h1 className="m-0 text-[24px] font-bold">Pick a direction</h1>
-      <div role="radiogroup" aria-label="Pick a direction" className="flex flex-col gap-3">
-        {phase.directions.map((d) => (
-          <button key={d.kind} type="button" role="radio" aria-checked={picked === d.kind} data-testid={`direction-${d.kind}`}
-            onClick={() => setPicked(d.kind)}
-            className={cn(tap, 'flex w-full flex-col gap-2 rounded-[16px] border p-4 text-left font-[inherit] text-cream',
-              picked === d.kind ? 'border-coral bg-[rgba(255,91,123,0.10)]' : 'border-white/10 bg-[#131318]')}>
-            <b className="text-[17px]">{d.label}</b>
-            <span className="text-[14.5px] leading-[1.45] text-sand">{d.gist}</span>
-            {d.hook && <span className="text-[13.5px] text-sand-muted">Opens with: “{d.hook}”</span>}
-            {d.uses.length > 0 && <span className="text-[12.5px] text-label">Uses: {d.uses.map((u) => u.text).join(' · ')}</span>}
-            {d.needs.length > 0 && <span className="text-[12.5px] text-amber-soft">Still needs: {d.needs.join(', ')}</span>}
-          </button>
-        ))}
+      <div className="flex flex-col gap-2">
+        <h1 className={titleCls}>Pick a direction</h1>
+        <p className="m-0 text-[16px] text-sand">Three ways to tell it, built from your answers.</p>
       </div>
-      <div className="flex flex-col gap-3">
-        <button type="button" className={btnMain} data-testid="direction-write" disabled={!chosen} onClick={() => chosen && void write(chosen)}>Write it</button>
-        <button type="button" className={btnGhost} data-testid="let-twin-pick" onClick={() => void write(phase.directions[0])}>Let Twin pick</button>
+      <div role="radiogroup" aria-label="Pick a direction" className="flex flex-col gap-[10px] lg:grid lg:grid-cols-3">
+        {phase.directions.map((d) => {
+          const on = picked === d.kind
+          return (
+            <button key={d.kind} type="button" role="radio" aria-checked={on} data-testid={`direction-${d.kind}`}
+              onClick={() => setPicked(d.kind)}
+              className={cn(tap, 'flex w-full flex-col gap-2 rounded-[18px] p-4 text-left font-[inherit] text-cream lg:min-h-[340px]',
+                on ? 'border-[1.5px] border-coral bg-[#1C0D12]' : cn(hairline, 'bg-ink3'))}>
+              <span className="flex items-start justify-between gap-3">
+                <b className="text-[19px] leading-[1.2]">{d.label}</b>
+                <span className={cn('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full', on ? 'bg-coral text-ink' : 'border-2 border-white/30')} aria-hidden>
+                  {on && <Check className="h-[14px] w-[14px]" strokeWidth={3} />}
+                </span>
+              </span>
+              <span className="text-[15px] leading-[1.45] text-sand">{d.gist}</span>
+              {on && (d.hook || d.uses.length > 0 || d.playbookVideos) && (
+                <span className="flex flex-col gap-1 rounded-[14px] bg-ink p-3">
+                  {d.hook && <>
+                    <span className={cn(eyebrow, 'text-coral')}>Opens with</span>
+                    <span className="text-[17px] font-semibold leading-[1.3] lg:text-[24px]">“{d.hook}”</span>
+                  </>}
+                  {d.uses.length > 0 && <span className="text-[13.5px] text-sand">Uses {d.uses[0].text}</span>}
+                  {d.playbookVideos && <span className="text-[13.5px] text-sand">From {d.playbookVideos} videos in your niche</span>}
+                </span>
+              )}
+              {d.needs.length > 0 && <span className="text-[13.5px] font-medium text-amber">Still needs {d.needs[0]}</span>}
+            </button>
+          )
+        })}
       </div>
-      <p className="m-0 text-[13px] text-label">Writing uses one video. Nothing so far did.</p>
-    </>, 'flow-directions')
+      <div className="mt-auto flex flex-col gap-1 lg:flex-row-reverse lg:items-center lg:gap-4">
+        <MainButton pinned={false} className="lg:w-[260px]" data-testid="direction-write" disabled={!chosen} onClick={() => chosen && void write(chosen)}>Write it <CostPill /></MainButton>
+        <QuietButton className="lg:w-auto lg:px-6" data-testid="let-twin-pick" onClick={() => void write(phase.directions[0])}>Let Twin pick</QuietButton>
+      </div>
+      <p className="m-0 text-center text-[13.5px] text-sand lg:text-right">Nothing so far was charged.</p>
+    </>, 'flow-directions', 3)
   }
 
   // stop
   return shell(<>
-    <h1 className="m-0 text-[24px] font-bold">One more thing from you</h1>
+    <h1 className={titleCls}>One more thing from you</h1>
     {phase.missing.length > 0 && (
-      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[15px] text-sand" data-testid="stop-missing">
+      <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[16px] text-sand" data-testid="stop-missing">
         {phase.missing.map((m) => <li key={m}>· {m}</li>)}
       </ul>
     )}
-    {phase.refunded && <p className="m-0 text-[13.5px] text-teal-soft">Your video was put back.</p>}
+    {phase.refunded && <p className="m-0 text-[13.5px] text-teal">Your video was put back.</p>}
     {phase.questions.length > 0
-      ? <button type="button" className={btnMain} onClick={() => { setDraft(answersRef.current[phase.questions[0].key] ?? ''); setPhase({ kind: 'question', questions: phase.questions, at: 0 }) }}>Answer {phase.questions.length === 1 ? 'it' : 'them'}</button>
-      : <button type="button" className={btnMain} onClick={() => nav('/v2')}>Back to Create</button>}
+      ? <MainButton onClick={() => { setDraft(answersRef.current[phase.questions[0].key] ?? ''); setPhase({ kind: 'question', questions: phase.questions, at: 0 }) }}>Answer {phase.questions.length === 1 ? 'it' : 'them'}</MainButton>
+      : <MainButton onClick={back}>Back to Create</MainButton>}
   </>, 'flow-stop')
 }
