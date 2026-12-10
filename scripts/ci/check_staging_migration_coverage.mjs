@@ -72,6 +72,8 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0315_corpus_top100_playbooks':
+    'Learning loop (owner 10 Dec): learning_spend ledger, corpus_deep_reads, niche_playbooks, product_research and their service-role ranking functions. Read gallery_items/brand_voices/product_entities, which staging does not have (gallery_items is guarded off in staging); the editor matrix never touches them. NOT yet applied (file only, owner applies by hand).',
   '0308_drop_tmp_visual_baseline_pro':
     'Drops the one-off scratch table tmp_visual_baseline_pro, which nothing reads or writes; the editor matrix never touches it. NOT yet applied (file only, owner applies by hand).',
   '0307_a_running_scan_is_not_stuck':

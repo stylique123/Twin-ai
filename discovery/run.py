@@ -35,6 +35,27 @@ BASE_NICHES = json.loads(os.environ.get('DISCOVERY_NICHES',
 YT_LIMIT = int(os.environ.get('DISCOVERY_YT_LIMIT', '12'))
 TT_LIMIT = int(os.environ.get('DISCOVERY_TT_LIMIT', '12'))
 IG_LIMIT = int(os.environ.get('DISCOVERY_IG_LIMIT', '3'))  # reduced to keep IG ~$5/mo
+# THE TRICKLE (owner, 2026-12-10): "we don't need 2,600 videos a month". The
+# corpus is now the best ~100 per niche, built from what we already have, and
+# new videos only need to replace weaker ones. So every scheduled run is capped
+# at a few per source per niche, whatever the cron passes in (the VPS cron still
+# says 12). ~20 niches x (3+3) a day, after de-dupe, lands well under 600 a month.
+# DISCOVERY_TRICKLE_CAP=off restores the passed-in limits.
+def _trickle(limit, cap_env=None):
+    raw = (cap_env if cap_env is not None else os.environ.get('DISCOVERY_TRICKLE_CAP', '3')).strip().lower()
+    if raw in ('off', 'false', 'none'):
+        return limit
+    try:
+        cap = int(raw)
+    except ValueError:
+        cap = 3
+    return max(0, min(limit, cap))
+
+
+YT_LIMIT = _trickle(YT_LIMIT)
+TT_LIMIT = _trickle(TT_LIMIT)
+# Instagram is paid and gets no free transcript, so the deep read skips it: one at most.
+IG_LIMIT = min(IG_LIMIT, _trickle(IG_LIMIT), 1)
 # Cap how many creator-derived niches we add per run, so a growing user base can't
 # blow up run time. Free scrapers (YT/TikTok) for these; paid IG scraper enabled if APIFY_TOKEN is set.
 CREATOR_NICHE_CAP = int(os.environ.get('DISCOVERY_CREATOR_NICHE_CAP', '14'))
@@ -373,6 +394,12 @@ def _selftest():
     assert _seen == set(_items), 'rotation must cover every niche within ceil(n/cap) days'
     assert _rotation_window(['a', 'b'], 5, 7) == ['a', 'b'], 'fewer than cap: take all'
     print('  ok: creator niches rotate fairly')
+    # the trickle: a few per source per niche, whatever the cron passes in
+    assert _trickle(12, '3') == 3, 'trickle caps a 12 at 3'
+    assert _trickle(2, '3') == 2, 'trickle never raises a limit'
+    assert _trickle(12, 'off') == 12, 'trickle can be switched off'
+    assert _trickle(12, 'junk') == 3, 'a bad cap value falls back to 3'
+    print('  ok: intake is a trickle')
     cases = [
         # The exact shape production stored, 92 times in seven days.
         ('https://www.instagram.com/explore/tags/%CF%83%CE%BF%CE%B6', False),

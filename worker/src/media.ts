@@ -1096,6 +1096,31 @@ export async function transcribeFromUrl(
   return await transcribeViaDownload(rawUrl, route)
 }
 
+/**
+ * FREE ONLY: the learning loop's transcript (owner, 2026-12-10: no Apify for the
+ * corpus). TikTok = yt-dlp + local whisper on this box. YouTube = the 30-day
+ * cache, then free captions; a video without free captions is skipped, never
+ * bought. Anything else throws NO_FREE_TRANSCRIPT.
+ */
+export async function transcribeFreeOnly(rawUrl: string): Promise<Transcript> {
+  const u = assertAllowedUrl(rawUrl)
+  if (isYouTube(u)) {
+    const videoId = youtubeVideoId(rawUrl)
+    if (videoId) {
+      const { readYoutubeTranscriptCache } = await import('./transcriptCache.js')
+      const hit = await readYoutubeTranscriptCache(videoId)
+      if (hit) return hit
+    }
+    try {
+      return { ...(await youtubeTranscriptFree(rawUrl)), source: 'youtube_captions_free' }
+    } catch (e) {
+      throw new Error(`NO_FREE_TRANSCRIPT: ${(e instanceof Error ? e.message : String(e)).slice(0, 160)}`)
+    }
+  }
+  if (isInstagram(u)) throw new Error('NO_FREE_TRANSCRIPT: instagram needs a paid route')
+  return await transcribeViaDownload(rawUrl)
+}
+
 /** How much was actually said, whatever shape the transcript came back in. */
 function transcriptTextChars(t: Transcript): number {
   const o = t as unknown as { text?: unknown; segments?: Array<{ text?: unknown }> }

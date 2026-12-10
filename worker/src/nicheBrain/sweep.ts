@@ -21,6 +21,10 @@ import { runIdeaWriter } from './ideas.js'
 import { runCorrectionApplier, runLessonLearner } from './lessons.js'
 import { runAvailabilitySweep } from './availabilitySweep.js'
 import { runShapeSweep } from './shapeSweep.js'
+import { runCorpusDeepRead } from '../learning/deepRead.js'
+import { runPlaybookRefresh } from '../learning/playbooks.js'
+import { runVocabularyRefresh } from '../learning/vocabulary.js'
+import { runProductResearch } from '../learning/productResearch.js'
 import { MAX_SOURCES, embedText, notesFromRead, place, relationFor, type NoteDraft } from './librarian.js'
 import { createEmptyProbeGate } from '../idleBackoff.js'
 import { runSweepTallied } from '../aiUsage.js'
@@ -167,6 +171,13 @@ export function kickBrainSweep(log: Log): void {
     await step('ideas', runIdeaWriter)
     await step('availability', runAvailabilitySweep)
     await step('shape', runShapeSweep)
+    // Learning (owner, 10 Dec): the top ~100 per niche read A to Z, the playbooks
+    // they add up to, the niche vocabulary the writer reads, and weekly product
+    // research. All under the learning spend cap ($50 until the owner raises it).
+    await step('corpus_deep_read', runCorpusDeepRead)
+    await step('playbooks', runPlaybookRefresh)
+    await step('vocabulary', runVocabularyRefresh)
+    await step('product_research', runProductResearch)
   })().catch((err) => {
     log('error', 'brain_sweep_threw', { error: err instanceof Error ? err.message : String(err) })
   }).finally(() => { inFlight = false })

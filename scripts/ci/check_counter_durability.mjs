@@ -296,6 +296,29 @@ const EVENTS = {
       + '`brain_notes` (used/filmed/posted/outcome_views) and recomputed from '
       + '`brain_note_uses`, so the count is derivable.',
   },
+  learning_cap_reached: {
+    kind: 'counter_ephemeral',
+    why: 'Logged once when the learning spend cap stops the corpus deep read. Durable as the '
+      + 'sum of `learning_spend.usd` (learning_spend_total()) against LEARNING_SPEND_CAP_USD.',
+  },
+  corpus_deep_read: {
+    kind: 'counter_ephemeral',
+    why: 'Outcomes of one deep-read tick. Durable per video in `corpus_deep_reads` (status, '
+      + 'read_at, cost_usd), so progress and spend are a query.',
+  },
+  niche_playbooks: {
+    kind: 'counter_ephemeral',
+    why: 'How many playbooks one refresh wrote. Durable in `niche_playbooks` (videos, computed_at).',
+  },
+  niche_vocabulary: {
+    kind: 'counter_ephemeral',
+    why: 'One vocabulary refresh. Durable in `niche_vocabulary` (terms, creators_in_bucket, computed_at).',
+  },
+  product_research: {
+    kind: 'counter_ephemeral',
+    why: 'One product researched. Durable in `product_research` (items, sources, researched_at) '
+      + 'and `learning_spend` (one row per search).',
+  },
   moments: {
     kind: 'counter_ephemeral',
     why: 'One bucket\'s daily grounded search for world moments. Durable in `brain_moments` '
