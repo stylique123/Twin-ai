@@ -144,6 +144,52 @@ export function parseFunctions(sql) {
   return out
 }
 
+// ⚠️ A DROPPED FUNCTION IS NOT "ABSENT". Measured 10 Dec on production: 0081
+// drops renew_job_lease(uuid, text) and five more to change their signatures,
+// 0091 creates editor_backfill_capture_marker() and drops it at the end of the
+// same file. Without reading DROP FUNCTION the fold kept the dropped arity and
+// the probe called a correctly-migrated database "behind" on 0004, 0022, 0080,
+// 0082, 0088, 0091 and 0107. So drops are folded too, in textual order.
+const DROP_RE = /drop\s+function\s+(?:if\s+exists\s+)?(?:public\.)?"?([a-z_][a-z0-9_]*)"?\s*(\(|;|cascade|restrict)/gi
+
+/**
+ * Function creations AND drops in the order they appear. A drop without an
+ * argument list removes every arity of that name (nargs: null).
+ */
+export function parseFunctionEvents(sql) {
+  const clean = stripSqlComments(sql)
+  // Only top-level drops count: a `drop function` inside a dollar-quoted body
+  // (an EXECUTE string, say) is not run by the migration itself.
+  const dollarSpans = []
+  for (let i = 0; i < clean.length;) {
+    const m = /\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(clean.slice(i))
+    if (!m) break
+    const start = i + m.index
+    const end = clean.indexOf(m[0], start + m[0].length)
+    if (end === -1) break
+    dollarSpans.push([start, end + m[0].length])
+    i = end + m[0].length
+  }
+  const inBody = (at) => dollarSpans.some(([a, b]) => at > a && at < b)
+  const events = []
+  for (const m of clean.matchAll(DROP_RE)) {
+    if (inBody(m.index)) continue
+    const nargs = m[2] === '(' ? countParams(clean.slice(m.index + m[0].length - 1)) : null
+    events.push({ at: m.index, kind: 'drop', name: m[1], nargs })
+  }
+  const creates = parseFunctions(sql)
+  let from = 0
+  for (const f of creates) {
+    const re = new RegExp(`create\\s+(?:or\\s+replace\\s+)?function\\s+(?:public\\.)?"?${f.name}"?\\s*\\(`, 'gi')
+    re.lastIndex = from
+    const m = re.exec(clean)
+    const at = m ? m.index : from
+    from = at + 1
+    events.push({ at, kind: 'create', ...f })
+  }
+  return events.sort((a, b) => a.at - b.at)
+}
+
 /** The key a function is identified by, here and in the emitted SQL. */
 export const fnKey = (name, nargs) => `${name}/${nargs}`
 
@@ -161,7 +207,15 @@ export const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex'
  * comments or whitespace differences; any change to the code itself still shows.
  */
 export function normBody(body) {
-  return stripSqlComments(String(body)).replace(/\s+/g, ' ').trim()
+  return stripSqlComments(String(body))
+    // Seen on prod: em/en dashes inside messages arrive as '-' after a paste.
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\s+/g, ' ')
+    // Seen on prod: `jsonb_build_object(\n 'label'` applied as `('label'`, and
+    // `coalesce(p_reason, 'adjust')` as `(p_reason,'adjust')`. Spacing next to
+    // punctuation is not code.
+    .replace(/\s*([(),;])\s*/g, '$1')
+    .trim()
 }
 
 /**
@@ -178,7 +232,11 @@ export function buildExpected(dir = MIGRATIONS_DIR, since = '') {
   for (const file of files) {
     const sql = readFileSync(`${dir}/${file}`, 'utf8')
     for (const t of parseCreatedTables(sql)) if (!tables.has(t)) tables.set(t, file)
-    for (const f of parseFunctions(sql)) {
+    for (const f of parseFunctionEvents(sql)) {
+      if (f.kind === 'drop') {
+        for (const [k, v] of functions) if (v.name === f.name && (f.nargs === null || v.nargs === f.nargs)) functions.delete(k)
+        continue
+      }
       functions.set(fnKey(f.name, f.nargs), {
         name: f.name, nargs: f.nargs, file, sha256: sha256(f.body), normSha256: sha256(normBody(f.body)),
       })
@@ -433,6 +491,8 @@ function selftest() {
     name: 'g', nargs: 0, file: '0304_x.sql', sha256: sha256(body), normSha256: sha256(normBody(body)) }]]) }
   check('a BODY applied without its comments matches (the 0304 false alarm)',
     diagnose(bexp, { tables: {}, functions: { 'g/0': '\nbegin\n  return new;\nend;\n' } }).ok)
+  check('spacing next to punctuation and an em dash are not code',
+    normBody("f( 'a', b ) ; raise 'x — y'") === normBody("f('a',b); raise 'x - y'"))
   check('a BODY whose code differs is still stale',
     !diagnose(bexp, { tables: {}, functions: { 'g/0': '\nbegin\n  return old;\nend;\n' } }).ok)
   check('a DIGEST is still matched exactly',
@@ -441,6 +501,18 @@ function selftest() {
   check('the bodies query returns prosrc, not a digest',
     buildBodiesSql(buildExpected(MIGRATIONS_DIR, '0300')).includes('p.prosrc)')
       && !buildBodiesSql(buildExpected(MIGRATIONS_DIR, '0300')).includes('sha256'))
+
+  const ev = parseFunctionEvents(
+    'create function public.a(x int) returns int language sql as $$ select 1 $$;\n'
+    + 'drop function if exists public.a(int);\n'
+    + "do $$ begin execute 'drop function public.b()'; end $$;\n")
+  check('a create then a drop are seen in order', ev.map((e) => e.kind).join() === 'create,drop' && ev[1].nargs === 1)
+  check('a drop inside a dollar body is not a drop', !ev.some((e) => e.name === 'b'))
+  const realAll = buildExpected()
+  check('a function DROPPED to change its signature is not expected (0081 renew_job_lease/2)',
+    !realAll.functions.has(fnKey('renew_job_lease', 2)))
+  check('a function created and dropped in the same file is not expected (0091 backfill)',
+    !realAll.functions.has(fnKey('editor_backfill_capture_marker', 0)))
 
   const texp = { tables: new Map([['t', '0095_x.sql']]), functions: new Map() }
   check('a missing table is reported behind',

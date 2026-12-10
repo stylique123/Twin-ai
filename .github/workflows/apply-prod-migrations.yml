@@ -1,0 +1,144 @@
+# APPLY NAMED MIGRATIONS TO PRODUCTION, WITH ONE OWNER APPROVAL PER BATCH.
+#
+# Replaces the hand steps (copy each file into the SQL editor, then record it).
+# NOT `supabase db push`: production's ledger does not line up with this tree's
+# 0NNN numbers (see scripts/ops/apply_migrations.mjs).
+#
+# HOW IT RUNS (manual start only, from main only):
+#   1. plan     — checks the list: every file on main, not held on purpose
+#                 (scripts/ops/deploy_drift.config.json), not already applied,
+#                 and safe to dry-run. Any problem stops everything.
+#   2. dry run  — the whole batch, in order, inside BEGIN … ROLLBACK. Shows
+#                 "would succeed" or the exact error. Changes nothing.
+#   3. approve  — the apply job uses the `production` environment, so it WAITS
+#                 for the owner's Approve (set the owner as required reviewer:
+#                 Settings → Environments → production).
+#   4. apply    — one file at a time, in number order, each with its ledger row
+#                 in the same transaction. Stops at the first error.
+#   5. verify   — starts deploy-drift, which compares production with main.
+#
+# Uses the existing SUPABASE_ACCESS_TOKEN secret. Nothing new to configure
+# except the environment reviewer.
+name: apply-prod-migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: 'Migration numbers to apply, in any order, e.g. 0292,0309'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: write   # only to start deploy-drift at the end
+
+concurrency:
+  group: apply-prod-migrations
+  cancel-in-progress: false
+
+env:
+  PROJECT_REF: jmdecibuytznsonrasxw
+
+jobs:
+  plan-and-dry-run:
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    timeout-minutes: 10
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Start this from main only."
+          exit 1
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Selftest
+        run: node scripts/ops/apply_migrations.mjs --selftest
+
+      - name: Read the production ledger (read-only)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          node -e 'process.stdout.write(JSON.stringify({query:"select coalesce(jsonb_agg(jsonb_build_object(\x27version\x27, version, \x27name\x27, name)), \x27[]\x27::jsonb) as ledger from supabase_migrations.schema_migrations",read_only:true}))' > /tmp/q.json
+          code="$(curl -sS -o ledger.json -w '%{http_code}' --max-time 60 -X POST \
+            -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" -H 'Content-Type: application/json' \
+            --data @/tmp/q.json "https://api.supabase.com/v1/projects/${PROJECT_REF}/database/query")"
+          if [ "${code}" != "201" ] && [ "${code}" != "200" ]; then
+            echo "::error::could not read the ledger (${code}): $(head -c 300 ledger.json)"; exit 1
+          fi
+
+      - name: Plan
+        env:
+          FILES: ${{ inputs.files }}
+        run: node scripts/ops/apply_migrations.mjs --plan "$FILES" --ledger ledger.json --out plan.json
+
+      - name: Dry run (whole batch, rolled back)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          node -e 'const p=JSON.parse(require("fs").readFileSync("plan.json","utf8"));process.stdout.write(JSON.stringify({query:p.dryRun}))' > /tmp/dry.json
+          code="$(curl -sS -o /tmp/dry.out -w '%{http_code}' --max-time 300 -X POST \
+            -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" -H 'Content-Type: application/json' \
+            --data @/tmp/dry.json "https://api.supabase.com/v1/projects/${PROJECT_REF}/database/query")"
+          files="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("plan.json","utf8")).steps.map(s=>s.file).join(", "))')"
+          if [ "${code}" != "201" ] && [ "${code}" != "200" ]; then
+            echo "::error::DRY RUN FAILED (${code}); nothing was changed: $(head -c 800 /tmp/dry.out)"
+            echo "### Dry run FAILED, nothing changed" >> "$GITHUB_STEP_SUMMARY"
+            echo "Files: ${files}" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          { echo "### Dry run passed, nothing changed yet"; echo "Would apply, in this order: ${files}"; echo; echo "Approve the **apply** job to apply them to production."; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: plan.json
+          retention-days: 7
+
+  apply:
+    needs: plan-and-dry-run
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    environment: production   # waits here for the owner's Approve
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/download-artifact@v4
+        with: { name: plan }
+      - name: Apply in order, stop at the first error
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          n="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("plan.json","utf8")).steps.length)')"
+          echo "### Applied to production" >> "$GITHUB_STEP_SUMMARY"
+          for i in $(seq 0 $((n - 1))); do
+            file="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("plan.json","utf8")).steps[+process.argv[1]].file)' "$i")"
+            node -e 'const s=JSON.parse(require("fs").readFileSync("plan.json","utf8")).steps[+process.argv[1]];process.stdout.write(JSON.stringify({query:s.apply}))' "$i" > /tmp/apply.json
+            code="$(curl -sS -o /tmp/apply.out -w '%{http_code}' --max-time 300 -X POST \
+              -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" -H 'Content-Type: application/json' \
+              --data @/tmp/apply.json "https://api.supabase.com/v1/projects/${PROJECT_REF}/database/query")"
+            if [ "${code}" != "201" ] && [ "${code}" != "200" ]; then
+              echo "::error::${file} FAILED (${code}) and was rolled back. Stopped; later files were not applied. $(head -c 800 /tmp/apply.out)"
+              echo "- ❌ ${file} failed and was rolled back. Stopped here." >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            echo "applied ${file}"
+            echo "- ✅ ${file}" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  verify:
+    needs: apply
+    if: always() && needs.apply.result != 'skipped'
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    steps:
+      - name: Start deploy-drift (compares production with main)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/deploy-drift.yml/dispatches" -f ref=main
+          echo "deploy-drift started: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/deploy-drift.yml" >> "$GITHUB_STEP_SUMMARY"
