@@ -346,6 +346,28 @@ jobs:
   # use new names, not resurrect these. NOTE: the generic word "timeline" is NOT
   # forbidden — the recording Scene Timeline and future internal planning code use
   # it legitimately; behavior is reviewed separately.
+  # The repository is public, so a key that lands in ANY commit of a PR branch is
+  # leaked, even if a later commit removes it. This scans every commit in the PR
+  # and every tracked file. Findings print file:line and rule, never the value.
+  secret-scan:
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: No live credentials in the tree or in this PR's commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          node scripts/ci/check_no_secrets.mjs --selftest
+          node scripts/ci/check_no_secrets.mjs
+          if [ -n "$BASE" ] && [ -n "$HEAD" ]; then
+            node scripts/ci/check_no_secrets.mjs --commits "$BASE..$HEAD"
+          fi
+
   no-legacy-editor:
     runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
     steps:

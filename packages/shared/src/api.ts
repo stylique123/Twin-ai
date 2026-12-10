@@ -183,11 +183,21 @@ export interface CaseStudy {
 // Admin (superadmin): activate a paid plan for a user by email — used to confirm a
 // crypto payment and unlock the plan + its credit allowance. Resolves the user via
 // the admin `users` search, then calls grant_plan with the plan's full credits.
+// Security audit #12: the `users` search is a partial (ilike %q%) match, so taking its
+// first row could activate a paid plan on the WRONG account ("a@x.com" also matches
+// "ba@x.com"). Only an exact, case-insensitive email match may be activated.
+export function exactEmailMatch<T extends { email: string | null }>(users: T[], email: string): T | null {
+  const want = email.trim().toLowerCase()
+  if (!want) return null
+  const hits = users.filter((u) => (u.email ?? '').trim().toLowerCase() === want)
+  return hits.length === 1 ? hits[0]! : null
+}
+
 export async function adminActivatePlan(email: string, plan: string): Promise<{ ok: boolean; error?: string }> {
-  const list = await supabase.functions.invoke('admin', { body: { action: 'users', q: email, limit: 1 } })
+  const list = await supabase.functions.invoke('admin', { body: { action: 'users', q: email.trim(), limit: 50 } })
   if (list.error) return { ok: false, error: 'Lookup failed — admin access required.' }
-  const u = ((list.data?.users ?? []) as { id: string; email: string }[])[0]
-  if (!u) return { ok: false, error: 'No user with that email.' }
+  const u = exactEmailMatch((list.data?.users ?? []) as { id: string; email: string }[], email)
+  if (!u) return { ok: false, error: 'No user with exactly that email.' }
   const credits = planFor(plan).credits
   const g = await supabase.functions.invoke('admin', { body: { action: 'grant_plan', user_id: u.id, plan, credits } })
   if (g.error) return { ok: false, error: 'Activation failed — superadmin required.' }
