@@ -356,8 +356,6 @@ const SOURCES = [
   ['packages/shared/src/script/meaningOverlap.ts', 'supabase/functions/_shared/meaningOverlap.ts'],
   ['packages/shared/src/script/meaningOverlap.ts', 'worker/src/generated/meaningOverlap.ts'],
   ['packages/shared/src/script/lineSources.ts', 'worker/src/generated/lineSources.ts'],
-  ['packages/shared/src/script/storyStrength.ts', 'supabase/functions/_shared/storyStrength.ts'],
-  ['packages/shared/src/script/storyStrength.ts', 'worker/src/generated/storyStrength.ts'],
   ['packages/shared/src/script/herVoice.ts', 'supabase/functions/_shared/herVoice.ts'],
   ['packages/shared/src/script/factsOnly.ts', 'supabase/functions/_shared/factsOnly.ts'],
   ['packages/shared/src/script/factsOnly.ts', 'worker/src/generated/factsOnly.ts'],

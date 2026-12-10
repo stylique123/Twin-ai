@@ -10,7 +10,7 @@
 // the piece question is `pieceQuestion`, the rules are `questionRulesOk`, the
 // meaning check is `overlap`.
 import { overlap } from './meaningOverlap.js'
-import { strongerStory } from './storyStrength.js'
+import { strongerStory } from './factsOnly.js'
 import {
   chooseStory, eventFit, questionRulesOk, relevantItems, needsFor, foSlug, knownPieces, storyAnchor, NEXT_STEP_PLACES,
   FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO, ORPHAN_OPENER,
@@ -220,7 +220,7 @@ export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: 
   const leads = opts.recentLeads
   const ledBefore = leads && [...leads.values()].some((n) => n > 0)
   const ledMap = new Map(rows.map((r) => String(r?.id ?? '')).filter((id) => id && (leads?.get(id) ?? 0) > 0).map((id) => [id, (leads!.get(id) ?? 0) * 100 + (recent.get(id) ?? 0)] as [string, number]))
-  // HER STRONGEST STORY FIRST (storyStrength.ts), except for a list request: there her list item that fits leads.
+  // HER STRONGEST STORY FIRST (storyStrength in factsOnly.ts), except for a list request: there her list item that fits leads.
   const byStrength = !opts.listShape && classifyRequest(note) !== 'list'
   let lead = chooseStory(rows, note, ledBefore ? ledMap : recent, { strength: byStrength })?.id ?? null
   // NOT THE SAME LEAD AGAIN (owner, 4 Dec; compare-7 requests 35 and 44 both led
