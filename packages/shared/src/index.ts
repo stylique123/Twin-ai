@@ -93,7 +93,6 @@ export * from './disclosureCheck'
 // ⚠️ A SCRIPT MAY NOT TELL A CREATOR WHAT THE LAW ALLOWS. Idea-Mode run I2 wrote
 // two invented cottage-food licence limits into a Florida baker's script.
 export * from './regulatoryClaim'
-export * from './ownPerformance'
 // Only a named thing with real commercial evidence may be suggested as a product.
 export * from './productSuggestionConfidence'
 // The six onboarding questions asked while the scan runs, and what they change.
