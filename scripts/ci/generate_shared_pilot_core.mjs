@@ -169,6 +169,13 @@ const SOURCES = [
   // reaches the edge. writerInput stays hand-kept: its edge copy is a
   // deliberate subset (slot machinery only), checked by check_resolver_parity.
   ['packages/shared/src/brandTruth.ts', 'supabase/functions/_shared/brandTruth.ts'],
+  // Clean-up 10 Dec (one copy): these four replaced hand-kept mirrors in
+  // generate-blueprint (CMP_*, packagingPromptLine, the writer-entity rule and
+  // the sell-without-target check).
+  ['packages/shared/src/comparativeClaim.ts', 'supabase/functions/_shared/comparativeClaim.ts'],
+  ['packages/shared/src/voiceMetrics.ts', 'supabase/functions/_shared/voiceMetrics.ts'],
+  ['packages/shared/src/writerEntities.ts', 'supabase/functions/_shared/writerEntities.ts'],
+  ['packages/shared/src/creativeDecisionPlan.ts', 'supabase/functions/_shared/creativeDecisionPlan.ts'],
   ['packages/shared/src/claimStrength.ts', 'supabase/functions/_shared/claimStrength.ts'],
   ['packages/shared/src/containerTemplates.ts', 'supabase/functions/_shared/containerTemplates.ts'],
   ['packages/shared/src/factPlacement.ts', 'supabase/functions/_shared/factPlacement.ts'],

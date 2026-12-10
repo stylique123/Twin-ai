@@ -37,6 +37,10 @@ export const BANNED = [
   { needle: 'components/v2/', why: 'unused v2 primitives removed 2026-12-10 (old-path sweep)' },
   { needle: 'VideoPlanCard', why: 'old Create plan card removed 2026-12-10 (Create v1 is the one flow)' },
   { needle: "lib/createFlow'", why: 'old Create flow helpers removed 2026-12-10 (Create v1 is the one flow)' },
+  { needle: "invoke('brand-truth'", why: 'brand-truth edge function removed 2026-12-10 (never called, 0 rows)' },
+  { needle: 'CMP_MAGNITUDE', why: 'edge copy of comparativeClaim removed 2026-12-10; import _shared/comparativeClaim.ts' },
+  { needle: 'function packagingPromptLine', why: 'edge copy of voiceMetricsPromptLine removed 2026-12-10; import _shared/voiceMetrics.ts' },
+  { needle: 'cdpHasTarget', why: 'edge copy of the sell-without-target check removed 2026-12-10; import _shared/creativeDecisionPlan.ts' },
 ]
 
 // Measured on main when this guard landed. Lower them as the copies go.
