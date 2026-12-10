@@ -112,7 +112,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, scriptCleanupV1On, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyKeepsRow, closedKeysFrom, chooseStory, eventFit, pieceQuestion, scriptShipThin, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planFactsOnly, planAskFirst, finalCheck, questionRulesOk, fittingStoryIds, STOP_MIN_WORDS, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, thinQuestion, restingStoryIds, thinNextSteps, thinStopBody, missingNeedKinds, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, playbookKeys, pickPlaybook, v1Directions, type PlaybookRow, type WriterGoal } from '../_shared/createFlowV1.ts'
+import { validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, type WriterGoal } from '../_shared/createFlowV1.ts'
 import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
@@ -126,7 +126,7 @@ import { askedStory, enforceStoryFirst, restoreAskedStory } from '../_shared/sto
 import { renderHookCandidateRule, runHookEngine, type HookCandidateInput } from '../_shared/hookEngine.ts'
 import { guardScript as writerGuardScript, applyHookPick } from '../_shared/writerGuards.ts'
 import { hookShape } from '../_shared/hookShapes.ts'
-import { resolveNicheLabels, nicheKeyOf } from '../_shared/nicheLabels.ts'
+import { resolveNicheLabels } from '../_shared/nicheLabels.ts'
 import { dropNovelSentences, findNovelDetails } from '../_shared/novelDetail.ts'
 import { blueprintCompliance } from '../_shared/blueprintCompliance.ts'
 import { restRepeatedLines } from '../_shared/lineRepeat.ts'
@@ -9659,23 +9659,10 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       const allCards = directionCards({ note: String(foReq.note ?? ''), items: foItemsGap, lead: fwLead ?? null, productNames: ((libraryRows ?? []) as Array<{ name?: unknown }>).map((x) => String(x.name ?? '')).filter((x) => x.trim()), missing: d.action === 'write' ? (d as { missing?: string[] }).missing ?? [] : [], all: true })
       // CREATE v1: the niche#goal playbook picks WHICH of her openings are offered and in what order
       // (structure and choice only; every card is still her own words). No playbook yet: her order stands.
-      const pbLabels = resolveNicheLabels({ scrubbedVoice: null, scrubbedDna: null, rawVoice: (voice?.profile ?? null) as { niche?: unknown; sub_niche?: unknown } | null, rawDna: (profile?.dna ?? null) as { niche?: unknown; sub_niche?: unknown } | null, bucketOf: nicheBucketInline, isSensitive: () => false })
-      const pbGoal = String(body.goal ?? '')
-      const pbKeys = [...new Set([
-        ...playbookKeys(pbLabels.lookupKey, pbGoal),
-        ...playbookKeys(nicheKeyOf(pbLabels.lookupNiche), pbGoal),
-        ...playbookKeys(null, pbGoal, pbLabels.lookupBucket),
-      ])]
-      let pbRows: PlaybookRow[] = []
-      if (pbKeys.length) {
-        try {
-          const { data: pbData, error: pbErr } = await admin.from('niche_playbooks').select('key, videos, playbook').in('key', pbKeys)
-          if (!pbErr) pbRows = (pbData ?? []) as PlaybookRow[]
-        } catch { /* no playbook table yet: her order stands */ }
-      }
-      const pbPicked = pickPlaybook(pbRows, pbKeys)
-      const directions = v1Directions(allCards, pbPicked, { answerFirst: yesNoRequest(String(foReq.note ?? '')) })
-      console.log(JSON.stringify({ event: 'final_flow_step', step: 'directions', cards: directions.length, ready: directions.filter((c) => !c.needs.length).length, action: d.action, playbook: pbPicked?.key ?? null }))
+      // The niche#goal playbook read (table niche_playbooks) is added when the learning PR (#1455) that
+      // creates the table merges; until then no playbook exists and her own order stands.
+      const directions = v1Directions(allCards, null, { answerFirst: yesNoRequest(String(foReq.note ?? '')) })
+      console.log(JSON.stringify({ event: 'final_flow_step', step: 'directions', cards: directions.length, ready: directions.filter((c) => !c.needs.length).length, action: d.action, playbook: null }))
       return json({ flow_step: 'directions', directions, final_writer: true, ...v1GoalOut })
     }
     if (finalNow() && fwStep === 'questions' && d.action === 'write') {
