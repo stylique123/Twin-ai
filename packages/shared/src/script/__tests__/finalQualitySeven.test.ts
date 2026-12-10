@@ -77,3 +77,11 @@ describe('off-topic lead → ask (Quill fix 2)', () => {
     expect(leadFitUser(' bike mistakes ', 'my first kiln')).toBe('REQUEST: bike mistakes\nSTORY: my first kiln')
   })
 })
+
+describe('one repeat check (clean-up step D)', () => {
+  it('a sentence that opens with an earlier one\'s first 6 words is a repeat; a shorter shared start is not', async () => {
+    const { sameFirstWords: sameOpening } = await import('../finalWriter.js')
+    expect(sameOpening('Three summers ago at my kitchen table, Noor tried it.', 'Three summers ago at my kitchen table, my friend Noor tried a cream.')).toBe(true)
+    expect(sameOpening('I made the first jar.', 'I made the first jar of balm in winter.')).toBe(false)
+  })
+})
