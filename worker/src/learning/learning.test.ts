@@ -162,3 +162,12 @@ describe('product research parsing', () => {
     expect(productResearchEnabled('false')).toBe(false)
   })
 })
+
+describe('the old extraction trial jobs are switched off', () => {
+  it('only run when EXTRACTION_TRIALS=on', async () => {
+    const { extractionTrialsOn } = await import('../jobs/index.js')
+    expect(extractionTrialsOn(undefined)).toBe(false)
+    expect(extractionTrialsOn('true')).toBe(false)
+    expect(extractionTrialsOn('on')).toBe(true)
+  })
+})
