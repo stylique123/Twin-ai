@@ -98,7 +98,7 @@ describe('2. check the plan, not the script: ask before the writing call', () =>
     expect(planFirst).toBeLessThan(scriptOnly)
   })
   it('edge: the plan step gets the floor, her last 3 scripts and the reference, and returns its question before spend_credits', () => {
-    expect(EDGE).toContain('reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3, questionsStep: flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions' })')
+    expect(EDGE).toContain("reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3, questionsStep: flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions' })")
     const gap = EDGE.indexOf('reference: fwReference, floor: fwFloorG')
     const ask = EDGE.indexOf("if (d.action === 'ask') {")
     const spend = EDGE.indexOf("admin.rpc('spend_credits'")
