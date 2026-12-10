@@ -296,6 +296,10 @@ const EVENTS = {
       + '`brain_notes` (used/filmed/posted/outcome_views) and recomputed from '
       + '`brain_note_uses`, so the count is derivable.',
   },
+  corpus_score_views: {
+    kind: 'counter_ephemeral',
+    why: 'Learning loops L1: how many corpus_reads rows corpus_score_views() re-scored. The score is durable on corpus_reads (views, account_median_views, account_videos, views_vs_normal), so every count is a query.',
+  },
   moments: {
     kind: 'counter_ephemeral',
     why: 'One bucket\'s daily grounded search for world moments. Durable in `brain_moments` '
