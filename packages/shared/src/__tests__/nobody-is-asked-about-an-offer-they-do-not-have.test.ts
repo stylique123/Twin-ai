@@ -10,7 +10,7 @@
 // nothing — the entity's relationship still decides what a script may claim —
 // and hiding it forbids nothing. That separation is what makes it safe to skip.
 import { describe, expect, it } from 'vitest'
-import { compileVideoIntent, showsCommercialBlock, VIDEO_GOALS, CONTENT_FOCUS } from '../videoIntent'
+import { compileVideoIntent, CONTENT_FOCUS, showsCommercialBlock, VIDEO_GOALS } from '../videoIntent'
 
 const shows = (answers: Parameters<typeof compileVideoIntent>[0]) =>
   showsCommercialBlock(compileVideoIntent(answers))
@@ -77,34 +77,7 @@ describe('the rule is total and stable', () => {
 //
 // ⚠️ A RULE WITH NO READER IS A STORED OPINION. The whole defect was that the
 // verdict already resolved these fields and the card asked them anyway.
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
 import { COMMERCIAL_READINESS_FIELDS, isCommercialField, READINESS_FIELDS } from '../generationReadiness'
-
-const BUILD = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..',
-    'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
-
-describe('the remix card reads the rule', () => {
-  it('drops the commercial questions when this video sells nothing', () => {
-    expect(BUILD).toMatch(/missing\.filter\(\(m\) => !isCommercialField\(m\.field\)\)/)
-    // ⚠️ THE CALL CARRIES `{ isProductSubject }` NOW. The rule it reads is
-    // unchanged for every non-product build — asserted directly in
-    // everyProductObjectiveAsksAboutTheProduct — and on a PRODUCT build the
-    // questions are deliberately no longer dropped, because "Say why I made it"
-    // is the origin story of the product and asked nothing about it on ten
-    // audited runs.
-    expect(BUILD).toMatch(/showsCommercialBlock\(answeredIntent, \{ isProductSubject \}\)/)
-  })
-
-  it('suppresses only once the creator has actually answered', () => {
-    // ⚠️ SILENCE IS NOT "NOT COMMERCIAL". An unanswered card would otherwise
-    // hide a question from somebody who simply had not tapped yet.
-    expect(BUILD).toMatch(/const decidedCommercially = Boolean\(/)
-    expect(BUILD).toMatch(/decidedCommercially && !showsCommercialBlock/)
-  })
-})
 
 describe('the commercial field list is part of the vocabulary', () => {
   it('names only fields that exist', () => {

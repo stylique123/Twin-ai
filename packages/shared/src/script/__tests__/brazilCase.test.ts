@@ -2,8 +2,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { twinIds } from '../planUse.js'
-
-const B = readFileSync(new URL('../../../../../apps/web/src/pages/v2/V2Building.tsx', import.meta.url), 'utf8')
 const A = readFileSync(new URL('../../../../../apps/web/src/lib/creatorAnswers.ts', import.meta.url), 'utf8')
 
 describe('tapping a fact off takes its twin out too', () => {
@@ -18,8 +16,6 @@ describe('tapping a fact off takes its twin out too', () => {
     expect(ids).not.toContain('other')
   })
   it('both cards use one toggle that saves the tap to her rows at once', () => {
-    expect((B.match(/onToggle=\{toggleLeftOut\}/g) ?? []).length).toBe(2)
-    expect(B).toMatch(/void rememberLeftOut\(ids, leaving\)/)
     expect(A).toMatch(/update\(\{ creator_excluded_at: leftOut \? new Date\(\)\.toISOString\(\) : null \}\)/)
   })
 })

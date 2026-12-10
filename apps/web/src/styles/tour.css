@@ -1,0 +1,55 @@
+/* Welcome tour (Tour / MTour boards). Every class is prefixed tour-. */
+.tour-root{position:fixed;inset:0;z-index:80;height:100dvh;font-family:Geist,system-ui,sans-serif;color:theme('colors.cream');
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.tour-veil{display:flex;align-items:center;justify-content:center;padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  background:rgb(7 7 10 / .74);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.tour-spot{position:fixed;border-radius:16px;pointer-events:none;
+  box-shadow:0 0 0 2px rgba(255,179,71,.9),0 0 0 9999px rgb(7 7 10 / .74),0 0 40px 6px rgba(255,179,71,.35);
+  transition:all .6s cubic-bezier(.22,1,.36,1)}
+.tour-pop{box-sizing:border-box;background:#16161C;border:1px solid rgba(255,255,255,.1);animation:tour-in .5s cubic-bezier(.22,1,.36,1) both}
+@keyframes tour-in{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+
+.tour-modal{width:460px;max-width:100%;padding:30px;border-radius:26px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.tour-mark{width:64px;height:64px;border-radius:20px;color:theme('colors.ink');background:linear-gradient(110deg,#FFB347,#FF5B7B 55%,#65E5D8);display:flex;align-items:center;justify-content:center;animation:tour-ring 1.8s ease-out infinite}
+@keyframes tour-ring{0%{box-shadow:0 0 0 0 rgba(255,91,123,.45)}100%{box-shadow:0 0 0 14px rgba(255,91,123,0)}}
+.tour-modal-title{font-size:24px;letter-spacing:-.02em}
+.tour-modal-body{font-size:15px;line-height:1.55;color:theme('colors.sand-muted')}
+.tour-actions-col{display:flex;flex-direction:column;gap:8px;width:100%;margin-top:8px}
+.tour-cta{display:flex;align-items:center;justify-content:center;min-height:48px;padding:14px;border-radius:13px;border:0;color:theme('colors.ink');
+  background:linear-gradient(110deg,#FFB347,#FF5B7B 55%,#65E5D8);font-family:inherit;font-size:15px;font-weight:700;text-decoration:none;cursor:pointer;transition:transform .2s ease,box-shadow .2s ease}
+.tour-quiet{min-height:44px;padding:8px;border:0;background:transparent;color:#8D8475;font-family:inherit;font-size:13.5px;cursor:pointer}
+
+.tour-card{position:relative;width:380px;max-width:calc(100vw - 32px);padding:20px;border-radius:20px;box-shadow:0 30px 80px -30px rgba(0,0,0,.9);display:flex;flex-direction:column;gap:10px;
+  transition:left .6s cubic-bezier(.22,1,.36,1),top .6s cubic-bezier(.22,1,.36,1)}
+.tour-card-placed{position:fixed}
+@media (max-width:767px){
+  .tour-card{width:auto;max-width:350px}
+  .tour-card-placed{left:max(20px,env(safe-area-inset-left))!important;right:max(20px,env(safe-area-inset-right))}
+}
+.tour-card-head{display:flex;justify-content:space-between;align-items:center}
+.tour-dots{display:flex;gap:4px}
+.tour-dot{width:6px;height:5px;border-radius:9px;background:rgba(255,255,255,.2);transition:all .3s ease}
+.tour-dot-on{width:18px;background:theme('colors.cream')}
+.tour-dot-done{background:theme('colors.teal')}
+.tour-count{font-size:12px;color:#8D8475}
+.tour-card-title{font-size:19px;letter-spacing:-.015em}
+.tour-card-body{font-size:14.5px;line-height:1.55;color:theme('colors.sand-muted')}
+.tour-actions{display:flex;align-items:center;gap:8px;margin-top:4px}
+.tour-grow{flex-grow:1}
+.tour-skip{min-height:44px;padding:8px 2px;border:0;background:transparent;color:#8D8475;font-family:inherit;font-size:13px;cursor:pointer}
+.tour-btn{min-height:44px;padding:9px 16px;border-radius:11px;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:background .2s ease}
+.tour-btn-ghost{padding:9px 13px;border:1px solid rgba(255,255,255,.14);background:transparent;color:theme('colors.cream')}
+.tour-btn-light{border:0;background:theme('colors.cream');color:theme('colors.ink')}
+
+.tour-root :focus-visible{outline:2px solid theme('colors.amber');outline-offset:3px}
+
+@media (hover:hover){
+  .tour-cta:hover{transform:translateY(-2px);box-shadow:0 16px 40px -12px rgba(255,91,123,.7)}
+  .tour-quiet:hover,.tour-skip:hover{color:theme('colors.cream')}
+  .tour-btn-ghost:hover{background:rgba(255,255,255,.06)}
+  .tour-btn-light:hover{background:#fff}
+}
+@media (prefers-reduced-motion:reduce){
+  .tour-pop,.tour-mark{animation:none}
+  .tour-spot,.tour-card,.tour-dot,.tour-cta,.tour-btn{transition:none}
+}

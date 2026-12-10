@@ -105,7 +105,8 @@ describe('generate-blueprint actually renders the provenance', () => {
 
   // ⚠️ ONE ASSERTION PER FIELD, BECAUSE THEY REGRESS ONE AT A TIME. `pain` and
   // `dream` are the load-bearing pair: measured 34 of 34 guessed on production.
-  it.each(['audience', 'audiencePain', 'dreamOutcome', 'offer'])(
+  // `audience` is no longer said in the brief (one path: "on file, never label her audience").
+  it.each(['audiencePain', 'dreamOutcome', 'offer'])(
     'the %s line carries its provenance marker', (field) => {
       expect(FN).toContain(`\${prov('${field}')}`)
     })

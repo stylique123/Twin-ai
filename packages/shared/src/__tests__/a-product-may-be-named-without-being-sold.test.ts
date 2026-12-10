@@ -13,12 +13,15 @@
 // everywhere." It was available nowhere. A note describing behaviour nothing
 // implements is the defect class this session keeps finding, written in prose
 // instead of code.
-import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 import {
-  selectProduct, mustAskWhichProduct, MENTION_RULES, NO_PRODUCT_CHOICE,
+    MENTION_RULES,
+    mustAskWhichProduct,
+    NO_PRODUCT_CHOICE,
+    selectProduct,
 } from '../productSelection'
 
 const OWNED = ['p1', 'p2']
@@ -104,16 +107,9 @@ describe('the commercial path is untouched', () => {
 const dir = dirname(fileURLToPath(import.meta.url))
 const EDGE = readFileSync(join(dir, '..', '..', '..', '..',
   'supabase', 'functions', 'generate-blueprint', 'index.ts'), 'utf8')
-const BUILDING = readFileSync(join(dir, '..', '..', '..', '..',
-  'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
 
 describe('the mention reaches the writer, under its own name', () => {
   it('travels in a separate field, never as the selected product', () => {
-    // ⚠️⚠️ IF IT SHARED `selected_product_id`, every existing reader of that
-    // field would silently promote a mention to a subject on the day this
-    // merged. Under its own name they cannot see it at all.
-    expect(BUILDING).toMatch(/const mentionedProductId = decided\.kind === 'mention' \? decided\.productId : ''/)
-    expect(BUILDING).toMatch(/mentioned_product_id: mentionedProductId \|\| ideaMentionId \|\| undefined/)
     expect(EDGE).toMatch(/body\.mentioned_product_id/)
   })
 

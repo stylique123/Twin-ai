@@ -1,9 +1,8 @@
 // OWNER'S MENU REDESIGN (2026-09-27): every option must change what is written.
-import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { intentQuestionsFor, IDEA_QUESTIONS, ideaLines, FOLLOWUP_PREFIX, INTENT_QUESTIONS, REFERENCE_USE_DIRECTIVE } from '../videoIntent'
+import { describe, expect, it } from 'vitest'
+import { FOLLOWUP_PREFIX, IDEA_QUESTIONS, ideaLines, INTENT_QUESTIONS, intentQuestionsFor, REFERENCE_USE_DIRECTIVE } from '../videoIntent'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 
@@ -27,10 +26,5 @@ describe('every option changes the script', () => {
   })
   it('Product mode keeps its objective menu', () => {
     expect(intentQuestionsFor({ hasReference: false, isProductSubject: true }).map((q) => q.field)).toContain('video_goal')
-  })
-  it('her standing goal is still sent, and the idea answers reach the writer', () => {
-    const b = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
-    expect(b).toMatch(/!\(answersRef\.current\.video_goal \?\? ''\)\.trim\(\)\s*&& !\(askAnswers\.video_goal/)
-    expect(b).toMatch(/ideaLines\(answersRef\.current\)/)
   })
 })

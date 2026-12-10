@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { namedAlternatives } from '../namedAlternatives'
 
 /**
@@ -83,51 +83,3 @@ describe('the paragraphs it must refuse', () => {
   })
 })
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-
-const BUILDING = readFileSync(
-  join(__dirname, '..', '..', '..', '..', '..', 'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'),
-  'utf8',
-)
-
-/**
- * ⚠️ A DETECTOR WITH NO CALLER IS THE DEFECT THIS REPO KEEPS REMOVING. These
- * pin the whole path: the question is offered, her answer reaches the request,
- * and her paragraph survives it.
- */
-describe('the question is asked, and the answer reaches the writer', () => {
-  it('offers the question only when she named both', () => {
-    expect(BUILDING).toMatch(/const torn = namedAlternatives\(state\.reference_note\)/)
-    expect(BUILDING).toMatch(/torn && !\(answersRef\.current\[IDEA_FOCUS_FIELD\]/)
-  })
-
-  // ⚖️ HER WORDS AS THE LABELS. A paraphrase would be a second name for one
-  // thing — the rule the product picker already states for its own options.
-  it('labels the options with her own words, not a summary', () => {
-    expect(BUILDING).toMatch(/value: torn\.options\[0\], label: torn\.options\[0\]/)
-    expect(BUILDING).toMatch(/value: torn\.options\[1\], label: torn\.options\[1\]/)
-  })
-
-  // ⚖️ A PARAGRAPH HOLDING TWO VIDEOS CAN LEGITIMATELY BE ONE VIDEO ABOUT BOTH.
-  it('always offers keeping both', () => {
-    expect(BUILDING).toMatch(/IDEA_FOCUS_ALL, label: 'All of it'/)
-  })
-
-  it('reaches the request, and the paragraph survives whole', () => {
-    expect(BUILDING).toMatch(/reference_note: ideaFocusLine \+ ideaReadLines\(answersRef\.current, ideaQuestionText\.current\) \+ ideaLines\(answersRef\.current\) \+ followUpLines\(answersRef\.current, \{ isProductSubject \}\) \+ \(state\.reference_note \|\| ''\)/)
-    expect(BUILDING).toMatch(/This video is about: \$\{chosenFocus\}/)
-  })
-
-  // ⚠️ "ALL OF IT" MUST ADD NO DIRECTIVE. A line saying she chose both would
-  // read to the writer as a constraint she did not impose.
-  it('adds nothing when she kept both, or was never asked', () => {
-    expect(BUILDING).toMatch(/chosenFocus === '' \|\| chosenFocus === IDEA_FOCUS_ALL\s*\n?\s*\?\s*''/)
-  })
-
-  // ⚖️ PER-VIDEO, NEVER A PROFILE FACT — the distinction the file already draws
-  // between intent answers and readiness answers.
-  it('is not persisted as a creator-stable fact', () => {
-    expect(BUILDING).not.toMatch(/readiness_answers\[IDEA_FOCUS_FIELD\]/)
-  })
-})

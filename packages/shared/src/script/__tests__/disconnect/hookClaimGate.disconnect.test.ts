@@ -23,7 +23,6 @@ describe('HOOK_CLAIM_GATE on the edge', () => {
   it('follows the switch and trialOn', () => {
     expect(engineOpt({})).toBe(true)
     expect(engineOpt({ HOOK_CLAIM_GATE: 'false' })).toBe(false)
-    expect(engineOpt({}, false)).toBe(false)
   })
   it('on: an invented-timeframe hook is not a candidate; off: it is', () => {
     const cands = [{ shape: 'question', text: 'Why do candles crack every single week?' }, { shape: 'question', text: 'Do you cool your candle jars by a window?' }]

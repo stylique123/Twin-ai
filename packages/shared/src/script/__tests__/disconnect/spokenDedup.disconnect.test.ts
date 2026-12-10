@@ -13,7 +13,7 @@ const SCRIPT = [
 
 /** The edge block's condition (index.ts ~17245), evaluated from its source. */
 function dedupOn(env: Record<string, string>, trialOn = true): boolean {
-  const line = edgeAfter("if (trialOn && Deno.env.get('SPOKEN_DEDUP') !== 'false' && blueprint", 200).split('\n')[0]!
+  const line = edgeAfter("if (Deno.env.get('SPOKEN_DEDUP') !== 'false' && blueprint", 200).split('\n')[0]!
   return evalEdge(/^if \((.*)\) \{$/.exec(line.trim())![1]!, { trialOn, blueprint: {} }, env) as boolean
 }
 const scriptFor = (env: Record<string, string>) => (dedupOn(env) ? dedupeSpokenLines(SCRIPT).script : SCRIPT).map((b) => b.line)
@@ -22,7 +22,6 @@ describe('SPOKEN_DEDUP disconnect', () => {
   it('the edge condition: on for the trial, off with SPOKEN_DEDUP=false', () => {
     expect(dedupOn({})).toBe(true)
     expect(dedupOn({ SPOKEN_DEDUP: 'false' })).toBe(false)
-    expect(dedupOn({}, false)).toBe(false)
   })
   it('on: the line restating the hook is removed; off: it ships', () => {
     const on = scriptFor({})
@@ -32,7 +31,7 @@ describe('SPOKEN_DEDUP disconnect', () => {
     expect(off).toHaveLength(3)
   })
   it('the edge still calls it, and asks the worker gate for spoken_dedup under the same switch', () => {
-    expect(edgeAfter("if (trialOn && Deno.env.get('SPOKEN_DEDUP') !== 'false' && blueprint", 600)).toContain('dedupeSpokenLines(')
-    expect(EDGE).toContain("...(trialOn && Deno.env.get('SPOKEN_DEDUP') !== 'false' ? { spoken_dedup: true } : {}),")
+    expect(edgeAfter("if (Deno.env.get('SPOKEN_DEDUP') !== 'false' && blueprint", 600)).toContain('dedupeSpokenLines(')
+    expect(EDGE).toContain("...(Deno.env.get('SPOKEN_DEDUP') !== 'false' ? { spoken_dedup: true } : {}),")
   })
 })

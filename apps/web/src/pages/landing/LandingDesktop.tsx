@@ -139,9 +139,9 @@ export default function LandingDesktop({ v }: { v: any }) {
                           </span>
                         </div>
                         {' '}
-                        <span className="[margin-top:auto] [display:flex] [align-items:center] [gap:8px] [font-size:11.5px] [color:#8D8475]">
+                        <span className="[margin-top:auto] [display:flex] [align-items:center] [gap:8px] [font-size:12px] [color:#8D8475]">
                           <span className="[width:6px] [height:6px] [border-radius:9px] [background:#65E5D8]" />
-                          Learned from your 48 videos and every script you rate
+                          Learns from your videos and every script you rate
                         </span>
                       </div>
                     </div>
@@ -202,35 +202,17 @@ export default function LandingDesktop({ v }: { v: any }) {
                           <span className="[flex-grow:1] [font-size:12.5px] [line-height:1.35]">
                             The truth about launching a coffee cart from your kitchen.
                           </span>
-                          <span className="[flex-shrink:0] [width:70px] [display:flex] [flex-direction:column] [align-items:flex-end] [gap:4px] [font-size:10px] [color:#B7AE9F]">
-                            Stopped 8 of 10
-                            <span className="[width:100%] [height:3px] [border-radius:9px] [background:rgba(255,255,255,0.07)]">
-                              <span className="[display:block] [height:100%] [width:80%] [border-radius:9px] [background:linear-gradient(90deg,#FFB347,#FF5B7B)]" />
-                            </span>
-                          </span>
                         </span>
                         <span className="lp-lpop [display:flex] [align-items:center] [gap:10px] [padding:10px_12px] [border-radius:11px] [border:1px_solid_rgba(255,255,255,0.06)] [background:#15151B] [animation-delay:0.45s]">
                           <span className="[flex-shrink:0] [width:13px] [height:13px] [border-radius:99px] [border:2px_solid_rgba(255,255,255,0.2)]" />
                           <span className="[flex-grow:1] [font-size:12.5px] [line-height:1.35]">
                             Anyone selling you a guaranteed coffee roadmap is lying.
                           </span>
-                          <span className="[flex-shrink:0] [width:70px] [display:flex] [flex-direction:column] [align-items:flex-end] [gap:4px] [font-size:10px] [color:#B7AE9F]">
-                            Stopped 6 of 10
-                            <span className="[width:100%] [height:3px] [border-radius:9px] [background:rgba(255,255,255,0.07)]">
-                              <span className="[display:block] [height:100%] [width:60%] [border-radius:9px] [background:linear-gradient(90deg,#FFB347,#FF5B7B)]" />
-                            </span>
-                          </span>
                         </span>
                         <span className="lp-lpop [display:flex] [align-items:center] [gap:10px] [padding:10px_12px] [border-radius:11px] [border:1px_solid_rgba(255,255,255,0.06)] [background:#15151B] [animation-delay:0.7s]">
                           <span className="[flex-shrink:0] [width:13px] [height:13px] [border-radius:99px] [border:2px_solid_rgba(255,255,255,0.2)]" />
                           <span className="[flex-grow:1] [font-size:12.5px] [line-height:1.35]">
                             Here’s what nobody tells you about starting a cart.
-                          </span>
-                          <span className="[flex-shrink:0] [width:70px] [display:flex] [flex-direction:column] [align-items:flex-end] [gap:4px] [font-size:10px] [color:#B7AE9F]">
-                            Stopped 4 of 10
-                            <span className="[width:100%] [height:3px] [border-radius:9px] [background:rgba(255,255,255,0.07)]">
-                              <span className="[display:block] [height:100%] [width:40%] [border-radius:9px] [background:linear-gradient(90deg,#FFB347,#FF5B7B)]" />
-                            </span>
                           </span>
                         </span>
                         {' '}
@@ -490,8 +472,8 @@ export default function LandingDesktop({ v }: { v: any }) {
                               Queued · Thu 7:30 pm
                             </span>
                           </span>
-                          <span className="[margin-top:4px] [padding:10px_12px] [border-radius:10px] [border:1px_dashed_rgba(255,179,71,0.35)] [font-size:11.5px] [line-height:1.45] [color:#FFCB85]">
-                            Best time: Thursday 7:30 pm. Your evening posts get 2.1× the views.
+                          <span className="[margin-top:4px] [padding:10px_12px] [border-radius:10px] [border:1px_dashed_rgba(255,179,71,0.35)] [font-size:12px] [line-height:1.45] [color:#FFCB85]">
+                            Schedule once. It posts to every account you connect.
                           </span>
                         </div>
                         {' '}
@@ -500,11 +482,7 @@ export default function LandingDesktop({ v }: { v: any }) {
                             AFTER IT POSTS
                           </span>
                           <span className="[padding:12px] [border-radius:11px] [background:#15151B] [display:flex] [flex-direction:column]">
-                            <b className="lp-big [font-size:22px]">
-                              24.8k
-                            </b>
-                            <span className="[font-size:10.5px] [color:#8D8475]">
-                              views in 3 days
+                            <b className="[font-size:14px]">Views & comments</b><span className="[font-size:12px] [color:#8D8475]">come back into Twin
                             </span>
                           </span>
                           <span className="[padding:10px_12px] [border-radius:11px] [background:#15151B] [font-size:11px] [line-height:1.45] [color:#D8CFC2]">
@@ -808,19 +786,9 @@ export default function LandingDesktop({ v }: { v: any }) {
             </span>
             <div className="[margin-top:auto] [display:flex] [flex-direction:column] [gap:8px]">
               <span className="[display:flex] [justify-content:space-between] [align-items:baseline]">
-                <b className="lp-big [font-size:44px] [letter-spacing:-0.03em]">
-                  {v.pStay}
-                  <span className="[font-size:20px] [color:#6E675C]">
-                    {' '}of 10
-                  </span>
-                </b>
-                <span className="[font-size:14px] [color:#8D8475]">
-                  kept watching
+                <b className="[font-size:22px] [letter-spacing:-0.02em]">Viewer by viewer</b><span className="[font-size:14px] [color:#8D8475]">who stays, who scrolls
                 </span>
               </span>
-              <div className="[height:8px] [border-radius:9px] [background:rgba(255,255,255,0.07)] [overflow:hidden]">
-                <div className="[height:100%] [border-radius:9px] [background:linear-gradient(90deg,#FFB347,#FF5B7B)] [transition:width_.4s_ease]" style={{ width: `${v.pBar}` } as CSSProperties} />
-              </div>
               <span className="[font-size:13px] [color:#6E675C]">
                 {v.pVerdict}
               </span>
@@ -1249,9 +1217,9 @@ export default function LandingDesktop({ v }: { v: any }) {
                         </span>
                       </div>
                       {' '}
-                      <span className="[margin-top:auto] [display:flex] [align-items:center] [gap:8px] [font-size:11.5px] [color:#8D8475]">
+                      <span className="[margin-top:auto] [display:flex] [align-items:center] [gap:8px] [font-size:12px] [color:#8D8475]">
                         <span className="[width:6px] [height:6px] [border-radius:9px] [background:#65E5D8]" />
-                        Learned from your 48 videos and every script you rate
+                        Learns from your videos and every script you rate
                       </span>
                     </div>
                   </div>
@@ -1312,35 +1280,17 @@ export default function LandingDesktop({ v }: { v: any }) {
                         <span className="[flex-grow:1] [font-size:12.5px] [line-height:1.35]">
                           The truth about launching a coffee cart from your kitchen.
                         </span>
-                        <span className="[flex-shrink:0] [width:70px] [display:flex] [flex-direction:column] [align-items:flex-end] [gap:4px] [font-size:10px] [color:#B7AE9F]">
-                          Stopped 8 of 10
-                          <span className="[width:100%] [height:3px] [border-radius:9px] [background:rgba(255,255,255,0.07)]">
-                            <span className="[display:block] [height:100%] [width:80%] [border-radius:9px] [background:linear-gradient(90deg,#FFB347,#FF5B7B)]" />
-                          </span>
-                        </span>
                       </span>
                       <span className="lp-lpop [display:flex] [align-items:center] [gap:10px] [padding:10px_12px] [border-radius:11px] [border:1px_solid_rgba(255,255,255,0.06)] [background:#15151B] [animation-delay:0.45s]">
                         <span className="[flex-shrink:0] [width:13px] [height:13px] [border-radius:99px] [border:2px_solid_rgba(255,255,255,0.2)]" />
                         <span className="[flex-grow:1] [font-size:12.5px] [line-height:1.35]">
                           Anyone selling you a guaranteed coffee roadmap is lying.
                         </span>
-                        <span className="[flex-shrink:0] [width:70px] [display:flex] [flex-direction:column] [align-items:flex-end] [gap:4px] [font-size:10px] [color:#B7AE9F]">
-                          Stopped 6 of 10
-                          <span className="[width:100%] [height:3px] [border-radius:9px] [background:rgba(255,255,255,0.07)]">
-                            <span className="[display:block] [height:100%] [width:60%] [border-radius:9px] [background:linear-gradient(90deg,#FFB347,#FF5B7B)]" />
-                          </span>
-                        </span>
                       </span>
                       <span className="lp-lpop [display:flex] [align-items:center] [gap:10px] [padding:10px_12px] [border-radius:11px] [border:1px_solid_rgba(255,255,255,0.06)] [background:#15151B] [animation-delay:0.7s]">
                         <span className="[flex-shrink:0] [width:13px] [height:13px] [border-radius:99px] [border:2px_solid_rgba(255,255,255,0.2)]" />
                         <span className="[flex-grow:1] [font-size:12.5px] [line-height:1.35]">
                           Here’s what nobody tells you about starting a cart.
-                        </span>
-                        <span className="[flex-shrink:0] [width:70px] [display:flex] [flex-direction:column] [align-items:flex-end] [gap:4px] [font-size:10px] [color:#B7AE9F]">
-                          Stopped 4 of 10
-                          <span className="[width:100%] [height:3px] [border-radius:9px] [background:rgba(255,255,255,0.07)]">
-                            <span className="[display:block] [height:100%] [width:40%] [border-radius:9px] [background:linear-gradient(90deg,#FFB347,#FF5B7B)]" />
-                          </span>
                         </span>
                       </span>
                       {' '}
@@ -1600,8 +1550,8 @@ export default function LandingDesktop({ v }: { v: any }) {
                             Queued · Thu 7:30 pm
                           </span>
                         </span>
-                        <span className="[margin-top:4px] [padding:10px_12px] [border-radius:10px] [border:1px_dashed_rgba(255,179,71,0.35)] [font-size:11.5px] [line-height:1.45] [color:#FFCB85]">
-                          Best time: Thursday 7:30 pm. Your evening posts get 2.1× the views.
+                        <span className="[margin-top:4px] [padding:10px_12px] [border-radius:10px] [border:1px_dashed_rgba(255,179,71,0.35)] [font-size:12px] [line-height:1.45] [color:#FFCB85]">
+                          Schedule once. It posts to every account you connect.
                         </span>
                       </div>
                       {' '}
@@ -1610,11 +1560,7 @@ export default function LandingDesktop({ v }: { v: any }) {
                           AFTER IT POSTS
                         </span>
                         <span className="[padding:12px] [border-radius:11px] [background:#15151B] [display:flex] [flex-direction:column]">
-                          <b className="lp-big [font-size:22px]">
-                            24.8k
-                          </b>
-                          <span className="[font-size:10.5px] [color:#8D8475]">
-                            views in 3 days
+                          <b className="[font-size:14px]">Views & comments</b><span className="[font-size:12px] [color:#8D8475]">come back into Twin
                           </span>
                         </span>
                         <span className="[padding:10px_12px] [border-radius:11px] [background:#15151B] [font-size:11px] [line-height:1.45] [color:#D8CFC2]">
@@ -1670,11 +1616,13 @@ export default function LandingDesktop({ v }: { v: any }) {
             <span className="[font-size:14px] [line-height:1.55] [color:#D8CFC2]">
               7 videos a month
               <br />
+              No watermark
+              <br />
               1 brand voice
               <br />
-              captions
+              Auto-captions
               <br />
-              post to 1 platform
+              Post to 1 platform
             </span>
             <Link to="/auth?plan=aspiring&mode=signup" className="[margin-top:auto] [padding:12px] [border-radius:12px] [text-align:center] [text-decoration:none] [font-size:14.5px] [font-weight:700] [border:1px_solid_rgba(255,255,255,0.12)] [color:#F6F1E9]">
               Start free
@@ -1699,13 +1647,13 @@ export default function LandingDesktop({ v }: { v: any }) {
             <span className="[font-size:14px] [line-height:1.55] [color:#D8CFC2]">
               15 videos a month
               <br />
-              AI editor
+              1 brand voice
               <br />
-              post everywhere
+              Publish to all your platforms
               <br />
-              calendar
+              Content calendar
               <br />
-              analytics
+              Analytics
             </span>
             <Link to="/auth?plan=professional&mode=signup" className="[margin-top:auto] [padding:12px] [border-radius:12px] [text-align:center] [text-decoration:none] [font-size:14.5px] [font-weight:700] [background:linear-gradient(110deg,#FFB347,#FF5B7B_55%,#65E5D8)] [color:#07070A]">
               Start free
@@ -1727,11 +1675,11 @@ export default function LandingDesktop({ v }: { v: any }) {
             <span className="[font-size:14px] [line-height:1.55] [color:#D8CFC2]">
               35 videos a month
               <br />
-              everything in Pro
+              Everything in Pro
               <br />
-              priority editing
+              Priority render
               <br />
-              bulk scheduling
+              Bulk scheduling
             </span>
             <Link to="/auth?plan=studio&mode=signup" className="[margin-top:auto] [padding:12px] [border-radius:12px] [text-align:center] [text-decoration:none] [font-size:14.5px] [font-weight:700] [border:1px_solid_rgba(255,255,255,0.12)] [color:#F6F1E9]">
               Start free
@@ -1753,11 +1701,11 @@ export default function LandingDesktop({ v }: { v: any }) {
             <span className="[font-size:14px] [line-height:1.55] [color:#D8CFC2]">
               80 videos a month
               <br />
-              15 brand voices
+              15 brand voices (one per client)
               <br />
-              client workspaces
+              Everything in Studio
               <br />
-              approvals
+              Workspaces &amp; client switching
             </span>
             <Link to="/auth?plan=agency&mode=signup" className="[margin-top:auto] [padding:12px] [border-radius:12px] [text-align:center] [text-decoration:none] [font-size:14.5px] [font-weight:700] [border:1px_solid_rgba(255,255,255,0.12)] [color:#F6F1E9]">
               Start free

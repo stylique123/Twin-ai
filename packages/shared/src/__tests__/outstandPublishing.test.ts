@@ -60,6 +60,11 @@ describe('Outstand publishing (owner decision 2026-09-27)', () => {
     const cal = readFileSync(join(REPO, 'apps/web/src/pages/Calendar.tsx'), 'utf8')
     expect(cal).toContain('schedulePosts(')
     expect(cal).toContain('data-testid="youtube-title"')
-    expect(cal).toContain('<PostInsightsPanel')
+    // A posted row opens the Results screen, and that screen reads the insights.
+    expect(cal).toContain('to={`/results/${out.id}`}')
+    const results = readFileSync(join(REPO, 'apps/web/src/pages/Results.tsx'), 'utf8')
+    expect(results).toContain('postInsights(p.id)')
+    const app = readFileSync(join(REPO, 'apps/web/src/App.tsx'), 'utf8')
+    expect(app).toContain('path="/results/:postId"')
   })
 })

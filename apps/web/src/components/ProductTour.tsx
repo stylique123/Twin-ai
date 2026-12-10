@@ -1,161 +1,250 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
-import { X, ArrowRight, ArrowLeft, Wand2, LayoutGrid, LibraryBig, Settings, LayoutDashboard } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { markTourSeen } from '../lib/api'
-import { cn } from '../lib/cn'
+import { listGenerations, markTourSeen } from '../lib/api'
+import '../styles/tour.css'
 
-// First-run product tour. Shown ONCE PER ACCOUNT: the "seen" flag lives on the
-// profile row (profiles.tour_seen_at), so a new browser or device never replays
-// it. localStorage stays as a same-session guard only, covering the moment
-// between opening the tour and the profile refetch landing.
-const TOUR_KEY = 'twinai_tour_v2'
+// First-run welcome tour (Tour / MTour boards). A welcome card, five spotlight
+// stops on Home, then a "You're set" card. Shown ONCE PER ACCOUNT, on the first
+// arrival at Home after onboarding: the "seen" flag is the profile's
+// `tour_seen_at` (written by markTourSeen), so a new browser never replays it.
+// Writing the flag can fail; that never blocks the page or the tour closing.
+
 /** Settings → How it works dispatches this to replay the tour on demand. */
 export const REPLAY_TOUR_EVENT = 'twinai:replay-tour'
 
-type Step = {
-  route: string
-  icon: typeof Wand2
-  badge: string
-  title: string
-  body: string
+type Stop = {
+  t: string
+  b: string
+  /** CSS selectors for the thing the stop points at, tried in order. The first
+   *  VISIBLE match gets the spotlight; none visible → the card sits centred. */
+  targets: string[]
 }
 
-// One short line per tab. No sales copy: say what the screen is for and move on.
-const STEPS: Step[] = [
+// Board copy, word for word.
+export const TOUR_STOPS: Stop[] = [
   {
-    route: '/dashboard',
-    icon: LayoutDashboard,
-    badge: 'Dashboard',
-    title: 'Your home base',
-    body: 'What you made and how it performs.',
+    t: 'Start every video here',
+    b: 'Pick a thought, a video you liked, something you sell, or what’s happening in your niche. Twin writes the script in your voice.',
+    targets: ['nav a[href="/app"]'],
   },
   {
-    route: '/app',
-    icon: Wand2,
-    badge: 'Studio',
-    title: 'Paste a link, get a script',
-    body: 'Drop a TikTok, Reel or Short. You get a script in your voice, ready to shoot.',
+    t: 'Your first script is ready',
+    b: 'Twin already wrote one from your own videos. Open it, pick how you open, read it once, then film.',
+    targets: ['main a[href^="/result/"]'],
   },
   {
-    route: '/gallery',
-    icon: LayoutGrid,
-    badge: 'Gallery',
-    title: 'Ideas when you need them',
-    body: 'Formats that work. Tap Remix to turn one into your script.',
+    t: 'Every script, one place',
+    b: 'Each script shows exactly what’s left: open, read, film, post. Nothing gets lost.',
+    targets: ['nav a[href="/history"]'],
   },
   {
-    route: '/history',
-    icon: LibraryBig,
-    badge: 'Library',
-    title: 'Everything you make',
-    body: 'Scripts, videos and covers are saved here.',
+    t: 'Your week, posted on time',
+    b: 'Finished videos go out here, to every account, at the times your viewers watch most.',
+    // On phone Calendar lives in the "More" sheet, so point at that button.
+    targets: ['nav a[href="/calendar"]', 'button[aria-label="More"]'],
   },
   {
-    route: '/settings',
-    icon: Settings,
-    badge: 'Voice',
-    title: 'Tune how you sound',
-    body: 'Your voice profile shapes every script. Edit it anytime.',
+    t: 'Everything Twin knows about you',
+    b: 'Your voice, your topics, what works for you. Anything that isn’t right, turn it off.',
+    targets: ['nav a[href="/brain"]'],
   },
 ]
 
+const END = 'end'
+type Phase = 'start' | number | typeof END
+
+function visibleRect(selectors: string[]): DOMRect | null {
+  for (const sel of selectors) {
+    for (const el of Array.from(document.querySelectorAll(sel))) {
+      if (el.closest('.tour-root')) continue
+      const r = el.getBoundingClientRect()
+      if (r.width > 0 && r.height > 0) return r
+    }
+  }
+  return null
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled])'
+
 export function ProductTour() {
-  const nav = useNavigate()
   const { session, profile } = useAuth()
-  const [step, setStep] = useState<number | null>(null)
+  const { pathname } = useLocation()
+  const [phase, setPhase] = useState<Phase | null>(null)
+  const [firstScriptId, setFirstScriptId] = useState<string | null>(null)
+  const [rect, setRect] = useState<DOMRect | null>(null)
+  const handled = useRef(false)
+  const returnTo = useRef<Element | null>(null)
+  const dialog = useRef<HTMLDivElement>(null)
 
-  // Open once per ACCOUNT. The DB flag is written the instant the tour opens (not
-  // when it finishes) so a refresh mid-tour never replays it anywhere.
+  const open = useCallback(() => {
+    returnTo.current = document.activeElement
+    setPhase('start')
+  }, [])
+
+  // First arrival at Home after onboarding, and only if never seen.
   useEffect(() => {
-    if (!session || !profile?.onboarded) return
-    if (profile.tour_seen_at) return
-    try {
-      if (localStorage.getItem(TOUR_KEY)) return
-      localStorage.setItem(TOUR_KEY, '1')
-    } catch { /* storage off — the DB flag below still prevents replays */ }
-    setStep(0)
-    void markTourSeen().catch(() => {})
-  }, [session, profile?.onboarded, profile?.tour_seen_at])
+    if (handled.current || !session || !profile?.onboarded) return
+    if (profile.tour_seen_at || pathname !== '/dashboard') return
+    handled.current = true
+    open()
+  }, [session, profile?.onboarded, profile?.tour_seen_at, pathname, open])
 
-  // Replay on request (Settings → How it works). Never writes the seen flag:
-  // the tour was already seen, this is the creator asking for it again.
+  // Replay on request (Settings → How it works).
   useEffect(() => {
     if (!session) return
-    const replay = () => setStep(0)
-    window.addEventListener(REPLAY_TOUR_EVENT, replay)
-    return () => window.removeEventListener(REPLAY_TOUR_EVENT, replay)
-  }, [session])
+    window.addEventListener(REPLAY_TOUR_EVENT, open)
+    return () => window.removeEventListener(REPLAY_TOUR_EVENT, open)
+  }, [session, open])
 
-  // Navigate to the step's route so they actually SEE the page being explained.
+  // The creator's real newest script, for stop 2 and "Open my first script".
+  // No script → stop 2 is left out (nothing to point at, see the PR).
   useEffect(() => {
-    if (step !== null) nav(STEPS[step].route)
+    if (phase !== 'start') return
+    let live = true
+    Promise.resolve()
+      .then(() => listGenerations())
+      .then((g) => { if (live) setFirstScriptId(g.length ? g[g.length - 1].id : null) })
+      .catch(() => { if (live) setFirstScriptId(null) })
+    return () => { live = false }
+  }, [phase])
+
+  const stops = TOUR_STOPS.filter((_, i) => i !== 1 || firstScriptId)
+
+  const markSeen = useCallback(() => {
+    handled.current = true
+    try {
+      void Promise.resolve(markTourSeen()).catch(() => {})
+    } catch { /* storage refused — the tour still closes */ }
+  }, [])
+
+  const close = useCallback(() => {
+    markSeen()
+    setPhase(null)
+    const back = returnTo.current as HTMLElement | null
+    returnTo.current = null
+    if (back && typeof back.focus === 'function' && document.contains(back)) back.focus()
+  }, [markSeen])
+
+  const skip = useCallback(() => { markSeen(); setPhase(END) }, [markSeen])
+
+  // Spotlight geometry follows the page (resize, scroll, rotation).
+  useLayoutEffect(() => {
+    if (typeof phase !== 'number') { setRect(null); return }
+    const measure = () => setRect(visibleRect(stops[phase]?.targets ?? []))
+    measure()
+    window.addEventListener('resize', measure)
+    window.addEventListener('scroll', measure, true)
+    return () => {
+      window.removeEventListener('resize', measure)
+      window.removeEventListener('scroll', measure, true)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step])
+  }, [phase, firstScriptId])
 
-  const close = () => setStep(null)
+  // Focus the card on every stop.
+  useEffect(() => {
+    if (phase === null) return
+    const first = dialog.current?.querySelector<HTMLElement>('[data-tour-primary]')
+      ?? dialog.current?.querySelector<HTMLElement>(FOCUSABLE)
+    first?.focus()
+  }, [phase])
 
-  if (step === null) return null
-  const s = STEPS[step]
-  const last = step === STEPS.length - 1
+  // Esc closes; Tab stays inside the card.
+  useEffect(() => {
+    if (phase === null) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); return }
+      if (e.key !== 'Tab' || !dialog.current) return
+      const els = Array.from(dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE))
+      if (!els.length) return
+      const first = els[0]
+      const last = els[els.length - 1]
+      const active = document.activeElement
+      if (!dialog.current.contains(active)) { e.preventDefault(); first.focus() }
+      else if (e.shiftKey && active === first) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [phase, close])
 
-  return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-      {/* Dim backdrop; clicking out skips. The page stays visible behind it. */}
-      <motion.div
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-        className="absolute inset-0 bg-ink/70 backdrop-blur-[2px]"
-        onClick={close}
-      />
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={step}
-          initial={{ opacity: 0, y: 16, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -8, scale: 0.99 }}
-          transition={{ duration: 0.25 }}
-          className="relative -mt-6 w-full max-w-sm rounded-panel border border-white/12 bg-ink2 p-6 shadow-[0_40px_120px_-20px_rgba(0,0,0,.9)]"
-        >
-          <button
-            onClick={close}
-            aria-label="Skip tour"
-            className="absolute right-3.5 top-3.5 grid h-8 w-8 place-items-center rounded-full text-stone transition-colors hover:bg-white/5 hover:text-cream"
-          >
-            <X className="h-4 w-4" />
-          </button>
+  if (phase === null) return null
 
-          <span className="inline-flex items-center gap-2 rounded-full bg-amber/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber">
-            <s.icon className="h-3.5 w-3.5" /> {s.badge}
+  if (phase === 'start' || phase === END) {
+    const start = phase === 'start'
+    const first = profile?.display_name?.trim().split(/\s+/)[0]
+    const t = start ? (first ? `Welcome, ${first}` : 'Welcome') : 'You’re set'
+    const b = start
+      ? 'Here’s how your twin works, in five quick stops. It takes about a minute.'
+      : 'Replay this tour any time from Settings → How it works.'
+    return (
+      <div className="tour-root tour-veil">
+        <div ref={dialog} className="tour-pop tour-modal" role="dialog" aria-modal="true" aria-label={t}>
+          <span className="tour-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="34" height="34"><rect x="6" y="4.6" width="12" height="2.7" rx="1.35" fill="currentColor" /><rect x="10.65" y="7.3" width="2.7" height="9.4" fill="currentColor" /><rect x="6" y="16.7" width="12" height="2.7" rx="1.35" fill="currentColor" /></svg>
           </span>
+          <b className="tour-modal-title">{t}</b>
+          <span className="tour-modal-body">{b}</span>
+          {start ? (
+            <span className="tour-actions-col">
+              <button type="button" data-tour-primary className="tour-cta" onClick={() => setPhase(0)}>Show me around</button>
+              <button type="button" className="tour-quiet" onClick={skip}>Skip, I’ll explore</button>
+            </span>
+          ) : (
+            <span className="tour-actions-col">
+              <Link data-tour-primary className="tour-cta" to={firstScriptId ? `/result/${firstScriptId}` : '/app'} onClick={close}>
+                {firstScriptId ? 'Open my first script' : 'Make my first script'}
+              </Link>
+              <button type="button" className="tour-quiet" onClick={() => setPhase('start')}>Replay the tour</button>
+              <button type="button" className="tour-quiet" onClick={close}>Done</button>
+            </span>
+          )}
+        </div>
+      </div>
+    )
+  }
 
-          <h3 className="mt-3.5 font-display text-2xl leading-tight tracking-tight text-cream">{s.title}</h3>
-          <p className="mt-2 text-sm leading-relaxed text-sand">{s.body}</p>
-
-          <div className="mt-6 flex items-center justify-between gap-3">
-            <div className="flex gap-1.5">
-              {STEPS.map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => setStep(i)}
-                  aria-label={`Go to step ${i + 1}`}
-                  className={cn('h-1.5 rounded-full transition-all duration-300', i === step ? 'w-6 bg-amber' : 'w-1.5 bg-white/20 hover:bg-white/40')}
-                />
-              ))}
-            </div>
-            <div className="flex items-center gap-2">
-              {step > 0 && (
-                <button onClick={() => setStep(step - 1)} className="btn-ghost px-3 text-sm">
-                  <ArrowLeft className="h-4 w-4" /> Back
-                </button>
-              )}
-              <button onClick={() => (last ? close() : setStep(step + 1))} className="btn-gradient text-sm">
-                {last ? 'Start creating' : 'Next'} {!last && <ArrowRight className="h-4 w-4" />}
-              </button>
-            </div>
-          </div>
-        </motion.div>
-      </AnimatePresence>
+  const s = stops[phase]
+  const last = phase === stops.length - 1
+  // Card placement: beside a sidebar item, under/over a page item, above a tab bar.
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1440
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 900
+  let pos: React.CSSProperties = {}
+  if (rect) {
+    if (vw >= 768 && rect.right < 300) pos = { left: rect.right + 28, top: Math.max(16, Math.min(rect.top - 20, vh - 300)) }
+    else {
+      const left = Math.max(16, Math.min(rect.left, vw - 396))
+      pos = rect.top > vh / 2 ? { left, bottom: vh - rect.top + 18 } : { left, top: Math.min(rect.bottom + 18, vh - 300) }
+    }
+  }
+  return (
+    <div className={rect ? 'tour-root' : 'tour-root tour-veil'}>
+      {rect && (
+        <div className="tour-spot" aria-hidden="true"
+          style={{ left: rect.left - 4, top: rect.top - 4, width: rect.width + 8, height: rect.height + 8 }} />
+      )}
+      <div ref={dialog} className={rect ? 'tour-pop tour-card tour-card-placed' : 'tour-pop tour-card'}
+        style={pos} role="dialog" aria-modal="true" aria-label={s.t}>
+        <span className="tour-card-head">
+          <span className="tour-dots" aria-hidden="true">
+            {stops.map((_, k) => (
+              <span key={k} className={k < phase ? 'tour-dot tour-dot-done' : k === phase ? 'tour-dot tour-dot-on' : 'tour-dot'} />
+            ))}
+          </span>
+          <span className="tour-count">{phase + 1} of {stops.length}</span>
+        </span>
+        <b className="tour-card-title">{s.t}</b>
+        <span className="tour-card-body">{s.b}</span>
+        <span className="tour-actions">
+          <button type="button" className="tour-skip" onClick={skip}>Skip tour</button>
+          <span className="tour-grow" />
+          {phase > 0 && <button type="button" className="tour-btn tour-btn-ghost" onClick={() => setPhase(phase - 1)}>Back</button>}
+          <button type="button" data-tour-primary className="tour-btn tour-btn-light" onClick={() => { if (last) { markSeen(); setPhase(END) } else setPhase(phase + 1) }}>
+            {last ? 'Finish' : 'Next'}
+          </button>
+        </span>
+      </div>
     </div>
   )
 }

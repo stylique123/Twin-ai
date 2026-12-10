@@ -32,7 +32,6 @@ describe('WRITER_DEADLINE / WRITER_DEGRADE disconnect', () => {
     expect(ladderFor({})).toEqual({ startedAt: T0, degrade: true })
     expect(ladderFor({ WRITER_DEGRADE: 'off' })).toEqual({ startedAt: T0, degrade: false })
     expect(ladderFor({ WRITER_DEADLINE: 'off' })).toEqual({ startedAt: undefined, degrade: false })
-    expect(ladderFor({}, false)).toEqual({ startedAt: undefined, degrade: false })
   })
   it('on: the last attempt gets the reserve and the writer returns, optional passes skipped; WRITER_DEGRADE=off: it fails', () => {
     const on = runFor({})

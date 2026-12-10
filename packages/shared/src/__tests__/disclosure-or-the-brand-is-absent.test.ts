@@ -11,8 +11,11 @@
 // products becoming selectable is what turns it into a real obligation.
 import { describe, expect, it } from 'vitest'
 import {
-  disclosureRequiredFor, textDiscloses, scriptDiscloses,
-  disclosureRefusalMessage, DISCLOSURE_PHRASES,
+    DISCLOSURE_PHRASES,
+    disclosureRefusalMessage,
+    disclosureRequiredFor,
+    scriptDiscloses,
+    textDiscloses,
 } from '../disclosureCheck'
 import { ENTITY_RELATIONSHIPS } from '../productEntity'
 
@@ -132,19 +135,23 @@ describe('the verdict, and what the creator is told', () => {
 // copy is the tested one. Without these the check would be a module nobody
 // runs — the defect class this session has spent the day closing.
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-const CARD = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
+const CREATE = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Create.tsx'), 'utf8')
 
 describe('the obligation is reachable, and it is checked', () => {
   it('a paid tie can now be CHOSEN — this is what makes the rule real', () => {
+    // (a) RE-POINTED TO THE FINAL CREATE (owner, 10 Dec): the product row on the
+    // Goal screen lists every live product that is not her own with its tie
+    // named, so an affiliate or sponsored one is choosable.
     expect(EDGE).toMatch(/\.in\('relationship', \['OWN_PRODUCT', 'OWN_SERVICE', 'AFFILIATE', 'SPONSOR'\]\)/)
-    expect(CARD).toMatch(/p\.relationship === 'AFFILIATE' \|\| p\.relationship === 'SPONSOR'/)
+    expect(CREATE).toMatch(/const others = pickable\.filter\(\(p\) => !own\.includes\(p\)\)/)
+    expect(CREATE).toMatch(/p\.relationship === 'SPONSOR' \? 'SPONSORED' : p\.relationship === 'AFFILIATE' \? 'AFFILIATE'/)
+    expect(CREATE).toMatch(/\{others\.map\(\(p\) => productRow\(/)
   })
-
   it('and NOTHING auto-selects one, because nothing auto-selects at all', () => {
     // ⚠️ THE ASYMMETRY THIS ASSERTED IS NOW MOOT, AND IN THE SAFE DIRECTION. It
     // checked that the oldest-first stopgap refused AFFILIATE and SPONSOR, so a
@@ -178,15 +185,5 @@ describe('the obligation is reachable, and it is checked', () => {
 
   it('and "ad" is not in either list', () => {
     expect(EDGE).not.toMatch(/'ad',/)
-  })
-})
-
-describe('the creator reads the shared words, not a second copy', () => {
-  it('the build screen renders the refusal from this module', () => {
-    // ⚠️ TWO TEXTS FOR ONE RULE DRIFT. The server's sentence stays as the
-    // fallback for callers that are not this screen; the words a creator reads
-    // live where the rule lives.
-    expect(CARD).toMatch(/code === 'DISCLOSURE_MISSING'/)
-    expect(CARD).toMatch(/disclosureRefusalMessage\(named\)/)
   })
 })

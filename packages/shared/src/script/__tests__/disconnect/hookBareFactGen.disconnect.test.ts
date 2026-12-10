@@ -35,8 +35,6 @@ describe('HOOK_BARE_FACT_GEN on the edge', () => {
     expect(engineOpt({})).toBe(true)
     expect(promptOpt({ HOOK_BARE_FACT_GEN: 'false' })).toBe(false)
     expect(engineOpt({ HOOK_BARE_FACT_GEN: 'false' })).toBe(false)
-    expect(promptOpt({}, false)).toBe(false)
-    expect(engineOpt({}, false)).toBe(false)
   })
   it('on: the prompt does not ask for price_or_proof and the engine makes no bare-fact candidate; off: both do', () => {
     const cands = [{ shape: 'price_or_proof', text: 'Spoke Notes is $4 per month.' }, { shape: 'stop_doing', text: 'Stop oiling a dirty chain before your commute.' }]

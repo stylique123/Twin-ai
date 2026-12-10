@@ -11,14 +11,16 @@
 // `VideoGoal` before the request is built, and `generate-blueprint` is
 // untouched. A parallel field would fork a vocabulary three surfaces already
 // share and that `videoIntent.ts` exists to keep singular.
-import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 import {
-  intentQuestionsFor, INTENT_QUESTIONS, PRODUCT_OBJECTIVES,
-  PRODUCT_OBJECTIVE_QUESTION, VIDEO_GOALS, CANONICAL_GOAL_LABELS,
-  type IntentQuestion,
+    CANONICAL_GOAL_LABELS,
+    INTENT_QUESTIONS, PRODUCT_OBJECTIVES,
+    PRODUCT_OBJECTIVE_QUESTION, VIDEO_GOALS,
+    intentQuestionsFor,
+    type IntentQuestion,
 } from '../videoIntent'
 
 // ⚠️ TYPED AS `IntentQuestion`, AND THE FIRST DRAFT WAS NOT. It read
@@ -127,31 +129,13 @@ describe('a door nobody stated is not a product door', () => {
 // ── AND THE SCREENS CARRY THE FACT ────────────────────────────────────────
 const dir = dirname(fileURLToPath(import.meta.url))
 const CREATE = readFileSync(join(dir, '..', '..', '..', '..', 'apps', 'web', 'src', 'pages', 'v2', 'V2Create.tsx'), 'utf8')
-const BUILDING = readFileSync(join(dir, '..', '..', '..', '..', 'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
 
 describe('the door travels, because it cannot be inferred', () => {
   it('V2Create puts it in nav state', () => {
     // ⚠️ THE BUILD SCREEN USED TO INFER THE MODE FROM WHETHER A LINK WAS
-    // PASTED, which cannot tell the product door from the idea door at all —
-    // both arrive with no reference.
-    const nav = CREATE.slice(CREATE.indexOf('buildFieldsForDoor(door, t)'))
-    expect(nav.slice(0, 800)).toMatch(/^\s*door,$/m)
-  })
-
-  it('V2Building reads it, and a tapped product counts too', () => {
-    // ⚠️ RE-ANCHORED, AND THE HOIST IS THE POINT. This pinned the expression
-    // INLINE in the `intentQuestionsFor` call. It is now a named const, because
-    // the standing goal prefill forty lines below had to read it — while it was
-    // inline, that prefill could not tell the product objective from the generic
-    // goal question (they share the `video_goal` field) and answered both.
-    // The property is unchanged: the door is read, and a tapped product counts.
-    expect(BUILDING).toMatch(
-      /const isProductSubject = state\.door === 'product' \|\| !!state\.selected_product_id/)
-    expect(BUILDING).toMatch(/intentQuestionsFor\(\{[\s\S]{0,200}?isProductSubject,/)
-  })
-
-  it('the build screen never guesses the door from text', () => {
-    const call = BUILDING.slice(BUILDING.indexOf('intentQuestionsFor({'))
-    expect(call.slice(0, 700)).not.toMatch(/looksLikeLink|readEntryDoor\(/)
+    // PASTED, which cannot tell the product start from the idea start. In the
+    // final Create the start is carried explicitly in the setup.
+    const nav = CREATE.slice(CREATE.indexOf('const setup: FlowSetup = {'))
+    expect(nav.slice(0, 600)).toMatch(/start: FLOW_START\[start\]/)
   })
 })

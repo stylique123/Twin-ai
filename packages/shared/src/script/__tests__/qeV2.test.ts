@@ -105,8 +105,8 @@ describe('questionRules (design 7): wording varies, never a repeat, never the sa
     expect(again.some((q) => qs.some((x) => x.key === q.key))).toBe(false)
     expect(lastKindAsked([{ slot_id: 'mn:fo:imp:a:result', created_at: '2' }, { slot_id: 'mn:fo:imp:a:feeling', created_at: '1' }])).toBe('result')
   })
-  it('improving: 1 when only 1 or 2 slots are missing, otherwise 2; never 3', () => {
-    const many = requestPicture({ note: 'my first market stall' })
+  it('improving: 1 when only 1 or 2 slots are missing, otherwise 2; never 3 (with a story of hers to name, owner 10 Dec)', () => {
+    const many = requestPicture({ note: 'my first market stall', lead: { id: 's1', text: 'I set up my first market stall in the rain with two tables and a borrowed tent.' } })
     expect(many.missing.length).toBeGreaterThan(2)
     expect(improvingQuestions(many, { asked: new Set() })).toHaveLength(2)
     const few = { ...many, missing: many.missing.slice(0, 2) }

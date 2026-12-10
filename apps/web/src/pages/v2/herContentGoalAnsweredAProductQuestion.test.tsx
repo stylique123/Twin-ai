@@ -22,17 +22,13 @@
 // standing content goal still answers the GENERIC question, where it answers the
 // question actually asked. What it may no longer do is cross from a standing
 // preference into a per-video commercial decision.
-import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
 import {
-  intentQuestionsFor, PRODUCT_OBJECTIVES, PRODUCT_OBJECTIVE_QUESTION,
-  CANONICAL_GOAL_LABELS,
+    CANONICAL_GOAL_LABELS,
+    intentQuestionsFor,
+    PRODUCT_OBJECTIVE_QUESTION,
+    PRODUCT_OBJECTIVES,
 } from '@twinai/shared'
-
-const BUILD = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), 'V2Building.tsx'), 'utf8')
+import { describe, expect, it } from 'vitest'
 
 describe('the two questions share a field, which is why this was invisible', () => {
   it('the product objective IS the video_goal field', () => {
@@ -60,40 +56,5 @@ describe('the two questions share a field, which is why this was invisible', () 
     const launch = PRODUCT_OBJECTIVES.find((o) => o.value === 'sell')
     expect(launch!.label).toBe('Launch it')
     expect(CANONICAL_GOAL_LABELS.sell).not.toBe(launch!.label)
-  })
-})
-
-describe('a standing content goal may not answer the product objective', () => {
-  it('the prefill is gated on it NOT being a product subject', () => {
-    const at = BUILD.indexOf('const standingGoal = defaultVideoGoalFromContentGoals')
-    expect(at, 'the standing prefill must exist').toBeGreaterThan(-1)
-    const block = BUILD.slice(at, BUILD.indexOf('const goalIsDisplayed', at))
-    expect(block).toMatch(/if \(standingGoal\s*\n\s*&& !isProductSubject/)
-  })
-
-  it('and the chip follows the same condition rather than restating it', () => {
-    // ⚖️ TWO COPIES OF "DID WE PREFILL" IS HOW ONE KEEPS THE OLD ANSWER. This
-    // file already records that exact failure one screen up, where a value read
-    // back out of `answersRef` saw a stale write.
-    expect(BUILD).toMatch(/const goalIsDisplayed = Boolean\(standingGoal\) && !isProductSubject/)
-  })
-
-  it('isProductSubject is one definition, not re-derived at each site', () => {
-    // ⚠️ IT USED TO LIVE INLINE INSIDE THE `intentQuestionsFor` CALL, which is
-    // precisely why the prefill below could not read it. A second derivation
-    // here would be a second thing that can disagree.
-    expect(BUILD).toMatch(
-      /const isProductSubject = state\.door === 'product' \|\| !!state\.selected_product_id/)
-    expect(BUILD.match(/state\.door === 'product' \|\| !!state\.selected_product_id/g)!.length)
-      .toBe(1)
-  })
-
-  it('the generic path keeps the prefill, so zero-taps survives', () => {
-    // ⚖️ THE THING THIS MUST NOT BREAK. The fix is a narrowing, not a removal:
-    // on the generic question the standing answer still answers the question
-    // that is actually being asked.
-    const at = BUILD.indexOf('const standingGoal = defaultVideoGoalFromContentGoals')
-    const block = BUILD.slice(at, BUILD.indexOf('const goalIsDisplayed', at))
-    expect(block).toMatch(/answer\('video_goal', standingGoal(, true)?\)/)
   })
 })
