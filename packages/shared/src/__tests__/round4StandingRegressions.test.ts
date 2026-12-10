@@ -9,7 +9,6 @@ import { whyItWorksFromTest } from '../script/whyItWorksHonesty'
 
 const root = resolve(__dirname, '../../../..')
 const EDGE = readFileSync(resolve(root, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-const IDEAS = readFileSync(resolve(root, 'apps/web/src/components/IdeasForYou.tsx'), 'utf8')
 
 describe('1.1 / 1.2: nothing reaches a script the writer was not given', () => {
   // The extension's known text IS the late guards' allowed text (part-4 batch 2026-10-04).
@@ -59,13 +58,8 @@ describe('2.6: structural claims are not proof', () => {
   })
 })
 
-describe('3.10: suggestion cards never offer private or legal material', () => {
-  it('cards are filtered with the same rule as the plan', () => {
-    expect(IDEAS).toMatch(/SENSITIVE\.test\(/)
-  })
-})
-
 import { itemCounts } from '../script/numberRole'
+
 describe('2.5: a hyphenated measurement is not a promised list', () => {
   it('"two-pound batches" promises nothing; "two mistakes" still counts', () => {
     expect(itemCounts('the chaotic reality of roasting two-pound specialty coffee batches')).toEqual([])

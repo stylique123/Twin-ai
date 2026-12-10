@@ -21,6 +21,11 @@ import { runIdeaWriter } from './ideas.js'
 import { runCorrectionApplier, runLessonLearner } from './lessons.js'
 import { runAvailabilitySweep } from './availabilitySweep.js'
 import { runShapeSweep } from './shapeSweep.js'
+import { runCorpusDeepRead } from '../learning/deepRead.js'
+import { runPlaybookRefresh } from '../learning/playbooks.js'
+import { runVocabularyRefresh } from '../learning/vocabulary.js'
+import { runProductResearch } from '../learning/productResearch.js'
+import { runAccountRescan } from './accountRescan.js'
 import { MAX_SOURCES, embedText, notesFromRead, place, relationFor, type NoteDraft } from './librarian.js'
 import { createEmptyProbeGate } from '../idleBackoff.js'
 import { runSweepTallied } from '../aiUsage.js'
@@ -167,6 +172,15 @@ export function kickBrainSweep(log: Log): void {
     await step('ideas', runIdeaWriter)
     await step('availability', runAvailabilitySweep)
     await step('shape', runShapeSweep)
+    // Learning (owner, 10 Dec): the top ~100 per niche read A to Z, the playbooks
+    // they add up to, the niche vocabulary the writer reads, and weekly product
+    // research. All under the learning spend cap ($50 until the owner raises it).
+    await step('corpus_deep_read', runCorpusDeepRead)
+    await step('playbooks', runPlaybookRefresh)
+    await step('vocabulary', runVocabularyRefresh)
+    await step('product_research', runProductResearch)
+    // L3 (owner, 10 Dec): re-read real creators' accounts monthly.
+    await step('account_rescan', runAccountRescan)
   })().catch((err) => {
     log('error', 'brain_sweep_threw', { error: err instanceof Error ? err.message : String(err) })
   }).finally(() => { inFlight = false })
@@ -270,4 +284,18 @@ export async function runLearner(log: Log): Promise<void> {
   const merged = await db.rpc('merge_sub_niches')
   if (merged.error) log('error', 'merge_sub_niches_failed', { error: merged.error.message })
   log('info', 'brain_learn', { event: 'brain_learn', notes_updated: Number(data ?? 0) })
+  await runCorpusViewScore(log)
+}
+
+// ── L1 (owner, 10 Dec): each corpus video's views against its account's normal ──
+// The score itself is SQL (0310 corpus_score_views). Before 0310 is applied the
+// function is missing: that is logged once per run and changes nothing.
+export const CORPUS_SCORE_INTERVAL_MS = 6 * 60 * 60 * 1000
+let lastCorpusScore = 0
+export async function runCorpusViewScore(log: Log): Promise<void> {
+  if (Date.now() - lastCorpusScore < CORPUS_SCORE_INTERVAL_MS) return
+  lastCorpusScore = Date.now()
+  const { data, error } = await db.rpc('corpus_score_views')
+  if (error) { log('error', 'corpus_score_views_failed', { error: error.message }); return }
+  log('info', 'corpus_score_views', { event: 'corpus_score_views', rows_updated: Number(data ?? 0) })
 }

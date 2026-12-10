@@ -413,7 +413,7 @@ export default function Onboarding() {
   // already fitted.
   //
   // `100dvh` is the viewport that actually exists, and it is the unit the rest
-  // of this app already uses (`v2/ScreenLayout.tsx`, `V2Capture.tsx`). The
+  // of this app already uses (`V2Capture.tsx`). The
   // bottom padding then clears the home indicator on notched phones, with the
   // same `max(…, env(safe-area-inset-bottom))` idiom used there — so this
   // screen stops being the one place that measures the phone differently from
