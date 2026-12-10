@@ -74,33 +74,47 @@ async function main() {
   const c0 = await credits(s.owner)
   check('creator starts with 50 credits', c0 === 50, c0)
 
-  console.log('== directions (free)')
-  const paragraph = `A video about ${s.product.name}. What it is for: sell.`
-  // The directions call has an 8 s model budget and fails open to "no
-  // directions". A cold runner can miss it once, so try up to 3 times.
-  let dir
-  for (let i = 0; i < 3; i++) {
-    dir = await call(token, { mode: 'idea_questions', paragraph })
-    if (Array.isArray(dir.json?.angles) && dir.json.angles.length) break
-  }
-  const angles = Array.isArray(dir.json?.angles) ? dir.json.angles : []
-  check('directions come back', dir.status === 200 && angles.length > 0, `${dir.status} ${dir.text.slice(0, 200)}`)
-  check('directions are free', (await credits(s.owner)) === c0)
-
-  console.log('== write (questions first, then the script)')
-  const body = { selected_product_id: s.product.id, goal: 'sell', door: 'product', reference_note: s.product.name, idempotency_key: `loop-${s.owner}` }
-  if (angles[0]) body.angle = { kind: angles[0].kind, gist: angles[0].gist, offered: angles.map((a) => a.kind) }
-  let r = await call(token, body)
-  let asked = 0
-  for (let round = 0; round < 4 && (r.status === 409 || r.json?.flow_step === 'questions') && ['READINESS_INCOMPLETE', 'NEEDS_STORY'].includes(r.json?.code) && Array.isArray(r.json.questions); round++) {
-    asked += r.json.questions.length
-    check(`questions round ${round + 1} is free`, (await credits(s.owner)) === c0)
+  // The owner's flow (10 Dec): Questions -> Pick a direction -> Write.
+  // Steps 1 and 2 are free; only the write is charged.
+  const base = { selected_product_id: s.product.id, goal: 'sell', door: 'product', reference_note: s.product.name, idempotency_key: `loop-${s.owner}` }
+  const answerAll = (qs) => {
     const answers = {}
-    for (const q of r.json.questions) {
+    for (const q of qs) {
       if (q.field === 'selected_product') continue
       answers[q.field] = s.fx.answers?.story ?? 'A customer once brought back a bag because it smelled like toast.'
     }
-    body.readiness_answers = { ...(body.readiness_answers ?? {}), ...answers }
+    base.readiness_answers = { ...(base.readiness_answers ?? {}), ...answers }
+  }
+  const pending = (r) => Array.isArray(r.json?.questions) && r.json.questions.length > 0 &&
+    (r.json?.flow_step === 'questions' || ['READINESS_INCOMPLETE', 'NEEDS_STORY'].includes(r.json?.code))
+
+  console.log('== step 1: questions (free)')
+  let asked = 0
+  let r = await call(token, { ...base, flow_step: 'questions' })
+  for (let round = 0; round < 4 && pending(r); round++) {
+    asked += r.json.questions.length
+    check(`questions round ${round + 1} is free`, (await credits(s.owner)) === c0)
+    answerAll(r.json.questions)
+    r = await call(token, { ...base, flow_step: 'questions' })
+  }
+  check('questions step ends with nothing left to ask', r.status === 200 && !pending(r), `${r.status} ${r.text.slice(0, 200)}`)
+  check('at most 3 questions asked', asked <= 3, asked)
+
+  console.log('== step 2: pick a direction (free)')
+  const d = await call(token, { ...base, flow_step: 'directions' })
+  const dirs = Array.isArray(d.json?.directions) ? d.json.directions : []
+  check('directions come back', d.status === 200 && dirs.length > 0, `${d.status} ${d.text.slice(0, 200)}`)
+  check('directions are free', (await credits(s.owner)) === c0)
+
+  console.log('== step 3: write (charged once)')
+  const body = { ...base }
+  if (dirs[0]) body.angle = { kind: dirs[0].kind, gist: dirs[0].gist, offered: dirs.map((x) => x.kind) }
+  else body.angle = 'twin_pick'
+  r = await call(token, body)
+  for (let round = 0; round < 3 && pending(r); round++) {
+    asked += r.json.questions.length
+    check(`late question round ${round + 1} is free`, (await credits(s.owner)) === c0)
+    answerAll(r.json.questions); body.readiness_answers = base.readiness_answers
     r = await call(token, body)
   }
   console.log(`    questions asked: ${asked}`)
