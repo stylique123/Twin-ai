@@ -43,7 +43,7 @@ const W = [
   ['Coaches & consultants', 'Turn what you explain on every call into videos that book the next one.', 'The question every new client asks me in week one.', ['Why your first 90 days feel slower than they should', 'The one question I ask on every discovery call', 'What I’d tell myself before my first client'], '#FFB347', '3 videos a week, without writing on Sunday night'],
   ['Local businesses', 'Show the real shop, the real owner and the real price. That’s what brings people in.', 'I started with a $40 popcorn popper on my stove.', ['What $40 of green beans actually makes', 'The neighbour who became my first regular', 'Why we close on Mondays'], '#FF5B7B', 'Regulars who feel they already know you'],
   ['Real estate agents', 'Be the agent people feel they already know before they ever call.', 'What $400k actually buys you in this town right now.', ['3 things I check before any showing', 'The offer that won with less money', 'What first-time buyers always ask me'], '#65E5D8', 'Listings explained in your words, not a template'],
-  ['Creators & agencies', 'Keep every client sounding like themselves, not like each other.', 'Every client, in their own voice. None of them sound alike.', ['One voice profile per client', 'Client sign-off before anyone films', '15 brands, one calendar'], '#B7AE9F', 'More clients without more writers'],
+  ['Creators & agencies', 'Keep every client sounding like themselves, not like each other.', 'Every client, in their own voice. None of them sound alike.', ['One voice profile per client', 'Switch between client workspaces', '15 brands, one calendar'], '#B7AE9F', 'More clients without more writers'],
 ] as const
 const PER: [string, string, number][] = [['Maya, 29', 'Thinking about starting a cart', 1], ['Dan, 41', 'Skeptic. Needs proof first', 1], ['Priya, 34', 'Home brewer, loves gear', 1], ['Leo, 22', 'Scrolls fast, short attention', 0], ['Rosa, 55', 'Loyal customer since day one', 1], ['Sam, 38', 'Side-hustle curious', 1], ['Jen, 31', 'Busy parent, watches at night', 0], ['Omar, 27', 'Coffee nerd, hates fluff', 1], ['Kate, 45', 'Local foodie', 1], ['Ben, 33', 'Budget-minded', 1]]
 const OL = [['Learns you', 'Reads your videos until it knows how you talk.', '#FFB347'], ['Writes & tests', 'Your next script, tested on viewers like yours first.', '#FF5B7B'], ['You record', 'Read it off the teleprompter. No memorising.', '#F6F1E9'], ['Edits', 'Ums and restarts gone. Never a word you didn’t say.', '#65E5D8'], ['Posts', 'Out everywhere at your best time, then learns what landed.', '#8FEDE3']]
@@ -73,10 +73,8 @@ export function useLandingDesktop() {
     const segs = SEG.map((x) => { const t = x[0].slice(0, Math.max(0, left)); left -= x[0].length; return { t, u: x[1] ? '2px solid ' + x[1] : '0', c: x[1] ? '#F6F1E9' : '#E6DED2' } }).filter((x) => x.t.length)
     const shown = Math.min(k, total)
     const rv = STATIC ? 10 : Math.floor(tk / 5) % 16
-    let stay = 0
     const pers = PER.map((x, i) => {
       const done = i < rv
-      if (done && x[2]) stay++
       return { n: x[0], who: x[1], r: done ? (x[2] ? 'Kept watching' : 'Scrolled past') : 'Watching…', rc: done ? (x[2] ? '#8FEDE3' : '#FF8FA4') : '#6E675C', dot: done ? (x[2] ? '#65E5D8' : '#FF5B7B') : 'rgba(255,255,255,0.15)', bd: done ? (x[2] ? 'rgba(101,229,216,0.25)' : 'rgba(255,91,123,0.25)') : 'rgba(255,255,255,0.06)' }
     })
     const wl = W[wo][2].split(' ')
@@ -99,7 +97,7 @@ export function useLandingDesktop() {
       woCls: 'phfill lp-ph-' + ['coach', 'local', 'realestate', 'agency'][wo], woVid: VIDS[wo], woC: W[wo][4], woT: W[wo][0], woOut: W[wo][5],
       woIdeas: W[wo][3].map((t, i) => ({ t, k: wo + '-' + i, d: 0.2 + i * 0.2 + 's' })),
       woWords: wl.map((w, j) => ({ w: w + ' ', op: j < wk ? 0.25 : 1, c: j === wk ? '#FFCB85' : '#F6F1E9' })),
-      pers, pStay: String(stay), pBar: stay * 10 + '%', pVerdict: rv >= 10 ? 'Strong opening. Twin keeps it, and tells you why the 2 left.' : 'Running your opening past each viewer…',
+      pers, pVerdict: rv >= 10 ? 'Done. Twin shows you who stayed, who scrolled, and why.' : 'Running your opening past each viewer…',
       faqs: DESK_FAQ.map((x, i) => ({ q: x[0], a: x[1], open: i === faq, sign: i === faq ? '−' : '+', pick: () => setFaq(faq === i ? -1 : i) })),
     }
   }, [ps, tk, tw, wo, oaN, ty, faq, pickPs, pickTw, pickWo])
