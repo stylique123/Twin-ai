@@ -3216,7 +3216,7 @@ export async function saveMintedEntity(
 export type OwnerCardState = 'done' | 'action_needed' | 'working' | 'blocked' | 'waiting' | 'unknown'
 
 export interface OwnerCard {
-  card: 'production_schema' | 'visual_pilot' | 'recordings' | 'watched_session' | 'key_rotation'
+  card: 'production_schema' | 'recordings' | 'key_rotation'
   state: OwnerCardState
   /** Null whenever there is nothing for a person to do — never a filler task. */
   ownerAction: string | null
