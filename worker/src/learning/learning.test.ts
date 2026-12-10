@@ -47,7 +47,7 @@ describe('learning spend ledger', () => {
 })
 
 const raw = {
-  format: 'talking_head', opening: 'question', hook_move: 'question_answered', hook_sec: 2.4,
+  format: 'talking_head', goal: 'educate', opening: 'question', hook_move: 'question_answered', hook_sec: 2.4,
   has_story: true, story_at_sec: 8, proof_at_sec: 20, cta_type: 'follow', cta_at_sec: 41, close: 'cta',
   title_shape: 'how_to',
   beats: [{ at_sec: 20, move: 'proof', goal: 'show it worked' }, { at_sec: 0, move: 'hook', goal: 'open a loop' }, { at_sec: 8, move: 'story', goal: 'make them wait' }, { at_sec: 41, move: 'cta', goal: 'ask once' }],
@@ -122,10 +122,19 @@ describe('the playbook', () => {
     expect(p.beat_orders[0]).toEqual({ order: 'hook>story>proof>cta', share: 1 })
     expect(p.pace.median_wpm).toBe(170)
   })
-  it('writes one row per niche and one per bucket', () => {
-    const rows = inputs(12).map((r) => ({ ...r, niche_key: 'bookkeeping for freelancers', niche: 'Bookkeeping for freelancers business' }))
+  it('writes niche, niche+goal, bucket and bucket+goal rows, each only with enough videos', () => {
+    const rows = [...inputs(12), ...inputs(4, { goal: 'sell' })].map((r) => ({ ...r, niche_key: 'bookkeeping for freelancers', niche: 'Bookkeeping for freelancers business' }))
     const out = playbookRows(rows, 'T')
-    expect(out.map((o) => o.key).sort()).toEqual(['bookkeeping for freelancers', 'bucket:business'])
+    expect(out.map((o) => o.key).sort()).toEqual([
+      'bookkeeping for freelancers', 'bookkeeping for freelancers#educate', 'bucket:business', 'bucket:business#educate',
+    ])
+    const all = out.find((o) => o.key === 'bookkeeping for freelancers')!
+    expect(all.goal).toBeNull()
+    expect((all.playbook as { goals: unknown }).goals).toEqual([{ id: 'educate', share: 0.75 }, { id: 'sell', share: 0.25 }])
+    expect(out.find((o) => o.key === 'bucket:business#educate')!.scope).toBe('bucket')
+  })
+  it('drops an invented goal', () => {
+    expect(normalizeDeepRead({ ...raw, goal: 'virality' }, 45)!.goal).toBeNull()
   })
 })
 

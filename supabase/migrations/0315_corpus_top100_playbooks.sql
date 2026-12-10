@@ -49,6 +49,7 @@ create table if not exists public.corpus_deep_reads (
   words_per_min numeric,
   look jsonb,
   format text,
+  goal text,
   opening text,
   hook_move text,
   hook_sec numeric,
@@ -145,10 +146,10 @@ grant execute on function public.corpus_deep_read_next(integer, integer) to serv
 -- The done reads inside each niche's current top N: what a playbook is built from.
 create or replace function public.corpus_top_done(p_per_niche integer default 100)
 returns table (niche_key text, niche text, real_niche boolean, duration_sec numeric, words_per_min numeric,
-               format text, opening text, hook_move text, hook_sec numeric, has_story boolean, story_at_sec numeric,
+               format text, goal text, opening text, hook_move text, hook_sec numeric, has_story boolean, story_at_sec numeric,
                proof_at_sec numeric, cta_type text, cta_at_sec numeric, close text, title_shape text, beats jsonb)
 language sql stable security definer set search_path = public as $$
-  select c.niche_key, c.niche, c.real_niche, d.duration_sec, d.words_per_min, d.format, d.opening, d.hook_move,
+  select c.niche_key, c.niche, c.real_niche, d.duration_sec, d.words_per_min, d.format, d.goal, d.opening, d.hook_move,
          d.hook_sec, d.has_story, d.story_at_sec, d.proof_at_sec, d.cta_type, d.cta_at_sec, d.close, d.title_shape, d.beats
     from public.corpus_ranked(p_per_niche) c
     join public.corpus_deep_reads d on d.gallery_item_id = c.gallery_item_id
@@ -158,18 +159,26 @@ $$;
 revoke all on function public.corpus_top_done(integer) from public, anon, authenticated;
 grant execute on function public.corpus_top_done(integer) to service_role;
 
--- ── 4. THE PLAYBOOK, ONE ROW PER NICHE (AND ONE PER BUCKET) ─────────────────
--- key: the niche key (same normalisation as niche_research / niche_reddit), or
--- 'bucket:<bucket>' for the coarse bucket, the fallback for thin niches.
--- playbook: see worker/src/learning/deepReadParse.ts `Playbook` (version 1).
+-- ── 4. THE PLAYBOOK, PER NICHE AND PER GOAL (AND PER BUCKET) ───────────────
+-- scope 'niche': scope_key = the niche key (same normalisation as
+-- niche_research / niche_reddit). scope 'bucket': scope_key = 'bucket:<bucket>',
+-- the fallback for thin niches. goal: one of the writer's eight goals, or null
+-- for all goals. key = scope_key, or scope_key || '#' || goal. A playbook exists
+-- only with 10+ talking-head reads, so the writer picks niche+goal, then niche,
+-- then bucket+goal, then bucket.
+-- playbook: see worker/src/learning/deepReadParse.ts `Playbook` (version 2).
 create table if not exists public.niche_playbooks (
   key text primary key,
+  scope text not null check (scope in ('niche', 'bucket')),
+  scope_key text not null,
+  goal text,
   label text,
   bucket text,
   videos integer not null default 0,
   playbook jsonb not null,
   computed_at timestamptz not null default now()
 );
+create index if not exists niche_playbooks_scope_idx on public.niche_playbooks (scope_key, goal);
 alter table public.niche_playbooks enable row level security;
 comment on table public.niche_playbooks is
   'What the best ~100 talking-head videos of a niche do: hook move and time, opening, story start, proof, '

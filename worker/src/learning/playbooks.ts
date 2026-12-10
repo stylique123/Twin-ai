@@ -4,7 +4,7 @@
 
 import { db } from '../db.js'
 import { nicheBucketOf } from '../generated/nicheBucket.js'
-import { buildPlaybook, type PlaybookInput } from './deepReadParse.js'
+import { buildPlaybook, GOALS, type PlaybookInput } from './deepReadParse.js'
 import { TOP_PER_NICHE } from './deepRead.js'
 
 type Log = (level: string, msg: string, extra?: Record<string, unknown>) => void
@@ -24,15 +24,18 @@ export function playbookRows(rows: readonly TopDoneRow[], now = new Date().toISO
     const b = nicheBucketOf(r.niche)
     if (b) { const l = byBucket.get(b) ?? []; l.push(r); byBucket.set(b, l) }
   }
-  const out: Array<{ key: string; label: string | null; bucket: string | null; videos: number; playbook: unknown; computed_at: string }> = []
-  for (const [key, { label, rows: rs }] of byNiche) {
-    const p = buildPlaybook(rs)
-    if (p) out.push({ key, label, bucket: nicheBucketOf(label), videos: p.videos, playbook: p, computed_at: now })
+  const out: Array<{ key: string; scope: 'niche' | 'bucket'; scope_key: string; goal: string | null; label: string | null; bucket: string | null; videos: number; playbook: unknown; computed_at: string }> = []
+  // Each scope gets an all-goals playbook plus one per goal that has enough
+  // videos. Key: '<scope key>' or '<scope key>#<goal>'; the writer picks
+  // niche+goal, then niche, then bucket+goal, then bucket.
+  const emit = (scope: 'niche' | 'bucket', scopeKey: string, label: string | null, bucket: string | null, rs: readonly TopDoneRow[]) => {
+    for (const goal of [null, ...GOALS]) {
+      const p = buildPlaybook(rs, goal)
+      if (p) out.push({ key: goal ? `${scopeKey}#${goal}` : scopeKey, scope, scope_key: scopeKey, goal, label, bucket, videos: p.videos, playbook: p, computed_at: now })
+    }
   }
-  for (const [bucket, rs] of byBucket) {
-    const p = buildPlaybook(rs)
-    if (p) out.push({ key: `bucket:${bucket}`, label: bucket, bucket, videos: p.videos, playbook: p, computed_at: now })
-  }
+  for (const [key, { label, rows: rs }] of byNiche) emit('niche', key, label, nicheBucketOf(label), rs)
+  for (const [bucket, rs] of byBucket) emit('bucket', `bucket:${bucket}`, bucket, bucket, rs)
   return out
 }
 

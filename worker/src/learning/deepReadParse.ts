@@ -11,6 +11,10 @@
 // Pure: prompt, schema, normalisation, playbook. The runner does the I/O.
 
 import { HOOK_MOVE_IDS } from '../nicheBrain/reader.js'
+import { PURPOSE_GOALS } from '../generated/factPurpose.js'
+
+/** The writer's eight video goals (packages/shared factPurpose PURPOSE_GOALS, generated). */
+export const GOALS = PURPOSE_GOALS
 
 /** Bump to make the runner re-read every top video with a better reader. */
 export const DEEP_READ_VERSION = 1
@@ -31,6 +35,7 @@ export const DEEP_READ_SCHEMA = {
   type: 'OBJECT',
   properties: {
     format: E(FORMATS),
+    goal: E(PURPOSE_GOALS),
     opening: E(OPENINGS),
     hook_move: E(HOOK_MOVE_IDS),
     hook_sec: N,
@@ -43,7 +48,7 @@ export const DEEP_READ_SCHEMA = {
     title_shape: E(TITLE_SHAPES),
     beats: { type: 'ARRAY', items: { type: 'OBJECT', properties: { at_sec: N, move: E(BEAT_MOVES), goal: S }, required: ['at_sec', 'move', 'goal'] } },
   },
-  required: ['format', 'opening', 'hook_move', 'hook_sec', 'has_story', 'story_at_sec', 'proof_at_sec', 'cta_type', 'cta_at_sec', 'close', 'title_shape', 'beats'],
+  required: ['format', 'goal', 'opening', 'hook_move', 'hook_sec', 'has_story', 'story_at_sec', 'proof_at_sec', 'cta_type', 'cta_at_sec', 'close', 'title_shape', 'beats'],
 }
 
 export const DEEP_READ_SYSTEM = [
@@ -51,6 +56,7 @@ export const DEEP_READ_SYSTEM = [
   'Never repeat its content, names, numbers or claims. Describe moves and timing only.',
   'format: judge from the transcript and title. "talking_head" = one person speaking to the camera in their own words.',
   'A TV or film clip, an interview, a voiceover over footage, a skit, or music is NOT talking_head.',
+  'goal: what the video is built to get from the viewer: sell (buy a product), leads (DM, link, sign up), educate (teach how), authority (prove expertise), personal_brand (her story and who she is), conversations (comments, debate), entertain, followers (follow for more). Pick the main one.',
   'opening: how the first sentence works. hook_move: the hook move it uses. hook_sec: when the hook resolves.',
   'has_story / story_at_sec: does a story (something that happened) start, and when; -1 when none.',
   'proof_at_sec: when the first proof (a result, a demo, a number) lands; -1 when none.',
@@ -74,6 +80,7 @@ export function deepReadPrompt(title: string | null, durationSec: number | null,
 
 export interface DeepRead {
   format: string
+  goal: string | null
   opening: string | null
   hook_move: string | null
   hook_sec: number | null
@@ -120,6 +127,7 @@ export function normalizeDeepRead(raw: unknown, durationSec: number | null): Dee
   const storyAt = at(r.story_at_sec, dur)
   return {
     format,
+    goal: pick(r.goal, PURPOSE_GOALS),
     opening: pick(r.opening, OPENINGS),
     hook_move: pick(r.hook_move, HOOK_MOVE_IDS),
     hook_sec: at(r.hook_sec, dur),
@@ -148,8 +156,12 @@ export interface PlaybookInput extends DeepRead { duration_sec: number | null; w
 
 export interface Share { id: string; share: number }
 export interface Playbook {
-  version: 1
+  version: 2
+  /** The goal this playbook is for, or null for the whole niche (all goals). */
+  goal: string | null
   videos: number
+  /** Goal mix of the videos (only meaningful when goal is null). */
+  goals: Share[]
   hook: { median_sec: number | null; moves: Share[] }
   opening: Share[]
   story: { share: number; median_at_sec: number | null; median_at_pct: number | null }
@@ -191,8 +203,8 @@ export function beatOrder(beats: ReadonlyArray<{ move: string }>): string {
 
 /** What the best videos of one niche do. Only talking-head reads count; null
  *  under MIN_PLAYBOOK_VIDEOS, because a pattern of six is an anecdote. */
-export function buildPlaybook(reads: readonly PlaybookInput[]): Playbook | null {
-  const rs = reads.filter((r) => r.format === 'talking_head')
+export function buildPlaybook(reads: readonly PlaybookInput[], goal: string | null = null): Playbook | null {
+  const rs = reads.filter((r) => r.format === 'talking_head' && (goal === null || r.goal === goal))
   const n = rs.length
   if (n < MIN_PLAYBOOK_VIDEOS) return null
   const withStory = rs.filter((r) => r.has_story)
@@ -201,8 +213,10 @@ export function buildPlaybook(reads: readonly PlaybookInput[]): Playbook | null 
   const orders = new Map<string, number>()
   for (const r of rs) { const o = beatOrder(r.beats); if (o) orders.set(o, (orders.get(o) ?? 0) + 1) }
   return {
-    version: 1,
+    version: 2,
+    goal,
     videos: n,
+    goals: shares(rs.map((r) => r.goal), n, 8),
     hook: { median_sec: median(rs.map((r) => r.hook_sec ?? Number.NaN)), moves: shares(rs.map((r) => r.hook_move), n) },
     opening: shares(rs.map((r) => r.opening), n),
     story: {
