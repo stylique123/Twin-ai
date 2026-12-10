@@ -56,6 +56,7 @@ const REPO = join(fileURLToPath(import.meta.url), '..', '..', '..')
 const EVENTS = {
   ai_usage_ledger_write_failed: { kind: 'incident', why: 'A script request\'s model usage could not be written to ai_usage_ledger (fail-open: the script still ships). Per occurrence, because unrecorded spend makes the cost report lie.' },
   apify_record_failed: { kind: 'incident', why: 'A creator Apify read could not be written to apify_spend_ledger (v6.4: record-only, the read still runs). Per occurrence, because unrecorded spend makes the cost report lie.' },
+  scan_failed: { kind: 'incident', why: 'A creator account scan (scrape_dna) failed, with its class (e.g. a Gemini quota 429). Per occurrence: on 26 Oct four real scans died on quota and nothing said so. The job result keeps ok:false and failure_class; account_rescan_due retries quota failures after 24 h.' },
   apify_spend_anomaly: { kind: 'incident', why: 'Today\'s Apify spend passed 3x the trailing 7-day daily average (plan v6.4 §30 alert). The ledger rows themselves are the durable record; this is the ops alert.' },
   // ── COUNTERS WITH A HOME ────────────────────────────────────────────────
   substance_route_shadow: {
@@ -323,6 +324,14 @@ const EVENTS = {
     kind: 'counter_ephemeral',
     why: 'One product researched. Durable in `product_research` (items, sources, researched_at) '
       + 'and `learning_spend` (one row per search).',
+  },
+  corpus_score_views: {
+    kind: 'counter_ephemeral',
+    why: 'Learning loops L1: how many corpus_reads rows corpus_score_views() re-scored. The score is durable on corpus_reads (views, account_median_views, account_videos, views_vs_normal), so every count is a query.',
+  },
+  account_rescan: {
+    kind: 'counter_ephemeral',
+    why: 'Learning loops L3: re-scans queued this cycle (monthly / quota_retry counts only). Durable as the scrape_dna jobs rows themselves (payload.reason, keep_profile), so every count is a query.',
   },
   moments: {
     kind: 'counter_ephemeral',

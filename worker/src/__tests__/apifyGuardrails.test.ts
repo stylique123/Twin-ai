@@ -164,10 +164,12 @@ describe('creator read cache: 30 days, dedupe by video id', () => {
   })
 })
 
-describe('one read per niche per 30 days', () => {
-  it('v1 TTL is 30 days', async () => {
+// Owner brief 2026-12-10 (learning loops L5) replaced the 23 Oct 30-day rule:
+// weekly, but only for ACTIVE niches (0312 niche_reddit_due), ~13 reads a week.
+describe('one read per active niche per week', () => {
+  it('v1 TTL is 7 days', async () => {
     const { REDDIT_TTL_DAYS } = await import('../nicheBrain/nicheReddit.js')
-    expect(REDDIT_TTL_DAYS).toBe(30)
+    expect(REDDIT_TTL_DAYS).toBe(7)
   })
 })
 
