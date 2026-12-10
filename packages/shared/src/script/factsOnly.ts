@@ -1074,13 +1074,16 @@ export function chooseStory(rows: ReadonlyArray<{ id?: unknown; text?: unknown; 
   // HER STRONGEST STORY FIRST (owner, 11 Dec): among the stories that fit, the one with a feeling, a turn and a result
   // leads, not the one that only shares the most request words (storyStrength.ts).
   const textOf = new Map(rows.map((r) => [String(r?.id ?? ''), String(r?.text ?? '')]))
+  // Strength ranks moments only: her list, rule or opinion that fits is never out-ranked by drama (a list request keeps its list).
+  const moment = new Set(rows.filter((r) => !/framework|opinion|rule|list|belief/i.test(String(r?.kind ?? ''))).map((r) => String(r?.id ?? '')))
+  const strength = (a: string, b: string) => (moment.has(a) && moment.has(b) ? strongerStory(textOf.get(a), textOf.get(b)) : 0)
   const near = scored.filter((x) => x.fit >= best - 1)
   // A request that names something ("Calm Cream launch") is led by a story that names it, when one fits about as well.
   const names = namesInRequest(note)
   const named = near.filter((x) => namesWhatRequestNames(textOf.get(x.id), names))
   const pool = named.length ? named : near
   const close = (x: { fit: number }) => (competesOnFit(x.fit, best) ? 0 : 1)
-  pool.sort((a, b) => ((recent.get(a.id) ?? 0) > 0 ? 1 : 0) - ((recent.get(b.id) ?? 0) > 0 ? 1 : 0) || close(a) - close(b) || strongerStory(textOf.get(a.id), textOf.get(b.id)) || b.fit - a.fit || (recent.get(a.id) ?? 0) - (recent.get(b.id) ?? 0) || a.id.localeCompare(b.id))
+  pool.sort((a, b) => ((recent.get(a.id) ?? 0) > 0 ? 1 : 0) - ((recent.get(b.id) ?? 0) > 0 ? 1 : 0) || close(a) - close(b) || strength(a.id, b.id) || b.fit - a.fit || (recent.get(a.id) ?? 0) - (recent.get(b.id) ?? 0) || a.id.localeCompare(b.id))
   return pool[0]!
 }
 
