@@ -159,6 +159,8 @@ const SOURCES = [
   ['packages/shared/src/script/shownJob.ts', 'supabase/functions/_shared/shownJob.ts'],
   // Show-it beat + close_up shots (trial, 2026-10-08): one decision, both sides.
   ['packages/shared/src/script/showItBeat.ts', 'supabase/functions/_shared/showItBeat.ts'],
+  // How she shows the product, scene by scene (owner 10 Dec): one table for every caller.
+  ['packages/shared/src/script/productShots.ts', 'supabase/functions/_shared/productShots.ts'],
   ['packages/shared/src/script/softwareClose.ts', 'supabase/functions/_shared/softwareClose.ts'],
   // One item format + slot map (plan 0.1/0.2): edge and worker read facts the same way.
   ['packages/shared/src/script/itemFormat.ts', 'supabase/functions/_shared/itemFormat.ts'],
@@ -195,8 +197,6 @@ const SOURCES = [
   // The canary switch (Fast Path v1 Track B): one server-side account allowlist + one kill switch.
   ['packages/shared/src/script/canary.ts', 'supabase/functions/_shared/canary.ts'],
   // S1 shadow runner (pure part) and the rollback monitor's rules (docs/release/shadow-and-flags.md §3, §6).
-  ['packages/shared/src/script/shadowRunner.ts', 'supabase/functions/_shared/shadowRunner.ts'],
-  ['packages/shared/src/script/releaseMonitor.ts', 'supabase/functions/_shared/releaseMonitor.ts'],
   ['packages/shared/src/script/noStoryEvents.ts', 'supabase/functions/_shared/noStoryEvents.ts'],
   // Story first: her named story told verbatim, once (owner, panel-current-5; trial).
   ['packages/shared/src/script/storyFirst.ts', 'supabase/functions/_shared/storyFirst.ts'],
@@ -343,6 +343,8 @@ const SOURCES = [
   ['packages/shared/src/script/readinessUnderFactsOnly.ts', 'supabase/functions/_shared/readinessUnderFactsOnly.ts'],
   ['packages/shared/src/script/finalWriter.ts', 'supabase/functions/_shared/finalWriter.ts'],
   ['packages/shared/src/script/finalWriter.ts', 'worker/src/generated/finalWriter.ts'],
+  // Create flow v1 (spec Contract): goal map, product role, ending, request checks.
+  ['packages/shared/src/script/createFlowV1.ts', 'supabase/functions/_shared/createFlowV1.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */

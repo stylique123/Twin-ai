@@ -242,7 +242,7 @@ describe('requestFingerprint', () => {
 describe('the edge follows the same order', () => {
   const at = (s: string) => { const i = EDGE.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i }
   it('key replay, then same-request replay, then the spend', () => {
-    const key = at(".eq('idempotency_key', idempotency_key)\n      .maybeSingle()\n    if (prior) return json(prior)")
+    const key = at(".eq('idempotency_key', idempotency_key)\n      .maybeSingle()\n    // v1: the same generation, marked as a replay, and nothing charged this time.\n    if (prior) return json({ ...prior, flow_step: 'write', replayed: true, charged: 0 })")
     const same = at("event: 'same_request_replay'")
     const spend = at("p_reason: 'blueprint',")
     expect(key).toBeLessThan(same)

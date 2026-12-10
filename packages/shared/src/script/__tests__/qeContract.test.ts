@@ -86,7 +86,7 @@ describe('QE v2 contract: the backend matches qe-response-shapes.json', () => {
     const at = EDGE.indexOf("return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier")
     expect(at).toBeGreaterThan(0)
     const line = EDGE.slice(at, EDGE.indexOf('\n', at))
-    for (const k of Object.keys(want)) expect(line, k).toContain(k === 'questions' ? 'questions: d.questions.map((q) => ({ field: q.key, kind: q.kind, question: q.question' : `${k}:`)
+    for (const k of Object.keys(want)) expect(line, k).toContain(k === 'questions' ? 'questions: d.questions.map((q) => ({ field: q.key, key: q.key, ingredient: ingredientOf({ key: q.key, kind: q.kind }), can_skip: true, kind: q.kind, question: q.question' : `${k}:`)
     expect(EDGE).toContain('Number((body as { fo_asked?: unknown }).fo_asked)')
   })
 
