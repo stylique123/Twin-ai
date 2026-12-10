@@ -12,7 +12,6 @@ import { BRAND_CHOICE_PREFIX, selectProduct } from '../productSelection'
 
 const REPO = join(import.meta.dirname, '..', '..', '..', '..')
 const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-const WEB = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
 const CREATE = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Create.tsx'), 'utf8')
 
 describe('a video about the whole brand', () => {

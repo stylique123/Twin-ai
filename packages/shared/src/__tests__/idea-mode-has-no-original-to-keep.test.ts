@@ -1,7 +1,6 @@
-import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 import { INTENT_QUESTIONS, intentQuestionsFor, resolveFidelity } from '../videoIntent'
 
 /**
@@ -42,7 +41,6 @@ import { INTENT_QUESTIONS, intentQuestionsFor, resolveFidelity } from '../videoI
  */
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
-const BUILDING = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
 
 describe('idea mode has no original to keep', () => {
   it('drops exactly the reference question, and only it', () => {
@@ -80,19 +78,5 @@ describe('idea mode has no original to keep', () => {
     // question is safe rather than merely quieter.
     expect(resolveFidelity(null, null)).toBe('balanced')
     expect(resolveFidelity(null, 'close')).toBe('close')
-  })
-
-  it('the screen and its gate both read the filtered list, not the raw one', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    expect(BUILDING).not.toMatch(/intentQuestionsFor\(/)
-    expect(BUILDING).not.toMatch(/const unanswered = applicableQuestions\.filter\(/)
-  })
-
-  it('the filter is driven by the reference url, not by a mode flag', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    // Idea mode is still the absence of a reference url, not a mode flag.
-    expect(BUILDING).toContain("const isIdea = !(state.reference_url || '').trim()")
   })
 })

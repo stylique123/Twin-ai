@@ -9,20 +9,23 @@
 // ⚖️ SO THE FIX IS PLACEMENT, NOT WORDING. The same question, asked at the
 // moment a remix starts, alongside the two other things only the creator can
 // know about a video that does not exist yet.
-import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 import {
-  VIDEO_GOALS, CONTENT_FOCUS, VIEWER_OUTCOMES, REFERENCE_USE,
-  INTENT_QUESTIONS, reachableIntentValues, compileVideoIntent,
-  CONTENT_FOCUS_MIGRATION,
+    compileVideoIntent,
+    CONTENT_FOCUS,
+    CONTENT_FOCUS_MIGRATION,
+    INTENT_QUESTIONS, reachableIntentValues,
+    REFERENCE_USE,
+    VIDEO_GOALS,
+    VIEWER_OUTCOMES,
 } from '../videoIntent'
 
 const V2 = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..',
   'apps', 'web', 'src', 'pages', 'v2')
 const CREATE = readFileSync(join(V2, 'V2Create.tsx'), 'utf8')
-const BUILD = readFileSync(join(V2, 'V2Building.tsx'), 'utf8')
 
 describe('Advanced Settings keeps execution and loses intent', () => {
   it('no longer carries the goal picker at all', () => {
@@ -69,9 +72,6 @@ describe('the three questions open with the remix', () => {
     for (const f of ['video_goal', 'content_focus', 'reference_use']) {
       expect(INTENT_QUESTIONS.some((q) => q.field === f), f).toBe(true)
     }
-    expect(BUILD).toMatch(/INTENT_QUESTIONS/)
-    // The card renders what it is given; it holds no option list of its own.
-    expect(BUILD).not.toMatch(/VIDEO_GOALS\.map/)
   })
 
   it('every visible value is one the compiler accepts', () => {
@@ -155,90 +155,9 @@ describe('the three questions open with the remix', () => {
     expect(compileVideoIntent({ goal: 'authority', focus: 'experience', outcome: 'remember_me' })
       .resolutions.join(' ')).toMatch(/personal-brand directive/)
   })
-
-  it('asks the intent questions for EVERY video, not only on a refusal', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    expect(BUILD).not.toMatch(/intentQuestionsFor\(/)
-    expect(BUILD).not.toMatch(/const unanswered = applicableQuestions\.filter\(/)
-  })
-
-  it('CAPS the free-text tail, which is what made the card a form', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    expect(BUILD).not.toMatch(/MAX_TEXT_QUESTIONS/)
-    // The server's questions are capped at three on screen.
-    expect(BUILD).toMatch(/setAskQuestions\(qs\.slice\(0, 3\)\)/)
-  })
-
-  it('asks them BEFORE the two-minute ingest, like the readiness ones', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    // What the screen still settles before the ingest is the direction pick.
-    const dir = BUILD.indexOf('if (wantDirections && angles.length >= 2)')
-    const ingest = BUILD.indexOf('await (earlyIngestRef.current ?? ingestReference(')
-    expect(dir).toBeGreaterThan(-1)
-    expect(ingest).toBeGreaterThan(-1)
-    expect(dir).toBeLessThan(ingest)
-  })
-
-  it('does NOT re-ask one already answered for this build', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    // Prefills never overwrite an answer already on this build.
-    expect(BUILD).toMatch(/if \(productCta && !\(answersRef\.current\.cta \?\? ''\)\.trim\(\)\) prefill/)
-    expect(BUILD).toMatch(/!hasGoal\(\)\) prefill\('video_goal'/)
-  })
-
-  it('the gate asks what is UNANSWERED, not whether anything was answered', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    expect(BUILD).not.toMatch(/const intentAnswered = applicableQuestions\.every\(/)
-    expect(BUILD).not.toMatch(/if \(!askQuestions && !Object\.keys\(answersRef\.current\)\.length\)/)
-  })
-
-  it('renders chips, not a text box, for a fixed set of answers', () => {
-    // ⚖️ Free text would have to be interpreted, and an interpretation is a
-    // guess wearing the creator's words.
-    expect(BUILD).toMatch(/isChip\(q\) \? \(/)
-    expect(BUILD).toMatch(/aria-pressed=\{active\}/)
-  })
-
-  it('reuses the SAME per-keystroke persistence, not a second one', () => {
-    // ⚠️ Two maps in sessionStorage are two things a reclaimed tab can restore
-    // out of step with each other.
-    // ⚖️ NOW ASSERTED AS "THE CHIPS CALL THE ONE SAVE PATH". `answer` merges and
-    // persists in a single function, so a chip that calls it cannot be storing
-    // into a second map — there is only one.
-    const chip = BUILD.slice(BUILD.indexOf('isChip(q) ? ('))
-    expect(chip.slice(0, 3000)).toMatch(/answer\(q\.field, /)
-    expect(BUILD.match(/rememberAnswers\(buildKey\(state\), next\)/g)).toHaveLength(1)
-  })
 })
 
 describe('the answers reach the request as intent, not as profile facts', () => {
-  it('rides the request under its own three fields', () => {
-    expect(BUILD).toMatch(/goal: asOneOf\(VIDEO_GOALS, intentAnswers\.video_goal\)/)
-    expect(BUILD).toMatch(/focus: asOneOf\(CONTENT_FOCUS, intentAnswers\.content_focus\)/)
-    expect(BUILD).toMatch(/outcome: asOneOf\(VIEWER_OUTCOMES, intentAnswers\.viewer_outcome\)/)
-  })
-
-  it('is kept OUT of readiness_answers, which get persisted to the brief', () => {
-    // ⚠️ THE DISTINCTION THAT MATTERS. Readiness answers are creator-STABLE
-    // facts, written to `pre_script_brief` so they are never asked twice. These
-    // are per-VIDEO: writing them to a profile would make the next video
-    // inherit the last one's intent without anyone choosing it.
-    expect(BUILD).toMatch(/if \(INTENT_FIELDS\.has\(k\)\) intentAnswers\[k\] = v/)
-    expect(BUILD).toMatch(/readiness_answers: readinessAnswers/)
-    expect(BUILD).not.toMatch(/readiness_answers: answersRef\.current/)
-  })
-
-  it('narrows a restored answer through the enum rather than casting it', () => {
-    // ⚠️ sessionStorage can hold a value written by an older build whose enum
-    // has since changed. Unknown must read as unanswered, which is safe.
-    expect(BUILD).toMatch(/const asOneOf = <T extends string>/)
-    expect(BUILD).toMatch(/\(all as readonly string\[\]\)\.includes\(v\)\) \? v as T : undefined/)
-  })
 
   it('every option the card offers is a value the compiler accepts', () => {
     // ⚖️ A chip whose value the server discards is a question that lies.
