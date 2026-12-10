@@ -63,7 +63,7 @@ import WaitReading from './WaitReading'
 import WaitMaking from './WaitMaking'
 import { buildRecordingScript } from '../../lib/api'
 import { saveRecordingScript } from '../../lib/api'
-import { readPickAngle, readTwoStepSignal, rememberTwoStep, twoStepKnown, angleRequestFields, rememberDirection, directionChosen, isYesNo, questionCountLead, SKIP_BUTTON_LABEL } from '../../lib/createFlow'
+import { readPickAngle, readTwoStepSignal, rememberTwoStep, readFlowStepReply, angleRequestFields, rememberDirection, directionChosen, isYesNo, questionCountLead, SKIP_BUTTON_LABEL } from '../../lib/createFlow'
 import { readNeedsStory, readFinalWriter, rememberFinalWriter, rememberAskedSoFar, recallAskedSoFar, echoFields, progressAt, QE_DEFAULT_SKIP_LABEL, QE_RENDER_FALLBACK_MS } from '../../lib/qeV2'
 
 const STEPS = [
@@ -587,9 +587,13 @@ export default function V2Building() {
   // send the directions after the answers.
   const [directionOpen, setDirectionOpen] = useState(false)
   const [directionLead, setDirectionLead] = useState('')
-  const twoStepRef = useRef(twoStepKnown(profile?.id))
-  // The server asked for a pick and offered none: the next request writes without one.
+  // ⚖️ ON FOR EVERY ACCOUNT (owner, 10 Dec): Questions → Pick a direction → Write,
+  // through the server's own free steps (`flow_step`, lib/createFlow.ts).
+  const twoStepRef = useRef(true)
+  // The server offered no direction to pick: the next request writes without one.
   const angleDeclinedRef = useRef(false)
+  // The question step is over (nothing left to ask, or she skipped): ask for the directions next.
+  const questionsDoneRef = useRef(false)
   // She said she has no concrete detail for the objective's question.
   const [noDetail, setNoDetail] = useState(false)
   // compare-3: facts-only question step offers "Skip and write now".
@@ -1393,7 +1397,7 @@ export default function V2Building() {
           // The angle she picked on "Pick a direction", with what she was
           // offered (her pick over the first becomes a lesson). In the two-step
           // order the first request goes without one and says so.
-          ...angleRequestFields({ twoStep: twoStepRef.current, angles: ideaAngles, picked: pickedAngle, declined: angleDeclinedRef.current }),
+          ...angleRequestFields({ twoStep: twoStepRef.current, angles: ideaAngles, picked: pickedAngle, declined: angleDeclinedRef.current, questionsDone: questionsDoneRef.current || skipQuestionsRef.current }),
           ...(Object.keys(readinessAnswers).length ? { readiness_answers: readinessAnswers } : {}),
           ...(skipQuestionsRef.current ? { skip_questions: true } : {}),
           ...echoFields(askedSoFarRef.current),
@@ -1411,6 +1415,30 @@ export default function V2Building() {
           // sending '' would be a claim that they chose nothing.
           ...(chosenProductId ? { selected_product_id: chosenProductId } : ideaBrandPick ? { selected_product_id: ideaBrandPick } : {}),
         })
+        // ── THE TWO FREE STEPS (questions, then directions). Nothing written, nothing charged. ──
+        const flowStep = readFlowStepReply(gen)
+        if (flowStep) {
+          if (ticker) clearInterval(ticker)
+          if (!alive) return
+          if (flowStep.kind === 'questions') {
+            // The question screen, through the same NEEDS_STORY handling below.
+            throw Object.assign(new Error(String(flowStep.body.error ?? '')), { code: NEEDS_STORY_CODE, body: flowStep.body })
+          }
+          questionsDoneRef.current = true
+          if (flowStep.kind === 'directions' && flowStep.angles.length > 0) {
+            setIdeaAngles(flowStep.angles)
+            setPickedAngle(null)
+            setDirectionLead('')
+            setDirectionOpen(true)
+            setActive(0)
+            return
+          }
+          // Nothing left to ask: ask for the directions. No directions: write without one.
+          if (flowStep.kind === 'directions') angleDeclinedRef.current = true
+          started.current = false
+          setRetryNonce((n) => n + 1)
+          return
+        }
         // ── KEEP WHAT THEY TYPED, NOT JUST SPEND IT ───────────────────────
         //
         // ⚠️⚠️ EVERY SENTENCE IN THESE BOXES USED TO REACH ONE SCRIPT AND THEN
@@ -2174,6 +2202,7 @@ export default function V2Building() {
   // build carries on from where it stopped (no screen is shown twice).
   const writeDirection = (kind: string | null): void => {
     if (kind) setPickedAngle(kind)
+    else angleDeclinedRef.current = true
     rememberDirection(buildKey(state))
     // ⚖️ ONE SCREEN BETWEEN HER AND THE SCRIPT: the plan pause is not added after it.
     markPlanShown(buildKey(state))
