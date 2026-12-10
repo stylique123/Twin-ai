@@ -324,6 +324,7 @@ export const FINAL_MAX_QUESTIONS = 3
 /** At or over this many planned words, with no gap, the material is enough: the script is written with no question. */
 export const FINAL_ENOUGH_WORDS = 70
 /** The order story pieces are asked in (owner, 3 Dec): when, who, number, result, lesson, feeling, what happened next. */
+// The payoff first (quality thread, 10 Dec): result and lesson make the ending; when/who made flat lines (70% of run-5 asks).
 export const FINAL_PIECE_ORDER = ['when', 'who', 'number', 'result', 'lesson', 'feeling', 'next'] as const
 export type FinalPiece = typeof FINAL_PIECE_ORDER[number]
 const FINAL_PIECE_ASK: Record<FinalPiece, string> = {
@@ -772,7 +773,7 @@ export function finalMayAsk(st: { skip?: boolean; askedHere?: number } = {}): bo
  * is her planned beats, word for word, through the same check and finish.
  */
 export function scriptFromPlan(plan: BeatPlan): Array<{ section: string; line: string; source_ids: string[]; layer_tag: string }> {
-  return plan.beats.map((b, i) => ({ section: i === 0 ? 'Hook' : b.role === 'cta' ? 'CTA' : b.role === 'lead' || b.role === 'answer' || b.role === 'support' ? 'Story' : 'Payoff', line: b.text, source_ids: [b.source], layer_tag: b.role === 'opinion' ? 'opinion' : 'fact' }))
+  return plan.beats.filter((b) => !b.optional).map((b, i) => ({ section: i === 0 ? 'Hook' : b.role === 'cta' ? 'CTA' : b.role === 'lead' || b.role === 'answer' || b.role === 'support' ? 'Story' : 'Payoff', line: b.text, source_ids: [b.source], layer_tag: b.role === 'opinion' ? 'opinion' : 'fact' }))
 }
 /** The story piece she was asked most recently (by time when the rows carry one, else the last row). */
 export function lastPieceAsked(history: ReadonlyArray<{ slot_id?: unknown; wording?: unknown; created_at?: unknown }>): FinalPiece | null {
@@ -996,8 +997,8 @@ export function answerSentence(text: string, key: unknown = ''): string {
 
 // ── 5. THE BEAT PLAN ───────────────────────────────────────────────────────
 export type PlanRole = 'lead' | 'answer' | 'support' | 'fact' | 'opinion' | 'product' | 'cta'
-export interface PlanBeat { n: number; role: PlanRole; source: string; ref: string; origin: string; text: string; /** The story this beat belongs to (lead or support), if any. */ story?: string | null; /** Always in the script (lead story and her answers); the rest fill the length. */ must: boolean; /** A list-shaped plan (the reference is a list): this beat's place in the list, from 1. */ item?: number; /** Added by the fill step (her own line that fits the request, to reach the length floor). */ filled?: boolean }
-export interface BeatPlan { /** What the cutting rules left out, counted at the plan (nothing cuts after it). */ cuts?: { repeat: number; off_topic: number; wrong_product: number; rejected_answer: number; fragment?: number }; beats: PlanBeat[]; words: number; budget: { words: number; min: number; max: number }; lead: string | null; support: string | null; /** The product this script is about (its facts, its offer). */ product?: string | null; /** The request asks a question her material does not answer: the script says nothing about it. */ unanswered?: string | null; /** Owner, 8 Dec: the shape the reference read gave the plan (a list reference: a list-shaped plan). */ shape?: 'list' | 'story' | null; /** The promise the reference's hook makes (from the reference read), for the writer. */ hookPromise?: string | null; /** Owner, 10 Dec: "copy the pacing of X": the reference's own moves, in order (its shape, never its facts). */ pacing?: string[] | null; /** Owner, 10 Dec: the moment the request asks for ("almost quit", "launch") that nothing of hers tells. */ momentMissing?: string | null }
+export interface PlanBeat { n: number; role: PlanRole; source: string; ref: string; origin: string; text: string; /** The story this beat belongs to (lead or support), if any. */ story?: string | null; /** Always in the script (lead story and her answers); the rest fill the length. */ must: boolean; /** A list-shaped plan (the reference is a list): this beat's place in the list, from 1. */ item?: number; /** Added by the fill step (her own line that fits the request, to reach the length floor). */ filled?: boolean; /** Quality thread, 10 Dec: her line offered to the writer as a choice (same product scope); said only if it serves the thread, never restored, never counted in the plan's length. */ optional?: boolean }
+export interface BeatPlan { /** What the cutting rules left out, counted at the plan (nothing cuts after it). */ cuts?: { repeat: number; off_topic: number; wrong_product: number; rejected_answer: number; fragment?: number }; beats: PlanBeat[]; words: number; budget: { words: number; min: number; max: number }; lead: string | null; support: string | null; /** The product this script is about (its facts, its offer). */ product?: string | null; /** The request asks a question her material does not answer: the script says nothing about it. */ unanswered?: string | null; /** Owner, 8 Dec: the shape the reference read gave the plan (a list reference: a list-shaped plan). */ shape?: 'list' | 'story' | null; /** The promise the reference's hook makes (from the reference read), for the writer. */ hookPromise?: string | null; /** Owner, 10 Dec: "copy the pacing of X": the reference's own moves, in order (its shape, never its facts). */ pacing?: string[] | null; /** Owner, 10 Dec: the moment the request asks for ("almost quit", "launch") that nothing of hers tells. */ momentMissing?: string | null; /** The request's goal (sell, leads, educate, personal_brand, conversations…): its structure and ending. */ goal?: string | null; /** Quality thread, 10 Dec: the writer chose the order (hook first, the story in its own order): the finish keeps it. */ writerOrder?: boolean }
 const SENT = /(?<=[.!?])\s+/
 const wc = (t: string) => String(t ?? '').replace(/\bhttps?:\/\/\S+/g, ' ').split(/\s+/).filter(Boolean).length
 /** Her sentences as beats: a fragment under four words joins the sentence before it. */
@@ -1315,7 +1316,64 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
   const names = prods.map((p) => p.name)
   const momentAsk = requestMoment(note)
   const momentMissing = momentAsk && !items.some((it) => usable(it) && (it.origin === 'her_story' || it.origin === 'her_answer') && (momentAsk.test(it.text) || (it.origin === 'her_answer' && it.id.includes(`:moment:${momentAsk.key}`)))) ? momentAsk.what : null
-  return { ...(opts.reference ? { shape: listItems >= 2 ? 'list' as const : shape === 'list' ? null : shape, hookPromise: opts.reference.hookPromise, pacing: /\b(?:pacing|pace|rhythm|structure|format|same way|like this|copy)\b/i.test(note) && opts.reference.beats.length >= 2 ? opts.reference.beats.slice(0, 8) : null } : {}), ...(momentMissing ? { momentMissing } : {}), cuts, beats: ordered, words: ordered.reduce((n, b) => n + wc(b.text), 0), budget: opts.budget, lead: lead?.id ?? null, support: sup?.id ?? null, product: targetId, unanswered: items.some((it) => usable(it) && it.origin === 'her_answer' && (storyOf(it.id) === thisRequest || it.id.includes(`mn:fo:${thisRequest}`))) ? null : requestUnanswered(note, items, names) ?? requestFormatGap(note, items)?.noun ?? null }
+  return { ...(opts.reference ? { shape: listItems >= 2 ? 'list' as const : shape === 'list' ? null : shape, hookPromise: opts.reference.hookPromise, pacing: /\b(?:pacing|pace|rhythm|structure|format|same way|like this|copy)\b/i.test(note) && opts.reference.beats.length >= 2 ? opts.reference.beats.slice(0, 8) : null } : {}), ...(momentMissing ? { momentMissing } : {}), cuts, goal: opts.goal ?? null, beats: ordered, words: ordered.reduce((n, b) => n + wc(b.text), 0), budget: opts.budget, lead: lead?.id ?? null, support: sup?.id ?? null, product: targetId, unanswered: items.some((it) => usable(it) && it.origin === 'her_answer' && (storyOf(it.id) === thisRequest || it.id.includes(`mn:fo:${thisRequest}`))) ? null : requestUnanswered(note, items, names) ?? requestFormatGap(note, items)?.noun ?? null }
+}
+
+/**
+ * THE WRITER CHOOSES THE THREAD (quality thread, 10 Dec). The plan's beats stay what is always said; her other usable lines for
+ * this product scope are added as OPTIONAL beats, so the writer can build the one best thread (offline: 4.0 with the fixed plan
+ * order, 7.6 when the writer chose from her material). Optional beats are checked like any planned line, never restored, never
+ * counted in the plan's length (the ask-or-write decision is unchanged), and never another story's answers.
+ */
+export function widenPlan(plan: BeatPlan, items: readonly WriterItem[], opts: { note?: string; products?: ReadonlyArray<{ id: string; name: string }>; recentLines?: readonly string[]; max?: number } = {}): BeatPlan {
+  if (!plan.beats.length) return plan
+  // ONE THREAD (offline real6: "drifts into an unrelated routine", "abandons the story to list setups"): only the lead story and
+  // her answers must be said; her other planned lines become choices the writer takes only when they serve the same point.
+  plan = { ...plan, writerOrder: true, beats: plan.beats.map((b) => (b.role === 'support' || b.role === 'opinion' || b.role === 'fact') && plan.beats.some((x) => x.role === 'lead') ? { ...b, optional: true, must: false } : b) }
+  const prods = opts.products ?? []
+  const allowedIds = allowedProducts(plan.product ?? null, opts.note ?? '', prods)
+  const tagged = tagProducts(items, prods, allowedIds.size > 0)
+  const have = new Set(plan.beats.map((b) => b.source))
+  const said = recentSaid(opts.recentLines ?? [])
+  const sellGoal = plan.goal == null || /\b(?:sell|leads?)\b/i.test(String(plan.goal))
+  const texts = plan.beats.map((b) => normT(b.text))
+  const pool = tagged.filter((it) => {
+    if (have.has(it.id) || it.profile || it.id === 'note' || !it.text.trim() || metaInstruction(it.text)) return false
+    if (!(it.layer === 'fact' || it.opinion)) return false
+    if (it.origin === 'offer' || it.origin === 'urgency') return false
+    if (it.origin === 'product_fact' && (!sellGoal || !plan.product || it.productId !== plan.product)) return false
+    if (!productAllowed(it, allowedIds, prods)) return false
+    // Another story's answer is a detail of THAT event: never offered on its own.
+    if (/(?:^|:)mn:fo:piece:/.test(it.id)) return false
+    if (said(it.text) || texts.some((t) => t === normT(it.text))) return false
+    return true
+  })
+  const ranked = pool.map((it, i) => ({ it, i, o: overlap(it.text, opts.note ?? '') })).sort((a, b) => b.o - a.o || a.i - b.i).slice(0, opts.max ?? 10).map((x) => x.it)
+  if (!ranked.length) return plan
+  const tail = plan.beats.filter((b) => b.role === 'product' || b.role === 'cta')
+  const head = plan.beats.filter((b) => !(b.role === 'product' || b.role === 'cta'))
+  const extra: PlanBeat[] = ranked.map((it) => ({ n: 0, role: it.origin === 'product_fact' ? 'product' : it.opinion ? 'opinion' : it.origin === 'her_story' ? 'support' : 'fact', source: it.id, ref: it.ref, origin: it.origin, text: it.origin === 'product_fact' && plan.product ? sayableProductFact(it.text, prods.find((p) => p.id === plan.product)?.name ?? '', it.field) : cleanHerText(it.text), story: it.origin === 'her_story' ? it.id : null, must: false, optional: true }))
+  const beats = [...head, ...extra, ...tail].map((b, i) => ({ ...b, n: i + 1 }))
+  return { ...plan, beats, words: plan.words }
+}
+
+/** THE HOOK BEAT (quality thread, 10 Dec): the planned line of her lead story with the most pull (a number, a turn word, a feeling, a result). */
+export function hookBeat(plan: BeatPlan): PlanBeat | null {
+  const own = plan.beats.filter((b) => !b.optional && (b.role === 'lead' || b.role === 'answer' || b.role === 'support'))
+  const score = (b: PlanBeat) => (numbersOf(b.text).length ? 3 : 0) + (b.role === 'lead' ? 2 : b.role === 'answer' ? 1 : 0) + (HOOK_PULL.test(b.text) ? 2 : 0) + (feelingsOf(b.text).length ? 1 : 0) + (wc(b.text) >= 6 && wc(b.text) <= 22 ? 1 : 0) - (answerDetail(b.text, [b.source]) ? 4 : 0)
+  return own.map((b, i) => ({ b, i, s: score(b) })).sort((x, y) => y.s - x.s || x.i - y.i)[0]?.b ?? null
+}
+
+/** THE GOAL'S STRUCTURE AND ENDING (createFlowV1 ENDING, quality thread 10 Dec): one writing rule per goal. */
+export function goalEnding(goal: string | null, hasCta: boolean): string {
+  const g = String(goal ?? '').toLowerCase()
+  if (/sell/.test(g)) return '- GOAL SELL: her story first, then what the product is (its planned facts, the price if planned), then the call to action, last. One craft bridge from her story to the product is welcome ("So this is the one that came out of it.").'
+  if (/lead/.test(g)) return `- GOAL LEADS: the problem in her story, her proof, what the product does (planned facts), then ${hasCta ? 'the planned next step, last' : 'end on her point'}. No price push.`
+  if (/educat|teach|authority/.test(g)) return '- GOAL TEACH: her story shows why, then her rule or steps (planned), then ONE craft takeaway line the viewer can act on, e.g. "Save this for your next label check." or "Check yours tonight."'
+  if (/conversation/.test(g)) return '- GOAL CONVERSATION: her story or stance, then end on ONE question to viewers about their own experience, in the request\'s words (a craft line, e.g. "What would you have done?").'
+  if (/follow/.test(g)) return '- GOAL FOLLOWERS: one story of hers, then her point (a planned beat), then end on her point or ONE question to viewers about their own experience. Never promise future videos.'
+  if (/entertain/.test(g)) return '- GOAL ENTERTAIN: the worst or funniest moment first, then what happened beat by beat, then what she does now. No call to action.'
+  return '- GOAL STORY: the moment, what happened in order, the turn, then end on her lesson or what she does now (a planned beat). No call to action.'
 }
 
 /** The plan, as the writer is told it. */
@@ -1323,23 +1381,25 @@ export function renderBeatPlan(plan: BeatPlan): string {
   if (!plan.beats.length) return ''
   const role: Record<PlanRole, string> = { lead: 'lead story', answer: 'her answer', support: 'supporting story', fact: 'her fact', opinion: 'her stated opinion', product: 'product fact', cta: 'call to action, as written' }
   return [
-    'BEAT PLAN. This is the content of the script, built from her own words, in order. You do not choose what is said; you make it sound like her, speaking.',
-    ...plan.beats.map((b) => `${b.n}. [${b.ref}] (${role[b.role]}${b.item ? `, item ${b.item}` : ''}) "${b.text}"`),
+    'BEAT PLAN. This is the content of the script, built from her own words. Every beat above OPTIONAL is said; you choose the order the goal needs and make it sound like her, speaking.',
+    ...plan.beats.filter((b) => !b.optional).map((b) => `${b.n}. [${b.ref}] (${role[b.role]}${b.item ? `, item ${b.item}` : ''}) "${b.text}"`),
+    ...(plan.beats.some((b) => b.optional) ? ['OPTIONAL (also hers): ONE THREAD. Use the ones that serve the SAME point as the beats above (her rule, her steps, her lesson, a detail of the same story) to make the script long enough; leave the rest out, even if true.', ...plan.beats.filter((b) => b.optional).map((b) => `${b.n}. [${b.ref}] (${role[b.role]}, optional) "${b.text}"`)] : []),
     ...(plan.shape === 'list' ? [`FORMAT (from the reference): a list. Beats marked "item k" are the list's items, said in this order, each as its own beat.`] : []),
     ...(plan.hookPromise ? [`THE REFERENCE'S HOOK PROMISE: ${plan.hookPromise}. The first beat keeps that promise with her own line.`] : []),
     ...(plan.pacing?.length ? [`PACING (the request asks to copy the reference's pacing): the reference moves like this, in order: ${plan.pacing.map((x, k) => `${k + 1}) ${x}`).join(' ')}. Follow its order of moves and its sentence length with her planned lines only; never say anything the reference says.`] : []),
     'HOW TO WRITE IT:',
-    '- One script beat per planned beat, in this order. Never join two planned beats into one sentence; move a beat only when the story reads better for it.',
-    '- Each beat says what its planned text says, in her spoken voice: turn a fragment into a full sentence, add connecting words, vary the rhythm. Keep every number, name, time and feeling exactly as planned.',
-    '- Add nothing the planned text does not say: no new event, number, feeling, result, advice or product claim. A feeling or an answer stays in the story it came from.',
-    '- EVERY LINE IS HERS: write no line of your own. No transition line, no closing question to the viewer, no ending line, no advice. A line that voices no planned beat is removed.',
+    '- THE ONE HARD RULE: every fact (event, number, time, name, person, result, feeling, a claim about her, her customers or her product) is one planned beat of hers, said with the same meaning. Keep every number, name, time and feeling exactly as planned. Never add a new event, number, feeling, result, advice or product claim, and never join two events into one.',
+    ((pk) => pk
+      ? `- LINE 1 IS THE HOOK: one full spoken sentence of 6 to 14 words (a subject and a verb, never a fragment like "One week of peeling."): planned beat ${pk.n} ("${pk.text}") cut down to its sharpest words of hers (its number, result or reaction exactly as planned), said first. Then tell the story from its start, in plan order; when you reach beat ${pk.n}, say only what the hook did not. Never open on a setup or background line, a greeting, who she is, "In this video" or "Did you know".`
+      : '- LINE 1 IS THE HOOK: one full spoken sentence of 6 to 14 words (never a fragment): her most concrete planned line, cut to its sharpest words. Never a setup line, a greeting, "In this video" or "Did you know".')(hookBeat(plan)),
+    '- After the hook: every beat above OPTIONAL is said; a story is told in its own order; the rest in the order the goal below needs. Her answers that are only a time, a place or who was there are context: never a line of their own ("It was that winter.") and never joined into another sentence; say them only where her own planned sentence already does. Never join two planned beats into one sentence. Every line is a full spoken sentence (or two short ones); no fragments.',
+    '- CRAFT LINES: you may add short lines of your own that carry NO fact, to make it a video: a bridge ("Here\'s the part you don\'t see."), the turn ("So here\'s what changed after that."), one line to the viewer in the request\'s own words ("If your cheeks sting by lunch, this one\'s for you."), and the ending below. A craft line has no number, name, event, feeling or claim, says nothing about other people, and promises the viewer nothing. Each craft line is 6 to 14 words, speaks to the viewer or frames the story, and never says "I", "my", "we" or "our". At most one craft line for every two planned beats. Its `source_ids` is [] and its `layer_tag` is "style".',
+    '- Make it read as one person talking: plain connecting words between beats. Say each thing once. Remove her spoken filler ("mind you", "in my experience", "honestly", "kind of"); her signature word ("look") at most once.',
+    goalEnding(plan.goal ?? null, plan.beats.some((b) => b.role === 'cta')),
     '- Set `source_ids` to the planned beat\'s ref, and `layer_tag` to "fact" (or "opinion" for her stated opinion).',
-    '- The first beat is the first planned beat, in her words. No greeting, no line about who she is.',
-    '- Keep the planned order exactly: her story from its first sentence, then her point, then the product lines together, then the call to action. Never put a line before the line it follows in the plan, and never end on a fragment.',
-    '- Make it read as one person talking: join beats with plain connecting words that carry no facts ("and", "so", "then", "now"). Say each thing once. A spoken filler of hers ("mind you", "honestly", "kind of") at most once in the whole script.',
-    '- `hook_options`: 3 to 5 different openings, each a different angle (an outcome, a contrast, a moment). Each is ONE short line of 14 words or fewer. One kind only: a planned beat of hers, trimmed to a complete sentence: her sentence, her number or her result, exactly as planned. No question to the viewer, no invitation to listen. Never start one with "I think", "In my experience", "Honestly", "So" or "Look". Never a product spec line.',
-    plan.beats.some((b) => b.role === 'cta') ? '- End on the planned call to action, word for word.' : '- There is no call to action on file: end on the last planned beat. Never invent an offer, a link or a "DM me".',
-    `LENGTH: the plan holds about ${plan.words} spoken words; say all of it and nothing more. Never longer than ${plan.budget.max} words. A short true script is right; never add a line to reach a length.`,
+    '- `hook_options`: 3 to 5 different openings, each a different angle (the moment, the result, the contrast), each ONE line of 12 words or fewer: a planned line of hers cut to its sharpest words (her number and result exactly as planned), or a craft line naming the viewer\'s problem in the request\'s words. Never start one with "I think", "In my experience", "Honestly", "So", "Look" or "Did you know". Never a product spec line.',
+    plan.beats.some((b) => b.role === 'cta') ? '- End on the planned call to action, word for word, after the goal\'s ending.' : '- There is no call to action on file: never invent an offer, a link or a "DM me".',
+    `LENGTH: the plan holds about ${plan.beats.some((b) => b.optional) ? plan.beats.filter((b) => !b.optional && b.role !== 'cta').reduce((n, b) => n + wc(b.text), 0) : plan.words} spoken words; say all of it, plus any optional lines of hers that serve the same point (her rule, her steps, her lesson). Never longer than ${plan.budget.max} words. Craft lines never pad, and never add a line to reach a length: a short true script is right.`,
   ].join('\n')
 }
 
@@ -1389,6 +1449,48 @@ export function factFree(sentence: string, topic: readonly string[] = [], produc
   return tok(s).filter((w) => !COMMON.has(w)).map(stemW).every((w) => w.length < 3 || have.has(w) || CONNECT.has(w) || CRAFT_VOCAB.has(w))
 }
 
+// ── 5c. THE CRAFT LINE (quality thread, 10 Dec: blind live-38 3.1 → offline 7.6) ──
+// A line of the writer's own that carries NO fact: a hook frame, a bridge, the
+// turn, a line to the viewer in the request's own words, the goal's ending. It
+// makes the script a video instead of a list of her sentences. It may say
+// nothing she did not say: no number, no name, no event, no feeling, no claim,
+// nothing about other people, no promise to the viewer, and every content word
+// is the request's, her planned lines', or plain framing vocabulary.
+const CRAFT_SELF = /\b(?:i|i'm|i've|i'd|i'll|me|my|mine|we|we're|we've|we'd|us|our|ours)\b/i
+const CRAFT_OTHERS = /\b(?:most|many|people|everyone|everybody|nobody|someone|anyone|customers?|clients?|founders?|buyers?|experts?|doctors?|they|them|their|he|she|his|her)\b/i
+const CRAFT_PROMISE = /\b(?:will|'ll|can|could|would)\s+(?:\w+\s+)?(?:help|fix|change|save|make|get|stop|cure|clear|heal|grow|double|cut|transform|solve|end|boost)\b|\bguarantee|\bin (?:just )?\d|\bresults?\b/i
+const CRAFT_SAFE_QUANTITY = new Set(['about', 'over', 'more', 'first', 'last', 'once', 'whole'])
+const CRAFT_EXTRA_WORDS = ('new old good bad right wrong hard easy one ones yours mine check checking keep try trying read reading go going come coming next part bit whole kind sort nobody\'s here\'s there\'s that\'s what\'s it\'s you\'re you\'ve you\'ll let\'s don\'t can\'t won\'t isn\'t doesn\'t pick choose which fit fits worth before save saved later tonight comment comments tell follow share watch consider take step steps yourself difference understand place start remember reminder run simple detail matter matters product products label setup point lesson lessons thing things way spot sign signs moment mistake mistakes happen happens piece pause online')
+let craftExtra: Set<string> | null = null
+const CRAFT_EXTRA = { has: (w: string) => (craftExtra ??= new Set(CRAFT_EXTRA_WORDS.split(' ').map((x) => stemW(x)))).has(w) }
+/** Topic words a craft line may use: the request's and her planned lines' content words. */
+export function craftTopic(texts: readonly string[]): Set<string> { return new Set(texts.flatMap((t) => tok(String(t ?? '')).map(stemW))) }
+export function craftLineOk(sentence: string, topic: ReadonlySet<string>): boolean { return craftLineWhy(sentence, topic) === null }
+/** Why a line is not a craft line (null: it is one). */
+export function craftLineWhy(sentence: string, topic: ReadonlySet<string>): string | null {
+  const s = String(sentence ?? '').replace(/\s+/g, ' ').trim()
+  if (!s || instructionLeak(s) || metaInstruction(s)) return 'leak'
+  const n = wc(s)
+  if (n < 3 || n > 18) return 'length'
+  if (/\d/.test(s) || numbersOf(s).length || /[$€£%]|https?:|www\./i.test(s)) return 'number'
+  if (CLAIM_WORD.test(s)) return 'claim'
+  if (PAST_EVENT.test(s) || FIRST_PERSON_HISTORY.test(s)) return 'event'
+  if (feelingsOf(s).length || FEELING_CRAFT.test(s)) return 'feeling'
+  // About her is a fact about her: a craft line never speaks in her first person.
+  // The request's own audience ("customer email", "if you run a shop") is the topic, not a claim about people.
+  if ((s.match(new RegExp(CRAFT_OTHERS.source, 'gi')) ?? []).some((w) => !topic.has(stemW(w.toLowerCase())))) return 'others'
+  if (CRAFT_PROMISE.test(s)) return 'promise'
+  if (CRAFT_SELF.test(s)) return 'self'
+  if ((s.match(QUANTITY) ?? []).some((w) => !CRAFT_SAFE_QUANTITY.has(w.toLowerCase()) && !topic.has(stemW(w.toLowerCase())))) return 'quantity'
+  // A name: a capital inside the sentence that is not "I".
+  if (/(?<=[a-z,;:]\s)(?!I\b|I')[A-Z][a-z]+/.test(s)) return 'name'
+  const off = tok(s).filter((w) => !COMMON.has(w)).map(stemW).filter((w) => !(w.length < 3 || topic.has(w) || CONNECT.has(w) || CRAFT_VOCAB.has(w) || CRAFT_EXTRA.has(w)))
+  return off.length ? `words:${off.join(',')}` : null
+}
+const FEELING_CRAFT = /\b(?:felt|feel|feels|feeling|scared|afraid|proud|nervous|excited|angry|cried|happy|sad|worried|relieved|love[ds]?|hate[ds]?)\b/i
+/** At most one craft line for every two lines of hers. */
+export function craftBudget(planBeats: number): number { return Math.max(2, Math.ceil(planBeats / 2)) }
+
 // ── 6. THE SINGLE CHECK ────────────────────────────────────────────────────
 export type PlanWhy = 'required_line' | 'voiced' | 'her_words' | 'cta_on_file' | 'viewer_question' | 'connecting' | 'replaced_added_number' | 'replaced_added_detail' | 'replaced_moved_feeling' | 'cut_no_plan' | 'cut_profile' | 'cut_other_product' | 'cut_cta_not_on_file' | 'cut_repeat' | 'cut_leak' | 'cut_repeat_recent' | 'cut_off_topic' | 'restored' | 'lengthened'
 export interface PlanLine { beat: number; line: string; source: string | null; origin: string | null; plan: number | null; kept: boolean; why: PlanWhy }
@@ -1407,6 +1509,8 @@ export interface PlanCheckOpts {
   requiredLines?: readonly string[]
   /** Spoken lines of her last scripts (up to 5): a fact, opinion or supporting-story line said there is cut. */
   recentLines?: readonly string[]
+  /** More words a craft line may use (her audience line, her niche): the request's and her planned lines' words always count. */
+  craftTopicTexts?: readonly string[]
 }
 /** A line that only announces what comes next says nothing. */
 const ANNOUNCE = /^(?:here(?:'s| is| are)|this is|that is|that's|let me|now for|so remember)\b/i
@@ -1432,11 +1536,13 @@ const CONNECT = new Set('and but so then when while because since though althoug
  * words not in the beat. `numbers`: numbers not in the beat (words and digits
  * compared as numbers).
  */
+const NUM_WORDS = 'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|half'
 export function addedToBeat(sentence: string, sources: readonly string[]): { words: string[]; quantities: string[]; numbers: string[] } {
   const src = sources.join(' ')
   const have = new Set(tok(src).map(stemW))
   const words = [...new Set(tok(sentence).filter((w) => !COMMON.has(w)).map(stemW).filter((w) => w.length >= 3 && !have.has(w) && !CONNECT.has(w)))]
-  const q = (t: string) => [...new Set((t.match(QUANTITY) ?? []).map((w) => stemW(w.toLowerCase())))]
+  // "over" and "about" are a quantity only before a number ("over 40", "about two weeks"); "over most of that winter" adds nothing.
+  const q = (t: string) => [...new Set((t.match(QUANTITY) ?? []).filter((w) => !/^(?:over|about)$/i.test(w) || new RegExp(`\\b${w}\\s+(?:\\d|a (?:dozen|hundred|thousand)|${NUM_WORDS})`, 'i').test(t)).map((w) => stemW(w.toLowerCase())))]
   const haveQ = new Set(q(src))
   const quantities = q(sentence).filter((w) => !haveQ.has(w))
   const srcNums = new Set(numbersOf(src))
@@ -1555,11 +1661,15 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
   const itemText = new Map(items.map((it) => [it.id, cleanHerText(it.text)]))
   const targetName = (opts.products ?? []).find((p) => p.id === opts.targetProductId)?.name ?? ''
   // Her item, cleaned (a retracted "first hour" is not hers), plus the beat's own line.
-  const srcTexts = (pb: PlanBeat) => [pb.text, itemText.get(pb.source) ?? '', targetName]
+  // Two of the product's planned facts in one line ("It is $38 a mug and holds about 12 oz.") add nothing either: both are on file for it.
+  const srcTexts = (pb: PlanBeat) => [pb.text, itemText.get(pb.source) ?? '', targetName, ...(pb.role === 'product' ? plan.beats.filter((x) => x.n !== pb.n && x.role === 'product').map((x) => x.text) : [])]
   const groupFeel = (pb: PlanBeat) => new Set(plan.beats.filter((x) => (pb.story ? x.story === pb.story : x.n === pb.n)).flatMap((x) => [...feelingsOf(x.text), ...feelingsOf(itemText.get(x.source) ?? '')]))
   const lines: PlanLine[] = []
   type Part = { text: string; plan: number | null; log: number }
   const plannedSentences = new Set(plan.beats.flatMap((pb) => pb.text.split(SENT).map((x) => normT(x)).filter(Boolean)))
+  const craftTopicSet = craftTopic([opts.note ?? '', ...plan.beats.map((pb) => pb.text), ...(opts.craftTopicTexts ?? [])])
+  const craftMax = opts.complete === false ? 1 : craftBudget(plan.beats.filter((pb) => pb.role !== 'cta').length)
+  let craftUsed = 0
   type Out = { b: B; parts: Part[]; srcs: string[]; maxPlan: number }
   const out: Out[] = []
   const emitted = new Set<number>()
@@ -1575,6 +1685,9 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
     }
     const cut = (sentence: string, why: PlanWhy, pb: PlanBeat | null = null) => lines.push({ beat: i, line: sentence, source: pb?.source ?? null, origin: pb?.origin ?? null, plan: pb?.n ?? null, kept: false, why })
     const herWords = (pb: PlanBeat) => { if (!emitted.has(pb.n)) { emitted.add(pb.n); keep(pb.text, 'her_words', pb) } }
+    // A CRAFT LINE (quality thread, 10 Dec): a sentence that would be cut for having no planned beat, for speaking to the viewer, or for
+    // adding words to a beat is kept instead when it carries no fact at all (craftLineOk), within the craft budget.
+    const craft = (sentence: string) => { if (craftUsed >= craftMax || !craftLineOk(sentence, craftTopicSet)) return false; craftUsed++; keep(sentence, 'connecting', null); return true }
     for (const sentence0 of raw.split(SENT).map((x) => x.trim()).filter(Boolean)) {
       // Her plan-stage filler ("mind you") is not hers any more: it is not counted as added, and not said.
       const sentence = /\bmind you\b|\bwhole point\b/i.test(sentence0) ? cleanHerText(sentence0) : sentence0
@@ -1586,7 +1699,9 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
       if (!plannedSentences.has(normT(sentence)) && (otherProductWords(sentence, scope).length || namesUnpicked(sentence))) { cut(sentence, 'cut_other_product'); continue }
       const cta = ctaCheck(sentence, allText)
       const ctaBeat = plan.beats.find((x) => x.role === 'cta') ?? null
-      if (cta === 'not_on_file') { cut(sentence, 'cut_cta_not_on_file'); continue }
+      // Her own planned sentence is hers, whatever it sounds like ("Most beginners buy yarn that is too fine."); a fact-free
+      // takeaway ("Save this reminder for your next label check.") is a craft line, not an offer.
+      if (cta === 'not_on_file' && !plannedSentences.has(normT(sentence))) { if (!/\b(?:link|shop|buy|order|get yours|grab|checkout|sign up|trial|dm|discount|code)\b/i.test(sentence) && craft(sentence)) continue; cut(sentence, 'cut_cta_not_on_file'); continue }
       if (cta === 'on_file') {
         // THE CALL TO ACTION is never left where the writer put it: it is said once, last, exactly as on file.
         if (ctaBeat && overlap(sentence, ctaBeat.text) >= 0.5) { cut(sentence, ctaSaid ? 'cut_repeat' : 'cta_on_file', ctaBeat); ctaSaid = true; continue }
@@ -1594,10 +1709,10 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
         // …unless it points at an offer this script does not have ("Tap the link to get yours" with no product).
         if (!ctaBeat && /\b(?:link|shop|buy|order|get yours|grab|checkout|sign up|trial)\b/i.test(sentence)) { cut(sentence, 'cut_cta_not_on_file'); continue }
         // A generic ask ("Tell me in the comments.") is not hers and is not on file: dropped.
-        if (!statesAFact(sentence) && !numbersOf(sentence).length) { cut(sentence, 'cut_no_plan'); continue }
+        if (!statesAFact(sentence) && !numbersOf(sentence).length) { if (!craft(sentence)) cut(sentence, 'cut_no_plan'); continue }
       }
       // A question to the viewer traces to nothing she said: dropped, unless it is her own planned line, word for word.
-      if (/\?\s*$/.test(sentence) && !plan.beats.some((x) => x.role !== 'cta' && x.text.split(SENT).some((t) => normT(t) === normT(sentence)))) { cut(sentence, 'cut_no_plan'); continue }
+      if (/\?\s*$/.test(sentence) && !plan.beats.some((x) => x.role !== 'cta' && x.text.split(SENT).some((t) => normT(t) === normT(sentence)))) { if (!craft(sentence)) cut(sentence, 'cut_no_plan'); continue }
       // The planned beat this sentence voices: the one it adds least to, then the one it says most of.
       let best: { pb: PlanBeat; add: ReturnType<typeof addedToBeat>; own: number; rank: number } | null = null
       for (const pb of plan.beats) {
@@ -1609,7 +1724,7 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
         if (!best || rank < best.rank) best = { pb, add, own, rank }
       }
       // No planned beat behind it: dropped (no free transition, ending or claim).
-      if (!best) { cut(sentence, 'cut_no_plan'); continue }
+      if (!best) { if (!craft(sentence)) cut(sentence, 'cut_no_plan'); continue }
       const { pb, add } = best
       // A line that voices the offer is the offer: said once, last, exactly as on file (no colon, no added word).
       if (pb.role === 'cta') { cut(sentence, ctaSaid ? 'cut_repeat' : 'cta_on_file', pb); ctaSaid = true; continue }
@@ -1621,21 +1736,26 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
           : add.words.length || strict.words.length
             || (ADVICE.test(sentence) && !ADVICE.test(pb.text))
             || (SECOND_PERSON.test(sentence) && !SECOND_PERSON.test(srcTexts(pb).join(' ')))
-            || (FIRST_PERSON_PRONOUN.test(sentence) && !FIRST_PERSON_PRONOUN.test(srcTexts(pb).slice(0, 2).join(' ')))
+            || (FIRST_PERSON_PRONOUN.test(sentence) && !FIRST_PERSON_PRONOUN.test(srcTexts(pb).join(' ')))
             // A sentence cut in two ("The first time I poured Melt Balm into tins. I poured it too hot…") or a line that is no sentence.
             || (sceneOnly(sentence) && !pb.text.split(SENT).some((t) => normT(t) === normT(sentence)))
             || (!!brokenSentence(sentence) && !brokenSentence(pb.text)) ? 'replaced_added_detail'
             : null
       if (!why) {
         const prior = o.parts.concat(out.flatMap((x) => x.parts)).filter((x) => x.plan === pb.n).map((x) => x.text).join(' ')
-        if (prior && overlap(sentence, prior) >= 0.7) { cut(sentence, 'cut_repeat', pb); continue }
+        // A fact-free craft line ("So this is what came out of it.") shares only plain words with her beat: it is a craft line, not a retelling.
+        if (prior && overlap(sentence, prior) >= 0.7) { if (!numbersOf(sentence).length && craft(sentence)) continue; cut(sentence, 'cut_repeat', pb); continue }
         if (normT(pb.text) === normT(sentence)) emitted.add(pb.n)
         keep(sentence, normT(pb.text) === normT(sentence) ? 'her_words' : 'voiced', pb)
         continue
       }
-      // It added to its beat: her own words for that beat take its place (once).
+      // A fact-free craft line that only shares words with a beat ("Save this for your next label check.") is a craft line, not a retelling.
+      if (why === 'replaced_added_detail' && !numbersOf(sentence).length && craft(sentence)) continue
+      // It added to its beat: her own words for that beat take its place (once). A beat already said is not said again
+      // (an audience line matched to the lead put the whole lead in twice and pushed the hook out; offline real6, request 69).
       cut(sentence, why, pb)
       replaced++
+      if (pb.optional || o.parts.concat(out.flatMap((x) => x.parts)).some((x) => x.plan === pb.n)) continue
       herWords(pb)
     }
     if (o.parts.length) out.push(o)
@@ -1644,7 +1764,9 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
   const lengthened = 0
   const saidFor = (pb: PlanBeat) => out.flatMap((o) => o.parts).filter((p) => p.plan === pb.n).map((p) => p.text).join(' ')
   /** A beat is in the script when her own line is, or the kept lines voicing it really say it. */
-  const covered = (pb: PlanBeat) => emitted.has(pb.n) || saysBeat(saidFor(pb), pb.text) >= COVERS_BEAT || out.some((o) => o.parts.some((p) => saysBeat(p.text, pb.text) >= 0.9))
+  // A story beat the writer told across two lines (the hook, then the rest of it) is said: its story's kept lines together say it.
+  const saidForStory = (pb: PlanBeat) => pb.story ? out.flatMap((o) => o.parts).filter((p) => p.plan != null && plan.beats.some((x) => x.n === p.plan && x.story === pb.story)).map((p) => p.text).join(' ') : ''
+  const covered = (pb: PlanBeat) => emitted.has(pb.n) || saysBeat(saidFor(pb), pb.text) >= COVERS_BEAT || (!!pb.story && wc(pb.text) >= 12 && saysBeat(saidForStory(pb), pb.text) >= COVERS_BEAT) || out.some((o) => o.parts.some((p) => saysBeat(p.text, pb.text) >= 0.9))
   const insert = (pb: PlanBeat, why: 'restored' | 'lengthened') => {
     // The lines that only gestured at this beat give way to her real sentence.
     for (const o of out) {
@@ -1665,7 +1787,9 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
   // A lost MUST beat (her lead story and its answers) is put back. Nothing is added to reach a length (owner, 10 Dec): the
   // "under the word budget, add her unused planned beats" step is gone; `lengthened` stays 0 for the record's shape.
   if (opts.complete !== false) {
-    for (const pb of plan.beats) if (pb.must && !covered(pb)) { insert(pb, 'restored'); restored++ }
+    // A widened plan: her answer that is only a time, a place or who was there is context the writer may leave out (said on its
+    // own it is a fragment the finish drops; offline real7, request 56: "My friend Noor, who has had eczema since school.").
+    for (const pb of plan.beats) if (pb.must && !pb.optional && !(plan.writerOrder && pb.role === 'answer' && DETAIL_PIECE.test(pb.source) && answerDetail(pb.text, [pb.source])) && !covered(pb)) { insert(pb, 'restored'); restored++ }
   }
   // THE CALL TO ACTION IS ALWAYS LAST, as its own beat, word for word as on file.
   if (ctaPlanned && (ctaSaid || opts.complete !== false)) {
@@ -2087,6 +2211,10 @@ export function subjectAndVerb(sentence: string): boolean {
 /** A name opening a clause ("FlowDesk is $12 per month…", "Root Mix holds water…"). */
 const NAME_CLAUSE = /^(?:[A-Z][A-Za-z0-9'-]+\s+){1,3}(?:is|are|was|were|has|had|have|does|did|can|will|costs?|holds?|comes?|ships?|takes?|makes?|keeps?|works?|uses?|needs?|lasts?|gets?|gives?|helps?|fits?|starts?|runs?|sells?|includes?)\b/
 const LIST_LINE = /^[^:]{3,60}:\s*[^,]+,[^,]+/
+/** A short noun subject, then a verb, then not a preposition ("Acrylic shows every mistake"; not "Forwarding rules to each person"). */
+const NOUN_CLAUSE = /^(?:[A-Za-z'-]+\s+){0,4}(?:[a-z]{3,}s|is|are|was|were|has|had)\s+(?!(?:to|of|for|with|in|on|at|from|by|and|or|ago)\b)[a-z]/i
+/** An imperative to the viewer is a whole sentence ("Save this for your next label check.", "Check the bottom of yours tonight."). */
+const IMPERATIVE = /^(?:so,?\s+)?(?:save|check|try|tell|comment|follow|share|watch|keep|turn|look at|take|write|start|stop|ask|pick|choose|read|test|wax|tag|find)\s+(?:this|that|it|yours?|the|a|an|every|one|me|before|for|your|them)\b/i
 const PRONOUN_VERB = /\b(?:i|we|they|she|he|it|you|nobody|everyone|everybody|someone|no one)\s+(?:(?:just|still|never|always|also|only|really|all|both|then|now|finally|even)\s+)?(?!(?:and|or|but|with|at|in|on|of|for|to|from|by|the|a|an|my|our|your|their|his|her)\b)[a-z]{2,}\b/i
 /** Owner, 10 Dec: a spoken clause, a subject and a verb ("I run a two-person support desk." counts; "Three summers ago, at my kitchen table." does not). */
 export function spokenClause(sentence: string): boolean {
@@ -2159,6 +2287,10 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
     return her ? s.replace(PROMISED, `${her[1]!.toLowerCase()} ${m[1]}`).replace(/\bthe same a few\b/i, 'the same few') : s.replace(/\bthe same a few\b/i, 'the same few')
   })
   // 3. A product line is its planned sentence; any other broken line gives way to her planned words.
+  // Her own planned sentence with a short noun subject and a verb ("Wool forgives uneven tension.", "A first winter scarf wants
+  // plain wool, not a blend.") is a clause, though no pronoun starts it (offline real6/7, request 62). Never an answer's detail.
+  const herSents = new Set(plan.beats.flatMap((pb) => pb.text.split(SENT).map((x) => normT(x)).filter(Boolean)))
+  const herClause = (s: string, role: string | null) => role !== 'answer' && wc(s) >= 3 && herSents.has(normT(s)) && !timeFragment(s) && !/^(?:one|two|three|four|five|six|seven|eight|nine|ten|\d)/i.test(s) && NOUN_CLAUSE.test(s)
   for (const r of rows) {
     if (r.role === 'cta') continue
     // NO LEAKS, NO FRAGMENTS: internal instruction text never ships; a line that is
@@ -2172,7 +2304,7 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
       // A short sentence that is one of several of her planned beat ("I unpicked it twice.") is not a stand-alone beat.
       const pbText = r.srcs.map((x) => bySource.get(x)?.text).find(Boolean) ?? ''
       const ofLonger = pbText.split(SENT).filter((x) => x.trim()).length > 1 && normT(pbText).includes(normT(s))
-      if (!listItem && r.role !== 'product' && (!(spokenClause(s) || NAME_CLAUSE.test(s)) || (r.sents.length === 1 && !ofLonger && wc(s) < FINAL_MIN_LINE_WORDS))) { rec.fragments = (rec.fragments ?? 0) + 1; return false }
+      if (!listItem && r.role !== 'product' && (!(spokenClause(s) || NAME_CLAUSE.test(s) || IMPERATIVE.test(s) || herClause(s, r.role)) || (r.sents.length === 1 && !ofLonger && wc(s) < FINAL_MIN_LINE_WORDS))) { rec.fragments = (rec.fragments ?? 0) + 1; return false }
       return true
     })
     r.sents = r.sents.flatMap((s) => {
@@ -2298,7 +2430,10 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
   // ("That support email is why…" opened compare-7 request 8, before the email
   // itself), and the product lines stay together near the end. A required
   // line (no planned beat) stays with the line before it.
-  {
+  // A widened plan (the writer chose the order: hook first, then the story in
+  // its own order) keeps the writer's order: the plan's order put the hook and
+  // the story's turn back in the middle (quality thread, 10 Dec, offline real3).
+  if (!plan.writerOrder) {
     // Inside one planned beat (an answer of three sentences is one beat), her sentences keep her own order
     // (the 12, request 63: "Slowly, it came right." opened the script, before the scarf it is about).
     const posIn = (sn: string, beatText: string): number => {
@@ -2618,7 +2753,7 @@ export function hookOk(h: string): boolean {
  * gets 6 to 8 options: the code's own fact-free hooks fill any gap. No model call.
  */
 export function buildHooks(plan: BeatPlan, items: readonly WriterItem[], modelHooks: readonly string[] = [], ckOpts: PlanCheckOpts = {}, hookOpts: { /** The script's first spoken line: a hook is never a copy of it. */ opening?: string | null } = {}): string[] {
-  const hers = plan.beats.filter((b) => b.role !== 'product' && b.role !== 'cta')
+  const hers = plan.beats.filter((b) => b.role !== 'product' && b.role !== 'cta' && !b.optional)
   // A script that is only her product's facts opens on one of them: still her own stated line, never a made one.
   const factsOnly = hers.length === 0
   const own = factsOnly ? plan.beats.filter((b) => b.role === 'product') : hers
@@ -2636,6 +2771,7 @@ export function buildHooks(plan: BeatPlan, items: readonly WriterItem[], modelHo
   const hookPlan: BeatPlan = alts.length ? { ...plan, beats: [...plan.beats, ...alts.map((it, i) => ({ ...leadB!, n: 900 + i, role: 'support' as PlanRole, source: String(it.id), story: String(it.id), text: String(it.text ?? ''), must: false }))] } : plan
   if (hookPlan !== plan) plan = hookPlan
   const cands: Array<{ t: string; score: number; q: boolean; free: boolean }> = []
+  const hookTopic = craftTopic([ckOpts.note ?? '', ...plan.beats.map((b) => b.text), ...(ckOpts.craftTopicTexts ?? [])])
   const scoreOf = (t: string, role: PlanRole | null) => (numbersOf(t).length ? 3 : 0) + (role === 'lead' ? 2 : role === 'answer' || role === 'support' ? 1 : 0) + (HOOK_PULL.test(t) ? 1 : 0) + (feelingsOf(t).length ? 1 : 0) + (wc(t) >= 6 && wc(t) <= 12 ? 1 : 0)
   for (const b of [...own, ...plan.beats.filter((x) => x.n >= 900)]) for (const s of b.text.split(SENT).map((x) => x.trim()).filter(Boolean)) {
     for (const t of hookPieces(s)) if (hookOk(t) && !HOOK_LEANS.test(t) && !/^(?:after|afterwards|then|so|now|later)\b/i.test(t) && !/\?\s*$/.test(t)) cands.push({ t, score: scoreOf(t, b.role), q: false, free: false })
@@ -2645,7 +2781,9 @@ export function buildHooks(plan: BeatPlan, items: readonly WriterItem[], modelHo
     if (!hookOk(t) || GENERIC_HOOK.test(t)) continue
     // HER OWN LINES ONLY (owner, 4 Dec): no free hook, no question to the viewer. A hook the writing call offers stays only if the check finds it is her planned line.
     if (/\?\s*$/.test(t) || sceneOnly(t)) continue
-    cands.push({ t, score: scoreOf(t, null) + 1, q: false, free: false })
+    // A fact-free craft hook (the viewer's problem in the request's words) is a hook option too; it is checked by craftLineOk, not against a beat.
+    const free = craftLineOk(t, hookTopic)
+    cands.push({ t, score: scoreOf(t, null) + (free ? 0 : 1), q: false, free })
   }
   const out: string[] = []
   let questions = 0
