@@ -37,6 +37,7 @@
 //   node scripts/db-tests/migration-presence/probe.mjs --sql-diff   # drift only
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 
 export const MIGRATIONS_DIR = 'supabase/migrations'
 
@@ -149,6 +150,21 @@ export const fnKey = (name, nargs) => `${name}/${nargs}`
 export const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
 
 /**
+ * A function body with its comments and spacing taken out.
+ *
+ * ⚠️ MEASURED 10 Dec 2026 ON PRODUCTION. claim_job (0304), check_rate_limit
+ * (0303) and brand_voice_status_guard (0305) were reported STALE, yet each prod
+ * body was the committed one line for line. The way they were applied dropped
+ * the `--` comment lines inside the body, so the exact digest differed while
+ * the code did not. A drift check that calls applied code "behind" teaches
+ * people to ignore it. So the deploy-drift check compares bodies WITHOUT
+ * comments or whitespace differences; any change to the code itself still shows.
+ */
+export function normBody(body) {
+  return stripSqlComments(String(body)).replace(/\s+/g, ' ').trim()
+}
+
+/**
  * Fold every migration, in order, into what a fully-applied database must hold.
  *
  * LAST WRITER WINS for functions, because that is what applying migrations in
@@ -163,7 +179,9 @@ export function buildExpected(dir = MIGRATIONS_DIR, since = '') {
     const sql = readFileSync(`${dir}/${file}`, 'utf8')
     for (const t of parseCreatedTables(sql)) if (!tables.has(t)) tables.set(t, file)
     for (const f of parseFunctions(sql)) {
-      functions.set(fnKey(f.name, f.nargs), { name: f.name, nargs: f.nargs, file, sha256: sha256(f.body) })
+      functions.set(fnKey(f.name, f.nargs), {
+        name: f.name, nargs: f.nargs, file, sha256: sha256(f.body), normSha256: sha256(normBody(f.body)),
+      })
     }
   }
   // `since` NARROWS THE REPORT, NOT THE FOLD. Every migration is still read, so
@@ -206,6 +224,18 @@ export function buildProbeSql(expected) {
     where n.nspname = 'public' and p.proname = any (array[${names.map(quote).join(', ')}])
   )
 ) as probe;`
+}
+
+/**
+ * Like buildProbeSql, but each function's value is its BODY (prosrc), not a
+ * digest, so diagnose() can compare without comments and spacing (normBody).
+ * Still one read-only `select` that states no expectations.
+ */
+export function buildBodiesSql(expected) {
+  return buildProbeSql(expected).replace(
+    "encode(pg_catalog.sha256(convert_to(p.prosrc, 'UTF8')), 'hex')",
+    'p.prosrc',
+  )
 }
 
 /**
@@ -271,6 +301,14 @@ export function buildDiffSql(expected) {
  * same as a database with nothing wrong, and reporting it as clean would be the
  * exact shape of defect this tree spent a day removing.
  */
+// A probe value is either a 64-hex digest (`--sql`: exact match only) or the
+// body itself (`--sql-bodies`: matched without comments and spacing).
+const HEX64 = /^[0-9a-f]{64}$/
+function bodyMatches(got, want) {
+  if (HEX64.test(got)) return got === want.sha256
+  return sha256(normBody(got)) === (want.normSha256 ?? sha256(normBody('')))
+}
+
 export function diagnose(expected, probe) {
   if (!probe || typeof probe !== 'object' || typeof probe.tables !== 'object' || typeof probe.functions !== 'object') {
     return { ok: false, unreadable: true, missingTables: [], staleFunctions: [], absentFunctions: [], behind: [] }
@@ -284,7 +322,7 @@ export function diagnose(expected, probe) {
   for (const [key, want] of expected.functions) {
     const got = probe.functions[key]
     if (got === undefined) absentFunctions.push({ name: key, file: want.file })
-    else if (got !== want.sha256) staleFunctions.push({ name: key, file: want.file })
+    else if (!bodyMatches(got, want)) staleFunctions.push({ name: key, file: want.file })
   }
   // Overloads the database carries that no migration creates. Reported, never
   // folded into `behind`: an extra arity does not make the committed one wrong.
@@ -390,6 +428,20 @@ function selftest() {
   check('an ABSENT function is reported behind',
     !diagnose(exp, { tables: {}, functions: {} }).ok)
 
+  const body = '\nbegin\n  -- why this line exists\n  return new;\nend;\n'
+  const bexp = { tables: new Map(), functions: new Map([['g/0', {
+    name: 'g', nargs: 0, file: '0304_x.sql', sha256: sha256(body), normSha256: sha256(normBody(body)) }]]) }
+  check('a BODY applied without its comments matches (the 0304 false alarm)',
+    diagnose(bexp, { tables: {}, functions: { 'g/0': '\nbegin\n  return new;\nend;\n' } }).ok)
+  check('a BODY whose code differs is still stale',
+    !diagnose(bexp, { tables: {}, functions: { 'g/0': '\nbegin\n  return old;\nend;\n' } }).ok)
+  check('a DIGEST is still matched exactly',
+    diagnose(bexp, { tables: {}, functions: { 'g/0': sha256(body) } }).ok
+      && !diagnose(bexp, { tables: {}, functions: { 'g/0': sha256(normBody(body)) } }).ok)
+  check('the bodies query returns prosrc, not a digest',
+    buildBodiesSql(buildExpected(MIGRATIONS_DIR, '0300')).includes('p.prosrc)')
+      && !buildBodiesSql(buildExpected(MIGRATIONS_DIR, '0300')).includes('sha256'))
+
   const texp = { tables: new Map([['t', '0095_x.sql']]), functions: new Map() }
   check('a missing table is reported behind',
     diagnose(texp, { tables: { t: false }, functions: {} }).behind.join() === '0095_x.sql')
@@ -479,11 +531,16 @@ function selftest() {
   console.log('selftest ok')
 }
 
-const arg = process.argv[2]
-if (arg === '--selftest') {
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
+const arg = isMain ? process.argv[2] : null
+if (!isMain) {
+  // Imported as a module (scripts/ops/deploy_drift.mjs): no CLI.
+} else if (arg === '--selftest') {
   selftest()
 } else if (arg === '--sql') {
   console.log(buildProbeSql(buildExpected(MIGRATIONS_DIR, process.argv[3] ?? '')))
+} else if (arg === '--sql-bodies') {
+  console.log(buildBodiesSql(buildExpected(MIGRATIONS_DIR, process.argv[3] ?? '')))
 } else if (arg === '--sql-diff') {
   console.log(buildDiffSql(buildExpected(MIGRATIONS_DIR, process.argv[3] ?? '')))
 } else if (arg === '--report') {
@@ -492,6 +549,6 @@ if (arg === '--selftest') {
   console.log(formatReport(d))
   process.exit(d.ok ? 0 : 1)
 } else {
-  console.error('usage: probe.mjs --selftest | --sql [since] | --sql-diff [since] | --report <probe.json>')
+  console.error('usage: probe.mjs --selftest | --sql [since] | --sql-bodies [since] | --sql-diff [since] | --report <probe.json>')
   process.exit(2)
 }
