@@ -363,6 +363,8 @@ const SOURCES = [
   ['packages/shared/src/script/finalWriter.ts', 'worker/src/generated/finalWriter.ts'],
   // Create flow v1 (spec Contract): goal map, product role, ending, request checks.
   ['packages/shared/src/script/createFlowV1.ts', 'supabase/functions/_shared/createFlowV1.ts'],
+  // Set up this scene: place, light, phone, wear, what changes (owner, 10 Dec).
+  ['packages/shared/src/script/sceneSetup.ts', 'supabase/functions/_shared/sceneSetup.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */
