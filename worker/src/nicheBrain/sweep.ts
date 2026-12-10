@@ -270,4 +270,18 @@ export async function runLearner(log: Log): Promise<void> {
   const merged = await db.rpc('merge_sub_niches')
   if (merged.error) log('error', 'merge_sub_niches_failed', { error: merged.error.message })
   log('info', 'brain_learn', { event: 'brain_learn', notes_updated: Number(data ?? 0) })
+  await runCorpusViewScore(log)
+}
+
+// ── L1 (owner, 10 Dec): each corpus video's views against its account's normal ──
+// The score itself is SQL (0310 corpus_score_views). Before 0310 is applied the
+// function is missing: that is logged once per run and changes nothing.
+export const CORPUS_SCORE_INTERVAL_MS = 6 * 60 * 60 * 1000
+let lastCorpusScore = 0
+export async function runCorpusViewScore(log: Log): Promise<void> {
+  if (Date.now() - lastCorpusScore < CORPUS_SCORE_INTERVAL_MS) return
+  lastCorpusScore = Date.now()
+  const { data, error } = await db.rpc('corpus_score_views')
+  if (error) { log('error', 'corpus_score_views_failed', { error: error.message }); return }
+  log('info', 'corpus_score_views', { event: 'corpus_score_views', rows_updated: Number(data ?? 0) })
 }
