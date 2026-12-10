@@ -2,7 +2,7 @@
 // (design-handoff/specs/create-flow-v5-two-step.md). Fictional fixtures only.
 import { describe, it, expect } from 'vitest'
 import {
-  flowOrder, readTwoStepSignal, readPickAngle, readAngles, angleRequestFields, rememberTwoStep, twoStepKnown,
+  flowOrder, readTwoStepSignal, readPickAngle, readAngles, angleRequestFields, readFlowStepReply, rememberTwoStep, twoStepKnown,
   rememberDirection, directionChosen, isYesNo, questionCountLead, SKIP_BUTTON_LABEL, PICK_ANGLE_CODE,
 } from './createFlow'
 import { QE_DEFAULT_SKIP_LABEL } from './qeV2'
@@ -41,14 +41,38 @@ describe('what the request carries', () => {
       .toEqual({ angle: { kind: 'result_first', gist: 'Open the bag', offered: ['feeling_story', 'result_first'] } })
     expect(angleRequestFields({ twoStep: false, angles: A, picked: null })).toEqual({})
   })
-  it('two-step: the first request goes without an angle and says so', () => {
-    expect(angleRequestFields({ twoStep: true, angles: [], picked: null })).toEqual({ angle_after_answers: true })
+  it('two-step: the first request asks for the questions step, with no angle', () => {
+    expect(angleRequestFields({ twoStep: true, angles: [], picked: null })).toEqual({ flow_step: 'questions' })
   })
-  it('two-step: after the pick, the angle rides the request', () => {
-    expect(angleRequestFields({ twoStep: true, angles: A, picked: 'feeling_story' }).angle?.kind).toBe('feeling_story')
+  it('two-step: once the questions are done, it asks for the directions', () => {
+    expect(angleRequestFields({ twoStep: true, angles: [], picked: null, questionsDone: true })).toEqual({ flow_step: 'directions' })
   })
-  it('two-step: nothing offered means write now, without one', () => {
-    expect(angleRequestFields({ twoStep: true, angles: [], picked: null, declined: true })).toEqual({ angle_after_answers: false })
+  it('two-step: after the pick, the angle rides the request and no step is asked', () => {
+    const r = angleRequestFields({ twoStep: true, angles: A, picked: 'feeling_story', questionsDone: true })
+    expect(r.angle?.kind).toBe('feeling_story')
+    expect(r.flow_step).toBeUndefined()
+  })
+  it('two-step: nothing offered means write now, without a direction or a step', () => {
+    expect(angleRequestFields({ twoStep: true, angles: [], picked: null, declined: true, questionsDone: true })).toEqual({})
+  })
+})
+
+describe("reading the server's free steps", () => {
+  it('questions with questions are the question screen (a NEEDS_STORY body)', () => {
+    const r = readFlowStepReply({ flow_step: 'questions', questions: [{ field: 'f', question: 'q?' }], can_skip: true })
+    expect(r?.kind).toBe('questions')
+    if (r?.kind === 'questions') expect(r.body.code).toBe('NEEDS_STORY')
+  })
+  it('questions with none means go on to the directions', () => {
+    expect(readFlowStepReply({ flow_step: 'questions', questions: [] })).toEqual({ kind: 'no_questions' })
+  })
+  it('directions are read as angles: kind, label, gist only, at most three', () => {
+    const r = readFlowStepReply({ flow_step: 'directions', directions: [{ kind: 'result_first', label: 'Show it working', gist: 'g', opening: 'o', uses: [], needs: [] }] })
+    expect(r).toEqual({ kind: 'directions', angles: [{ kind: 'result_first', label: 'Show it working', gist: 'g' }] })
+  })
+  it('a written script is not a step', () => {
+    expect(readFlowStepReply({ id: 'g1', blueprint: {} })).toBeNull()
+    expect(readFlowStepReply(null)).toBeNull()
   })
 })
 
