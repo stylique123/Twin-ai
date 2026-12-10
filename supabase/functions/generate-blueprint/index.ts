@@ -13522,7 +13522,7 @@ This is the video's position. Every field below must serve it. If the reference'
               fwPlaybook = playbookLines(pb as WriterPlaybook | null)
               console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: !!pb, key_kind: pb ? (pb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (pb.key.includes('#') ? '+goal' : '') : null, videos: pb?.videos ?? 0, lines: fwPlaybook.length }))
             }
-          } catch (e) { console.log(JSON.stringify({ event: 'writer_playbook_failed', error: String((e as Error)?.message ?? e).slice(0, 160) })) }
+          } catch (e) { console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: false, read_error: String((e as Error)?.message ?? e).slice(0, 160) })) }
           fwPlan = widenPlan({ ...fwPlan, goal: fwGoalNow }, foItems, { note: String(reference_note ?? ''), products: fwProductsP, recentLines: fwRecentLines, audience: audienceWordsFrom([...foItems, ...foBackground], fwPlan, String(reference_note ?? '')), playbook: fwPlaybook })
           console.log(JSON.stringify({ event: 'feature_fired', feature: 'audience_words', count: fwPlan.audience?.length ?? 0, outside: foItems.filter((it) => it.layer === 'background' && !it.opinion && !it.profile).length, background: foBackground.length }))
           try {
