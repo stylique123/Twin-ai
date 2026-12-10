@@ -239,6 +239,9 @@ const SOURCES = [
   // generated, CI fails on a diff, and there is still exactly one author.
   ['packages/shared/src/assessed.ts', 'worker/src/generated/assessed.ts'],
   ['packages/shared/src/corpus/captionShape.ts', 'worker/src/generated/captionShape.ts'],
+  // Learning loops (owner, 10 Dec): the worker precomputes the niche vocabulary the writer reads.
+  ['packages/shared/src/corpus/nicheBucket.ts', 'worker/src/generated/nicheBucket.ts'],
+  ['packages/shared/src/corpus/nicheVocabulary.ts', 'worker/src/generated/nicheVocabulary.ts'],
   // What Twin has learned from her: one rule set for the worker (learner) and the edge (writer).
   ['packages/shared/src/script/creatorLessons.ts', 'worker/src/generated/creatorLessons.ts'],
   // The shot list is re-derived from the script after the viewers' line rewrite too (round 3, 2.2).
