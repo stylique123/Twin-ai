@@ -31,8 +31,10 @@ describe('2.1 a real answer is not padded with stored numbers or other ideas', (
 })
 
 describe('2.2 one source for both documents', () => {
-  it('the viewers\' line rewrite re-derives the shot list from the script', () => {
-    expect(AUDIENCE).toMatch(/syncShotListSpokenText\(shots, script\)/)
+  it('the viewers\' revision (and her panel answers) re-derive the shot list from the script', () => {
+    // Test viewers v2 (owner 10 Dec): a kept revision re-syncs the shot list from the new script.
+    expect(readFileSync(resolve(root, 'worker/src/nicheBrain/crowd.ts'), 'utf8')).toMatch(/script: chain\.script[\s\S]*resyncShotListToScript\(next\)/)
+    expect(AUDIENCE).toMatch(/syncShotListSpokenText\(bp\.shot_list as Array<Record<string, unknown>>, script\)/)
   })
 })
 

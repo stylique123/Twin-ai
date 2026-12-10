@@ -299,7 +299,9 @@ describe('the edge and the worker run the quality pass on the final path only', 
     expect(block).not.toMatch(/await\s+buildHooks|callOnce\(|callModel\(/)
   })
   it('the worker runs the same pass after its own check', () => {
-    expect(WORKER.match(/finishScript\(polishFactsOnly\(/g)).toHaveLength(2)
+    // One shared check (checkOnce): the worker's script, the server's script, and the viewers' revision all go through it.
+    expect(WORKER.match(/finishScript\(polishFactsOnly\(/g)).toHaveLength(1)
+    expect(WORKER).toContain('const first = checkOnce(bp.script as Array<Record<string, unknown>>, fctx)')
     expect(WORKER).toContain('extra.final_rested')
   })
 })
