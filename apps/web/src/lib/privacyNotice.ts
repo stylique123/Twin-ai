@@ -11,17 +11,17 @@
 import { supabase } from './supabase'
 
 /** Bump on any change to NOTICE_SECTIONS; a new version asks again. */
-export const PRIVACY_NOTICE_VERSION = '2026-10-26'
+export const PRIVACY_NOTICE_VERSION = '2026-12-10'
 
 export function privacyNoticeOn(flag: unknown = import.meta.env.VITE_PRIVACY_NOTICE): boolean {
   return String(flag ?? '').trim() === '1'
 }
 
 export const NOTICE_SECTIONS: ReadonlyArray<{ title: string; body: string }> = [
-  { title: 'What Twin keeps about you', body: 'Your account, the answers you give, your products and brands, the scripts Twin writes for you, the videos you upload, and the posts on accounts you connect.' },
-  { title: 'Public sources Twin reads', body: 'To learn what works in your niche, Twin reads public posts and their captions or transcripts from YouTube, TikTok and Instagram, public web pages you or Twin look up, and public discussion threads. These are used to shape your scripts and are not shown to other users.' },
-  { title: 'Who processes it', body: 'Your data is stored with our database host and processed by the AI and data providers Twin uses to read sources and write scripts. It is not sold and is not used to train those providers’ models.' },
-  { title: 'Your choices', body: 'You can switch off any fact Twin holds about you, and you can ask for your data to be deleted. Billing and tax records are kept as the law requires.' },
+  { title: 'What Twin keeps about you', body: 'Your account, the answers you give, your products and brands, the scripts Twin writes for you, the videos you upload, and the posts on accounts you connect. Twin also reads your own public videos, captions and comments from the handles you give it, even if you don’t connect the account. It keeps records of how you use the app and what each AI step cost.' },
+  { title: 'Public sources Twin reads', body: 'To learn what works in your niche, Twin reads public posts and their captions or transcripts from YouTube, TikTok and Instagram, public web pages you or Twin look up, and public Reddit threads. These shape your scripts and are not shown to other users.' },
+  { title: 'Who processes it', body: 'Your data is stored with Supabase (database and files), and the app runs on Vercel and our own server. Google Gemini reads your material to write scripts. Apify and the YouTube Data API fetch public posts. Reddit provides public threads. Outstand publishes to accounts you connect. Lemon Squeezy handles payments. Your data is not sold and is not used to train these providers’ models.' },
+  { title: 'Your choices', body: 'You can switch off any fact Twin holds about you. You can ask for your data to be deleted, and it is deleted within 30 days, including your uploaded files. We keep billing, tax and spending records (amounts, not your content), your consent record and the deletion request itself, as the law requires.' },
 ]
 
 export type ConsentResult = { ok: true } | { ok: false; reason: 'not_signed_in' | 'unavailable' }
