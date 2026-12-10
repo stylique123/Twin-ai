@@ -16,6 +16,16 @@ import { handleInventionRecheck } from './inventionRecheck.js'
 
 export type JobHandler = (job: Job) => Promise<Record<string, unknown>>
 
+// ⚠️ SWITCHED OFF, NOT YET REMOVED (clean-up map A3, 10 Dec). The two model
+// trial jobs below last ran on 2 Sep (parity) and 21 Aug (replication), with 0
+// runs in 30 days. Until EXTRACTION_TRIALS=on, a queued one finishes at once as
+// skipped and spends nothing. If nothing misses them, a later PR deletes them.
+export function extractionTrialsOn(v: string | undefined = process.env.EXTRACTION_TRIALS): boolean {
+  return String(v ?? '').trim().toLowerCase() === 'on'
+}
+const offUnlessTrials = (h: JobHandler): JobHandler => async (job) =>
+  extractionTrialsOn() ? h(job) : { skipped: 'switched off (EXTRACTION_TRIALS is not on)' }
+
 // Registry of job type -> handler. Add `publish`, etc. here as phases land.
 // (`transcribe` was retired — nothing enqueues it; ingest-reference enqueues `ingest`.
 // `autoedit` was removed with the old AI editor and is blocked at the database.
@@ -52,8 +62,8 @@ export const handlers: Record<string, JobHandler> = {
   // the only thing that makes already-read text worth re-reading. See
   // `remineKnowledge.ts`.
   remine_knowledge: handleRemineKnowledge,
-  extraction_parity: handleExtractionParity,
-  extraction_replication: extractionReplication,
+  extraction_parity: offUnlessTrials(handleExtractionParity),
+  extraction_replication: offUnlessTrials(extractionReplication),
   // Deletes the BYTES behind a removed media_asset. Enqueued by a database
   // trigger, not by application code, so every route to deletion is covered.
   purge_media: handlePurgeMedia,
