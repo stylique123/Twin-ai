@@ -1,7 +1,7 @@
 // HER STRONGEST STORY FIRST (owner, 11 Dec). Built on the fictional panel's own stories.
 import { describe, it, expect } from 'vitest'
-import { storyStrength, strongerStory, competesOnFit, namesInRequest, namesWhatRequestNames } from '../factsOnly'
-import { chooseStory } from '../factsOnly'
+import { storyStrength, strongerStory, competesOnFit, namesInRequest, namesWhatRequestNames } from '../finalWriter'
+import { chooseStrongStory as chooseStory } from '../finalWriter'
 
 const CLEAN = 'Our first paying customer found a bug in the first hour, and I fixed it on a call with her while she watched.'
 const RAMBLE = 'Our first paying customer, um, she found a bug in like the first hour, no wait, first forty minutes, and I fixed it on a call with her just, like, watching.'
