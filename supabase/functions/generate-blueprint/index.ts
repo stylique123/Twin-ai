@@ -126,7 +126,7 @@ import { askedStory, enforceStoryFirst, restoreAskedStory } from '../_shared/sto
 import { renderHookCandidateRule, runHookEngine, type HookCandidateInput } from '../_shared/hookEngine.ts'
 import { guardScript as writerGuardScript, applyHookPick } from '../_shared/writerGuards.ts'
 import { hookShape } from '../_shared/hookShapes.ts'
-import { resolveNicheLabels, nicheKeyOf as nicheKeyOfInline } from '../_shared/nicheLabels.ts'
+import { resolveNicheLabels, nicheKeyOf as nicheKeyOfLabel } from '../_shared/nicheLabels.ts'
 import { dropNovelSentences, findNovelDetails } from '../_shared/novelDetail.ts'
 import { blueprintCompliance } from '../_shared/blueprintCompliance.ts'
 import { restRepeatedLines } from '../_shared/lineRepeat.ts'
@@ -13510,7 +13510,7 @@ This is the video's position. Every field below must serve it. If the reference'
           // THE NICHE PLAYBOOK (#1455, owner 10 Dec: the craft lines draw on the corpus): how her niche's top videos for this goal
           // hook, open and close. Structure only. Niche+goal, niche, bucket+goal, bucket; fail-open (no table yet = no playbook).
           const fwGoalNow = fwPlan.goal ?? (typeof body.goal === 'string' ? body.goal : null)
-          const fwPbKeys = [...new Set([...playbookKeys(nicheLabels.lookupKey, fwGoalNow, null), ...playbookKeys(nicheKeyOfInline(nicheLabels.lookupNiche), fwGoalNow, nicheLabels.lookupBucket)])].filter(Boolean)
+          const fwPbKeys = [...new Set([...playbookKeys(nicheLabels.lookupKey, fwGoalNow, null), ...playbookKeys(nicheKeyOfLabel(nicheLabels.lookupNiche), fwGoalNow, nicheLabels.lookupBucket)])].filter(Boolean)
           let fwPlaybook: string[] = []
           try {
             if (fwPbKeys.length) {
