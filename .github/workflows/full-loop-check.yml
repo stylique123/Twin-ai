@@ -29,6 +29,11 @@ jobs:
         run: |
           set -o pipefail
           start=$(date +%s)
+          # Build in a copy so the platform baseline goes in front of the real
+          # migrations without ever becoming one.
+          rm -rf /tmp/fl && mkdir -p /tmp/fl && cp -r supabase /tmp/fl/supabase
+          cp scripts/full-loop/0000_platform_defaults.sql /tmp/fl/supabase/migrations/0000_platform_defaults.sql
+          cd /tmp/fl
           supabase start -x studio,imgproxy,inbucket,vector,logflare,supavisor,realtime,postgres-meta 2>&1 | tee /tmp/start.log
           echo "started in $(( $(date +%s) - start )) s"
       - name: Report what was built
@@ -39,6 +44,9 @@ jobs:
           psql "$DB" -At -c "select count(*) from pg_tables where schemaname='public'" | sed 's/^/public tables: /' || true
           grep -nE "ERROR|error:|failed" /tmp/start.log | head -40 || true
 
+      - name: Suite - privacy (delete my data really deletes; guards hold)
+        run: psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f scripts/full-loop/privacy.sql
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -48,12 +56,12 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          supabase status -o env > /tmp/local.env
+          (cd /tmp/fl && supabase status -o env) > /tmp/local.env
           {
             echo "GEMINI_API_KEY=$GEMINI_API_KEY"
             echo "FINAL_WRITER=all"
           } > /tmp/fn.env
-          nohup supabase functions serve --env-file /tmp/fn.env > /tmp/functions.log 2>&1 &
+          nohup supabase functions serve --workdir /tmp/fl --env-file /tmp/fn.env > /tmp/functions.log 2>&1 &
           for i in $(seq 1 60); do
             code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS http://127.0.0.1:54321/functions/v1/generate-blueprint || true)
             [ "$code" != "000" ] && [ "$code" != "502" ] && [ "$code" != "503" ] && { echo "functions up ($code) after ${i}x2 s"; break; }

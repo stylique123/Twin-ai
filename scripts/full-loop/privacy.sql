@@ -1,0 +1,100 @@
+-- full-loop privacy suite (runs as postgres on the THROWAWAY stack only).
+\set ON_ERROR_STOP 1
+create temp table t_result (name text, ok boolean, detail text);
+
+-- A user, made the way auth makes one.
+insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
+values ('11111111-1111-4111-8111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'erase-me@loop.invalid', '', now(), now(), now(), '{}', '{}')
+on conflict do nothing;
+
+-- One synthetic row per table keyed to her (owner_id / user_id), triggers and
+-- FKs off while seeding only. A table whose CHECKs we cannot satisfy is
+-- REPORTED, never silently skipped.
+create temp table t_seeded (tbl text, ok boolean, detail text);
+do $$
+declare r record; cols text; vals text; c record; v text;
+begin
+  set local session_replication_role = replica;
+  for r in
+    select distinct c.table_name, c.column_name from information_schema.columns c
+    join information_schema.tables t on t.table_schema=c.table_schema and t.table_name=c.table_name and t.table_type='BASE TABLE'
+    where c.table_schema='public' and c.column_name in ('owner_id','user_id')
+  loop
+    cols := quote_ident(r.column_name); vals := quote_literal('11111111-1111-4111-8111-111111111111') || '::uuid';
+    for c in select column_name, data_type, udt_name from information_schema.columns
+             where table_schema='public' and table_name=r.table_name and is_nullable='NO' and column_default is null
+               and column_name <> r.column_name and is_generated = 'NEVER' and identity_generation is null
+    loop
+      v := case
+        when c.data_type = 'uuid' then 'gen_random_uuid()'
+        when c.data_type in ('text','character varying') then quote_literal('x')
+        when c.data_type in ('integer','bigint','smallint','numeric','real','double precision') then '0'
+        when c.data_type = 'boolean' then 'false'
+        when c.data_type in ('jsonb','json') then quote_literal('{}') || '::jsonb'
+        when c.data_type like 'timestamp%' then 'now()'
+        when c.data_type = 'date' then 'current_date'
+        when c.data_type = 'ARRAY' then quote_literal('{}') || '::' || ltrim(c.udt_name, '_') || '[]'
+        when c.data_type = 'USER-DEFINED' then '(select e.enumlabel::' || c.udt_name || ' from pg_enum e join pg_type t on t.oid=e.enumtypid where t.typname=' || quote_literal(c.udt_name) || ' order by e.enumsortorder limit 1)'
+        else 'null' end;
+      cols := cols || ', ' || quote_ident(c.column_name); vals := vals || ', ' || v;
+    end loop;
+    begin
+      execute format('insert into public.%I (%s) values (%s)', r.table_name, cols, vals);
+      insert into t_seeded values (r.table_name, true, null);
+    exception when others then
+      insert into t_seeded values (r.table_name, false, left(sqlerrm, 160));
+    end;
+  end loop;
+end $$;
+select 'seeded ' || count(*) filter (where ok) || ' of ' || count(*) || ' tables' from t_seeded;
+select '  not seeded (CHECK constraints): ' || tbl || ' -- ' || detail from t_seeded where not ok;
+
+-- 1. Guards still refuse a delete outside erasure.
+do $$ begin
+  begin
+    delete from public.edit_plans where owner_id = '11111111-1111-4111-8111-111111111111';
+    insert into t_result values ('edit_plans delete refused outside erasure', not exists (select 1 from t_seeded where tbl='edit_plans' and ok), 'delete went through');
+  exception when others then insert into t_result values ('edit_plans delete refused outside erasure', true, null); end;
+end $$;
+
+-- 2. The flag alone opens nothing: even the service role, with the flag on,
+--    cannot delete a guarded row directly (only the definer function can).
+do $$ begin
+  perform set_config('twin.erasure', 'on', true);
+  set local role service_role;
+  begin
+    delete from public.edit_plans where owner_id = '11111111-1111-4111-8111-111111111111';
+    insert into t_result values ('service role + flag still cannot delete edit_plans directly', not exists (select 1 from t_seeded where tbl='edit_plans' and ok), 'delete went through');
+  exception when others then insert into t_result values ('service role + flag still cannot delete edit_plans directly', true, null); end;
+  reset role;
+  perform set_config('twin.erasure', 'off', true);
+end $$;
+
+-- 3. She asks; the service processes; everything of hers is gone.
+do $$
+declare rid uuid; res jsonb; st text; fail text; left_over text;
+begin
+  insert into public.data_deletion_requests (owner_id) values ('11111111-1111-4111-8111-111111111111') returning id into rid;
+  res := public.process_data_deletion(rid);
+  select status, failure into st, fail from public.data_deletion_requests where id = rid;
+  insert into t_result values ('deletion request ends done', st = 'done', coalesce(fail, res::text));
+end $$;
+do $$
+declare r record; n bigint; bad text := '';
+begin
+  for r in select tbl from t_seeded where ok and tbl <> all (public.data_deletion_retained_tables()) loop
+    execute format('select count(*) from public.%I where %s = $1', r.tbl,
+      (select string_agg(quote_ident(column_name) || ' = $1', ' or ') from information_schema.columns where table_schema='public' and table_name=r.tbl and column_name in ('owner_id','user_id')))
+      into n using '11111111-1111-4111-8111-111111111111'::uuid;
+    if n > 0 then bad := bad || r.tbl || '=' || n || ' '; end if;
+  end loop;
+  insert into t_result values ('no row of hers left outside the retained tables', bad = '', bad);
+end $$;
+insert into t_result
+  select 'retained tables keep their rows', bool_and(ok), string_agg(tbl, ' ') filter (where not ok)
+  from (select s.tbl, (select count(*) > 0 from public.credit_events where user_id = '11111111-1111-4111-8111-111111111111') or s.tbl <> 'credit_events' as ok
+        from t_seeded s where s.ok and s.tbl = 'credit_events') x;
+
+select case when ok then '  PASS  ' else '  FAIL  ' end || name || coalesce('  ' || detail, '') from t_result;
+do $$ begin if exists (select 1 from t_result where not ok) then raise exception 'PRIVACY SUITE FAILED'; end if; end $$;
+select 'PRIVACY SUITE: PASSED';
