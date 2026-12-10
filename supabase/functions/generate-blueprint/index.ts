@@ -108,6 +108,9 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyKeepsRow, closedKeysFrom, chooseStory, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planAskFirst, finalCheck, fittingStoryIds, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, restingStoryIds, thinStopBody, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
+import { sharpenQuestions, playbookMoves } from '../_shared/questionSharpen.ts'
+import { nicheKeyOf as qNicheKeyOf } from '../_shared/nicheLabels.ts'
+import { playbookKeys as qPlaybookKeys, pickPlaybook as qPickPlaybook, type PlaybookRow as QPlaybookRow } from '../_shared/createFlowV1.ts'
 import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, type WriterGoal } from '../_shared/createFlowV1.ts'
 import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
@@ -9319,6 +9322,35 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         ])
       }
       return json(stopLog ? withV1Stop(finalStopBody(steps, { reason: stopLog.reason, missing: stopMissing, retry: retryQs }), false) : thinStopBody(steps, false), 409)
+    }
+    // SPECIFIC QUESTIONS (owner, 10 Dec night: "they're really generic, they should be very specific"). The questions
+    // picked above keep their keys, kinds and quick answers (saving and never-ask-twice are unchanged); only the
+    // words are rewritten from her own story, product and idea, with her niche's playbook and her audience's pains
+    // choosing what to ask. One model call, 9 s; a refused or slow rewrite keeps the old sentence.
+    if (d.action === 'ask' && d.questions.length && apiKey) {
+      try {
+        const niche = String((vp as { sub_niche?: unknown; niche?: unknown } | null)?.sub_niche ?? (vp as { niche?: unknown } | null)?.niche ?? '').trim() || null
+        let nicheMoves: string[] = []
+        try {
+          const pbKeys = niche ? [...new Set(qPlaybookKeys(qNicheKeyOf(niche), String(foReq.goal ?? '') || null, null))].filter(Boolean) : []
+          if (pbKeys.length) {
+            const pbCtrl = new AbortController()
+            const pbTimer = setTimeout(() => pbCtrl.abort(), 1200)
+            const { data: pbRows } = await admin.from('niche_playbooks').select('key, videos, playbook').in('key', pbKeys).abortSignal(pbCtrl.signal)
+            clearTimeout(pbTimer)
+            nicheMoves = playbookMoves(qPickPlaybook((pbRows ?? []) as QPlaybookRow[], pbKeys))
+          }
+        } catch { /* no playbook yet: questions are still written from her material */ }
+        const stories = (knowledgeRows as Array<Record<string, unknown>>)
+          .filter((k) => k.basis !== 'inferred' && k.kind !== 'covered' && k.kind !== 'topic' && k.sensitive !== true && !k.creator_excluded_at && typeof k.text === 'string')
+          .map((k) => ({ id: String(k.id ?? ''), text: String(k.text ?? '') }))
+        const sharp = await sharpenQuestions(d.questions, {
+          note: String(foReq.note ?? ''), product: foReq.product?.name ? { name: foReq.product.name } : null, stories, niche,
+          nicheMoves, pains: loopPainThemes.slice(0, 5), goal: foReq.goal ?? null,
+        }, (q) => ingredientOf({ key: q.key, kind: q.kind }), (s, p, schema) => callModel(apiKey, s, p, schema), { timeoutMs: 9000 })
+        d.questions.splice(0, d.questions.length, ...sharp.questions)
+        console.log(JSON.stringify({ event: 'questions_sharpened', ...sharp.log, niche: !!niche, playbook: nicheMoves.length > 0, pains: loopPainThemes.length > 0 }))
+      } catch (e) { console.log(JSON.stringify({ event: 'questions_sharpened', failed: true, why: String((e as Error)?.message ?? e).slice(0, 80) })) }
     }
     if (d.action === 'ask') {
       // Shown once: recorded so none of them is ever asked again.

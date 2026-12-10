@@ -16,7 +16,7 @@ import {
   scannedAudienceFacts, audienceFactConfirmed, saveVoiceProfile,
 } from '@twinai/shared'
 import { readProfileAnswers } from '../lib/profileAnswersRead'
-import { CreatorQuestionCard } from '../components/CreatorQuestionCard'
+import { MyTwinQuestions } from '../components/MyTwinQuestions'
 import { VoiceCardPanel } from '../components/VoiceCardPanel'
 import type { CreatorDNA, Platform, VoiceProfile, BrandKit } from '../lib/types'
 import '../styles/onboarding.css'
@@ -801,9 +801,9 @@ export default function Settings() {
           <section id="my-twin" className="mt-5 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5 scroll-mt-24">
             <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">My Twin</p>
             <p className="mt-1.5 mb-4 text-xs text-stone">
-              One question at a time. Only you can answer these — your videos cannot.
+              Questions from your own posts. Only you can answer these, and every answer goes into your scripts.
             </p>
-            <CreatorQuestionCard voiceId={defaultVoiceId} />
+            <MyTwinQuestions voiceId={defaultVoiceId} />
             {/* W12.2 creator type, behind VITE_CREATOR_TYPE_RULES (default off). */}
             {activeVoice?.id && voiceProfile && (
               <div className="mt-4">

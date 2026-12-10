@@ -82,10 +82,14 @@ jobs:
           # PRODUCTION because a creator calls it: the Product Library invokes
           # requestProductExtraction() on every added link and photo. The
           # browser insert it replaced had been refused by RLS since 0030.
+          # scan-questions — the onboarding questions after the scan, worded from
+          # her own posts (owner, 10 Dec). PRODUCTION because a creator calls it
+          # from onboarding. READ-ONLY with HER token (row-level security): it
+          # reads her voice and extracted knowledge and writes nothing.
           PROD="admin admin-metrics answer-beat-ask billing billing-webhook brand-logo \
                 clip-asset dna-poll editor-output enqueue-extraction \
                 generate-blueprint generate-thumbnail ingest-reference owner-console \
-                product-image referral review social source-asset start-dna start-editor-v2"
+                product-image referral review scan-questions social source-asset start-dna start-editor-v2"
 
           unclassified=""
           for d in supabase/functions/*/; do
