@@ -7171,10 +7171,8 @@ async function handle(req: Request): Promise<Response> {
   // at most one id, kill switch CANARY_KILL=1 → the old flow for everyone.
   // Its generations stay REAL data (is_heartbeat stays false). _shared/canary.ts.
   const isCanary = !isHeartbeat && isCanaryAccount(user.id, Deno.env.get('CANARY_ACCOUNT_IDS'), Deno.env.get('CANARY_KILL'))
-  // ⚖️ ONE FLOW (owner, 10 Dec): there is one writer path and every account gets it. The new path is no longer
-  // a trial: `trialOn` is true for every account, so test, panel and live-38 accounts run exactly what creators run.
-  // Test accounts now differ only in record-keeping (is_heartbeat), their daily cap and the AI test viewers.
-  const trialOn: boolean = true
+  // ⚖️ ONE FLOW (owner, 10 Dec): there is one writer path and every account gets it (the old trial switch is
+  // gone). Test accounts differ only in record-keeping (is_heartbeat), their daily cap and the AI test viewers.
   // Realistic panel mode use report (counts only), recorded on the blueprint when set.
   let realisticUse: RealisticContext | null = null
   // SOFTWARE (trial 2026-10-08): the ~25s target for app/software/course/community videos, set once the product is known.
@@ -7186,17 +7184,17 @@ async function handle(req: Request): Promise<Response> {
   // Panel-7 (trial; kills SPOKEN_DEDUP=false, LENGTH_REFILL=false, LENGTH_BUDGET=false).
   let panel7Budget = 0
   const panel7GateExtras = (): Record<string, unknown> => ({
-    ...(trialOn && Deno.env.get('SPOKEN_DEDUP') !== 'false' ? { spoken_dedup: true } : {}),
-    ...(trialOn && Deno.env.get('LENGTH_REFILL') !== 'false' && panel7Budget > 0 ? { word_budget: panel7Budget } : {}),
+    ...(Deno.env.get('SPOKEN_DEDUP') !== 'false' ? { spoken_dedup: true } : {}),
+    ...(Deno.env.get('LENGTH_REFILL') !== 'false' && panel7Budget > 0 ? { word_budget: panel7Budget } : {}),
     // Plan v5.3 §19 (trial; kills NARROW_REPAIR=false, STORY_DEDUP=false).
-    ...(trialOn && Deno.env.get('NARROW_REPAIR') !== 'false' ? { narrow_repair: true } : {}),
-    ...(trialOn && Deno.env.get('STORY_DEDUP') !== 'false' ? { story_dedup: true } : {}),
+    ...(Deno.env.get('NARROW_REPAIR') !== 'false' ? { narrow_repair: true } : {}),
+    ...(Deno.env.get('STORY_DEDUP') !== 'false' ? { story_dedup: true } : {}),
     // Panel-10 (trial; kills RELEVANT_REFILL=false, STORY_HOOK_DEDUP=false).
     ...(relevantRefillCtx() ? { refill_context: relevantRefillCtx() } : {}),
-    ...(trialOn && Deno.env.get('STORY_HOOK_DEDUP') !== 'false' && !refillArm() ? { story_hook_dedup: true } : {}),
+    ...(Deno.env.get('STORY_HOOK_DEDUP') !== 'false' && !refillArm() ? { story_hook_dedup: true } : {}),
     // Panel-10 advisor (trial; DEFAULT OFF, opt in STORY_RETELL_DEDUP=true): one telling per story.
     // Off until a meaning-level check exists; while off no line is cut or changed.
-    ...(trialOn && Deno.env.get('STORY_RETELL_DEDUP') === 'true' ? { story_retell_dedup: true } : {}),
+    ...(Deno.env.get('STORY_RETELL_DEDUP') === 'true' ? { story_retell_dedup: true } : {}),
     // Using list (trial; kill USING_ITEM_KILL=1): the worker's refills skip her never-use items.
     ...(neverUseForGate().length ? { never_use: neverUseForGate() } : {}),
   })
@@ -7221,7 +7219,7 @@ async function handle(req: Request): Promise<Response> {
     : (qualityProfileMemo = resolveQualityProfile({ testAccount: true, requested: undefined, kill: Deno.env.get('QUALITY_PROFILE') })))
   const qFlag = (l: QualityLever): string | undefined => qualityFlag(qualityProfile(), l, Deno.env.get(l))
   const refillArm = (): RefillArm | null => refillArmOf((body as { refill_arm?: unknown } | undefined)?.refill_arm)
-  const relevantRefillCtx = (): RefillContext | null => refillContextFor({ trialOn, arm: refillArm(), env: { RELEVANT_REFILL: Deno.env.get('RELEVANT_REFILL'), REFILL_V2: Deno.env.get('REFILL_V2') }, topic: [reference_note, String((ownedEntity as { name?: unknown } | null)?.name ?? '')].filter((x) => x.trim()).join(' '), angle: String((body.readiness_answers as { angle?: unknown } | undefined)?.angle ?? ''), niche: [(voice?.profile as { niche?: unknown } | null)?.niche, (voice?.profile as { sub_niche?: unknown } | null)?.sub_niche].filter((x) => typeof x === 'string' && x.trim()).join(' '), product: String((ownedEntity as { name?: unknown } | null)?.name ?? '') })
+  const relevantRefillCtx = (): RefillContext | null => refillContextFor({ trialOn: true, arm: refillArm(), env: { RELEVANT_REFILL: Deno.env.get('RELEVANT_REFILL'), REFILL_V2: Deno.env.get('REFILL_V2') }, topic: [reference_note, String((ownedEntity as { name?: unknown } | null)?.name ?? '')].filter((x) => x.trim()).join(' '), angle: String((body.readiness_answers as { angle?: unknown } | undefined)?.angle ?? ''), niche: [(voice?.profile as { niche?: unknown } | null)?.niche, (voice?.profile as { sub_niche?: unknown } | null)?.sub_niche].filter((x) => typeof x === 'string' && x.trim()).join(' '), product: String((ownedEntity as { name?: unknown } | null)?.name ?? '') })
 
   // ⚖️ ASYNC POLISH (owner decision 2, trial; ASYNC_POLISH=off kills it): the
   // quality-only passes never run on the request path; the worker's
@@ -7314,8 +7312,8 @@ async function handle(req: Request): Promise<Response> {
   }
   // FINAL_WRITER PROMPT CLEANUP: on the final path the BEAT PLAN is the content
   // and the model only voices it, so the old-brief rules that say otherwise are
-  // left out of the writing call. One read of the switch, after the body and
-  // `trialOn` are settled; `oldBrief(x)` is x for the old writers and '' on the
+  // left out of the writing call. One read of the switch, after the body is
+  // settled; `oldBrief(x)` is x for the old writers and '' on the
   // final path. Off = every prompt string below is what it was, byte for byte.
   const fwClean = finalNow()
   const oldBrief = (s: string): string => (fwClean ? '' : s)
@@ -7327,12 +7325,12 @@ async function handle(req: Request): Promise<Response> {
   // ANGLE-FIT and QUESTION-USEFULNESS (Master Prompt v3, 15 Oct): trial only,
   // each with its own kill switch (request flag or env). Real creators never reach them.
   // SPINE FILL (Twin plan v5.1 item H): trial only, kill switch SPINE_FILL_KILL=1.
-  const spineFillOn = trialOn && Deno.env.get('SPINE_FILL_KILL') !== '1'
-  const angleFitOn = trialOn && (body as { angle_fit?: unknown }).angle_fit !== false && Deno.env.get('ANGLE_FIT_KILL') !== '1'
+  const spineFillOn = Deno.env.get('SPINE_FILL_KILL') !== '1'
+  const angleFitOn = (body as { angle_fit?: unknown }).angle_fit !== false && Deno.env.get('ANGLE_FIT_KILL') !== '1'
   // Owner (panel-current-5): each item has its own kill switch, ON for trial, off with env 'false'.
-  const storyFirstOn = trialOn && Deno.env.get('STORY_FIRST') !== 'false'
-  const outsideFloorOn = trialOn && Deno.env.get('OUTSIDE_MIN_RELEVANCE') !== 'false'
-  const durationFromMaterialOn = trialOn && Deno.env.get('DURATION_FROM_MATERIAL') !== 'false'
+  const storyFirstOn = Deno.env.get('STORY_FIRST') !== 'false'
+  const outsideFloorOn = Deno.env.get('OUTSIDE_MIN_RELEVANCE') !== 'false'
+  const durationFromMaterialOn = Deno.env.get('DURATION_FROM_MATERIAL') !== 'false'
   let angleCardsRec: ReturnType<typeof angleCardsRecord> | null = null
   // CREATE FLOW v1 (spec Contract, 10 Dec). One request body for every start.
   // Check the fields first, then turn the v1 words into what the writer reads:
@@ -7478,7 +7476,7 @@ async function handle(req: Request): Promise<Response> {
   // ⚖️ USING LIST "NEVER USE" (trial; kill USING_ITEM_KILL=1): her per-creator
   // block list on the default voice (profile.never_use). The planner, every
   // refill, Plan B and the outside selection read their items through it.
-  const neverUse: NeverUseEntry[] = trialOn && Deno.env.get('USING_ITEM_KILL') !== '1'
+  const neverUse: NeverUseEntry[] = Deno.env.get('USING_ITEM_KILL') !== '1'
     ? sanitizeNeverUse(((voice as { profile?: { never_use?: unknown } } | null)?.profile ?? {}).never_use) : []
   neverUseForGate = () => neverUse
   const nuL = <T extends InventionLedgerItem>(l: T[]): T[] => (neverUse.length ? filterLedgerByNeverUse(l, neverUse) : l)
@@ -8025,7 +8023,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // had no stories. Her two newest COMPLETE story passages ride in with her
   // answers as her own words (kind 'experience'); the same off-ask and purpose
   // filters below decide whether they fit this video. WRITER_LOOP stage.
-  if (voice?.id && writerLoopOn(writerLoopFlag, trialOn, user.id)) {
+  if (voice?.id && writerLoopOn(writerLoopFlag, true, user.id)) {
     try {
       const { data: sp } = await admin.from('story_passages').select('id, text, created_at')
         .eq('owner_id', ownerId).eq('voice_id', voice.id).eq('kind', 'story').eq('complete', true)
@@ -8066,25 +8064,23 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       .filter((k) => !(Array.isArray(body.use_knowledge_ids) && body.use_knowledge_ids.map(String).includes(String(k.id))))
       // Owner brief v2 Part 1 item 6: on the trial, a row flagged private by
       // topic alone is not banned; only a hard limit or her own switch-off is.
-      .filter((k) => !(trialOn && k.sensitive === true && !k.creator_excluded_at
+      .filter((k) => !(k.sensitive === true && !k.creator_excluded_at
         && !(Array.isArray(body.exclude_knowledge_ids) && body.exclude_knowledge_ids.map(String).includes(String(k.id)))
         && !isHardLimit(`${String(k.text ?? '')} ${String(k.evidence ?? '')}`)))
       .map((k) => `${String(k.text ?? '')}. ${String(k.evidence ?? '')}`), () => [])
   // ⚖️ WHAT SHE HAS TAUGHT TWIN (0250): her ratings, test viewers and hook
   // picks, learned by the worker. Fail-open: a failed read writes as before.
   // ⚠️ BRIEF 1.2: on the test account 2,378 of 2,511 active lessons were from
-  // AI test viewers. Under `trialOn` the read takes `*` (so `synthetic` is used
+  // AI test viewers. The read takes `*` (so `synthetic` is used
   // when 0283 is applied, and its absence is not an error), newest first and
   // wider, and `selectLessons` puts her own lessons first and caps the panel.
   type LessonRow = { id: string; kind: string; text: string; phrase: string | null; weight: number; source?: string | null; source_id?: string | null; synthetic?: boolean | null; created_at?: string | null; updated_at?: string | null }
-  const lessonRows: LessonRow[] = await (trialOn
-    ? admin.from('creator_lessons').select('*').eq('owner_id', ownerId).eq('active', true).order('updated_at', { ascending: false }).limit(400)
-    : admin.from('creator_lessons').select('id, kind, text, phrase, weight').eq('owner_id', ownerId).eq('active', true).limit(80))
+  const lessonRows: LessonRow[] = await (admin.from('creator_lessons').select('*').eq('owner_id', ownerId).eq('active', true).order('updated_at', { ascending: false }).limit(400))
     .then((r) => (Array.isArray(r.data) ? r.data as LessonRow[] : []), () => [])
   // ⚖️ FACT-SCOPING: a lesson quoting private material (a generated hook about
   // the move, say) is a door like any other; the same rule closes it.
   let lessonPool = lessonRows.filter((l) => !isPrivate(l.text))
-  if (trialOn) {
+  {
     const picked = selectLessons(lessonPool, { capAudience: 5, max: 40 })
     lessonPool = picked.lessons
     console.log(JSON.stringify({ event: 'lessons_in_prompt', in_by_source: picked.report.in_by_source, dropped: picked.report.dropped }))
@@ -8404,7 +8400,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // NEVER would remove it. Counts only in the log.
   chosenEntity = (() => {
     const e = chosenEntity
-    if (!trialOn || !e || typeof e !== 'object') return e
+    if (!e || typeof e !== 'object') return e
     const row = e as Record<string, unknown>
     if (String(row.showability ?? 'UNKNOWN').toUpperCase() !== 'UNKNOWN') return e
     if (SHOW_SCREEN_KINDS.has(String(row.type ?? '').toUpperCase())) return e
@@ -8423,7 +8419,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     : reference_url ? 'reference' : (ownedEntity || body.door === 'product') ? 'product' : 'idea'
   // Owner 2026-10-05 (blind set 2 #13, #15): scanned rows must share a
   // distinctive word with THIS product and ask, or they stay out (trial).
-  if (trialOn && !factsOnlyNow() && (ownedEntity || String(reference_note ?? '').trim())) {
+  if (!factsOnlyNow() && (ownedEntity || String(reference_note ?? '').trim())) {
     const e = (ownedEntity ?? {}) as { name?: unknown; offer?: unknown; creator_summary?: unknown }
     const askText = [e.name, e.offer, e.creator_summary, reference_note, (body as { focus?: unknown }).focus, (body as { outcome?: unknown }).outcome].filter((x) => typeof x === 'string').join(' ')
     const rel = relevantToAsk(knowledgeRows as Array<{ text?: unknown; source?: unknown; id?: unknown }>, askText, {
@@ -8446,14 +8442,14 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // labeled answers were held as off-purpose or off-ask. When those two
   // filters leave nothing, her own stated answers come back. Sensitive,
   // inferred, excluded and on-hold rows never do; the commercial and expiry
-  // checks are re-applied. Real creators: unchanged (trialOn is false).
+  // checks are re-applied.
   {
     const floor = applyMaterialFloor(
       knowledgeRows,
       [...(askedRows ?? []), ...(rankedRows ?? [])].filter((r) =>
         !unconfirmedCommercial(r as never) && !expiredAnswer(r as never)),
       excludedIds,
-      materialFloorOn(trialOn, Deno.env.get('MATERIAL_FLOOR_ENABLED')),
+      materialFloorOn(true, Deno.env.get('MATERIAL_FLOOR_ENABLED')),
     )
     if (floor.restored) {
       knowledgeRows.splice(0, knowledgeRows.length, ...floor.rows)
@@ -8756,7 +8752,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   const voiceCardBuild: (CreatorVoiceCard & { source: VoiceSource }) | null = await (async () => {
     try {
       const fictional = (voice?.profile as { fictional?: unknown } | null)?.fictional === true
-      if (!voiceCardOn(trialOn, fictional, voiceCardFlag, user.id)) return null
+      if (!voiceCardOn(true, fictional, voiceCardFlag, user.id)) return null
       const source = await loadVoiceSourceInline(admin, ownerId, (voice as { id?: unknown } | null)?.id ?? null, askedRows, vp)
       const built = withManualVoiceCard(buildCreatorVoiceCard(source, { thinFloor: Deno.env.get('VOICE_CARD_THIN_FLOOR') !== 'off', richSamples: Deno.env.get('VOICE_CARD_RICH_SAMPLES') !== 'off' }), voice?.profile, manualVoiceCardOn(Deno.env.get('MANUAL_VOICE_CARD')))
       const edits = (voice?.profile as { voice_card_edits?: unknown } | null)?.voice_card_edits
@@ -8769,7 +8765,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // (audience_pain_map, matched by nicheMatches). WRITER_LOOP stage; a failed
   // read costs only the themes.
   const loopPainThemes: string[] = await (async () => {
-    if (!writerLoopOn(writerLoopFlag, trialOn, user.id)) return []
+    if (!writerLoopOn(writerLoopFlag, true, user.id)) return []
     const niche = String((vp as { niche?: unknown } | null)?.niche ?? '').trim()
     if (!niche) return []
     try {
@@ -8779,11 +8775,11 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   })()
   // V4 (plan v7.1): when the writer-loop block carries the card (first, highest
   // priority), it is not repeated at the tail of the context line.
-  const writerLoopCarriesVoice = !!voiceCard && writerLoopOn(writerLoopFlag, trialOn, user.id)
+  const writerLoopCarriesVoice = !!voiceCard && writerLoopOn(writerLoopFlag, true, user.id)
   // ⚖️ THE VOICE AT THE POLISH STEP (panel-10; trial only, kill VOICE_POLISH=off):
   // her style note (brand_voices.profile.style_note) and verbatim samples ride
   // to the Plan B polish and the worker's async polish with the card.
-  const voicePolish = voiceCard && voicePolishOn(trialOn, Deno.env.get('VOICE_POLISH')) ? (() => {
+  const voicePolish = voiceCard && voicePolishOn(true, Deno.env.get('VOICE_POLISH')) ? (() => {
     const pr = (vp ?? {}) as { style_note?: unknown; samples?: unknown }
     const styleNote = typeof pr.style_note === 'string' ? pr.style_note.slice(0, 300) : null
     const samples = (Array.isArray(pr.samples) ? pr.samples : []).filter((x): x is string => typeof x === 'string').slice(0, 12)
@@ -9251,7 +9247,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // about a product, when every story about it is resting (told in 2 of her
   // last 5, twins included), she is asked for one new moment instead of the
   // writer recycling or inventing one. One question, skippable (trial).
-  if (trialOn && ownedEntity && ['personal_brand', 'entertain', 'conversations'].includes(String(body.goal ?? '')) && !herSaid(answers.story) && !declined('story')) {
+  if (ownedEntity && ['personal_brand', 'entertain', 'conversations'].includes(String(body.goal ?? '')) && !herSaid(answers.story) && !declined('story')) {
     const storyRows = (knowledgeRows as Array<{ id?: unknown; kind: string; text?: unknown }>).filter((k) => STORY_KINDS.has(String(k.kind ?? '')))
     const twins = storyTwins(storyRows)
     const fresh = oneStory(storyRows, { recent: recentStorySupply, last: lastStorySupply, idsByText: twins }).kept
@@ -9398,7 +9394,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   const claimIsUnrelatedStoredFact = claimNorm !== '' && !productNameWords.some((w) => claimNorm.includes(w))
     && knowledgeRows.some((k) => String((k as { text?: unknown }).text ?? '').toLowerCase().replace(/\s+/g, ' ').trim() === claimNorm)
   const emptyProductAnswered = readySaysWhatItIs(answers.claims) && filledProductSlots(String(answers.claims)).length > 0 && !claimIsUnrelatedStoredFact
-  const askAboutEmptyProduct = trialOn && !readyPromoting && !!ownedEntity && !readyEntityKnows && readyFacts.length === 0
+  const askAboutEmptyProduct = !readyPromoting && !!ownedEntity && !readyEntityKnows && readyFacts.length === 0
     && !emptyProductAnswered && !readyNeedsPick && !declined('claims')
   if (askAboutEmptyProduct) {
     const pn = String((ownedEntity as { name?: unknown })?.name ?? '').trim() || 'it'
@@ -9578,7 +9574,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       fwReference = referenceReadForPlan((ref as { structure?: unknown } | null)?.structure ?? null, reference_note)
       if (fwReference && !fwFormat) fwFormat = fwReference.format
       // The length floor, read before the plan: the plan is filled from her own lines, then checked, BEFORE the paid writing call.
-      const fwFloorG = finalFloorWords(body.target_seconds, trialOn && trialSoftwareTarget((ownedEntity as { type?: unknown } | null)?.type, body.target_seconds) !== null)
+      const fwFloorG = finalFloorWords(body.target_seconds, trialSoftwareTarget((ownedEntity as { type?: unknown } | null)?.type, body.target_seconds) !== null)
       // ONE COUNT: sold out (no call to action is planned) is read here, so the plan counted at this step is the plan that is written.
       let soldOutG = false
       try {
@@ -10491,7 +10487,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       const redditP = (async (): Promise<NicheRedditItemInline[]> => {
         // ⚖️ OWNER 13 Oct: Reddit-derived items stay off for real creators until
         // counsel reviews the collection; only the trial account reads them.
-        if (!trialOn) return []
+        
         const key = lookupKey
         if (!key) return []
         const { data } = await admin.from('niche_reddit').select('items').eq('niche_key', key).maybeSingle()
@@ -10894,7 +10890,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         // Under the switch the note names a story with or without a product.
         askedText: storyFirstOn ? String(reference_note ?? '') : null,
         // Owner brief v2 Part 1 item 6: on the trial, only hard limits keep a story out.
-        hardLimitsOnly: trialOn,
+        hardLimitsOnly: true,
       })
     if (storyGate.offProduct.length || storyGate.resting.length || storyGate.sensitive.length || storyGate.offTopic.length) {
       console.warn(JSON.stringify({
@@ -11109,7 +11105,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       ? askedStory(storyGate.kept as Array<{ id?: unknown; kind: string; text?: unknown }>, String(reference_note ?? ''))
       : null
     if (namedStory && !speakableAll.some((k) => String((k as { text?: unknown }).text ?? '') === String(namedStory.text ?? ''))) speakableAll.unshift(namedStory as (typeof speakableAll)[number])
-    const storyCut = trialOn && !chosenRows && !factsOnlyAll
+    const storyCut = !chosenRows && !factsOnlyAll
       ? oneStory(speakableAll as Array<{ id?: unknown; kind: string; text?: unknown }>, { recent: recentStorySupply, last: lastStorySupply, idsByText: storyTwins(kRows as Array<{ id?: unknown; kind: string; text?: unknown }>), topicText: ownedEntity && !storyFirstOn ? null : String(reference_note ?? '') })
       : null
     // Set 4 #18: "no numbers, just first steps" was her note TO Twin stored
@@ -11117,18 +11113,16 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // before the writer sees it (trial).
     // Brief 2.8b (trial): a scan topic is a subject she talks about, never a
     // claim. It leaves the facts list and is shown on its own "she talks about" line.
-    const subjectTopics = trialOn
-      ? ((storyCut ? storyCut.rows : speakableAll) as typeof speakableAll).filter((k) => isSubjectOnlyTopic(k as { kind?: unknown }))
-      : []
+    const subjectTopics = ((storyCut ? storyCut.rows : speakableAll) as typeof speakableAll).filter((k) => isSubjectOnlyTopic(k as { kind?: unknown }))
     const speakable = ((storyCut ? storyCut.rows : speakableAll) as typeof speakableAll)
       .filter((k) => !subjectTopics.includes(k))
       // Using list "Never use" (trial): a fact or answer she blocked never reaches the writer.
       .filter((k) => !neverUse.length || !knowledgeBlocked(k as { id?: unknown; text?: unknown }, neverUse))
-      .map((k) => (trialOn && typeof (k as { text?: unknown }).text === 'string' ? { ...k, text: dropWriterNotes(String((k as { text?: unknown }).text)) } : k)) as typeof speakableAll
+      .map((k) => (typeof (k as { text?: unknown }).text === 'string' ? { ...k, text: dropWriterNotes(String((k as { text?: unknown }).text)) } : k)) as typeof speakableAll
     if (storyCut?.dropped.length) console.log(JSON.stringify({ event: 'one_story', kept: storyCut.kept ? String(storyCut.kept.text ?? '').slice(0, 60) : null, dropped: storyCut.dropped.length }))
     // PLAN 0.1/0.2 (trial): the writer's material read through the one item
     // format — counts per slot and the empty spoken slots. Counts only.
-    if (trialOn) {
+    {
       try {
         const oe = ownedEntity as { id?: unknown; knowledge?: unknown } | null
         const facts = Array.isArray(oe?.knowledge) ? (oe!.knowledge as Array<Record<string, unknown>>) : []
@@ -11330,7 +11324,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // ⚖️ GOAL ARCS THAT DO THE JOB (owner plan B3, trial). Blind sets 1-3:
     // entertain scripts that entertained nobody, educate scripts that said
     // "I don't have a clean answer", hooks whose promise the body skipped.
-    if (trialOn && !fwClean) {
+    if (!fwClean) {
       const ARCS: Record<string, string> = {
         entertain: 'ENTERTAIN: setup in one line → one real moment of hers with a twist, contrast or surprise → her reaction or the punchline → a light close. No lesson, no pitch, no "here is what I learned".',
         educate: 'EDUCATE: the mistake people make → her ONE concrete step or know-how (from her material) → why it works → a one-line takeaway. Never "I do not have a clean answer" in a teaching video.',
@@ -11767,9 +11761,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // in a script (hook, what it is, what she can show, how it works, proof,
     // questions, offer). Unconfirmed numbers and quotes never get here:
     // factReachesWriter already holds them back.
-    const groupedProduct = trialOn
-      ? groupProductFactLines(knowledge.filter((f) => factReachesWriter(f as { field?: unknown; value?: unknown; trust?: unknown })) as Array<{ field?: unknown; value?: unknown }>)
-      : null
+    const groupedProduct = groupProductFactLines(knowledge.filter((f) => factReachesWriter(f as { field?: unknown; value?: unknown; trust?: unknown })) as Array<{ field?: unknown; value?: unknown }>)
     if (groupedProduct && groupedProduct.lines.length) {
       console.log(JSON.stringify({ event: 'feature_fired', feature: 'grouped_product_facts', groups: groupedProduct.groups }))
     }
@@ -11813,7 +11805,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // Not merged into `brief`: `brief` is persisted to pre_script_brief, and
     // this is a fact about THIS video only.
     if (typedProductFacts !== '' && objectiveAnswer) {
-      claimLines.push(freshObjectiveAnswerLine(objectiveAnswer.question, typedProductFacts, trialOn))
+      claimLines.push(freshObjectiveAnswerLine(objectiveAnswer.question, typedProductFacts, true))
     } else if (typedProductFacts !== '') {
       claimLines.push('\n- WHAT THE CREATOR TYPED ABOUT THIS PRODUCT, in their own words: '
         + typedProductFacts
@@ -12520,7 +12512,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     knowledgeRoute = routeKnowledge({
       mode: knowledgeMode, goal: intent.goal ?? body.goal ?? null,
       angle: pickedAngle ? String(pickedAngle.kind ?? '') : null,
-      focus: intent.focus, outcome: intent.outcome, available: routeAvail, trial: trialOn,
+      focus: intent.focus, outcome: intent.outcome, available: routeAvail, trial: true,
     })
     const knowledgeBoard = renderRoute(knowledgeRoute)
     // ⚠️ WHAT HER LAST VIDEOS ALREADY SAID (batch part-13: one line of hers,
@@ -12538,14 +12530,14 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       // FINAL_WRITER: the beat plan decides what is said (rotation is done at the
       // story choice), so no "do not use these" list is sent: it also named planned
       // lines (a product fact, the offer). Her last openings are still listed.
-      recentlySaidBlock = renderRecentlySaid(fwClean ? [] : said, hooksBefore, { strict: trialOn })
+      recentlySaidBlock = renderRecentlySaid(fwClean ? [] : said, hooksBefore, { strict: true })
       console.log(JSON.stringify({ event: 'recently_said', scripts: texts.length, repeated: said.length }))
     } catch { /* thinner, never wronger */ }
     console.log(JSON.stringify({ event: 'knowledge_route', mode: knowledgeMode, row: knowledgeRoute.row, gaps: knowledgeRoute.gaps, slots: knowledgeRoute.slots.map((x) => `${x.role}:${x.source ?? '-'}`) }))
     const creatorDna = `CREATOR DNA${vp ? ` (learned from @${voice!.handle} on ${voice!.platform})` : ''}
 - Niche: ${niche}${subNiche ? `
 - Specific angle (what their audience searches for): ${subNiche}` : ''}
-- Audience: ${trialOn ? 'on file. Owner 2026-10-05: her profile labels were said out loud ("everyday people and beginners"). Never name or label her audience; speak to one viewer as "you".' : `${audienceResolved}${prov('audience')}`}${audienceLevelLine}
+- Audience: on file. Owner 2026-10-05: her profile labels were said out loud ("everyday people and beginners"). Never name or label her audience; speak to one viewer as "you".${audienceLevelLine}
 - Audience pain (the problem they feel): ${pain ? `${pain}${prov('audiencePain')}` : 'NONE STORED. ⚠️ Do NOT invent her audience\'s pain, a statistic about them, or a claim about what they feel (owner fabrication audit 2026-10-01). Speak only to the problem this video\'s own topic solves, in general words.'}
 - Dream outcome (what they want): ${dream ? `${dream}${prov('dreamOutcome')}` : 'NONE STORED. ⚠️ Do NOT invent an outcome her viewers get or a result she has delivered. Pay off only what this video itself shows or teaches.'}
 - Product or offer the CTA should point at: ${offer}${prov('offer')}${promotesLine}${ownershipLine}${showLine}${ctaIntentLine}${ctaWordingLine}${claimRulesBlock}${doNotUseBlock}${referenceUseBlock}${workKindLine}${mentionLine}${productStanceLine}${evidenceBlock}${packagingBlock}${communityBlock}${knowledgeBlock}${lessonsBlock}${draftedBlock}${shapeSection}${writerLoopCarriesVoice ? '' : voiceCardBlock}
@@ -12598,14 +12590,13 @@ ${defaultRegisterCard}` : ''}${signaturePhrasesLine ? `
         const noteSentences = (reference_note.match(/[.!?](\s|$)/g) ?? []).length
         const noteIsAsk = /\?\s*$/.test(reference_note.trim())
           || /^(?:please\s+)?(?:make|write|create|do|give|tell|show|help|explain|list|use|turn)\b/i.test(reference_note.trim())
-        const noteHasMoment = trialOn
-          && noteSentences >= 2 && !noteIsAsk
+        const noteHasMoment = noteSentences >= 2 && !noteIsAsk
           && /\b(?:I|I'm|I've|I'd|my|me|we|our)\b/.test(reference_note)
         if (noteHasMoment) console.log(JSON.stringify({ event: 'note_moment_spine' }))
         noteMomentForVideo = noteHasMoment
         // Owner 2026-10-08 (trial): with no story supplied, the writer narrated
         // invented past events ("When the city knocked…"). Say so explicitly.
-        const noStorySupplied = trialOn && !noteHasMoment
+        const noStorySupplied = !noteHasMoment
           && !provenanceSupply.some((k) => STORY_KINDS.has(String(k.kind ?? '')))
         const momentInstruction = noteHasMoment && !fwClean
           ? '\n\nHER MOMENT FOR THIS VIDEO: the creator\'s note above contains a moment she lived, in her own words. Tell THAT moment as the script\'s one story (setup, what went wrong or surprised her, what she did, how it ended), keeping her wording. Do not swap in a different stored story; a stored fact may only support it. Add nothing to it that she did not say.'
@@ -13210,7 +13201,7 @@ ${fenced('claims this creator may NOT make', forbidden)}
     // nothing here.
     // SOFTWARE (trial 2026-10-08): an app, software, course or community video
     // is short and payoff-first — about 25 seconds — unless she picked a length.
-    if (trialOn) {
+    {
       const t = trialSoftwareTarget((ownedEntity as { type?: unknown } | null)?.type, body.target_seconds)
       if (t !== null) {
         softwareTargetSec = t
@@ -13282,7 +13273,7 @@ ${fenced('claims this creator may NOT make', forbidden)}
       ? durationBriefInline(body.target_seconds, softwareTargetSec, factsOnlyNow() ? null : availableBeats).replace('it is the length they usually make', 'short videos work best for showing software')
       : durationBriefInline(body.target_seconds, softwareTargetSec, factsOnlyNow() ? null : availableBeats)
     // PANEL-7 LENGTH (trial; kill LENGTH_BUDGET=false): the profile's word budget, as a number.
-    const budgetLine = trialOn && Deno.env.get('LENGTH_BUDGET') !== 'false'
+    const budgetLine = Deno.env.get('LENGTH_BUDGET') !== 'false'
       ? budgetPromptLine(DURATION_PROFILES[profileForSeconds(body.target_seconds, softwareTargetSec != null)].words) : ''
     const durationBriefLine = (durationBrief_ === '' ? '' : `${durationBrief_}\n`) + (budgetLine ? `${budgetLine}\n` : '')
     // ⚠️ ITEMS 1 AND 4: THE GOAL'S STRUCTURE, STATED TO THE WRITER — and checked
@@ -13314,7 +13305,7 @@ This is the video's position. Every field below must serve it. If the reference'
     // the model has somewhere real to go instead of a prop.
     // SOFTWARE (trial 2026-10-08): a course or a community is shown like
     // software — payoff first, short, the ask answering the sign-up doubt.
-    const softwareBlockTrial = trialOn && trialSoftwareBlockExtends((ownedEntity as { type?: unknown } | null)?.type) && CATEGORY_DEMO.software
+    const softwareBlockTrial = trialSoftwareBlockExtends((ownedEntity as { type?: unknown } | null)?.type) && CATEGORY_DEMO.software
       ? `\n${CATEGORY_DEMO.software}` : ''
     const directionGuidance = renderDirectionGuidance({
       // Plan v7.1: her "Can you record your screen?" answer (0103). False drops the screen-record cue.
@@ -13409,10 +13400,10 @@ This is the video's position. Every field below must serve it. If the reference'
     // ── HOOK ENGINE (A5, trial only) — candidates ride the existing writer call ──
     let hookCandidateBlock = ''
     // Plan v5.4 §20 (trial; kill HOOK_BARE_FACT_GEN=false): the writer is not asked for bare-fact hooks.
-    if (newOn('hook_engine') && !fwClean) { try { hookCandidateBlock = renderHookCandidateRule(templateLedger, { noBareFact: trialOn && Deno.env.get('HOOK_BARE_FACT_GEN') !== 'false' }) } catch { hookCandidateBlock = '' } }
+    if (newOn('hook_engine') && !fwClean) { try { hookCandidateBlock = renderHookCandidateRule(templateLedger, { noBareFact: Deno.env.get('HOOK_BARE_FACT_GEN') !== 'false' }) } catch { hookCandidateBlock = '' } }
     // Trial: the hook moves without their example lines (panel-current-5: the
     // examples' numbers and first-person events were copied as claims).
-    const familyHookRulePlain = oldBrief(renderFamilyHookRule(family, trialOn ? { examples: false } : {}))
+    const familyHookRulePlain = oldBrief(renderFamilyHookRule(family, { examples: false }))
     // ⚠️ panel-current-5: the template retry dropped the hook-candidate block with
     // the template block, so every fallback script returned candidates with no
     // shape id, 0 passing hooks and an empty pick. The retry drops ONLY the
@@ -13426,7 +13417,7 @@ This is the video's position. Every field below must serve it. If the reference'
     // and the house structure, in one block straight after the hook rule — in
     // the first prompt AND the retry. WRITER_LOOP: unset = trial only, 'all' =
     // every account, 'off' = nobody. Logs: counts only.
-    const writerLoopBlock = writerLoopOn(writerLoopFlag, trialOn, user.id) ? (() => {
+    const writerLoopBlock = writerLoopOn(writerLoopFlag, true, user.id) ? (() => {
       try {
         const uncapped = factsOnlyNow()
         const answers = answersForThisVideo((body as { mn_answers?: unknown }).mn_answers, body.readiness_answers, { uncapped })
@@ -13569,15 +13560,15 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     const userPrompt = buildWriterBrief(familyHookRule)
     // ⚖️ TEMPLATE RETRY FALLBACK: trial only, and only when a template block
     // was added. The retry gets today's brief, byte for byte without the block.
-    const writerDeadline = trialOn && (Deno.env.get('WRITER_DEADLINE') ?? 'on') !== 'off' ? reqStartedAt : undefined
+    const writerDeadline = (Deno.env.get('WRITER_DEADLINE') ?? 'on') !== 'off' ? reqStartedAt : undefined
     writerDegradeOn = writerDeadline != null && (Deno.env.get('WRITER_DEGRADE') ?? 'on') !== 'off'
-    asyncPolish = asyncPolishOn(trialOn, Deno.env.get('ASYNC_POLISH'))
+    asyncPolish = asyncPolishOn(true, Deno.env.get('ASYNC_POLISH'))
     const deadlineFields = asyncPolish
-      ? { startedAt: reqStartedAt, async: true, hedge: writerHedgeOn(asyncPolish, Deno.env.get('WRITER_HEDGE')), ...((qualityProfile() ? bestOfNOn(trialOn, qFlag('BEST_OF_N_JUDGE')) : bestOfNOn(trialOn, Deno.env.get('BEST_OF_N_JUDGE'))) ? { bestOfN: true, bestOfNCtx: {
+      ? { startedAt: reqStartedAt, async: true, hedge: writerHedgeOn(asyncPolish, Deno.env.get('WRITER_HEDGE')), ...((qualityProfile() ? bestOfNOn(true, qFlag('BEST_OF_N_JUDGE')) : bestOfNOn(true, Deno.env.get('BEST_OF_N_JUDGE'))) ? { bestOfN: true, bestOfNCtx: {
           items: templateLedger, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).filter((p) => p?.id).map((p) => ({ id: String(p.id), name: String(p.name ?? '') })),
           v2: Deno.env.get('TARGETED_FLAGS_V2') !== 'false', wrongProduct: Deno.env.get('WRONG_PRODUCT_BLOCK') !== 'false' } } : {}) }
       : writerDeadline != null ? { startedAt: writerDeadline, degrade: writerDegradeOn } : {}
-    const writerLadder: WriterLadder | undefined = trialOn && templatePlan
+    const writerLadder: WriterLadder | undefined = templatePlan
       ? { retryPrompt: buildWriterBrief(familyHookRuleRetry), ...deadlineFields }
       : (writerDeadline != null || asyncPolish) ? deadlineFields : undefined
     writerLadderForFailure = writerLadder ?? null
@@ -15919,7 +15910,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         lateExtend = async (beats: IntegrityBeat[]): Promise<IntegrityBeat[] | null> => {
           const d = shouldExtendScript(beats, integrityOpts.targetSec, integrityOpts.wpm, 0, plannedForLate)
           // Owner plan B2: thin material makes a SHORTER script, not a padded one (trial).
-          if (!d.extend || (trialOn && suppliedKnowledgeIds.length < 3) || lengthenOff || !optionalPassTime('late_extend')) return null
+          if (!d.extend || (suppliedKnowledgeIds.length < 3) || lengthenOff || !optionalPassTime('late_extend')) return null
           // T6 (set 4): an unbounded lengthen call ran 79s and pushed the request past 150s.
           const lateBudgetMs = Math.min(25_000, 150_000 - 40_000 - (Date.now() - reqStartedAt))
           if (lateBudgetMs < 8_000) { console.log(JSON.stringify({ event: 'extension_skipped', elapsed_ms: Date.now() - reqStartedAt })); return null }
@@ -15948,7 +15939,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           ? (bpAny.beat_plan as Array<{ beat?: unknown }>).map((p) => String(p?.beat ?? '')) : []
         // PANEL-7 LENGTH (trial; kill LENGTH_BUDGET=false): the pass measures
         // against the duration profile's word budget, not the request seconds.
-        const profileBudgetWords = trialOn && Deno.env.get('LENGTH_BUDGET') !== 'false'
+        const profileBudgetWords = Deno.env.get('LENGTH_BUDGET') !== 'false'
           ? DURATION_PROFILES[profileForSeconds(body.target_seconds, softwareTargetSec != null)].words : 0
         const extendDecision = profileBudgetWords > 0
           ? budgetExtendDecision(integrity.beats, profileBudgetWords, integrity.report.reservedWords, plannedSections)
@@ -15956,7 +15947,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         if (profileBudgetWords > 0) console.log(JSON.stringify({ event: 'length_budget_check', words: extendDecision.words, budget: profileBudgetWords, extend: extendDecision.extend }))
         // Plan v3.10 Part 11 rule 8: a test run may switch the lengthen pass off.
         if (extendDecision.extend && lengthenOff) console.log(JSON.stringify({ event: 'feature_fired', feature: 'lengthen_off' }))
-        if (extendDecision.extend && !(trialOn && suppliedKnowledgeIds.length < 3) && !lengthenOff && optionalPassTime('extension')) {
+        if (extendDecision.extend && !(suppliedKnowledgeIds.length < 3) && !lengthenOff && optionalPassTime('extension')) {
           let extensionReason = 'call_failed'
           let wordsAfter = extendDecision.words
           let invented: string[] = []
@@ -16340,7 +16331,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         // that break her rhythm are rewritten once; a rewrite is kept only when
         // the whole script's voice score goes UP and it passes the same guards.
         // WRITER_LOOP stage (unset = trial only). One model call, only on a fail.
-        if (writerLoopOn(writerLoopFlag, trialOn, user.id)) {
+        if (writerLoopOn(writerLoopFlag, true, user.id)) {
           try {
             const now = vBeats.map((b) => (typeof b?.line === 'string' ? b.line : ''))
             const before = voiceCheck(voiceCard, now)
@@ -17203,7 +17194,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         // A role she claims ("I run a cart") must be in something she STATED —
         // not a topic guessed from a caption (owner retest 2026-10-01).
         const identityText = lateIdentityText
-        const guarded = guardScript(bp.script as Array<{ line?: unknown }>, { allowedText, excludedTexts: guardExcludedTexts, figuresMustBeBacked: true, identityText , hardLimitsOnly: trialOn })
+        const guarded = guardScript(bp.script as Array<{ line?: unknown }>, { allowedText, excludedTexts: guardExcludedTexts, figuresMustBeBacked: true, identityText , hardLimitsOnly: true })
         if (guarded.removed.length) {
           const emptied = guarded.beats.filter((b) => typeof b.line === 'string' && !b.line.trim())
           bp.script = guarded.beats.filter((b) => !(typeof b.line === 'string' && !b.line.trim()))
@@ -17251,7 +17242,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         if (Array.isArray(bh.hook_options)) {
           const opts = bh.hook_options.filter((h): h is string => typeof h === 'string')
           const safeOpts = opts.filter((h) =>
-            !guardScript([{ line: h }], { allowedText: '', excludedTexts: guardExcludedTexts , hardLimitsOnly: trialOn }).removed.some((r) => r.reason === 'private' || r.reason === 'excluded')
+            !guardScript([{ line: h }], { allowedText: '', excludedTexts: guardExcludedTexts , hardLimitsOnly: true }).removed.some((r) => r.reason === 'private' || r.reason === 'excluded')
             && enforceScriptRules([{ line: h }], { unpicked: namesNotPicked, followAllowed: String(body.outcome ?? '') === 'follow' }).removed.length === 0)
           // ⚠️ AUDIT 2026-10-01 (S3): when EVERY option failed, all of them
           // used to be kept. An empty list is the honest answer.
@@ -17290,7 +17281,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           if (typeof t !== 'string' || !t.trim()) return t
           const kept: string[] = []
           for (const sent of t.split(/(?<=[.!?])\s+/)) {
-            const priv = guardScript([{ line: sent }], { allowedText: '', excludedTexts: guardExcludedTexts , hardLimitsOnly: trialOn }).removed
+            const priv = guardScript([{ line: sent }], { allowedText: '', excludedTexts: guardExcludedTexts , hardLimitsOnly: true }).removed
               .find((r) => r.reason === 'private' || r.reason === 'excluded')
             const rule = enforceScriptRules([{ line: sent }], { unpicked: namesNotPicked, followAllowed: followOk }).removed[0]
             if (priv || rule) { textCuts.push({ field, reason: String(priv?.reason ?? rule?.reason), sentence: sent }); continue }
@@ -17491,7 +17482,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       const followOk = String(body.outcome ?? '') === 'follow'
       // The same guards that ran above, re-run on anything written here.
       const reguard = (beats: Array<Record<string, unknown>>): { beats: Array<Record<string, unknown>>; removed: number } => {
-        const g = guardScript(beats as Array<{ line?: unknown }>, { allowedText: lateAllowedText, excludedTexts: guardExcludedTexts, figuresMustBeBacked: true, identityText: lateIdentityText , hardLimitsOnly: trialOn })
+        const g = guardScript(beats as Array<{ line?: unknown }>, { allowedText: lateAllowedText, excludedTexts: guardExcludedTexts, figuresMustBeBacked: true, identityText: lateIdentityText , hardLimitsOnly: true })
         const c = enforceCorrections(g.beats, herRejected, herWords)
         const o = stripForeignOffer(c.beats, foreignOffer)
         const r = enforceScriptRules(o.beats, { unpicked: namesNotPicked, followAllowed: followOk })
@@ -17503,7 +17494,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       if (Array.isArray(bp.script) && lateIntegrityOpts && lateKnownText) {
         const beats = bp.script as IntegrityBeat[]
         const decision = shouldExtendScript(beats, lateIntegrityOpts.targetSec, lateIntegrityOpts.wpm)
-        if (decision.extend && !(trialOn && suppliedKnowledgeIds.length < 3)) {
+        if (decision.extend && !(suppliedKnowledgeIds.length < 3)) {
           let reason = 'call_failed'
           let wordsAfter = decision.words
           // ⚖️ ONE LATE LENGTH STEP (part-4 batch 2026-10-04): the same extension
@@ -17579,7 +17570,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       // ⚖️ CLOSING-ASK FIXES (owner 2026-10-05, blind set 2; trial): no hedged
       // "if you're just here for…" line, and a sell/leads close that names a
       // product with an offer must describe that offer (#13, #15).
-      if (trialOn && Array.isArray(bp.script)) {
+      if (Array.isArray(bp.script)) {
         const beats = bp.script as Array<Record<string, unknown>>
         let hedged = 0
         for (const b of beats) {
@@ -17613,7 +17604,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       }
       // ⚖️ BLIND SET 1 LEFTOVERS (owner 2026-10-05; trial first): an empty
       // bridge opening a beat and a "stick around" closer on a non-follow video.
-      if (lateChecksOn(trialOn, writerLoopFlag, user.id) && Array.isArray(bp.script)) {
+      if (lateChecksOn(true, writerLoopFlag, user.id) && Array.isArray(bp.script)) {
         const cleaned = cleanBeats(bp.script as Array<{ line?: unknown }>, String(intent.goal ?? body.goal ?? ''))
         // Blind set 2: her profile labels and scan topics said out loud, and
         // the "So remember: <echo>" closer.
@@ -17704,11 +17695,11 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
             'You are her editor. You fix at most TWO lines of a short video script so it sounds like her talking and holds together from hook to close. You never add a fact, number, name, product detail or experience that is not in her material. You return JSON only.',
             [
               'Find the (at most two) weakest lines, in this order of priority:',
-              ...(trialOn ? [
+              ...([
                 // Owner plan B1/B5 (blind set 3: #3 "one detail most people miss" never named, #5 question never answered, #4/#17 body about another product).
                 '-2. the hook promises or asks something (a detail, a reason, "what happens when", "who it is for") that no line by the third delivers in plain words: rewrite line 1 or 2 so it delivers it from her material, or rewrite the hook to promise exactly what the body delivers;',
                 `-1. a middle line about a different product or topic than this video (${String((ownedEntity as { name?: unknown } | null)?.name ?? reference_note ?? 'the subject').slice(0, 80)}): rewrite it from her material about THIS subject;`,
-              ] : []),
+              ]),
               '0. no line between the hook and the close gives HER know-how (the mistake people make, the step that matters, what she learned): rewrite the weakest middle line into one, from her material;',
               '1. a line that reads like a profile, bio, product page or keyword list instead of a person talking;',
               '2. a line any creator in her niche could say word for word (nothing of hers in it);',
@@ -17735,7 +17726,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
             // ⚠️ BATCH PART-13 (owner 2026-10-04: "every run should add, never
             // reduce"): the editor rewrote the hook into a mid-script line and
             // broke closes. The hook and the close are never its to touch.
-            if (trialOn && (at === firstSpoken || at === lastSpoken)) { reasons.push('hook_or_close'); continue }
+            if ((at === firstSpoken || at === lastSpoken)) { reasons.push('hook_or_close'); continue }
             const original = String(next[at].line ?? '')
             if (newNumbers(line, original, lateAllowedText).length) { reasons.push('new_number'); continue }
             const trial = next.map((b, i) => (i === at ? { ...b, line } : b))
@@ -17750,7 +17741,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           // were 6-8 came back 3-5. The edited script ships only if a blind
           // side-by-side read prefers it; otherwise the original stands.
           let verdict = 'none'
-          if (kept && trialOn) {
+          if (kept && true) {
             try {
               const say = (b: Array<Record<string, unknown>>) => b.map((x) => String(x.line ?? '').trim()).filter(Boolean).map((l, i) => `${i + 1}. ${l}`).join('\n')
               const flip = Math.random() < 0.5
@@ -17764,7 +17755,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
               verdict = editedWins ? 'edited' : 'original'
             } catch { verdict = 'original' }
           }
-          if (kept && (!trialOn || verdict === 'edited')) bp.script = next
+          if (kept && (verdict === 'edited')) bp.script = next
           console.log(JSON.stringify({ event: 'self_review', kept, rejected: reasons, verdict }))
         } catch (e) { console.warn('self review failed', String((e as Error)?.message ?? e).slice(0, 120)) }
       }
@@ -17808,7 +17799,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       // video for a showable product she has must show it. One existing beat
       // (never the hook or the ask) is retagged — job, back camera, direction —
       // and its spoken line is never touched. Counts only in the log.
-      if (trialOn && Array.isArray(bp.script)) {
+      if (Array.isArray(bp.script)) {
         try {
           const ent = ownedEntity as { name?: unknown } | null
           const enforced = enforceShowItBeat(bp.script as Array<Record<string, unknown>>, {
@@ -17821,7 +17812,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         } catch { /* enforcing never fails a generation */ }
       }
       // SOFTWARE CLOSE (trial, measure only): does the last line answer cost, sign-up or time?
-      if (trialOn && Array.isArray(bp.script) && SHOW_SCREEN_KINDS.has(String((ownedEntity as { type?: unknown } | null)?.type ?? '').toUpperCase())) {
+      if (Array.isArray(bp.script) && SHOW_SCREEN_KINDS.has(String((ownedEntity as { type?: unknown } | null)?.type ?? '').toUpperCase())) {
         try {
           const sc = auditSoftwareClose((bp.script as Array<{ line?: unknown }>).map((b) => b?.line))
           console.log(JSON.stringify({ event: 'software_close_audit', ok: sc.ok, answers: sc.answers }))
@@ -17867,7 +17858,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // failed build — refunded, recorded, and answered with what to add.
     // Owner 2026-10-07: a sentence said in two of her last five scripts rests
     // (paired set: the three cart lines in 7–10 of 37 scripts). Trial only.
-    if (trialOn) {
+    {
       try {
         const { data: prior } = await admin.from('generations').select('blueprint').eq('user_id', user.id)
           .order('created_at', { ascending: false }).limit(5)
@@ -17886,7 +17877,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       } catch { /* resting a repeat never fails a build */ }
     }
     // Brief 1.4: provenance, ids only — never text. Trial (test account) only.
-    if (trialOn) {
+    {
       try {
         const sc = (blueprint as { script?: Array<{ line?: unknown }> }).script
         const prov = buildProvenance({
@@ -17916,7 +17907,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // Ceiling C10 / paired 10B (owner 2026-10-07): a conversations script
     // read out the price list. Off the selling goals, a middle line quoting a
     // price is dropped (trial), never below 3 spoken beats.
-    if (trialOn && !/^(?:sell|leads|launch|restock)$/i.test(String(body.goal ?? ''))) {
+    if (!/^(?:sell|leads|launch|restock)$/i.test(String(body.goal ?? ''))) {
       const bpp = blueprint as { script?: Array<{ line?: unknown }> }
       if (Array.isArray(bpp.script)) {
         const PRICE_LINE = /(?:\$|£|€)\s?\d|\b\d+\s?(?:dollars?|bucks)\b|\b(?:seventy|sixty|eighteen|sixty-five|seventy-five)[- ]?(?:five )?dollars\b/i
@@ -17939,7 +17930,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       const lines = () => (Array.isArray(bpc.script) ? bpc.script : []).map((b) => String(b?.line ?? ''))
       let c = blueprintCompliance(lines(), goalForArc)
       let hookSwapped = false
-      if (trialOn && !c.hookPaid && Array.isArray(bpc.script) && bpc.script.length >= 3 && Array.isArray(bpc.hook_options)) {
+      if (!c.hookPaid && Array.isArray(bpc.script) && bpc.script.length >= 3 && Array.isArray(bpc.hook_options)) {
         const rest = lines().slice(1)
         for (const h of (bpc.hook_options as unknown[]).filter((x): x is string => typeof x === 'string' && x.trim().length > 0)) {
           if (h === lines()[0]) continue
@@ -17972,10 +17963,10 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // ⚖️ THE RETRY RAN WITHOUT THE TEMPLATE BLOCK: holding the script to a
     // template it never saw would repair it toward a shape it was not asked
     // for. Record the fallback (ids only) and skip the checks and repairs.
-    if (trialOn && templatePlan && templateFallback && blueprint && typeof blueprint === 'object') {
+    if (templatePlan && templateFallback && blueprint && typeof blueprint === 'object') {
       (blueprint as Record<string, unknown>).template = { id: templatePlan.template.id, fallback: 'retry_without_template' }
     }
-    if (trialOn && templatePlan && !templateFallback && blueprint && typeof blueprint === 'object') {
+    if (templatePlan && !templateFallback && blueprint && typeof blueprint === 'object') {
       try {
         const bpt = blueprint as Record<string, unknown>
         if (Array.isArray(bpt.script)) {
@@ -17999,7 +17990,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // call, so it runs even when the model lengthen pass is off). Questions
     // over one per four sentences (max two: hook + one engagement) are
     // rephrased or dropped.
-    if (trialOn && blueprint && typeof blueprint === 'object') {
+    if (blueprint && typeof blueprint === 'object') {
       const bpw = blueprint as Record<string, unknown>
       try {
         // FACTS_ONLY_WRITER: no fixed word budget; nothing is added to hit a count.
@@ -18121,14 +18112,14 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           // #1272: the trial scorer and the story-open / fact-open candidates.
           const engineTarget = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
           const engine = runHookEngine(raw, templateLedger, {
-            trial: trialOn,
+            trial: true,
             // Plan v5.3 §19 (trial; kills HOOK_BARE_FACT=false, HOOK_CLAIM_CHECK=false).
-            noBareFact: trialOn && Deno.env.get('HOOK_BARE_FACT') !== 'false',
-            claimCheck: trialOn && Deno.env.get('HOOK_CLAIM_CHECK') !== 'false',
+            noBareFact: Deno.env.get('HOOK_BARE_FACT') !== 'false',
+            claimCheck: Deno.env.get('HOOK_CLAIM_CHECK') !== 'false',
             // Plan v5.4 §20 (trial; kill HOOK_BARE_FACT_GEN=false): bare-fact hooks are never candidates.
-            noBareFactGen: trialOn && Deno.env.get('HOOK_BARE_FACT_GEN') !== 'false',
+            noBareFactGen: Deno.env.get('HOOK_BARE_FACT_GEN') !== 'false',
             // Targeted flags v2 (trial; kill HOOK_CLAIM_GATE=false): candidates the targeted-flag patterns catch are dropped before the pick.
-            claimGate: trialOn && Deno.env.get('HOOK_CLAIM_GATE') !== 'false',
+            claimGate: Deno.env.get('HOOK_CLAIM_GATE') !== 'false',
             request: [String(videoGoal ?? body.goal ?? ''), typeof reference_note === 'string' ? reference_note : ''].filter(Boolean).join(' '),
             products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).filter((p) => p?.id).map((p) => ({ id: String(p.id), name: String(p.name ?? '') })),
             targetProductId: engineTarget,
@@ -18159,7 +18150,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
             // ⚠️ PANEL-6 (#9, #17): a pick the writer guard dropped stayed in
             // hook_pick and never reached hook_options. Trial: the record keeps
             // only picks that shipped, and those lead hook_options once each.
-            if (trialOn) {
+            {
               const rp = reconcileHookPick({ hook_options: bph.hook_options, hook_moves: bph.hook_moves, hook_pick: {
                 ...engine.pick, indices: pickedIdx.map((i) => engine.pick.indices[i]), shapes: pickedIdx.map((i) => engine.pick.shapes[i]),
                 scores: pickedIdx.map((i) => engine.pick.scores[i]), hooks: pickedIdx.map((i) => engine.pick.hooks[i]) } })
@@ -18199,7 +18190,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // bracket span ("[Your answer: …]" or a template stand-in) left in a spoken
     // line is removed with its sentence, and an emptied beat is dropped. The
     // question itself reaches her as gate_questions, never as a line.
-    if (trialOn && blueprint && typeof blueprint === 'object') {
+    if (blueprint && typeof blueprint === 'object') {
       try {
         const pb = blockSpokenPlaceholders(blueprint as { script?: unknown; hook_options?: unknown })
         if (pb.removed) {
@@ -18214,7 +18205,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     }
     // PANEL-7 REPEATS (trial; kill SPOKEN_DEDUP=false): a spoken sentence that
     // repeats the picked hook or a near line is removed (counts logged only).
-    if (trialOn && Deno.env.get('SPOKEN_DEDUP') !== 'false' && blueprint && typeof blueprint === 'object') {
+    if (Deno.env.get('SPOKEN_DEDUP') !== 'false' && blueprint && typeof blueprint === 'object') {
       try {
         const bpd = blueprint as Record<string, unknown>
         if (Array.isArray(bpd.script)) {
@@ -18236,7 +18227,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     }
     // PLAN v5.3 §19 REPEATS BY MEANING (trial; kill STORY_DEDUP=false): a
     // paraphrase of a story item the script also tells verbatim is removed.
-    if (trialOn && Deno.env.get('STORY_DEDUP') !== 'false' && blueprint && typeof blueprint === 'object') {
+    if (Deno.env.get('STORY_DEDUP') !== 'false' && blueprint && typeof blueprint === 'object') {
       try {
         const bpd = blueprint as Record<string, unknown>
         if (Array.isArray(bpd.script)) {
@@ -18261,7 +18252,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // trial, or a panel/test request sends `plan_b: true`; PLAN_B_ASSEMBLY=off
     // is the kill switch for both. The honesty gate is queued after this.
     const planBEnv = Deno.env.get('PLAN_B_ASSEMBLY') ?? ''
-    const planBOn = trialOn && planBEnv !== 'off' && planBEnv !== 'false'
+    const planBOn = planBEnv !== 'off' && planBEnv !== 'false'
       && planBEnv === 'true'
     // THE SECOND ARM (plan v5.4 §20): a panel request names its arm; it is
     // recorded on the blueprint so the panel can split results by arm. The env
@@ -18347,7 +18338,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // reference, niche research or Reddit is removed unless it is her own
     // words; a story already told is cut from later lines; raw spoken filler
     // is stripped. Lines are only removed or trimmed, never added. Counts only.
-    if (writerLoopOn(writerLoopFlag, trialOn, user.id) && Deno.env.get('SCRIPT_HYGIENE') !== 'off' && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
+    if (writerLoopOn(writerLoopFlag, true, user.id) && Deno.env.get('SCRIPT_HYGIENE') !== 'off' && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
       try {
         const bph = blueprint as Record<string, unknown>
         const beats = bph.script as Array<Record<string, unknown>>
@@ -18404,7 +18395,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     }
     // ⚖️ CTA LAST (plan v7.1 S7): one pure reorder, nothing added or dropped,
     // on the WRITER_LOOP stage (unset = trial only, 'all' = every account).
-    if (writerLoopOn(writerLoopFlag, trialOn, user.id) && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
+    if (writerLoopOn(writerLoopFlag, true, user.id) && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
       try {
         const bpc = blueprint as Record<string, unknown>
         const r = moveCtaLast(bpc.script as Array<Record<string, unknown>>)
@@ -18420,7 +18411,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // problem/reality line is there, her on-topic problem item is placed after
     // the hook VERBATIM (never an invented line); exactly one CTA ends the
     // script (extras dropped, her offer appended when none). Never adds a claim.
-    if ((qualityProfile() ? spineCompleteOn(trialOn, true, qFlag('SPINE_COMPLETE')) : spineCompleteOn(trialOn, true, Deno.env.get('SPINE_COMPLETE'))) && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
+    if ((qualityProfile() ? spineCompleteOn(true, true, qFlag('SPINE_COMPLETE')) : spineCompleteOn(true, true, Deno.env.get('SPINE_COMPLETE'))) && blueprint && typeof blueprint === 'object' && Array.isArray((blueprint as { script?: unknown }).script)) {
       try {
         const bps = blueprint as Record<string, unknown>
         const tgtS = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
@@ -18476,7 +18467,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // hook that shipped and promise nothing the script does not pay off: a failing
     // title is dropped (rebuilt from the hook when none is left), a failing caption
     // is replaced by the hook sentence. Deterministic; counts only are logged.
-    if (packagingPromiseOn(trialOn, Deno.env.get('PACKAGING_PROMISE')) && blueprint && typeof blueprint === 'object') {
+    if (packagingPromiseOn(true, Deno.env.get('PACKAGING_PROMISE')) && blueprint && typeof blueprint === 'object') {
       try {
         const bpp = blueprint as Record<string, unknown>
         const pp = enforcePackagingPromise(bpp)
@@ -18515,12 +18506,12 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       bpg.gate_progress = { step: 'queued', at: new Date().toISOString(), chunks_done: 0, chunks_total: 0 }
       // ONE PATH (10 Dec): the gate repairs for every account; test accounts no longer run measure-only.
       const gateMeasure = false as boolean
-      inventionRecheck = { reason: 'queued', ledger: { answers: gateAnswers, outside: gateOutside, offer: gateOffer, target_product_id: gateTarget, ...(gateMeasure ? { measure_only: true } : {}), ...(trialOn ? { rule_review: true, hold_asks: true } : {}), ...(trialOn && checkLineOn(Deno.env.get('CHECK_LINE_KILL')) ? { check_lines: true } : {}), ...(trialOn && Deno.env.get('REPAIR_CAL_KILL') !== '1' ? { repair_calibrated: true } : {}), ...panel7GateExtras() } }
+      inventionRecheck = { reason: 'queued', ledger: { answers: gateAnswers, outside: gateOutside, offer: gateOffer, target_product_id: gateTarget, ...(gateMeasure ? { measure_only: true } : {}), rule_review: true, hold_asks: true, ...(checkLineOn(Deno.env.get('CHECK_LINE_KILL')) ? { check_lines: true } : {}), ...(Deno.env.get('REPAIR_CAL_KILL') !== '1' ? { repair_calibrated: true } : {}), ...panel7GateExtras() } }
       // FACTS_ONLY_WRITER (default off): no word budget; the worker re-runs the trace pass.
       Object.assign(inventionRecheck.ledger, factsOnlyGateExtras())
       // Async polish: the draft ships now; the worker polishes, then checks.
       if (asyncPolish) {
-        ;(inventionRecheck.ledger as Record<string, unknown>).polish = { goal: String((body as { goal?: unknown }).goal ?? ''), subject: String((ownedEntity as { name?: unknown } | null)?.name ?? reference_note ?? '').slice(0, 80), ...(voicePolish ? { voice: { card: voicePolish.card, style_note: voicePolish.styleNote, samples: voicePolish.samples } } : {}), ...(qualityProfile() ? (polishReorderOn(trialOn, true, qFlag('POLISH_REORDER')) ? { reorder: true } : {}) : { ...(polishReorderOn(trialOn, true, Deno.env.get('POLISH_REORDER')) ? { reorder: true } : {}) }) }
+        ;(inventionRecheck.ledger as Record<string, unknown>).polish = { goal: String((body as { goal?: unknown }).goal ?? ''), subject: String((ownedEntity as { name?: unknown } | null)?.name ?? reference_note ?? '').slice(0, 80), ...(voicePolish ? { voice: { card: voicePolish.card, style_note: voicePolish.styleNote, samples: voicePolish.samples } } : {}), ...(qualityProfile() ? (polishReorderOn(true, true, qFlag('POLISH_REORDER')) ? { reorder: true } : {}) : { ...(polishReorderOn(true, true, Deno.env.get('POLISH_REORDER')) ? { reorder: true } : {}) }) }
         // The hedge's extra cost, visible on the row (counts only).
         if (writerLadderForFailure?.bestOfNRecord) bpg.best_of_n = writerLadderForFailure.bestOfNRecord
         if (writerLadderForFailure?.hedgeCalls != null) bpg.writer_hedge = { calls: writerLadderForFailure.hedgeCalls, hedged: writerLadderForFailure.hedged === true, aborted: writerLadderForFailure.hedgeAborted ?? 0 }
@@ -18925,10 +18916,10 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       const spoken = (((blueprint as { script?: unknown })?.script ?? []) as Array<{ line?: unknown }>)
         .filter((b) => typeof b?.line === 'string' && b.line.trim().split(/\s+/).length >= 3)
       // Owner plan B2 floor (set 4 #17, a hook plus one line): a script needs a body, a payoff and a close (trial).
-      const floor = trialOn ? 3 : 2
+      const floor = 3
       // Checks never empty a script (panel-current-9): refill from her items first.
       // FACTS_ONLY_WRITER: no refill; length follows her material.
-      if (trialOn && !factsOnlyNow() && spoken.length < floor && Array.isArray((blueprint as { script?: unknown }).script)) {
+      if (!factsOnlyNow() && spoken.length < floor && Array.isArray((blueprint as { script?: unknown }).script)) {
         try {
           const tgt = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
           const ledgerF = templateLedger.length ? templateLedger : nuL(buildInventionLedger({
@@ -19197,7 +19188,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
             rbp.gate_progress = { step: 'queued', at: new Date().toISOString(), chunks_done: 0, chunks_total: 0 }
             const gateMeasure = false as boolean
             rbp.gate_mode = gateModeLabel(gateMeasure)
-            rescueRecheck = { ledger: { answers: gateAnswers, outside: gateOutside, offer: gateOffer, target_product_id: gateTarget, ...(gateMeasure ? { measure_only: true } : {}), ...(trialOn ? { rule_review: true, hold_asks: true } : {}), ...(trialOn && checkLineOn(Deno.env.get('CHECK_LINE_KILL')) ? { check_lines: true } : {}), ...(trialOn && Deno.env.get('REPAIR_CAL_KILL') !== '1' ? { repair_calibrated: true } : {}), ...panel7GateExtras() } }
+            rescueRecheck = { ledger: { answers: gateAnswers, outside: gateOutside, offer: gateOffer, target_product_id: gateTarget, ...(gateMeasure ? { measure_only: true } : {}), rule_review: true, hold_asks: true, ...(checkLineOn(Deno.env.get('CHECK_LINE_KILL')) ? { check_lines: true } : {}), ...(Deno.env.get('REPAIR_CAL_KILL') !== '1' ? { repair_calibrated: true } : {}), ...panel7GateExtras() } }
             // FACTS_ONLY_WRITER (default off): no word budget; the worker re-runs the trace pass.
             Object.assign(rescueRecheck.ledger, factsOnlyGateExtras())
             // SCRIPT_CLEANUP_V1 (default off): the worker's cleanup runs on a rescued script too.

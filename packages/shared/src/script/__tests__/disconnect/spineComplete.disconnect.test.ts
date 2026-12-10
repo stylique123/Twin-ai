@@ -34,8 +34,8 @@ describe('SPINE_COMPLETE disconnect', () => {
     expect(edgeStep('on')).not.toBe(original)
   })
   it('the edge gates on SPINE_COMPLETE for every account (one path) and calls completeSpine', () => {
-    expect(EDGE).toContain("spineCompleteOn(trialOn, true, Deno.env.get('SPINE_COMPLETE'))")
-    expect(edgeAfter("spineCompleteOn(trialOn, true, Deno.env.get('SPINE_COMPLETE'))", 6000)).toContain('completeSpine(bps.script')
+    expect(EDGE).toContain("spineCompleteOn(true, true, Deno.env.get('SPINE_COMPLETE'))")
+    expect(edgeAfter("spineCompleteOn(true, true, Deno.env.get('SPINE_COMPLETE'))", 6000)).toContain('completeSpine(bps.script')
   })
 })
 
@@ -46,7 +46,7 @@ describe('POLISH_REORDER disconnect', () => {
     expect(workerStep(polishReorderOn(true, true, 'on'))).not.toBe(original)
   })
   it('the edge hands reorder to the worker only behind POLISH_REORDER; the worker checks before applying', () => {
-    expect(EDGE).toContain("...(polishReorderOn(trialOn, true, Deno.env.get('POLISH_REORDER')) ? { reorder: true } : {})")
+    expect(EDGE).toContain("...(polishReorderOn(true, true, Deno.env.get('POLISH_REORDER')) ? { reorder: true } : {})")
     expect(WORKER).toContain('if (polishOpts.reorder === true && Array.isArray(bp.script))')
     expect(WORKER).toContain('reorderEnding(before)')
     expect(WORKER).toContain('reorderCheck(before, ro.next)')
@@ -71,7 +71,7 @@ describe('missing_problem question disconnect', () => {
     expect(run('on')).not.toBe(JSON.stringify({ script: noProblem }))
   })
   it('the edge asks through gate_questions and stores her answer through answerFactRow, inside the SPINE_COMPLETE gate', () => {
-    const block = edgeAfter("spineCompleteOn(trialOn, true, Deno.env.get('SPINE_COMPLETE'))", 6000)
+    const block = edgeAfter("spineCompleteOn(true, true, Deno.env.get('SPINE_COMPLETE'))", 6000)
     expect(block).toContain('missingProblemQuestion(bps.script')
     expect(block).toContain('bps.gate_questions = mergeQuestions(prior, [askProblem])')
     expect(block).toContain("answerFactRow({ ownerId")

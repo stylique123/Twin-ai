@@ -212,7 +212,8 @@ describe('edge parity and trial gate', () => {
     expect(calls.length).toBe(1)
     const at = calls[0]!.index!
     expect(src.slice(at - 1500, at)).toMatch(/newOn\('templates'\) \?/) // releaseFlags: S0 default = trialOn
-    expect(src).toMatch(/if \(trialOn && templatePlan/)
+    expect(src).toMatch(/if \(templatePlan && /)
+    expect(src).not.toMatch(/\btrialOn &&/)
   })
 })
 

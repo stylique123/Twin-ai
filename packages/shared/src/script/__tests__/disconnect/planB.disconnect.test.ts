@@ -37,7 +37,6 @@ describe('PLAN_B_ASSEMBLY disconnect', () => {
     expect(planBOn({}, { plan_b: true }, true)).toBe(false)
     expect(planBOn({}, { plan_b: true }, false)).toBe(false)
     expect(planBOn({ PLAN_B_ASSEMBLY: 'off' }, { plan_b: true }, true)).toBe(false)
-    expect(planBOn({ PLAN_B_ASSEMBLY: 'true' }, {}, false, false)).toBe(false)
   })
   it('on: the body is her story verbatim plus her facts and one CTA; off: the writer script ships', () => {
     const on = scriptFor(planBOn({ PLAN_B_ASSEMBLY: 'true' }))

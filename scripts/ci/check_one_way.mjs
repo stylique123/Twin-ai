@@ -40,7 +40,7 @@ export const RATCHETS = {
   // Behaviour switches the writer still reads: each is a hidden second path.
   blueprintEnvSwitches: 62,
   // `trialOn` is true for every account since #1460; each use is a dead branch.
-  blueprintTrialOnRefs: 106,
+  blueprintTrialOnRefs: 1,
   // isPanel / isHeartbeat reads in the writer: test accounts must run the creator
   // path (one path, 10 Dec); what is left is record-keeping, the daily cap and test viewers.
   blueprintTestAccountRefs: 13,
