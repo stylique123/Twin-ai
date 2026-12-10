@@ -23,18 +23,13 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..
 
 
 const read = (p: string) => readFileSync(resolve(REPO, p), 'utf8')
-const CARD = read('apps/web/src/components/TwinStrengthCard.tsx')
 const LINK = read('apps/web/src/components/TwinKnowledgeLink.tsx')
 const SETTINGS = read('apps/web/src/pages/Settings.tsx')
 
 describe('the link lands on the teaching', () => {
-  it('it points at the anchor, not the page', () => {
-    expect(CARD).toMatch(/to="\/settings#my-twin"/)
-    expect(CARD).not.toMatch(/to="\/settings"/)
-  })
-
-  it('both callers use the same target — no second vocabulary', () => {
+  it('the link points at the anchor, not the page', () => {
     expect(LINK).toMatch(/to="\/settings#my-twin"/)
+    expect(LINK).not.toMatch(/to="\/settings"/)
   })
 
   it('and the target exists, or the link is a broken promise', () => {
