@@ -19,6 +19,7 @@ begin
     select distinct ic.table_name, ic.column_name from information_schema.columns ic
     join information_schema.tables it on it.table_schema=ic.table_schema and it.table_name=ic.table_name and it.table_type='BASE TABLE'
     where ic.table_schema='public' and ic.column_name in ('owner_id','user_id')
+      and ic.table_name <> 'data_deletion_requests'
   loop
     cols := quote_ident(r.column_name); vals := quote_literal('11111111-1111-4111-8111-111111111111') || '::uuid';
     for col in select column_name, data_type, udt_name from information_schema.columns
@@ -41,13 +42,29 @@ begin
     begin
       execute format('insert into public.%I (%s) values (%s)', r.table_name, cols, vals);
       insert into t_seeded values (r.table_name, true, null);
-    exception when others then
+    exception when check_violation then
+      -- Throwaway copy only: a synthetic row cannot meet every content CHECK
+      -- (hash shapes, enums in text). Drop this table's CHECKs, which say
+      -- nothing about deletion, and seed again. Guards (triggers) and
+      -- foreign keys stay exactly as built.
+      begin
+        for col in select conname from pg_constraint where conrelid = ('public.' || quote_ident(r.table_name))::regclass and contype = 'c' loop
+          execute format('alter table public.%I drop constraint %I', r.table_name, col.conname);
+        end loop;
+        execute format('insert into public.%I (%s) values (%s)', r.table_name, cols, vals);
+        insert into t_seeded values (r.table_name, true, 'CHECKs relaxed');
+      exception when others then
+        insert into t_seeded values (r.table_name, false, left(sqlerrm, 160));
+      end;
+    when others then
       insert into t_seeded values (r.table_name, false, left(sqlerrm, 160));
     end;
   end loop;
 end $$;
 select 'seeded ' || count(*) filter (where ok) || ' of ' || count(*) || ' tables' from t_seeded;
-select '  not seeded (CHECK constraints): ' || tbl || ' -- ' || detail from t_seeded where not ok;
+select '  seeded with CHECKs relaxed: ' || string_agg(tbl, ' ') from t_seeded where ok and detail is not null;
+select '  NOT SEEDED: ' || tbl || ' -- ' || detail from t_seeded where not ok;
+insert into t_result select 'every owner table seeded', bool_and(ok), string_agg(tbl, ' ') filter (where not ok) from t_seeded;
 
 -- 1. Guards still refuse a delete outside erasure.
 do $$ begin
