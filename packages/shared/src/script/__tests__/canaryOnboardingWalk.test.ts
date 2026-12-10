@@ -99,14 +99,13 @@ describe('canary owner walk: onboarding -> first Create', () => {
 
   it('5. the server wiring: every trial side door and the main path let the canary in; credits are not keyed on the trial', () => {
     const src = read('supabase/functions/generate-blueprint/index.ts')
-    // ONE FLOW (owner, 10 Dec): every account gets the side doors and the main path; only the old angle door keeps its gate until #1432.
+    // angle_plan was retired (owner, 9 Dec): it answers `disabled` to everyone, canary included.
+    expect(src).toContain("return json({ disabled: true, retired: true, cards: [], questions: [] })")
     for (const mode of ['voice_card', 'check_line', 'using_item']) {
       const at = src.indexOf(`if (specMode === '${mode}'`)
       expect(at, mode).toBeGreaterThan(0)
       expect(src.slice(at, at + 200), mode).toContain('const testAccount = true')
     }
-    expect(src.slice(src.indexOf("if (specMode === 'angle_plan'"), src.indexOf("if (specMode === 'angle_plan'") + 200)).toContain('oldAngleDoorOpen()')
-    expect(src).toMatch(/const oldAngleDoorOpen = \(\) => trialSideDoorOpen\(/)
     expect(src).toContain('const trialOn: boolean = true')
     // Result fields the Create flow v4 screens read.
     expect(src).toMatch(/isCanary \? \{ canary: true \}/)

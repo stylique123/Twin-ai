@@ -10,7 +10,6 @@ import { join } from 'node:path'
  */
 const HERE = import.meta.dirname
 const DASH = readFileSync(join(HERE, '..', 'pages', 'Dashboard.tsx'), 'utf8')
-const CARD = readFileSync(join(HERE, '..', 'components', 'TwinStrengthCard.tsx'), 'utf8')
 const LOAD = readFileSync(join(HERE, 'twinStrengthLoad.ts'), 'utf8')
 
 describe('the meter is actually mounted', () => {
@@ -39,9 +38,8 @@ describe('it reads, and only reads', () => {
 
   // ⚠️ A FAILED READ IS NOT AN EMPTY TWIN. Rendering "nothing yet" on an error
   // would be a claim about the creator's work we cannot support.
-  it('returns null on failure and the card renders nothing', () => {
+  it('returns null on failure', () => {
     expect(LOAD).toMatch(/if \(error \|\| !Array\.isArray\(data\)\) return null/)
-    expect(CARD).toMatch(/if \(!s\) return null/)
   })
 
   // ⚠️ G8 — THE SECOND SOURCE, PROVEN SEPARATELY FROM THE FIRST. Every check

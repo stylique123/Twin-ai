@@ -170,8 +170,9 @@ describe('plan v7.1 ramp: the question step and the voice card reach real creato
     expect(share).toBeGreaterThan(0.15)
     expect(share).toBeLessThan(0.35)
   })
-  it('the angle plan opens for the WRITER_LOOP share of real creators', () => {
-    expect(EDGE).toMatch(/const testAccount = oldAngleDoorOpen\(\) \|\| writerLoopOn\(writerLoopFlag, false, user\.id\)\n\s+if \(!testAccount \|\| Deno\.env\.get\('ANGLES_QUESTIONS_KILL'\)/)
+  it('the angle plan is retired for everyone (owner, 9 Dec); the voice card still reaches the WRITER_LOOP share', () => {
+    expect(EDGE).toContain("return json({ disabled: true, retired: true, cards: [], questions: [] })")
+    expect(EDGE).not.toContain("Deno.env.get('ANGLES_QUESTIONS_KILL')")
     expect(EDGE).toMatch(/voiceCardOn\(trialOn, fictional, voiceCardFlag, user\.id\)/)
   })
 })

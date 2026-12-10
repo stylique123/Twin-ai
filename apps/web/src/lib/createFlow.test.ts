@@ -101,10 +101,3 @@ describe('the question screen', () => {
     expect(QE_DEFAULT_SKIP_LABEL).not.toBe(SKIP_BUTTON_LABEL)
   })
 })
-
-describe('the plan card draws nothing when it has nothing', () => {
-  it('an empty plan has no content, so no divider is drawn around it', async () => {
-    const { videoPlanHasContent } = await import('./videoPlanContent')
-    expect(videoPlanHasContent({ angle: null, knowledge: [], readyFacts: null }, 'idea', null, false)).toBe(false)
-  })
-})

@@ -71,6 +71,16 @@ const REPO = join(fileURLToPath(import.meta.url), '..', '..', '..')
 // WOULD CHANGE IT. An unregistered unreached symbol fails the build; a
 // registered one is a debt that was named. "Later" is not a reason.
 export const REGISTRY = {
+  'pilot/claimNote.ts': {
+    symbols: ['claimNote'],
+    why: 'Its one production reader was the visual pilot labelling page, removed 2026-12-10 (clean-up PR 1, one flow). Still pinned by the knownLimitations and fieldMeaningUpgrades tests. '
+      + 'Changes when the pilot CLI scripts and their tests are retired: delete it then.',
+  },
+  'pilot/claimSentence.ts': {
+    symbols: ['claimSentence'],
+    why: 'Its one production reader was the visual pilot labelling page, removed 2026-12-10 (clean-up PR 1, one flow). Still pinned by the knownLimitations and claimNote tests. '
+      + 'Changes when the pilot CLI scripts and their tests are retired: delete it then.',
+  },
   'generationReadiness.ts': {
     symbols: ['assessReadiness', 'isCommercialField'],
     why: 'Client readiness pre-check ended by owner decision 2026-12-09 (PR #1435, create flow v5): the build screen no longer asks, it only pre-fills from Create. Its one production reader was that pre-check; the edge runs its own readiness. '
