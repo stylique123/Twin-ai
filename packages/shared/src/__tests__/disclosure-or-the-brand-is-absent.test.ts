@@ -142,16 +142,14 @@ const CREATE = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Create.tsx'), 'u
 
 describe('the obligation is reachable, and it is checked', () => {
   it('a paid tie can now be CHOSEN — this is what makes the rule real', () => {
-    // (a) RE-POINTED TO CREATE. Create flow v5 (owner, 2026-12-09): the product
-    // is picked on Create. Every live product that is not her own is listed
-    // there with its tie named, so an affiliate or sponsored one is choosable.
+    // (a) RE-POINTED TO THE FINAL CREATE (owner, 10 Dec): the product row on the
+    // Goal screen lists every live product that is not her own with its tie
+    // named, so an affiliate or sponsored one is choosable.
     expect(EDGE).toMatch(/\.in\('relationship', \['OWN_PRODUCT', 'OWN_SERVICE', 'AFFILIATE', 'SPONSOR'\]\)/)
     expect(CREATE).toMatch(/const others = pickable\.filter\(\(p\) => !own\.includes\(p\)\)/)
-    expect(CREATE).toMatch(/AFFILIATE: \['AFFILIATE'/)
-    expect(CREATE).toMatch(/SPONSOR: \['SPONSORED'/)
-    expect(CREATE).toMatch(/others\.map\(\(p\) => productCard\(/)
+    expect(CREATE).toMatch(/p\.relationship === 'SPONSOR' \? 'SPONSORED' : p\.relationship === 'AFFILIATE' \? 'AFFILIATE'/)
+    expect(CREATE).toMatch(/\{others\.map\(\(p\) => productRow\(/)
   })
-
   it('and NOTHING auto-selects one, because nothing auto-selects at all', () => {
     // ⚠️ THE ASYMMETRY THIS ASSERTED IS NOW MOOT, AND IN THE SAFE DIRECTION. It
     // checked that the oldest-first stopgap refused AFFILIATE and SPONSOR, so a

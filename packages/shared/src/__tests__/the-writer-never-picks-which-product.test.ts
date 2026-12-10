@@ -115,12 +115,11 @@ describe('the card asks, and the answer reaches the writer', () => {
   })
 
   it('the question reaches the asked list, not just a variable', () => {
-    // (a) RE-POINTED TO CREATE: the question is the Create radiogroup, and its
-    // answer is the id the build sends as selected_product_id.
-    expect(CREATE).toMatch(/aria-label="Which one is this video about\?"/)
-    expect(BUILD).toMatch(/selected_product_id/)
+    // (a) RE-POINTED TO THE FINAL CREATE: the question is the Goal screen's
+    // product radiogroup, and its answer is the id every step sends.
+    expect(CREATE).toMatch(/aria-label="Which product\?"/)
+    expect(CREATE).toMatch(/selected_product_id: productId/)
   })
-
   it('the answer is sent, and only when they answered', () => {
     expect(BUILD).toMatch(/\.\.\.\(chosenProductId \? \{ selected_product_id: chosenProductId \} :/)
     // It must not leak into the two buckets that persist or drive intent.

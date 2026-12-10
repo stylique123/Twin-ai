@@ -42,39 +42,37 @@ describe('the guard that was bouncing her is still there', () => {
 })
 
 describe('the pick is held, not navigated on', () => {
+  // (a) RE-POINTED TO THE FINAL CREATE (owner, 10 Dec): the product row sits on
+  // the Goal screen. Tapping a product only selects it; Continue carries it.
+  const rowAt = CREATE.indexOf('const productRow = ')
+  const rowFn = CREATE.slice(rowAt, CREATE.indexOf('</button>', rowAt))
+
   it('choosing a product no longer navigates', () => {
-    // ⚠️⚠️ THE LOAD-BEARING ASSERTION. A `nav(` inside the chooser is the bug.
-    const chooser = CREATE.slice(CREATE.indexOf('{pickable.map('), CREATE.indexOf('Add another product'))
-    expect(chooser).toMatch(/setChosenProduct\(p\)/)
-    expect(chooser).not.toMatch(/nav\('\/v2\/building'/)
+    // ⚠️⚠️ THE LOAD-BEARING ASSERTION. A `nav(` inside the row is the bug.
+    expect(rowAt).toBeGreaterThan(-1)
+    expect(rowFn).toMatch(/setProductId\(/)
+    expect(rowFn).not.toMatch(/nav\(/)
   })
 
   it('the screen shows what she chose, where she chose it', () => {
-    expect(CREATE).toContain('Making content for: ')
-    expect(CREATE).toContain('chosen-product')
-    // And it can be changed without leaving.
-    expect(CREATE).toMatch(/onClick=\{\(\) => setPicking\(true\)\}/)
+    expect(rowFn).toMatch(/aria-checked=\{productId === id\}/)
+    expect(rowFn).toMatch(/className=\{row\(productId === id\)\}/)
   })
 
   it('the build carries the product AND a subject the guard accepts', () => {
-    // ⚖️ THE PRODUCT NAME BECOMES THE SUBJECT when she typed nothing, which is
-    // the honest reading: she told us what she has in her hand, and the
-    // objective question on the build screen asks what it is for.
-    expect(CREATE).toMatch(/buildFieldsForDoor\('product', input\.trim\(\) \|\| chosenProduct\.name \|\| ''\)/)
-    expect(CREATE).toMatch(/selected_product_id: chosenProduct\.id/)
-    const fields = buildFieldsForDoor('product', 'Test Product One')
-    expect(fields.reference_note).toBe('Test Product One')
-    expect(fields.reference_note).not.toBe('')
+    // The product start's subject IS the product: the setup carries its id, and
+    // the flow screen refuses a product start without one before calling.
+    expect(CREATE).toMatch(/selected_product_id: productId/)
+    expect(CREATE).toMatch(/start: FLOW_START\[start\]/)
   })
 
-  it('the door travels, so the build screen asks the product questions', () => {
-    // #779 substitutes the objective question when `door === 'product'`; it can
-    // only do that if the door reaches it.
-    const block = CREATE.slice(CREATE.indexOf("door === 'product' && chosenProduct !== null"))
-    expect(block.slice(0, 600)).toMatch(/^\s*door,$/m)
+  it('the start travels, so the server knows it is a product video', () => {
+    expect(CREATE).toMatch(/product: 'product'/)
+    expect(CREATE).toMatch(/nav\('\/v2\/building', \{ state: \{ setup \} \}\)/)
   })
 
-  it('the button says what will happen next', () => {
-    expect(CREATE).toMatch(/chosenProduct \? 'Make this video' : 'Pick a product'/)
+  it('the button says what will happen next, and what is still missing', () => {
+    expect(CREATE).toContain("{checking ? 'Checking…' : 'Continue'}")
+    expect(CREATE).toContain('Still needed: ')
   })
 })
