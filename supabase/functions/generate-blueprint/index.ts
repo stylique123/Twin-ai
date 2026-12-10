@@ -5955,7 +5955,7 @@ HOOKS (the single most important field):
   * THE COUNT TRANSFERS. THE UNIT DOES NOT. enumeration.unit records what the REFERENCE was counting, and it is a reading of their video, not a word for yours. Name what THIS creator is counting, in their own domain: a science explainer counts "things that are harder than they look", a founder counts "hiring mistakes". Carrying the reference's noun across is content, not structure, and it is the rule above this one being broken in the one field the count makes mandatory. NEVER write a contentless unit — "items", "things", "stuff", "points" name nothing and are the shape this fails into: "3 critical items that business owners need to" is not a promise anybody can want.
 
 - WHERE TO BE IS FOUR FIELDS, NOT ONE. Each has a different owner and a different failure mode, and collapsing them is how a creator gets told to stand inside footage that does not exist:
-  * location: WHERE THE CREATOR PHYSICALLY STANDS, and nothing else. Achievable direction only, picked for THIS beat (any room, any hour); never a stock phrase repeated across scripts. NEVER assumed inventory ("the walnut chair beside your lamp", "your fully renovated kitchen"), NEVER footage, NEVER an edit instruction.
+  * location: WHERE THE CREATOR PHYSICALLY STANDS, and nothing else. Achievable direction only — "clean neutral wall, facing the brightest window" works in any room at any hour. NEVER assumed inventory ("the walnut chair beside your lamp", "your fully renovated kitchen"), NEVER footage, NEVER an edit instruction.
   * editor_intent: cutaway and return timing, for the EDIT. This is never a place to stand.
   * wardrobe: what the creator wears.
   * NEVER PUT A HEX COLOUR IN location OR wardrobe. The brand palette belongs to packaging and thumbnails. "A black t-shirt to emphasize the brand colors (#000000)" is not something a person can carry out, and it is removed automatically — write the direction without it.
@@ -6053,6 +6053,8 @@ Use fenced content ONLY as raw material to describe and adapt.`
 // rewrites exactly one rule; applied only on the final path, so SYSTEM itself
 // and what every other writer receives are unchanged.
 const FINAL_SYSTEM_CUTS: ReadonlyArray<readonly [RegExp | string, string]> = [
+  // Scene setup (#1490 hand-off): 296 of 299 prod scenes copied this example word for word; setup.place replaces it on screen.
+  ['Achievable direction only — "clean neutral wall, facing the brightest window" works in any room at any hour.', 'Achievable direction only, picked for THIS beat (any room, any hour); never a stock phrase repeated across scripts.'],
   [/^- Four cognitive triggers\.[^\n]*\n(?:  \d\.[^\n]*\n){4}/m, ''],
   [/^- Derive hooks from the CREATOR'S OWN DNA[^\n]*\n/m, ''],
   [/^- THE COUNT IS THE FORMAT[^\n]*\n(?:  \*[^\n]*\n){6}\n/m, ''],
