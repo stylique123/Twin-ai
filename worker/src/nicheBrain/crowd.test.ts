@@ -59,7 +59,7 @@ describe('the old rewrite loop is gone (one flow)', () => {
 // ── runCrowd with the database and the model mocked.
 process.env.SUPABASE_URL ||= 'https://stub.supabase.co'
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'stub-service-role-key'
-const state = { updates: [] as Array<Record<string, unknown>>, job: null as unknown, herWork: 0, revisionVotes: 8 }
+const state = { updates: [] as Array<Record<string, unknown>>, job: null as unknown, herWork: 0, revisionVotes: 8, shortRevision: false }
 function chain(table: string): unknown {
   const self: Record<string, unknown> = {}
   for (const m of ['select', 'eq', 'in', 'not', 'is', 'or', 'order', 'limit', 'ilike']) self[m] = () => self
@@ -82,7 +82,8 @@ vi.mock('../generated/shotListSync.js', () => ({ resyncShotListToScript: () => {
 vi.mock('../gemini.js', () => ({
   geminiJson: async (system: string, prompt: string) => {
     if (system.includes('NOTES')) return { viewers: [{ who: 'Scroller', left_at: 2, why: 'retold' }], notes: ['Line 2: retells line 1'] }
-    if (system.startsWith('You write short')) return { script: [{ section: 'Hook', line: 'Every mug came out glued to the shelf.', source_ids: ['F1'] }, { section: 'Story', line: 'I had glazed the bottoms.', source_ids: ['F2'] }] }
+    if (system.startsWith('You write short') && state.shortRevision) return { script: [{ section: 'Hook', line: 'Mugs glued.', source_ids: ['F1'] }] }
+    if (system.startsWith('You write short')) return { script: [{ section: 'Hook', line: 'Every mug came out glued to the shelf.', source_ids: ['F1'] }, { section: 'Story', line: 'I had glazed the bottoms, so I spent a whole evening grinding glaze off the shelves with a stone.', source_ids: ['F2'] }] }
     // Pick: the original is version A when the prompt's A block holds the original's first line.
     const originalIsA = prompt.indexOf('My first kiln load') < prompt.indexOf('Every mug came out')
     const v = state.revisionVotes
@@ -92,7 +93,7 @@ vi.mock('../gemini.js', () => ({
 }))
 const gen = () => ({ id: 'g1', user_id: 'u1', reference_note: 'why the bottom is not glazed', profile: { niche: 'pottery', sub_niche: 'mugs' },
   blueprint: { check_status: 'checked', script: [{ section: 'Hook', line: 'My first kiln load came out with every mug glued to the shelf.' }, { section: 'Story', line: 'My first kiln load was ruined, every mug glued to the shelf.' }], hook_options: [] } })
-beforeEach(() => { state.updates = []; state.herWork = 0; state.revisionVotes = 8; state.job = { payload: { generation_id: 'g1', ledger: { final_writer: true, facts_only: true } } } })
+beforeEach(() => { state.updates = []; state.herWork = 0; state.revisionVotes = 8; state.shortRevision = false; state.job = { payload: { generation_id: 'g1', ledger: { final_writer: true, facts_only: true } } } })
 
 describe('runCrowd', () => {
   it('keeps the revision when the viewers prefer it blind (16 of 20), and records it', async () => {
@@ -118,6 +119,11 @@ describe('runCrowd', () => {
     const r = await runCrowd(gen(), () => {})
     expect(r.record.why).toBe('her_work')
     expect((state.updates.at(-1)!.blueprint as { script: Array<{ line: string }> }).script[0].line).toMatch(/^My first kiln load/)
+  })
+  it('a revision that drops more than 15% of the words is not offered to the viewers', async () => {
+    state.shortRevision = true
+    const { runCrowd } = await import('./crowd.js')
+    expect((await runCrowd(gen(), () => {})).record.why).toBe('shorter')
   })
   it('a script that is not from the final writer is recorded, not changed', async () => {
     state.job = { payload: { generation_id: 'g1', ledger: { final_writer: false } } }

@@ -17,7 +17,7 @@ import { finalCheckContext, recheckInputs, runFinalChain, liveRecheckDeps, type 
 import { nicheKey } from './nicheResearchParse.js'
 import {
   CROWD_VERSION, KEEP_AT, NOTES_SYSTEM, NOTES_SCHEMA, notesPrompt, normalizeNotes,
-  REVISE_SYSTEM, REVISE_SCHEMA, revisePrompt, PICK_SYSTEM, PICK_SCHEMA, pickPrompt, tallyPick, repeatedLine, brainSays, type CrowdBrain,
+  REVISE_SYSTEM, REVISE_SCHEMA, revisePrompt, PICK_SYSTEM, PICK_SCHEMA, pickPrompt, tallyPick, repeatedLine, brainSays, spokenWords, MIN_WORDS_SHARE, type CrowdBrain,
 } from './crowdParse.js'
 
 type Log = (level: string, msg: string, extra?: Record<string, unknown>) => void
@@ -27,10 +27,11 @@ const spoken = (script: unknown): string[] => (Array.isArray(script) ? script : 
 
 export interface CrowdRecord {
   v: number
-  why: 'kept' | 'viewers_prefer_original' | 'no_notes' | 'not_final_writer' | 'no_job' | 'revise_failed' | 'empty_after_checks' | 'repeat' | 'same' | 'her_work' | 'failed'
+  why: 'kept' | 'viewers_prefer_original' | 'no_notes' | 'not_final_writer' | 'no_job' | 'revise_failed' | 'empty_after_checks' | 'repeat' | 'same' | 'shorter' | 'her_work' | 'failed'
   notes?: string[]
   votes?: { original: number; revision: number }
   repeat?: string
+  words?: { before: number; after: number }
   lines_before?: number
   lines_after?: number
   at: string
@@ -91,6 +92,7 @@ export async function runCrowd(g: { id: string; user_id: string; blueprint: unkn
     const rep = repeatedLine(after)
     if (rep) return finish({ ...base, why: 'repeat', repeat: rep, lines_after: after.length, at: at() }, null)
     if (after.join('\n') === lines.join('\n')) return finish({ ...base, why: 'same', at: at() }, null)
+    if (spokenWords(after) < MIN_WORDS_SHARE * spokenWords(lines)) return finish({ ...base, why: 'shorter', words: { before: spokenWords(lines), after: spokenWords(after) }, lines_after: after.length, at: at() }, null)
     const [r1, r2] = await Promise.all([
       geminiJson(PICK_SYSTEM, pickPrompt(brain, request, goal, lines, after), PICK_SCHEMA, 60_000, undefined, model, [], 0),
       geminiJson(PICK_SYSTEM, pickPrompt(brain, request, goal, after, lines), PICK_SCHEMA, 60_000, undefined, model, [], 0),

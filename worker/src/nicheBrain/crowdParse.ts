@@ -15,6 +15,9 @@
 export const CROWD_VERSION = 1
 /** Votes (of 20: 10 viewers × both orders) the revision needs to replace the script. */
 export const KEEP_AT = 12
+/** A revision shorter than this share of the original's spoken words is not offered to the viewers:
+ *  offline, the revisions that lost the most words lost the most score (the grader's top complaint is "too short"). */
+export const MIN_WORDS_SHARE = 0.85
 /** At most this many notes go to the writer. */
 export const MAX_NOTES = 3
 
@@ -33,6 +36,7 @@ export const NOTES_SYSTEM = [
   'Each viewer watches the script line by line and says where they would scroll away and why.',
   `Then give at most ${MAX_NOTES} NOTES for the creator, the ones most viewers agree on, most important first. A note names the line number and what to change in HOW it is said or ordered: a hook that does not stop anyone, a line that retells the line before it, a line that drifts off the thread, a missing bridge, an ending that does not pay off the hook or does not tell this viewer what to do or think next, a line that sounds like an ad.`,
   'NEVER ask for a new fact, number, story, result, customer, price or claim. If something is missing that only she could supply, leave it out. If the script already works, return no notes.',
+  'NEVER suggest cutting one of her details, steps, numbers or story moments: a short video loses viewers. Suggest a cut only for a sentence that says again what another line already said, and then say which words to keep.',
   'Reply JSON: {"viewers":[{"who":"label","left_at":line number or 0 if watched to the end,"why":"short"}],"notes":["Line N: ..."]}.',
 ].join('\n')
 export const NOTES_SCHEMA = {
@@ -71,7 +75,8 @@ export const REVISE_SYSTEM = [
   'You write short talking-head video scripts (one person, to camera, filmed on a phone) for a creator, in her voice, from her own material and the beat plan you are given.',
   'Test viewers from her niche watched the checked script. Rewrite the draft so it fixes their notes.',
   'Every rule still holds: use only her material, with the same source_ids on every line that carries one of her facts; never invent a fact, number, time, name, place, person, feeling, result or claim; never merge two events; a craft line (hook frame, bridge, the turn, the ending the goal needs) carries no fact at all. A note that would need a new fact is skipped.',
-  'Line 1 is the hook and line 2 never retells it: say each moment once. Keep what the viewers did not complain about. Do not make it shorter unless a note asks for a cut.',
+  'Line 1 is the hook and line 2 never retells it: say each moment once. Keep what the viewers did not complain about.',
+  'KEEP EVERY DETAIL, STEP AND NUMBER OF HERS that the draft says. Fix a repeat by merging the two sentences, never by dropping her content. The revision must be about as long as the draft, or longer.',
   'Return JSON {"script":[{"section":"Hook|Story|Point|Product|CTA","line":"...","source_ids":["item ids"],"layer_tag":"fact|opinion|style"}],"hook_options":["..."]}.',
 ].join('\n')
 
@@ -175,4 +180,8 @@ export function brainSays(a: { planAudience?: unknown; outside?: unknown; reddit
     .sort((x, y) => y.hit - x.hit || y.weight - x.weight)
   for (const r of reddit) { if (out.length >= 12) break; add(r.text) }
   return out.slice(0, 12)
+}
+
+export function spokenWords(lines: readonly string[]): number {
+  return lines.join(' ').split(/\s+/).filter(Boolean).length
 }
