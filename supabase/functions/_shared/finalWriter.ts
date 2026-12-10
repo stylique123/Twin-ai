@@ -1418,7 +1418,8 @@ const AUDIENCE_PREFIX = /^(?:Her audience says \(outside research, never her exp
 export function audienceWordsFrom(items: readonly WriterItem[], plan: BeatPlan, note: string, max = 6): string[] {
   const want = craftTopic([note, ...plan.beats.filter((b) => !b.optional).map((b) => b.text)])
   const seen = new Set<string>()
-  const rows = items.filter((it) => it.layer === 'background' && !it.opinion && !it.profile && AUDIENCE_ORIGINS.has(String(it.origin)))
+  // A question a TEST viewer asked (the old viewer panel filed them as niche objections, body 'asked by a test viewer') is not her audience.
+  const rows = items.filter((it) => it.layer === 'background' && !it.opinion && !it.profile && AUDIENCE_ORIGINS.has(String(it.origin)) && !/asked by a test viewer/i.test(String(it.text ?? '')))
     .map((it, i) => ({ t: String(it.text ?? '').replace(AUDIENCE_PREFIX, '').replace(/\s+/g, ' ').trim(), i, aud: /^Her audience:/i.test(String(it.text ?? '')) }))
     .filter((r) => r.t.length >= 8 && r.t.length <= 240 && !seen.has(r.t.toLowerCase()) && (seen.add(r.t.toLowerCase()), true))
     .map((r) => ({ ...r, s: tok(r.t).map(stemW).filter((w) => w.length > 2 && !COMMON.has(w) && want.has(w)).length }))

@@ -39,6 +39,10 @@ describe('her audience words (owner, 10 Dec: craft lines draw on the corpus, loo
     expect(got[1]).toMatch(/^Glazing can easily ruin/)
     expect(got.join(' ')).not.toMatch(/glaze is everything/)
   })
+  it('never treats a test viewer\'s question as her audience', () => {
+    const got = audienceWordsFrom([...items, { ref: 'B9', id: 'o:9', origin: 'niche_note', text: 'Niche objection: How many kiln loads did you lose before glazing? asked by a test viewer', layer: 'background' }] as any, plan, 'the kiln load I lost', 6)
+    expect(got.join(' ')).not.toMatch(/test viewer/)
+  })
   it('lets a craft line use her audience\'s words, but never a number or other people', () => {
     const p = { ...plan, audience: ['Glazing can easily ruin a piece after weeks of hard work.', 'customers ask why it costs 40 dollars'] }
     const t = audienceTopic(p).join(' ')
