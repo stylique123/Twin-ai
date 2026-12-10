@@ -76,7 +76,7 @@ describe('final-path saving (design 8.1)', () => {
   it('every final-path generation records the question step, and the 200 says final_writer', () => {
     expect(EDGE.match(/bpo\.question_step = \{ \.\.\.fwQStep, asked: fwAskedHere \}/g)).toHaveLength(2)
     expect(Object.keys(emptyQuestionStep()).sort()).toEqual(['answered', 'asked', 'failed', 'nag_guard', 'objective_asked_here', 'saved', 'skipped', 'tier'])
-    expect(EDGE).toContain('return json(finalNow() && !isShadowRun ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)')
+    expect(EDGE).toContain('return json(finalNow() ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)')
   })
   it("saveAnswer disconnect: the only other source 'asked' writes are the allowed exceptions (design 8.3)", () => {
     // Spec answers (asked:spec), the objective answer and its hold row. The angle panel and the final path go through storeAngleAnswer.

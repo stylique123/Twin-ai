@@ -250,7 +250,7 @@ describe('the edge follows the same order', () => {
   })
   it('the same-request check is final-writer only, skips panel and shadow runs, and wants a charged row', () => {
     expect(EDGE).toContain('const requestFp = finalNow() ? requestFingerprint(body as Record<string, unknown>) : null')
-    expect(EDGE).toContain('if (requestFp && !regenerateAsked && !isPanel && !isShadowRun) {')
+    expect(EDGE).toContain('if (requestFp && !regenerateAsked && !isPanel) {')
     // Scoped to the creator: another creator's script can never come back.
     const q = EDGE.slice(at("const { data: recent, error: lookupErr } = await admin"), at("event: 'same_request_replay'"))
     expect(q).toContain(".eq('user_id', user.id)")
@@ -364,7 +364,7 @@ describe('overlapping requests (a second submit while the first is still writing
       expect(before).toContain("await refundOnce('blueprint_refund_duplicate')")
       expect(before).toContain('return json(won)')
     }
-    expect(EDGE).toContain("if (!requestFp || regenerateAsked || isPanel || isShadowRun) return null")
+    expect(EDGE).toContain("if (!requestFp || regenerateAsked || isPanel) return null")
     expect(EDGE).toContain(".gte('created_at', new Date(reqStartedAt).toISOString())")
     const q = EDGE.slice(EDGE.indexOf('const overlapRow = async'), EDGE.indexOf('const won = overlapWinner('))
     expect(q).toContain(".eq('user_id', user.id)")

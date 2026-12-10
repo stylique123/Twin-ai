@@ -695,6 +695,12 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
     if (!retry.length) for (const q of [i.req.product ? productMomentQuestion(i.req) : null, firstStoryQuestion(i.req)]) if (q && !retry.some((x) => x.key === q.key)) retry.push(q)
     return { ...base, ...planned, plan: { action: 'stop', reason: 'no_material', missing, ...(retry.length ? { retry: retry.slice(0, FINAL_MAX_QUESTIONS) } : {}) } }
   }
+  // REPEAT CAUGHT AT THE PLAN (live38-4, 10 Dec: 18 of 29 stops were written, paid and only then stopped as repeats). With no
+  // question left, a plan that repeats one of her last 3 scripts stops here, free; the after-check stays as the safety net.
+  if (!finalMayAsk({ skip: i.skip, askedHere }) && !allowRepeats && scriptRepeatsRecent(scriptFromPlan(beatPlan), i.usedLately ?? [])) {
+    const ns = finalNoAskStop({ mayAsk: false, offRequest: false, repeats: true, words: count.words }, note)
+    if (ns) return { ...base, ...planned, plan: { action: 'stop', reason: ns.reason, missing: [...missing, ns.missing] } }
+  }
   const from = beatPlan.beats.some((b) => b.role !== 'product' && b.role !== 'cta') ? 'material' as const : 'product_facts' as const
   return { ...base, ...planned, plan: { action: 'write', story: beatPlan.lead, from, ...(missing.length ? { short: true, missing, ...(offTopic ? { off_topic: true } : {}) } : {}) } }
 }
@@ -1297,7 +1303,7 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
   for (const b of ordered) if (TIC.test(b.text)) { if (tic) { const rest = b.text.replace(TIC, ''); b.text = rest.charAt(0).toUpperCase() + rest.slice(1) } tic = true }
   const names = prods.map((p) => p.name)
   const momentAsk = requestMoment(note)
-  const momentMissing = momentAsk && !items.some((it) => usable(it) && (it.origin === 'her_story' || it.origin === 'her_answer') && momentAsk.test(it.text)) ? momentAsk.what : null
+  const momentMissing = momentAsk && !items.some((it) => usable(it) && (it.origin === 'her_story' || it.origin === 'her_answer') && (momentAsk.test(it.text) || (it.origin === 'her_answer' && it.id.includes(`:moment:${momentAsk.key}`)))) ? momentAsk.what : null
   return { ...(opts.reference ? { shape: listItems >= 2 ? 'list' as const : shape === 'list' ? null : shape, hookPromise: opts.reference.hookPromise, pacing: /\b(?:pacing|pace|rhythm|structure|format|same way|like this|copy)\b/i.test(note) && opts.reference.beats.length >= 2 ? opts.reference.beats.slice(0, 8) : null } : {}), ...(momentMissing ? { momentMissing } : {}), cuts, beats: ordered, words: ordered.reduce((n, b) => n + wc(b.text), 0), budget: opts.budget, lead: lead?.id ?? null, support: sup?.id ?? null, product: targetId, unanswered: items.some((it) => usable(it) && it.origin === 'her_answer' && (storyOf(it.id) === thisRequest || it.id.includes(`mn:fo:${thisRequest}`))) ? null : requestUnanswered(note, items, names) ?? requestFormatGap(note, items)?.noun ?? null }
 }
 

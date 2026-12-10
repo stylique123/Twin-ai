@@ -99,13 +99,15 @@ describe('canary owner walk: onboarding -> first Create', () => {
 
   it('5. the server wiring: every trial side door and the main path let the canary in; credits are not keyed on the trial', () => {
     const src = read('supabase/functions/generate-blueprint/index.ts')
-    for (const mode of ['voice_card', 'check_line', 'using_item', 'angle_plan']) {
+    // ONE FLOW (owner, 10 Dec): every account gets the side doors and the main path; only the old angle door keeps its gate until #1432.
+    for (const mode of ['voice_card', 'check_line', 'using_item']) {
       const at = src.indexOf(`if (specMode === '${mode}'`)
       expect(at, mode).toBeGreaterThan(0)
-      expect(src.slice(at, at + 200), mode).toContain('sideDoorOpen()')
+      expect(src.slice(at, at + 200), mode).toContain('const testAccount = true')
     }
-    expect(src).toMatch(/const sideDoorOpen = \(\) => trialSideDoorOpen\(/)
-    expect(src).toMatch(/let trialOn = isHeartbeat \|\| isCanary/)
+    expect(src.slice(src.indexOf("if (specMode === 'angle_plan'"), src.indexOf("if (specMode === 'angle_plan'") + 200)).toContain('oldAngleDoorOpen()')
+    expect(src).toMatch(/const oldAngleDoorOpen = \(\) => trialSideDoorOpen\(/)
+    expect(src).toContain('const trialOn: boolean = true')
     // Result fields the Create flow v4 screens read.
     expect(src).toMatch(/isCanary \? \{ canary: true \}/)
     expect(src).toMatch(/trialOn && checkLineOn\(Deno\.env\.get\('CHECK_LINE_KILL'\)\) \? \{ check_lines: true \}/)

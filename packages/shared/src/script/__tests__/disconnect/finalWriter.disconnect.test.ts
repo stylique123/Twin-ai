@@ -21,12 +21,10 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(factsOnlyWriterOn(undefined, true)).toBe(false)
   })
   it('the edge reads the switch only through finalWriterOn, with trialOn', () => {
-    expect(EDGE).toContain("const finalNow = (): boolean => finalWriterOn(Deno.env.get('FINAL_WRITER'), trialOn) && !writerOld()")
-    expect(EDGE).toContain("const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn) && !writerOld())")
-    expect(EDGE).toContain("const writerOld = (): boolean => writerOldAllowed(Deno.env.get('FINAL_WRITER'), trialOn, (body as { writer?: unknown }).writer)")
-    // Read twice: the switch and the rollback. trialOn itself never reads it, so 'all' turns on no other trial-only feature.
-    expect(EDGE.match(/Deno\.env\.get\('FINAL_WRITER'\)/g)).toHaveLength(2)
-    expect(EDGE).not.toMatch(/trialOn\s*=[^=][^\n]*FINAL_WRITER/)
+    // ONE FLOW (owner, 10 Dec): the final writer is the only writer; the switch is no longer read.
+    expect(EDGE).toContain("const finalNow = (): boolean => true")
+    expect(EDGE).toContain("const factsOnlyNow = (): boolean => true")
+    expect(EDGE).not.toContain("Deno.env.get('FINAL_WRITER')")
   })
   it('every final-writer branch on the edge is behind finalNow(): the full list', () => {
     const uses = [
@@ -41,11 +39,10 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       "        await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id",
       "    if (qualityProfile() && !finalNow()) {",
       "        if (q && finalNow()) await recordShownFinal(admin, [{",
-      "    if (finalNow() && !isShadowRun && (gen as { id?: unknown } | null)?.id) {",
-      "    return json(finalNow() && !isShadowRun ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)",
+      "    if (finalNow() && (gen as { id?: unknown } | null)?.id) {",
+      "    return json(finalNow() ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)",
       "const retryQs = finalNow() ? ((d as { retry?: FoQuestion[] }).retry ?? []) : []",
       "finalNow() && fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle)",
-      "const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(",
       "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, request_note: String(reference_note ?? ''), measure_only: true } : {})",
       // Prompt cleanup: ONE read of the switch for every old-brief rule left out of the writing call
       // (system prompt, creator DNA, hook rule, writer loop, facts-only block, reference block).
@@ -74,9 +71,9 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       'const answeredHere = finalNow() ? foAnsHere.some(([, v]) => !metaInstruction(v)) : foAnsHere.length > 0',
       "const stopLog = finalNow() ? { event: 'final_stop', where: 'gap',",
       // Owner, 8 Dec: the after-check ask (off request, under the length floor, lead reused, a repeat), final path only.
-      'const fwAsk = finalNow() && !isShadowRun ? finalAfterCheckAsk({',
+      'const fwAsk = finalNow() ? finalAfterCheckAsk({',
       'const fwThinQ = finalNow() && fwAsk ? finalAfterCheckQuestion(fwAsk, foReqT,',
-      'const fwNoAsk = finalNow() && !isShadowRun && !fwAsk ? finalNoAskStop({',
+      'const fwNoAsk = finalNow() && !fwAsk ? finalNoAskStop({',
       'if (finalNow() && fwNoAsk) {',
       // Owner, 9 Dec: questions → directions → write (both steps free, final path only).
       'const fwStep = finalNow() ? flowStepOf(body as { flow_step?: unknown; angle?: unknown }) : null',
@@ -99,12 +96,12 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
       '...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {})',
       'const thin = offRequest && !(finalNow() && thin0.words > 0) ? { ...thin0, thin: true } : thin0',
       'if (finalNow() && offRequest && thin0.words > 0 && !fwMissing.length) {',
-      'if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0 || thin.thin)) {',
+      'if ((thin.thin || (finalNow() && !!fwThinQ)) && (!finalNow() || !!fwThinQ || thin.words === 0 || thin.thin)) {',
       // (its second use: the final path stops for an after-check question even when the script is over the thin bar)
       '(thin.thin || (finalNow() && !!fwThinQ))',
       ": finalNow() && fwAsk && fwAsk !== 'thin' ? fwAsk : offRequest ? 'request_unanswered' : 'thin_after_check'",
       "...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true } : {})",
-      '      if (finalNow() && !isShadowRun) {\n        if (thin.thin && !fwShort) {',
+      '      if (finalNow()) {\n        if (thin.thin && !fwShort) {',
       // The 12: her number never changes on the final path (the old path still renumbers).
       '{ keepOrdinals: finalNow() })',
       // Owner, 10 Dec (rule 4): on the final path the panel pass and cleanup v1 wait until after the final check.
@@ -136,16 +133,9 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(block).toContain('const ckS = checkAgainstPlan(approved.script as Array<Record<string, unknown>>, plan, items, ckOpts)')
     expect(block).not.toContain('JSON.parse(JSON.stringify(approved')
   })
-  it("the per-request writer setting: test accounts (or anyone while FINAL_WRITER=all), and it can only turn the new writers OFF", () => {
-    // Read only through writerOldAllowed: trialOn, or the flag 'all'. Off/on keeps a real creator's body from changing the writer.
-    expect(EDGE).toContain("const writerOld = (): boolean => writerOldAllowed(Deno.env.get('FINAL_WRITER'), trialOn, (body as { writer?: unknown }).writer)")
-    expect(EDGE.match(/\(body as \{ writer\?: unknown \}\)\.writer/g)).toHaveLength(1)
-    // It appears only as `&& !writerOld()` on the two switches: it narrows them, never widens.
-    expect(EDGE.match(/writerOld\(\)/g)).toHaveLength(2)
-    expect(EDGE.match(/&& !writerOld\(\)/g)).toHaveLength(2)
-    // No value turns a writer ON: the switches still need their env flag and trialOn.
-    expect(finalWriterOn(undefined, true)).toBe(false)
-    expect(finalWriterOn('on', false)).toBe(false)
+  it("ONE FLOW (owner, 10 Dec): no per-request writer setting; a body cannot pick the old writer", () => {
+    expect(EDGE.match(/\(body as \{ writer\?: unknown \}\)\.writer/g)).toBeNull()
+    expect(EDGE).not.toContain('writerOld')
   })
   it('final path: the line-rewrite and script-read model calls are not made, and every skip is recorded', () => {
     // One switch decides; off the final path it never skips anything.

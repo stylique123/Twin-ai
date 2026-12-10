@@ -38,6 +38,10 @@ on:
         description: 'Fictional panel: (re)seed the six made-up accounts first and use the row it writes (panel_file_id may stay empty). Test accounts only.'
         type: boolean
         default: false
+      panel_domain:
+        description: 'Fictional panel: the .invalid domain the seed uses. A new domain (e.g. live38-5.panel.invalid) seeds fresh accounts with no script history, so a re-run is not stopped as a repeat of the last round. Default panel.invalid (the reused accounts).'
+        required: false
+        default: 'panel.invalid'
       panel_budget_usd:
         description: 'Fictional panel: stop once the estimated spend passes this (USD)'
         required: false
@@ -98,7 +102,7 @@ jobs:
           npx esbuild packages/shared/src/script/storyCraft.ts --bundle --format=esm --platform=node --outfile=scripts/ops/.storyCraft.bundle.mjs
           npx esbuild packages/shared/src/script/blueprintCompliance.ts --bundle --format=esm --platform=node --outfile=scripts/ops/.blueprintCompliance.bundle.mjs
           if [ "$PANEL_SEED" = "true" ]; then
-            out=$(node scripts/ops/seedFictionalPanel.mjs) || exit 1
+            out=$(node scripts/ops/seedFictionalPanel.mjs "--domain=${PANEL_DOMAIN:-panel.invalid}") || exit 1
             echo "$out"
             PANEL_FILE_ID=$(printf '%s\n' "$out" | sed -n 's/.*test_run_files row //p' | tail -1)
             [ -n "$PANEL_FILE_ID" ] || { echo "::error::seed printed no row id"; exit 1; }
@@ -111,6 +115,7 @@ jobs:
           PANEL_FILE_ID: ${{ inputs.panel_file_id }}
           PANEL_BUDGET_USD: ${{ inputs.panel_budget_usd }}
           PANEL_SEED: ${{ inputs.panel_seed }}
+          PANEL_DOMAIN: ${{ inputs.panel_domain }}
           PANEL_ANSWER_MODE: ${{ inputs.panel_answer_mode }}
           PANEL_WRITER: ${{ inputs.panel_writer }}
           BATCH_DRAFTS: ${{ inputs.drafts }}

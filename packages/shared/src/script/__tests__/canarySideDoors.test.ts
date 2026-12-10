@@ -66,7 +66,7 @@ describe('server wiring', () => {
   it('angle_answer shares the angle_plan door, and no side door keeps the old test-only check', () => {
     const at = src.indexOf("if (specMode === 'angle_plan' || specMode === 'angle_answer')")
     expect(at).toBeGreaterThan(0)
-    expect(src.slice(at, at + 200)).toContain('sideDoorOpen()')
+    expect(src.slice(at, at + 200)).toContain('oldAngleDoorOpen()')
     for (const mode of ['voice_card', 'check_line', 'using_item']) {
       const i = src.indexOf(`if (specMode === '${mode}'`)
       expect(src.slice(i, i + 300), mode).not.toMatch(/const testAccount = \(\(Deno\.env\.get\('HEARTBEAT_USER_ID'\)/)
