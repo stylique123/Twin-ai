@@ -137,7 +137,7 @@ Software-like scripts (APP, DIGITAL_PRODUCT, COURSE, COMMUNITY) with a showing b
 | 15.4 | Ablation tests (about 20 paired requests per layer, keep a layer at about +0.4) | Phase 4 exit |
 | 16 | Need Check record (persona, catalyst, product, niche, pillar, urgency; write/pick/ask) | built, logged (#1205) |
 | 16-1.4 | Product details pop-up by kind (hold-up three-way, screens, steps, urgency, hesitation; three required) | built (#1206), trial only |
-| 16-2.2 | Passage store, verbatim, tagged Moment/Meaning/Detail | built (#1207), `PASSAGE_STORE_OWNERS` only |
+| 16-2.2 | Passage store, verbatim, tagged Moment/Meaning/Detail | built (#1207), on for everyone since 11 Dec |
 | 16-2.3 | Story classifier output becomes catalyst status (stored_fit/partial/none) | blocked on the owner's answer key |
 | 16-4.3 | Question engine on the Need Check (ranked, max 3, drop rules) | Phase 4.3 |
 
@@ -159,7 +159,7 @@ Compared against the scratchpad backlog, the parked list, open GitHub issues (7)
 | 1.1 urgency field | worker/src/jobs/extractProduct.ts schema + prompt | extractorFields11.test.ts | product_knowledge field counts | always needs confirmation | built |
 | 1.5 Need Check record | generate-blueprint trial block (`needCheck` from itemFormat) | needCheck.test.ts | `feature_fired need_check` (layers, decision, ask) | trial flag, log only | built |
 | 1.4 product details pop-up by kind | ProductLibrary card → `ProductDetailsByKind` (`productDetailsByKind`, `saveProductDetail`) | productDetailsByKind.test.ts | product_entities.knowledge facts with `origin=details_popup` | `VITE_TRIAL_USER_ID` only | built |
-| 2.2 passage store | worker/src/jobs/remineKnowledge.ts → `story_passages` (verbatim, `passageTags`) | passageTags.test.ts, passageStoreGate.test.ts | `feature_fired passage_store` (worker logs) | `PASSAGE_STORE_OWNERS` only (unset = off) | built; table applied (0284) |
+| 2.2 passage store | worker/src/jobs/remineKnowledge.ts → `story_passages` (verbatim, `passageTags`) | passageTags.test.ts, passageStoreGate.test.ts | `feature_fired passage_store` (worker logs) | on for everyone (`PASSAGE_STORE_OWNERS=off` stops it; 11 Dec) | built; table applied (0284) |
 | Onboarding pillars + background (v3.10 Part 16) | Onboarding ProfileQuestion → brief `contentPillars`, `background`; edge Need Check pillar layer reads `contentPillars` | the-brief-and-its-constraint-agree.test.ts | `feature_fired need_check` layers.pillar | input shown to `VITE_TRIAL_USER_ID` only | built; 0285 applied |
 
 ## Reverse coverage check (8.4), update 2026-10-10

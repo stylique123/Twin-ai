@@ -40,6 +40,9 @@ import { extractKnowledgeFromAudio, extractTargetedKnowledge } from '../voice.js
 import { questionsFor } from '../targetedQuestions.js'
 import { mineTranscripts } from '../transcriptMining.js'
 import { ownerHasLiveProduct } from '../ownerProducts.js'
+import { BEST_LINES_SYSTEM, BEST_LINES_SCHEMA, buildBestLinesPrompt, parseBestLines, voiceMinedFrom } from '../voiceMined.js'
+import { canSpend, recordSpend } from '../learning/spend.js'
+import type { GeminiUsage } from '../gemini.js'
 
 /** How many stored transcripts one re-mine may read.
  *
@@ -244,6 +247,39 @@ export async function handleRemineKnowledge(job: Job): Promise<Record<string, un
       }
     } catch { /* storing never fails a re-mine */ }
   }
+  // HER VOICE (owner, 11 Dec): how she talks, from her own stored speech: her
+  // sentence length, the phrases she repeats across videos (counted, no model)
+  // and her strongest lines (picked by the model, kept only if word-for-word in
+  // her transcript). Saved beside her profile as `voice_mined`; the writer's
+  // voice step reads it. Never fails the re-mine.
+  let voiceMined: { pet_phrases: number; best_lines: number; usd: number; error: string | null } | null = null
+  try {
+    let picked: Array<{ text: unknown; video: unknown }> = []
+    let usd = 0
+    let pickErr: string | null = null
+    if (await canSpend()) {
+      const model = modelForTask('read')
+      let usage: GeminiUsage | null = null
+      try {
+        const raw = await geminiJson(BEST_LINES_SYSTEM, buildBestLinesPrompt(texts), BEST_LINES_SCHEMA, 90_000, 0, model, [], 0.2, (u) => { usage = u })
+        picked = parseBestLines(raw)
+      } catch (err) {
+        pickErr = err instanceof Error ? err.message.slice(0, 200) : String(err)
+      }
+      if (usage) usd = await recordSpend('voice_mined', model, usage, voiceId, { transcripts: texts.length }).catch(() => 0)
+    } else {
+      pickErr = 'spend_cap'
+    }
+    const vm = voiceMinedFrom(texts, picked)
+    const { data: cur } = await db.from('brand_voices').select('profile').eq('id', voiceId).maybeSingle()
+    const prof = ((cur as { profile?: unknown } | null)?.profile ?? {}) as Record<string, unknown>
+    const { error: upErr } = await db.from('brand_voices').update({ profile: { ...prof, voice_mined: vm } }).eq('id', voiceId)
+    voiceMined = { pet_phrases: vm.pet_phrases.length, best_lines: vm.best_lines.length, usd, error: upErr?.message ?? pickErr }
+    console.log(JSON.stringify({ event: 'feature_fired', feature: 'voice_mined', voice_id: voiceId, picked: picked.length, ...voiceMined }))
+  } catch (err) {
+    voiceMined = { pet_phrases: 0, best_lines: 0, usd: 0, error: err instanceof Error ? err.message.slice(0, 200) : String(err) }
+    console.warn(JSON.stringify({ event: 'voice_mined_failed', voice_id: voiceId, error: voiceMined.error }))
+  }
   const [general, targeted] = await Promise.all([
     extractKnowledgeFromAudio(handle, platform, texts),
     extractTargetedKnowledge(handle, platform, texts, questionsFor(hasProduct)),
@@ -309,5 +345,6 @@ export async function handleRemineKnowledge(job: Job): Promise<Record<string, un
     // Rows the store held BEFORE this run, so "what did the new prompt add" is
     // answerable without a second query against a moving table.
     rows_before: versions.length,
+    voice_mined: voiceMined,
   }
 }
