@@ -287,6 +287,13 @@ export async function handleRemineKnowledge(job: Job): Promise<Record<string, un
   // ⚖️ AND THE REGEX PASS, WHICH IS FREE. Mining 272 stored transcripts for what
   // her audience asked and what she promised costs no model call, so the re-mine
   // is where it reaches every creator who predates it.
+  // LOUD, NOT EMPTY (owner, 11 Dec): both model passes return [] on any error.
+  // A re-mine over real transcripts where BOTH came back empty is almost always
+  // a refused call (Gemini quota), not a creator who said nothing: fail the job
+  // so it retries instead of settling 'done' with nothing found.
+  if (general.length === 0 && targeted.length === 0 && texts.join('').length > 2_000) {
+    throw new Error(`remine_knowledge: both extraction passes returned nothing over ${texts.length} transcripts (see knowledge_extract_failed)`)
+  }
   const mined = mineTranscripts(texts)
   const items = [
     ...mined.map((l) => ({
