@@ -45,13 +45,16 @@ jobs:
           case "$LABEL" in *[!A-Za-z0-9._+-]*|'') echo "::error::label must be letters, digits, . _ - (+ joins batches)"; exit 1;; esac
           node scripts/ops/panelBlindPack.mjs "$LABEL" --out="$RUNNER_TEMP/pack" ${{ inputs.trace && '--trace' || '' }}
           mkdir -p "$RUNNER_TEMP/upload"
-          cp "$RUNNER_TEMP/pack/blind.md" "$RUNNER_TEMP/pack/report.json" "$RUNNER_TEMP/upload/"
+          cp "$RUNNER_TEMP/pack/blind.md" "$RUNNER_TEMP/pack/report.json" "$RUNNER_TEMP/pack/qa.md" "$RUNNER_TEMP/upload/"
           # READABLE WITHOUT A ZIP (owner, 10 Dec): the blind pack (no answer key) goes into the
           # job summary and the log, so the owner and the writer session can read it without
           # downloading the artifact. key.json (the answer key) is never printed.
           { echo "## Blind pack: $LABEL"; echo; cat "$RUNNER_TEMP/pack/blind.md"; echo; echo '```json'; cat "$RUNNER_TEMP/pack/report.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::group::blind.md"; cat "$RUNNER_TEMP/pack/blind.md"; echo "::endgroup::"
           echo "::group::report.json"; cat "$RUNNER_TEMP/pack/report.json"; echo "::endgroup::"
+          # FULL FLOW (owner, 10 Dec): the questions and her answers, by the same blind id, apart from blind.md.
+          { echo "## Questions and answers: $LABEL"; echo; cat "$RUNNER_TEMP/pack/qa.md"; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::group::qa.md"; cat "$RUNNER_TEMP/pack/qa.md"; echo "::endgroup::"
           # MIXED PACK (owner, 18 Nov): the owner asked for the key to be KEPT as a
           # separate file. Only for a mixed pack (label with +), its own artifact,
           # never inside the blind pack's artifact.

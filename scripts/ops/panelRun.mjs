@@ -88,6 +88,7 @@ export function panelFilterFromEnv(env = process.env, group = '') {
   // The 12: `panel-no-skip:30+95` keeps those requests (1-based) off the skip path, so a creator with
   // no material is asked her questions. A bare `panel-no-skip` turns the skip path off for the run.
   if (tokens.includes('panel-no-skip')) out.noSkip = 'all'
+  if (tokens.includes('panel-old-flow')) out.oldFlow = true
   const nsTok = tokens.find((x) => x.startsWith('panel-no-skip:'))?.slice('panel-no-skip:'.length) ?? ''
   const noSkip = nsTok.split(/[+;]/).map((x) => Number(x.trim())).filter((x) => Number.isInteger(x) && x >= 1)
   if (noSkip.length) out.noSkip = noSkip
@@ -95,6 +96,40 @@ export function panelFilterFromEnv(env = process.env, group = '') {
 }
 /** Is this request (0-based fixture index) on the skip path ("Skip and write now")? Every 5th, unless the run says not. */
 export const panelSkipPath = (n, filter = {}) => n % 5 === 4 && filter.noSkip !== 'all' && !(Array.isArray(filter.noSkip) && filter.noSkip.includes(n + 1))
+
+/**
+ * FULL FLOW (owner, 10 Dec): the panel goes through Create like a real user,
+ * Questions → Pick a direction → Write, answering every question from her own
+ * material, and never takes the "skip and write now" path. Default for every run;
+ * `panel-old-flow` restores the old direct write (for a before/after only).
+ */
+export const panelFullFlowOn = (filter = {}) => filter.oldFlow !== true
+/** The direction a real user would tap: the first card that needs nothing more, else the first card. */
+export function pickDirection(directions) {
+  const ds = Array.isArray(directions) ? directions.filter((d) => d && (d.kind || d.gist)) : []
+  const d = ds.find((x) => !(Array.isArray(x.needs) && x.needs.length)) ?? ds[0] ?? null
+  return d ? { kind: String(d.kind ?? ''), gist: String(d.gist ?? '') } : null
+}
+
+/**
+ * FULL FLOW: what the new Create screens send (spec create-flow-final.md): a start
+ * (idea / reference / product), one of the v1 goals, and a length of 30/60/90 or
+ * "same" (reference only). Spread over the run: every 6th request without a product
+ * lets Twin decide the goal, every 2nd reference keeps the reference's length.
+ * Gallery is not covered (the panel has no gallery media).
+ */
+export function v1Body(r, body, n) {
+  const hasProduct = !!body.selected_product_id
+  const old = String(r.goal ?? '')
+  let goal = old === 'sell' ? 'sell' : old === 'leads' ? (hasProduct ? 'leads' : 'teach')
+    : ['personal_brand', 'entertain'].includes(old) ? 'story' : old === 'conversations' ? 'conversation' : 'teach'
+  if (!hasProduct && n % 6 === 3) goal = 'decide'
+  const start = body.door === 'reference' ? 'reference' : hasProduct ? 'product' : 'idea'
+  const secs = Number(body.target_seconds)
+  const snapped = secs <= 40 ? 30 : secs <= 75 ? 60 : 90
+  const target_seconds = start === 'reference' && n % 2 === 0 ? 'same' : snapped
+  return { start, goal, target_seconds }
+}
 
 /** Does a `--group=` value ask for the panel (`panel` or any `panel:<mode>` token)? */
 export const isPanelGroup = (group) => String(group ?? '').split(',').map((x) => x.trim()).some((x) => x === 'panel' || x.startsWith('panel:'))
@@ -119,6 +154,7 @@ export function panelScenarios(fixture, accountsDoc, limit = Infinity, filter = 
       ...(mode === 'reference' ? { reference_url: r.reference.url, ...(r.reference_use ? { reference_use: r.reference_use } : {}) } : {}),
       // Coverage requests (plan v5.1 item I) name the idea angle the template choice ranks by.
       ...(r.angle ? { angle: { kind: r.angle, gist: r.note } } : {}) }
+    if (panelFullFlowOn(filter)) Object.assign(body, v1Body(r, body, n))
     return { n, group: 'panel', mode, label: `${r.creator} ${r.kind}`, id: r.id ?? null, template: r.template ?? null, profile: r.profile ?? null, lacks: r.lacks ?? [], creator: r.creator, kind: r.kind, product: r.product ?? null, owner_id: acct.owner_id, email: acct.email, reference: mode === 'reference' ? r.reference : null, body }
   })
 }
@@ -301,14 +337,33 @@ export function angleLoopAnswers(questions, creatorAnswers) {
 }
 
 /** Answers for a 409 in fixture mode: the creator's fixture answer per field, else the skip text. */
-export function fixtureAnswers(questions, body, creatorAnswers) {
+export function fixtureAnswers(questions, body, creatorAnswers, creator = null, request = null) {
   const base = skipAnswers(questions, body)
   for (const q of questions ?? []) {
     if (!q?.field || q.field === 'selected_product') continue
     const a = creatorAnswers?.[ANSWER_KEY_FOR_FIELD[q.field] ?? q.field]
-    if (typeof a === 'string' && a.trim()) base.readiness_answers[q.field] = a
+    if (typeof a === 'string' && a.trim()) { base.readiness_answers[q.field] = a; continue }
+    // FULL FLOW (owner, 10 Dec): no written answer still gets one from her own material, never the skip.
+    if (creator) {
+      const used = Object.values(base.readiness_answers).filter((x) => typeof x === 'string' && x !== PANEL_SKIP_ANSWER)
+      const own = answerByKind(q, creator, request, used)
+      if (own) base.readiness_answers[q.field] = own
+    }
   }
   return base
+}
+
+/**
+ * FULL FLOW (owner, 10 Dec): each question she was asked, the answer she gave
+ * (from her own fixture material) and whether that answer reached the final
+ * script. Fictional panel text only. For the owner's question-quality check.
+ */
+export function qaRecord(pairs, lines) {
+  return (pairs ?? []).map((p) => {
+    const skipped = !p.answer || p.answer === PANEL_SKIP_ANSWER
+    const use = skipped ? { used: 0 } : panelQuestionUse({ a: p.answer }, lines)
+    return { question: String(p.question ?? '').slice(0, 400), field: p.field ?? null, answer: skipped ? null : String(p.answer).slice(0, 600), skipped, used_in_script: use.used > 0 }
+  })
 }
 
 const contentWords = (t) => String(t).toLowerCase().match(/[a-z0-9']{4,}/g) ?? []
@@ -377,7 +432,8 @@ export function panel14Answers(questions, body, requestId, doc = null, creator =
     // otherwise answered BY KIND from her fictional material, so a stopped
     // request can continue. Never her profile or niche text.
     const exact = typeof v === 'string' && v.trim() && v !== 'skip' && !isProfileText(v, creator) ? v : null
-    out[q.field] = exact ?? answerByKind(q, creator, request) ?? PANEL_SKIP_ANSWER
+    const used = Object.values(out).filter((x) => typeof x === 'string')
+    out[q.field] = exact && !used.includes(exact) ? exact : (answerByKind(q, creator, request, used) ?? exact ?? PANEL_SKIP_ANSWER)
   }
   return { readiness_answers: out }
 }
@@ -464,7 +520,85 @@ export function isProfileText(text, creator) {
  * opinion, number, product fact) from the creator's fictional material: the
  * item that best fits the request. Null when nothing of that kind exists.
  */
-export function answerByKind(q, creator, request) {
+export function answerByKind(q, creator, request, used = []) {
+  if (!creator) return null
+  const a = answerByKindStrict(q, creator, request)
+  if (a && !used.includes(a)) return a
+  return fullFlowAnswer(q, creator, request, used) ?? a
+}
+
+/**
+ * FULL FLOW (owner, 10 Dec): every question gets the answer this creator would
+ * give, from her OWN seeded material (stories, story pieces, products, profile),
+ * matched to what the question asks; never "keep it general", never invented,
+ * and never the same text twice in one request. Null only when she has no
+ * material at all.
+ */
+export function fullFlowAnswer(q, creator, request, used = []) {
+  if (!creator) return null
+  const key = String(q?.field ?? q?.key ?? '').toLowerCase()
+  const kind = String(q?.kind ?? '').toLowerCase()
+  const text = String(q?.question ?? '').toLowerCase()
+  const fresh = (xs) => xs.map((x) => String(x ?? '').trim()).filter((x) => x && !used.includes(x) && !isProfileText(x, creator) && x !== PANEL_SKIP_ANSWER)
+  const note = `${request?.note ?? ''} ${q?.question ?? ''}`
+  const rank = (xs) => [...xs].sort((a, b) => shared(b, note) - shared(a, note))
+  const stories = (creator.stories ?? []).filter((s) => s?.text && !s.messy)
+  const storyText = (f = () => true) => rank(fresh(stories.filter(f).map((s) => s.text)))
+  const pieces = creator.piece_answers ?? []
+  const pieceOf = (field) => rank(fresh(pieces.map((r) => r?.[field])))
+  const product = (creator.products ?? []).find((p) => p.key === request?.product) ?? (creator.products ?? [])[0] ?? null
+  const facts = fresh((product?.facts ?? []).map((f) => f?.value))
+  const has = (re) => re.test(key) || re.test(kind) || re.test(text)
+  const first = (...lists) => { for (const l of lists) if (l.length) return l[0]; return null }
+  // A question about ONE of her stories ("In your story "…", what …") is answered only from THAT story: its
+  // piece row when the fixture has one (tried first, in answerByKindStrict), else the sentence of that same
+  // story that holds the piece. Never another story's piece (that answers a different event).
+  if (/:piece:/.test(key)) return storyPiece(q, creator, used)
+  // Who it is for: her own description of who she talks to (the profile IS the answer here).
+  if (has(/\bwho[_ ]?(?:for|is this|it'?s for)|audience|viewer/)) {
+    const p = String(creator.answers?.profile ?? '').trim()
+    if (p && !used.includes(p)) return p
+  }
+  if (has(/feel|felt/)) { const a = first(pieceOf('feeling')); if (a) return a }
+  if (has(/\bwhen\b|what day|which year/)) { const a = first(pieceOf('when')); if (a) return a }
+  if (has(/\bwho\b|with you|who was/)) { const a = first(pieceOf('who')); if (a) return a }
+  if (has(/number|how many|how much|how long|percent|result|changed|after/)) { const a = first(pieceOf('number'), pieceOf('result'), storyText((s) => /\d|forty|twenty|hundred|percent|half|twice/i.test(s.text))); if (a) return a }
+  if (has(/lesson|learn|takeaway|wish i knew/)) { const a = first(pieceOf('lesson')); if (a) return a }
+  if (has(/almost[_ ]quit|quit|give up|gave up/)) { const a = first(storyText((s) => /quit|give up|gave up|almost|nearly|close to/i.test(s.text)), pieceOf('story')); if (a) return a }
+  if (has(/first[_ ]customer|first (?:paying|sale|order)/)) { const a = first(storyText((s) => /first (?:paying )?customer|first (?:sale|order)/i.test(s.text)), pieceOf('story')); if (a) return a }
+  if (has(/launch|started|start|began/)) { const a = first(storyText((s) => /launch|start|began|first version|first batch|garage/i.test(s.text)), pieceOf('story')); if (a) return a }
+  if (has(/product_fact|price|cost|include|feature|what is|what does/)) { const a = first(facts); if (a) return a }
+  if (has(/product|use it|using/)) { const a = first(storyText((s) => product?.name && s.text.toLowerCase().includes(String(product.name).toLowerCase())), facts); if (a) return a }
+  if (has(/opinion|think|believe|wrong|myth|view/)) { const a = first(storyText((s) => s.kind === 'opinion' || s.kind === 'belief')); if (a) return a }
+  if (has(/steps|how to|how do|process|framework/)) { const a = first(storyText((s) => s.kind === 'framework')); if (a) return a }
+  return first(storyText((s) => s.kind === 'experience' || s.kind === 'story'), pieceOf('story'), storyText(), facts)
+}
+
+const PIECE_RE = {
+  feeling: /\b(?:felt|feel|feeling|scared|terrified|proud|relieved|embarrass|nervous|angry|cried|laughed|excited|ashamed|happy|sad)\b/i,
+  when: /\b(?:19|20)\d\d\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|night|evening|winter|summer|spring|autumn|week|month|year|day)\b/i,
+  who: /\b(?:my (?:partner|husband|wife|mum|mom|dad|father|mother|sister|brother|friend|boss|client|customer|team|son|daughter)|a (?:customer|client|woman|man|friend)|she|he|they)\b/i,
+  number: /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|hundred|thousand|half|twice|double)\b/i,
+  result: /\b(?:sold|grew|doubled|saved|stopped|started|finally|ended|now|since then|after that|by the end|went quiet|worked)\b/i,
+  lesson: /\b(?:learn|learned|learnt|lesson|realised|realized|that'?s why|taught me|now i|i know)\b/i,
+}
+/** FULL FLOW: the sentence of the quoted story that holds the asked piece; null when that story does not say it. */
+export function storyPiece(q, creator, used = []) {
+  const parts = String(q?.field ?? q?.key ?? '').split(':')
+  const piece = parts[4] ?? ''
+  const quoted = /In your story "([^"…]+)/.exec(String(q?.question ?? ''))?.[1] ?? ''
+  const story = (creator?.stories ?? []).find((s) => s?.text && !s.messy && quoted.trim() && normT(s.text).startsWith(normT(quoted)))
+    ?? (creator?.stories ?? []).find((s) => s?.id && s.id === parts[3])
+  if (!story) return null
+  const sents = String(story.text).split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean)
+  const re = PIECE_RE[piece]
+  const hits = (re ? sents.filter((x) => re.test(x)) : []).filter((x) => !used.includes(x))
+  // The result is how it ended: the last matching sentence (else the last one); the rest, the first that says it.
+  const pick = piece === 'result' ? (hits[hits.length - 1] ?? (sents.length > 1 && !used.includes(sents[sents.length - 1]) ? sents[sents.length - 1] : null)) : (hits[0] ?? null)
+  return pick
+}
+
+function answerByKindStrict(q, creator, request) {
   if (!creator) return null
   // Final writer sets: the answer she would give to THIS question on THIS request, or a skip. Never a guess by kind.
   if (creator.sim_answers) return simAnswer(q, creator, request)
@@ -618,7 +752,8 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
     // (subject 'reference'); the edge reads it by transcript_id and never fetches the url.
     const refBody = sc.reference ? { transcript_id: await storeFictionalReference(admin, sc.owner_id, sc.reference) } : {}
     // compare-3: the skip path ("Skip and write now") on every 5th request.
-    const skipPath = panelSkipPath(sc.request_n ?? sc.n, filter)
+    const fullFlow = panelFullFlowOn(filter) && mode === 'fixture'
+    const skipPath = !fullFlow && panelSkipPath(sc.request_n ?? sc.n, filter)
     let body = { ...sc.body, ...(variant.writer === 'old' ? { writer: 'old' } : {}), ...(skipPath ? { skip_questions: true } : {}), ...refBody, ...(process.env.BATCH_LENGTHEN === 'on' ? {} : { lengthen: false }), ...armBody(accounts, sc.request_n ?? sc.n), ...realisticBody(real, sc), ...(sc.quality_profile ? { quality_profile: sc.quality_profile } : {}), idempotency_key: `${batch}-${sc.n}` }
     let lastPostAt = Date.now()
     const post = async () => {
@@ -658,11 +793,45 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
         }
       } catch { /* the loop never stops a panel request */ }
     }
-    let r
-    try { r = await post() } catch (e) { r = { status: 0, ok: false, json: null, text: `network: ${String(e?.message ?? e).slice(0, 120)}`, ms: 0 } }
     const asked = []
     const fields = []
+    const qaPairs = []
     let rounds = 0
+    const fxCreator0 = fixture.creators.find((c) => c.key === sc.creator) ?? null
+    const fxRequest0 = fixture.requests[sc.request_n ?? sc.n] ?? null
+    // FULL FLOW: Questions (answered from her material) → Directions (the card she would tap) → Write. Both steps are free.
+    let flowRec = null
+    if (fullFlow) {
+      flowRec = { questions_step: null, directions: 0, picked: null }
+      try {
+        const base = body
+        body = { ...base, flow_step: 'questions' }
+        const q = await post()
+        const qs = q.status === 200 && Array.isArray(q.json?.questions) ? q.json.questions : []
+        flowRec.questions_step = q.status === 200 ? qs.length : `status_${q.status}`
+        let answered = base
+        if (qs.length) {
+          asked.push(...qs.map((x) => x.question))
+          fields.push(...qs.map((x) => x?.field).filter((f) => f && f !== 'selected_product'))
+          answered = { ...base, ...panel14Answers(qs, base, fxRequest0?.id, null, fxCreator0, fxRequest0) }
+          if (Number.isFinite(Number(q.json?.asked_so_far))) answered = { ...answered, fo_asked: Number(q.json.asked_so_far) }
+          for (const x of qs) if (x?.field && x.field !== 'selected_product') qaPairs.push({ question: x.question, field: x.field, answer: answered.readiness_answers?.[x.field] ?? null, step: 'questions' })
+        }
+        body = { ...answered, flow_step: 'directions' }
+        const dres = await post()
+        const dirs = dres.status === 200 && Array.isArray(dres.json?.directions) ? dres.json.directions : []
+        flowRec.directions = dirs.length
+        flowRec.picked = pickDirection(dirs)
+        body = { ...answered, ...(flowRec.picked ? { direction: flowRec.picked } : {}) }
+        delete body.flow_step
+      } catch (e) {
+        body = { ...body }
+        delete body.flow_step
+        flowRec.error = String(e?.message ?? e).slice(0, 120)
+      }
+    }
+    let r
+    try { r = await post() } catch (e) { r = { status: 0, ok: false, json: null, text: `network: ${String(e?.message ?? e).slice(0, 120)}`, ms: 0 } }
     // One loop for both stops, in whatever order the edge returns them (Panel 14:
     // a facts-only answer can be followed by a readiness question, and the reverse).
     // Readiness: answered as before (fixture or skip) and sent again. Facts-only
@@ -679,8 +848,11 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
       // Up to 3 questions per request over all rounds: the count the edge returned is sent back with the answers.
       if (factsOnly && Number.isFinite(Number(r.json.asked_so_far))) body = { ...body, fo_asked: Number(r.json.asked_so_far) }
       rounds++
-      body = { ...body, ...(factsOnly ? panel14Answers(r.json.questions, body, fixture.requests[sc.request_n ?? sc.n]?.id, null, fixture.creators.find((c) => c.key === sc.creator) ?? null, fixture.requests[sc.request_n ?? sc.n] ?? null)
-        : mode === 'fixture' ? fixtureAnswers(r.json.questions, body, answersBy.get(sc.creator)) : skipAnswers(r.json.questions, body)) }
+      const fxCreator = fxCreator0
+      const fxRequest = fxRequest0
+      body = { ...body, ...(factsOnly ? panel14Answers(r.json.questions, body, fxRequest?.id, null, fxCreator, fxRequest)
+        : mode === 'fixture' ? fixtureAnswers(r.json.questions, body, answersBy.get(sc.creator), fxCreator, fxRequest) : skipAnswers(r.json.questions, body)) }
+      for (const q of r.json.questions) if (q?.field && q.field !== 'selected_product') qaPairs.push({ question: q.question, field: q.field, answer: body.readiness_answers?.[q.field] ?? null })
       await new Promise((res) => setTimeout(res, 6000))
       try { r = await post() } catch (e) { r = { status: 0, ok: false, json: null, text: `network: ${String(e?.message ?? e).slice(0, 120)}`, ms: 0 } }
     }
@@ -727,7 +899,7 @@ export async function runPanel({ url, anon, service, batch: batch0, limit = Infi
     if (r.json?.id && !viewerArms) await admin.from('audience_tests').upsert({ generation_id: r.json.id, owner_id: sc.owner_id, status: 'failed', failure: 'skipped: fictional panel measure run', created_at: new Date().toISOString() }, { onConflict: 'generation_id', ignoreDuplicates: true })
     const row = (arm, armBp, armLines, extra = {}) => ({
       batch, n: sc.n,
-      scenario: { group: 'panel', ...(arm ? { viewer_arm: arm, ...extra } : {}), mode: sc.mode, label: sc.label, creator: sc.creator, kind: sc.kind, product: sc.product, fictional: true, ...(timedOut !== null ? { timed_out: timedOut, collected_after_timeout: collected } : {}), final: fout, answers_simulated: asked.length > 0, answer_style: asked.length ? mode : null, questions: qrec, ...(asked.length ? { asked_questions: asked.slice(0, 9) } : {}), template: templateOf(bp), ...(body.skip_questions ? { skipped_questions: true } : {}), ...(bp?.facts_only_question ? { optional_question: String(bp.facts_only_question.question ?? '') } : {}), ...(r.json?.next_steps ? { next_steps: r.json.next_steps.length } : {}), panel_arm: bp?.panel_arm ?? (armBody(accounts, sc.request_n ?? sc.n).panel_arm ?? null), refill_arm: bp?.refill_arm ?? (armBody(accounts, sc.request_n ?? sc.n).refill_arm ?? null), quality_profile: sc.quality_profile ?? bp?.quality_profile?.profile ?? null, request_n: sc.request_n ?? sc.n, word_budget: bp?.word_budget ?? null, body },
+      scenario: { group: 'panel', ...(arm ? { viewer_arm: arm, ...extra } : {}), mode: sc.mode, label: sc.label, creator: sc.creator, kind: sc.kind, product: sc.product, fictional: true, ...(timedOut !== null ? { timed_out: timedOut, collected_after_timeout: collected } : {}), final: fout, answers_simulated: asked.length > 0, ...(qaPairs.length ? { qa: qaRecord(qaPairs, lines) } : {}), ...(flowRec ? { full_flow: flowRec } : {}), answer_style: asked.length ? mode : null, questions: qrec, ...(asked.length ? { asked_questions: asked.slice(0, 9) } : {}), template: templateOf(bp), ...(body.skip_questions ? { skipped_questions: true } : {}), ...(bp?.facts_only_question ? { optional_question: String(bp.facts_only_question.question ?? '') } : {}), ...(r.json?.next_steps ? { next_steps: r.json.next_steps.length } : {}), panel_arm: bp?.panel_arm ?? (armBody(accounts, sc.request_n ?? sc.n).panel_arm ?? null), refill_arm: bp?.refill_arm ?? (armBody(accounts, sc.request_n ?? sc.n).refill_arm ?? null), quality_profile: sc.quality_profile ?? bp?.quality_profile?.profile ?? null, request_n: sc.request_n ?? sc.n, word_budget: bp?.word_budget ?? null, body },
       status: r.status, code: r.json?.code ?? null, reason: r.ok ? null : String(r.json?.error ?? r.text).slice(0, 400),
       generation_id: r.json?.id ?? null, duration_ms: r.ms,
       findings: [

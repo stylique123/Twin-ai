@@ -46,7 +46,7 @@ export const RATCHETS = {
   blueprintTestAccountRefs: 13,
   // _shared files with the same name as a packages/shared file that the one
   // generator (generate_shared_pilot_core.mjs) does not produce.
-  handKeptSharedCopies: 10,
+  handKeptSharedCopies: 1,
 }
 
 const isComment = (line) => /^\s*(\/\/|\*|\/\*)/.test(line)

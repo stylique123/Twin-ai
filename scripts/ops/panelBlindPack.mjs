@@ -124,7 +124,26 @@ export function buildBlindPack(rows, blueprints = {}, craft = () => null, rand =
   }).sort((x, y) => x.sort - y.sort)
   const blind = withId.map(({ id, r }) => [`## ${id}`, `**Creator:** ${r.scenario?.creator ?? ''} · **Goal:** ${r.scenario?.body?.goal ?? ''} · **Request:** ${r.scenario?.body?.reference_note ?? r.scenario?.body?.note ?? ''}`, r.script_text, '', `Hooks: ${(r.hooks ?? []).join(' · ')}`, ...shotLines(r), ''].join('\n')).join('\n')
   const key = Object.fromEntries(withId.map(({ id, r }) => [id, { n: r.n, label: r.scenario?.label ?? null, creator: r.scenario?.creator ?? null, generation_id: r.generation_id ?? null, ...(r.batch ? { batch: r.batch } : {}) }]))
-  return { blind: `# Panel — blind scripts (${withId.length})\n\n${blind}`, key, report }
+  // FULL FLOW (owner, 10 Dec): the questions each script asked and her answers, under the same blind id,
+  // in a separate file so the blind scorer never reads them.
+  const qaOf = (r) => (Array.isArray(r.scenario?.qa) ? r.scenario.qa : [])
+  const qaRows = panel.map((r) => qaOf(r))
+  report.qa = {
+    rows_with_questions: qaRows.filter((q) => q.length).length,
+    rows_1_to_3: qaRows.filter((q) => q.length >= 1 && q.length <= 3).length,
+    questions: qaRows.reduce((n, q) => n + q.length, 0),
+    answered: qaRows.reduce((n, q) => n + q.filter((x) => !x.skipped).length, 0),
+    skipped: qaRows.reduce((n, q) => n + q.filter((x) => x.skipped).length, 0),
+    used_in_script: qaRows.reduce((n, q) => n + q.filter((x) => x.used_in_script).length, 0),
+  }
+  const idOf = new Map(withId.map(({ id, r }) => [r, id]))
+  const qaMd = panel.filter((r) => qaOf(r).length).map((r) => [
+    `## ${idOf.get(r) ?? `(not written) ${r.scenario?.creator ?? ''} · ${outcomeOf(r)}`}`,
+    `**Goal:** ${r.scenario?.body?.goal ?? ''} · **Request:** ${r.scenario?.body?.reference_note ?? r.scenario?.body?.note ?? ''}`,
+    ...qaOf(r).map((x, k) => `${k + 1}. Q: ${x.question}\n   A: ${x.skipped ? '(skipped)' : x.answer}\n   In the script: ${x.used_in_script ? 'yes' : 'no'}`),
+    '',
+  ].join('\n')).join('\n')
+  return { blind: `# Panel — blind scripts (${withId.length})\n\n${blind}`, key, report, qa: `# Panel — questions and answers (${report.qa.questions})\n\n${qaMd}` }
 }
 
 const normLine = (t) => String(t ?? '').toLowerCase().replace(/[^a-z0-9$ ]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -334,6 +353,7 @@ async function main() {
   mkdirSync(out, { recursive: true })
   writeFileSync(join(out, 'blind.md'), pack.blind)
   writeFileSync(join(out, 'report.json'), JSON.stringify(pack.report, null, 1))
+  writeFileSync(join(out, 'qa.md'), pack.qa)
   writeFileSync(join(out, 'key.json'), JSON.stringify(pack.key, null, 1))
   if (process.argv.includes('--trace')) {
     // Read-only: who owns each script, and what her account stores (counts by source and kind).

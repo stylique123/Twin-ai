@@ -72,6 +72,8 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0309_calendar_and_results':
+    'Calendar + Results (T22): nullable avg_watch_seconds / retention_pct on posts and post_stat_snapshots, plus an owner/scheduled_for index. Only the social function reads or writes them; the editor matrix never touches posts. NOT yet applied (file only, owner applies by hand).',
   '0308_drop_tmp_visual_baseline_pro':
     'Drops the one-off scratch table tmp_visual_baseline_pro, which nothing reads or writes; the editor matrix never touches it. NOT yet applied (file only, owner applies by hand).',
   '0307_a_running_scan_is_not_stuck':
