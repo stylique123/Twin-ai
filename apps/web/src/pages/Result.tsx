@@ -34,6 +34,7 @@ import { DeclaredClips } from '../components/DeclaredClips'
 import { CoverButton } from '../components/CoverDialog'
 import { readTakePointer, clearTakePointer, type SavedTake } from '../lib/savedTake'
 import WouldYouPostThis from '../components/WouldYouPostThis'
+import IPostedIt from '../components/IPostedIt'
 import { DidYouFilmIt } from '../components/DidYouFilmIt'
 import type { Blueprint, EditProject, EditProjectStatus, EditorOutput, FinishedOutput, OutputBundle, RecordingScript } from '../lib/types'
 import { cameFromAReference, notBilledNotice, shootingNoteAt, hookVarietyNote, isSilentBeat, lengthSentence, measureScriptLength, readVisualHook, shotLabel, stockPhraseNote, stockPhrasesIn , advisoryNote, type AdvisoryFinding, parallelTriadsIn, parallelTriadNote, craftContractNotes, sentenceUniformityNote, compareRuntime, spokenTime, readBeatPlan, planSetups,
@@ -1015,7 +1016,7 @@ export default function Result() {
     { t: 'Choose how you open', sub: hookText || 'Pick your first line' },
     { t: 'Read it out loud once', sub: sceneCount > 0 ? `${sceneCount} short scenes${runSec > 0 ? ` · about ${Math.round(runSec)} seconds` : ''}` : 'Your script' },
     { t: 'Film it', sub: filmed ? 'Filmed' : places.length > 1 ? `${places.length} places` : places.length === 1 ? 'One place' : 'Record or upload a take' },
-    { t: 'Post it', sub: posted ? 'Posted' : finished ? 'Your video is ready to post' : 'Unlocks after you film' },
+    { t: 'Post it', sub: posted ? 'Posted' : finished ? 'Your video is ready to post' : filmed ? 'Posted it yourself? Add the link' : 'Unlocks after you film' },
   ]
   const stepHeader = (i: number) => {
     const d = doneStep[i]
@@ -1435,7 +1436,7 @@ export default function Result() {
               {step !== 3 ? stepHeader(3) : (
                 <div className={cn(bodyCls, 'gap-[10px] md:gap-4')}>
                   <div className="flex flex-col gap-[6px]">{stepTitle(3, 'Post it')}</div>
-                  {!filmed && <span className="text-[14.5px] text-label">This opens after you film. Twin edits your take, then you schedule it here.</span>}
+                  {!filmed && <span className="text-[14.5px] text-label">This opens after you film. Post it yourself and add the link, or schedule it here once Twin edits your take.</span>}
                   {posted ? (
                     <div className="flex flex-col gap-[10px]">
                       <span className="text-[14px] font-semibold text-teal-soft md:text-[15px]">✓ Posted</span>
@@ -1458,6 +1459,8 @@ export default function Result() {
                       </div>
                     </div>
                   ) : null}
+                  {/* Filmed and posted it herself, without waiting for an edit (owner, 11 Dec). */}
+                  {filmed && !posted && <IPostedIt generationId={gen.id} onPosted={() => setPosted(true)} />}
                   {/* ⚠️ ASKED ONLY WHERE THERE IS SOMETHING TO ANSWER ABOUT:
                       `finished` is the same condition the Post button reads. */}
                   {finished && <WouldYouPostThis generationId={gen.id} />}

@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Link2, Lightbulb, Package, Compass, ChevronLeft } from 'lucide-react'
 import { AddProductDialog } from '../../components/CreateProductDialogs'
+import { LogoMark } from '../../components/Logo'
 import { useAuth } from '../../context/AuthContext'
 import { listGenerations, loadProductEntities, loadBrands, BRAND_CHOICE_PREFIX } from '../../lib/api'
 import type { ProductEntityRecord } from '../../lib/api'
@@ -31,6 +32,7 @@ import '../../styles/onboarding.css'
 import '../../styles/app.css'
 import { cn } from '../../lib/cn'
 import { GOALS_NEEDING_PRODUCT, type FlowSetup, type FlowGoal } from '../../lib/createFlowV1'
+import { loadOpenIdeas, markIdeaUsed, dismissIdea, ideaText, goalForIdea, type CreatorIdea } from '../../lib/creatorIdeas'
 
 /** The four starts. Gallery is "a video I liked" with the link filled in. */
 export type CreateStart = 'idea' | 'video' | 'gallery' | 'product'
@@ -98,6 +100,8 @@ export default function V2Create() {
   const [addOpen, setAddOpen] = useState(false)
   const [checking, setChecking] = useState(false)
   const [dup, setDup] = useState<string | null>(null)
+  const [ideas, setIdeas] = useState<CreatorIdea[]>([])
+  const [ideaId, setIdeaId] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -107,6 +111,7 @@ export default function V2Create() {
     void loadBrands()
       .then((b) => { if (alive) setBrands(b.filter((x) => x.confirmed && (x.name ?? '').trim() !== '').map((x) => ({ id: x.id, name: x.name }))) })
       .catch(() => { /* brands are optional here */ })
+    void loadOpenIdeas().then((rows) => { if (alive) setIdeas(rows) })
     return () => { alive = false }
   }, [])
 
@@ -179,6 +184,8 @@ export default function V2Create() {
     const door = DOOR[start]
     const t = text.trim()
     void recordEntryDoor({ door, source: 'chosen', offered: ALL_DOORS, text: t || productName(productId) })
+    // She started from one of her ideas (edited or not): it is used, so it leaves the list.
+    if (start === 'idea' && ideaId) void markIdeaUsed(ideaId)
     const setup: FlowSetup = {
       start: FLOW_START[start],
       ...(start === 'idea' ? { reference_note: t } : {}),
@@ -189,6 +196,19 @@ export default function V2Create() {
       ...(o.regenerate ? { regenerate: true } : {}),
     }
     nav('/v2/building', { state: { setup } })
+  }
+
+  const pickIdea = (i: CreatorIdea) => {
+    setIdeaId(i.id)
+    setText(ideaText(i))
+    const g = goalForIdea(i)
+    if (g && !goalId) setGoalId(g)
+    if (i.product_id && !productId && pickable.some((p) => p.id === i.product_id)) setProductId(i.product_id)
+  }
+  const hideIdea = (id: string) => {
+    setIdeas((prev) => prev.filter((x) => x.id !== id))
+    if (ideaId === id) setIdeaId(null)
+    void dismissIdea(id)
   }
 
   const row = (on: boolean) => cn(tap, 'flex w-full items-center gap-3 rounded-[14px] border px-4 py-3 text-left font-[inherit] text-[15px] text-cream',
@@ -227,6 +247,26 @@ export default function V2Create() {
               placeholder="A line or two, however it comes out."
               className="w-full rounded-[14px] border border-white/10 bg-row p-4 font-[inherit] text-[16px] text-cream placeholder:text-label" />
           </label>
+        )}
+        {start === 'idea' && ideas.length > 0 && (
+          <section className="flex flex-col gap-2" aria-label="Ideas for you" data-testid="ideas">
+            <span className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-eyebrow text-label">
+              <LogoMark size={16} /> Or start from one of your ideas
+            </span>
+            <div className="flex flex-col overflow-hidden rounded-[16px] border border-white/10 bg-row">
+              {ideas.map((i, n) => (
+                <div key={i.id} className={cn('flex items-center', n > 0 && 'border-t border-white/[0.06]', ideaId === i.id && 'bg-[rgba(255,91,123,0.10)]')}>
+                  <button type="button" data-testid={`idea-${i.id}`} aria-pressed={ideaId === i.id} onClick={() => pickIdea(i)}
+                    className={cn(tap, 'flex min-w-0 flex-grow flex-col gap-[2px] border-0 bg-transparent py-3 pl-4 pr-1 text-left font-[inherit] text-cream')}>
+                    <span className="break-words text-[15.5px] font-semibold leading-snug">{i.title}</span>
+                    <span className="truncate text-[13px] text-sand">{i.why || i.premise}</span>
+                  </button>
+                  <button type="button" data-testid={`idea-hide-${i.id}`} aria-label="Hide this idea" title="Hide this idea" onClick={() => hideIdea(i.id)}
+                    className="grid h-11 w-11 shrink-0 place-items-center border-0 bg-transparent font-[inherit] text-[18px] text-label [touch-action:manipulation]">×</button>
+                </div>
+              ))}
+            </div>
+          </section>
         )}
         {isVideo && (
           <label className="flex flex-col gap-2">
