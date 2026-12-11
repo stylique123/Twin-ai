@@ -13,6 +13,7 @@
 // the piece question is `pieceQuestion`, the rules are `questionRulesOk`, the
 // meaning check is `overlap`.
 import { overlap } from './meaningOverlap.js'
+import { HOOK_WORDS, FACT_RULE, CRAFT_RULE, HOOK_ONCE, ENDING_ANSWERS_HOOK, ctaRule, lengthRule } from './promptRules.js'
 import {
   chooseStory, eventFit, questionRulesOk, relevantItems, needsFor, foSlug, knownPieces, storyAnchor, NEXT_STEP_PLACES,
   FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO, ORPHAN_OPENER,
@@ -1461,35 +1462,38 @@ export function renderWidePlan(plan: BeatPlan): string {
   const more = plan.beats.filter((b) => b.optional && b.role !== 'cta')
   const hasCta = plan.beats.some((b) => b.role === 'cta')
   const pk = hookBeat(plan)
+  // The writer is shown the CTA in the form that ships (finishScript says it through spokenCta), so it is not cut and replaced.
+  const ctaSpoken = hasCta ? spokenCta(spokenLink(plan.beats.find((b) => b.role === 'cta')!.text)) : null
   return [
     'HER MATERIAL FOR THIS SCRIPT (the only facts you may use).',
     'THE THREAD (her lead story and her answers about it; tell it):',
     ...must.map((b) => `[${b.ref}] (${role[b.role]}${b.item ? `, item ${b.item}` : ''}) "${b.text}"`),
     ...(more.length ? ['MORE OF HERS (use one only when it serves the SAME point: her rule, her steps, her lesson, another telling of the same moment; leave the rest out, even if true):', ...more.map((b) => `[${b.ref}] (${role[b.role]}) "${b.text}"`)] : []),
-    ...(hasCta ? [`CALL TO ACTION ON FILE: "${plan.beats.find((b) => b.role === 'cta')!.text}"`] : []),
+    ...(ctaSpoken ? [`CALL TO ACTION ON FILE, AS IT IS SPOKEN: "${ctaSpoken}"`] : []),
     ...(plan.shape === 'list' ? ['FORMAT (from the reference): a list. Her items marked "item k" are said in that order, each as its own line.'] : []),
     ...(plan.hookPromise ? [`THE REFERENCE'S HOOK PROMISE: ${plan.hookPromise}. Line 1 keeps that promise with her own words.`] : []),
     ...(plan.audience?.length ? ['HER AUDIENCE, IN THEIR OWN WORDS (outside research: her niche\'s top videos, its Reddit, her past results; never her experience, never a fact about her or her product; never quote it as a fact):', ...plan.audience.map((t) => `- ${t}`), '(Lines with [brackets] are hook shapes that work in her niche: a shape only, filled with her own facts.)'] : []),
     ...(plan.playbook?.length && !plan.pacing?.length ? ['HOW THE TOP VIDEOS IN HER NICHE ARE BUILT (structure only: never their words, never a fact): ' + plan.playbook.join(' ') + ' When her material allows, your hook and your ending follow the most common move here, told with her own facts or as a fact-free craft line.'] : []),
     ...(plan.pacing?.length ? [`PACING (the request asks to copy the reference's pacing): the reference moves like this, in order: ${plan.pacing.map((x, k) => `${k + 1}) ${x}`).join(' ')}. Follow its order of moves and its sentence length with her material only; never say anything the reference says.`] : []),
     'HOW TO WRITE IT:',
-    '- THE ONE HARD RULE: never invent a fact. Every event, number, time, name, place, person, result, feeling, claim about her, her customers or her product comes from ONE item above, with the same meaning, numbers exact. Never merge two different events. Never turn her story into a promise to the viewer.',
-    '- CRAFT LINES (you may, and should): short lines of your own that carry no fact at all, to make it a real video: a hook frame, a bridge ("That is where it went wrong."), the turn ("That is when it changed."), a line to the viewer about their situation in the request\'s own words ("If your skin stings after every new cream, this one\'s for you."), and the ending the goal needs. A craft line has no number, name, event, result or claim, is never about other people ("most", "many", "people", "customers"), never says I, my, we or our, never adds a feeling, and never gives advice she did not give. At most one craft line for every two lines of hers. Give it source_ids [] and layer_tag "style".',
+    `- THE ONE HARD RULE: ${FACT_RULE}`,
+    `- CRAFT LINES (you may, and should): short lines of your own that carry no fact at all, to make it a real video: a hook frame, a bridge ("That is where it went wrong."), the turn ("That is when it changed."), a line to the viewer about their situation in the request\'s own words ("If your skin stings after every new cream, this one\'s for you."), and the ending the goal needs. ${CRAFT_RULE} Give it source_ids [] and layer_tag "style".`,
     pk
-      ? `- LINE 1 IS THE HOOK: one full spoken sentence of 6 to 14 words, never a fragment: the most concrete, surprising moment of the thread (a failure, a number, a result, a reaction), e.g. [${pk.ref}] cut to its sharpest words, moved to the front. Or a craft line naming the viewer\'s specific pain in the request\'s own words. Never a general statement, a title, a setup or background line, "In this video" or "Did you know". After the hook, tell the story from its start without repeating the hook\'s words.`
-      : '- LINE 1 IS THE HOOK: one full spoken sentence of 6 to 14 words: her most concrete line, cut to its sharpest words. Never a setup line, "In this video" or "Did you know".',
+      ? `- LINE 1 IS THE HOOK: one full spoken sentence of ${HOOK_WORDS.min} to ${HOOK_WORDS.max} words, never a fragment: the most concrete, surprising moment of the thread (a failure, a number, a result, a reaction), e.g. [${pk.ref}] cut to its sharpest words, moved to the front. Or a craft line naming the viewer\'s specific pain in the request\'s own words. Never a general statement, a title, a setup or background line, "In this video" or "Did you know". After the hook, tell the story from its start without repeating the hook\'s words.`
+      : `- LINE 1 IS THE HOOK: one full spoken sentence of ${HOOK_WORDS.min} to ${HOOK_WORDS.max} words: her most concrete line, cut to its sharpest words. Never a setup line, "In this video" or "Did you know".`,
     '- ONE THREAD: the lead story, told in order (setup, what happened, the turn), with her answers about it. Add an item from MORE OF HERS only when it serves the same point.',
+    `- ${HOOK_ONCE} ${ENDING_ANSWERS_HOOK}`,
     '- Her answers that are only a time, a place or who was there are context: never a line of their own ("It was that winter.").',
     ...(plan.audience?.length ? ['- YOUR CRAFT LINES SPEAK HER AUDIENCE\'S LANGUAGE: the line to the viewer, a craft hook and a bridge name the pain or question in the words of HER AUDIENCE above when one fits this request, never a generic line. They still carry no fact, number, result or promise.'] : []),
     '- Every line is a full spoken sentence (or two short ones); no fragments. Plain spoken connectors between lines. Say each thing once. Remove her filler ("mind you", "in my experience", "honestly", "kind of"); her signature word ("look") at most once.',
     '- TALK, DON\'T LIST: say it the way she would tell one person, in connected sentences with plain links (so, because, then, that is why). Her short sayings may stay short, but never three short lines in a row, and never a string of sayings with nothing between them.',
     goalEnding(plan.goal ?? null, hasCta),
-    hasCta ? '- End on the call to action on file, word for word, after the goal\'s ending. Never say a URL.' : '- There is no call to action on file: never invent an offer, a link or a "DM me".',
+    `- ${ctaRule(ctaSpoken)}`,
     '- Set `source_ids` to the item\'s ref, and `layer_tag` to "fact" (or "opinion" for her stated opinion).',
-    '- `hook_options`: 3 to 5 different openings, each a different angle (the moment, the result, the contrast), each ONE full sentence of 6 to 14 words, under the same rules as line 1.',
+    `- \`hook_options\`: 3 to 5 different openings, each a different angle (the moment, the result, the contrast), each ONE full sentence of ${HOOK_WORDS.min} to ${HOOK_WORDS.max} words, under the same rules as line 1.`,
     // SOFT RANGE (held for the owner's OK, 10 Dec): the writer is told the requested length as a range it reaches only with more of
     // the same thread; a short thread still makes a short script. Offline real13: draft 5.9 → 6.8 on the blind grader, 0 invented.
-    `LENGTH: about ${plan.budget.min}-${plan.budget.max} spoken words, never more than ${plan.budget.max}, reached only with more of the SAME thread (her details, her rule, her lesson), never with craft lines and never with a second unrelated story. If her thread is short, the script is short.`,
+    lengthRule(plan.budget.min, plan.budget.max),
   ].join('\n')
 }
 

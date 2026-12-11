@@ -6105,6 +6105,24 @@ const FINAL_SYSTEM_CUTS: ReadonlyArray<readonly [RegExp | string, string]> = [
   [/^- KILL THE BORING MIDDLE[^\n]*\n  \* THE RE-HOOK CARRIES SUBSTANCE[^\n]*\n  \* NEVER WRITE A PROGRESS CHECK/m, '- NEVER WRITE A PROGRESS CHECK'],
   [/^- Front-load the payoff promise[^\n]*\n/m, ''],
   [' One beat in the middle MUST be the re-hook that resets attention at the predictable drop-off point.', ''],
+  // Tune (11 Dec, quality/prompt-conflicts.md): old-brief rules that still contradict the beat plan on the final path.
+  // C1: "replace a stock phrase with a concrete detail only she would say" asks for details her material lacks; checkAgainstPlan then cuts them (20-28 replaced_added_detail per offline pass).
+  [' The moment you reach for a stock phrase, replace it with a concrete detail only this specific creator would say. A viewer who knows this creator should recognize the writing as unmistakably theirs.', ' A line with no fact of hers is a plain fact-free craft line, never an invented detail.'],
+  // C2: "new information continuously" and "reset attention with a new beat" vs one thread, at most one craft line per two of hers.
+  ['the body delivers new information continuously so the promise stays alive,', 'the body tells her one thread in order so the promise stays alive,'],
+  [/^- Retention like MrBeast:[^\n]*\n/m, ''],
+  // C3: line 1 is the plan's hook (renderWidePlan), not hook_options[0].
+  ['THE FIRST SCRIPT BEAT (the Hook section) MUST contain the actual spoken words of your #1 recommended hook (hook_options[0]), written out in full.', 'THE FIRST SCRIPT BEAT (the Hook section) is line 1 as the plan below asks, written out in full.'],
+  // C4: per-beat "background" asks for creative setups while the scene rules say leave it empty and never assume inventory.
+  [/^- background: specify the background setup[^\n]*\n/m, ''],
+  // C5: transitions and "fast cut to clean product shot" are cutaways; Twin is talking-head only.
+  ['(e.g., "Cut on action to a tight zoom", "Slide-in transition from right to keep pacing", "Fast cut to clean product shot")', '(e.g., "Cut on the key word to a tighter frame", "Hold the wide shot through the turn"); never a transition or a cutaway'],
+  // C6: the re-hook was cut above; its gesture stays out too.
+  [', a lean-in at the re-hook', ''],
+  // C7: packaging is decided from the script her material allows, not the other way round.
+  ['Package first, then the script delivers on it.', 'The script is set by her material; the title and thumbnail promise what it pays off.'],
+  // C8: "rewrite until unmistakably theirs" against DNA hook patterns and enemy (the enemy rule is cut above) pushes invented colour.
+  ["reread every hook and every script line against the CREATOR DNA — their vocabulary, hook patterns, point of view and enemy. If any line could belong to a generic creator in this niche, rewrite it until it is unmistakably this creator's.", 'reread every script line against her material: every fact is hers, and nothing was added to make a line sound more specific.'],
 ]
 function finalWriterSystem(system: string): string {
   let out = system
