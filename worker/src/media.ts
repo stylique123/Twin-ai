@@ -1113,8 +1113,16 @@ export async function transcribeFreeOnly(rawUrl: string): Promise<Transcript> {
     }
     try {
       return { ...(await youtubeTranscriptFree(rawUrl)), source: 'youtube_captions_free' }
-    } catch (e) {
-      throw new Error(`NO_FREE_TRANSCRIPT: ${(e instanceof Error ? e.message : String(e)).slice(0, 160)}`)
+    } catch (captionErr) {
+      // ⚠️ PROD 10 DEC: YouTube blocks the caption API from the server's IP
+      // (RequestBlocked on 8 of the first 12 corpus reads). The download +
+      // local whisper rung is still free, so try it before giving up.
+      try {
+        return await transcribeViaDownload(rawUrl)
+      } catch (e) {
+        const first = (captionErr instanceof Error ? captionErr.message : String(captionErr)).slice(0, 80)
+        throw new Error(`NO_FREE_TRANSCRIPT: captions: ${first}; download: ${(e instanceof Error ? e.message : String(e)).slice(0, 80)}`)
+      }
     }
   }
   if (isInstagram(u)) throw new Error('NO_FREE_TRANSCRIPT: instagram needs a paid route')

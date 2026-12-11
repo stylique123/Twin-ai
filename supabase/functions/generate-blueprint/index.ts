@@ -108,7 +108,7 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyKeepsRow, closedKeysFrom, chooseStory, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planAskFirst, finalCheck, fittingStoryIds, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, restingStoryIds, thinStopBody, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
-import { sharpenQuestions, playbookMoves } from '../_shared/questionSharpen.ts'
+import { sharpenQuestions, playbookMoves, buyerLines as qBuyerLines } from '../_shared/questionSharpen.ts'
 import { nicheKeyOf as qNicheKeyOf } from '../_shared/nicheLabels.ts'
 import { playbookKeys as qPlaybookKeys, pickPlaybook as qPickPlaybook, type PlaybookRow as QPlaybookRow } from '../_shared/createFlowV1.ts'
 import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, type WriterGoal } from '../_shared/createFlowV1.ts'
@@ -9341,15 +9341,27 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
             nicheMoves = playbookMoves(qPickPlaybook((pbRows ?? []) as QPlaybookRow[], pbKeys))
           }
         } catch { /* no playbook yet: questions are still written from her material */ }
+        // PRODUCT RESEARCH (connection map row 17: built weekly, read by nothing): what buyers of products like hers ask,
+        // complain about or miss chooses which detail of HER product a question asks for. Never her facts; 0.8 s, fail-open.
+        let buyers: string[] = []
+        if (foReq.product?.id) {
+          try {
+            const prCtrl = new AbortController()
+            const prTimer = setTimeout(() => prCtrl.abort(), 800)
+            const { data: prRow } = await admin.from('product_research').select('items').eq('product_entity_id', foReq.product.id).order('researched_at', { ascending: false }).limit(1).abortSignal(prCtrl.signal).maybeSingle()
+            clearTimeout(prTimer)
+            buyers = qBuyerLines((prRow as { items?: unknown } | null)?.items)
+          } catch { /* no research yet: questions are still written from her material */ }
+        }
         const stories = (knowledgeRows as Array<Record<string, unknown>>)
           .filter((k) => k.basis !== 'inferred' && k.kind !== 'covered' && k.kind !== 'topic' && k.sensitive !== true && !k.creator_excluded_at && typeof k.text === 'string')
           .map((k) => ({ id: String(k.id ?? ''), text: String(k.text ?? '') }))
         const sharp = await sharpenQuestions(d.questions, {
           note: String(foReq.note ?? ''), product: foReq.product?.name ? { name: foReq.product.name } : null, stories, niche,
-          nicheMoves, pains: loopPainThemes.slice(0, 5), goal: foReq.goal ?? null,
+          nicheMoves, pains: loopPainThemes.slice(0, 5), goal: foReq.goal ?? null, buyers,
         }, (q) => ingredientOf({ key: q.key, kind: q.kind }), (s, p, schema) => callModel(apiKey, s, p, schema), { timeoutMs: 9000 })
         d.questions.splice(0, d.questions.length, ...sharp.questions)
-        console.log(JSON.stringify({ event: 'questions_sharpened', ...sharp.log, niche: !!niche, playbook: nicheMoves.length > 0, pains: loopPainThemes.length > 0 }))
+        console.log(JSON.stringify({ event: 'questions_sharpened', ...sharp.log, niche: !!niche, playbook: nicheMoves.length > 0, pains: loopPainThemes.length > 0, buyers: buyers.length }))
       } catch (e) { console.log(JSON.stringify({ event: 'questions_sharpened', failed: true, why: String((e as Error)?.message ?? e).slice(0, 80) })) }
     }
     if (d.action === 'ask') {
