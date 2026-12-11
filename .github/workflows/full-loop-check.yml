@@ -82,7 +82,9 @@ jobs:
             node scripts/full-loop/coreLoop.mjs
       - name: Edge function log (on failure)
         if: failure()
-        run: tail -200 /tmp/functions.log || true
+        run: |
+          echo "== error lines =="; grep -v "serving the request" /tmp/functions.log | grep -iE "error|exception|uncaught|fail|500" | head -60 || true
+          echo "== tail =="; grep -v "serving the request" /tmp/functions.log | tail -60 || true
 
   # Editor phases 1-8: the same matrices staging-integration.yml runs against
   # the shared hosted staging DB, run here against a throwaway stack built from
@@ -332,4 +334,6 @@ jobs:
         run: psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f scripts/ci/check_client_write_grants.sql
       - name: Edge function log (on failure)
         if: failure()
-        run: tail -150 /tmp/functions.log || true
+        run: |
+          echo "== error lines =="; grep -v "serving the request" /tmp/functions.log | grep -iE "error|exception|uncaught|fail|500" | head -60 || true
+          echo "== tail =="; grep -v "serving the request" /tmp/functions.log | tail -60 || true
