@@ -1419,6 +1419,9 @@ export const FACT_RULE = 'Never invent a fact. Every event, number, time, name, 
 /** What a line of your own may be. checkAgainstPlan keeps at most one craft line for every two of hers (craftBudget). */
 export const CRAFT_RULE = 'A craft line carries no fact at all: no number, name, event, result, claim or feeling, never about other people ("most", "many", "people", "customers"), never says I, my, we or our, and gives no advice she did not give. At most one craft line for every two lines of hers.'
 
+/** C14 (Quill, 11 Dec): hookCraft owns the hook policy; the writer's line 1 meets the same three tests its judge scores. */
+export const HOOK_CRITERIA = 'stops the scroll in 2 seconds (specific and concrete), matters to the viewer (their situation or pain), and opens a gap the ending closes.'
+
 /** Line 1 is said once. */
 export const HOOK_ONCE = 'Line 1 is the hook; line 2 never retells it. Say each moment once.'
 
@@ -1514,8 +1517,8 @@ export function renderWidePlan(plan: BeatPlan): string {
     `- THE ONE HARD RULE: ${FACT_RULE}`,
     `- CRAFT LINES (you may, and should): short lines of your own that carry no fact at all, to make it a real video: a hook frame, a bridge ("That is where it went wrong."), the turn ("That is when it changed."), a line to the viewer about their situation in the request\'s own words ("If your skin stings after every new cream, this one\'s for you."), and the ending the goal needs. ${CRAFT_RULE} Give it source_ids [] and layer_tag "style".`,
     pk
-      ? `- LINE 1 IS THE HOOK: one full spoken sentence of ${HOOK_WORDS.min} to ${HOOK_WORDS.max} words, never a fragment: the most concrete, surprising moment of the thread (a failure, a number, a result, a reaction), e.g. [${pk.ref}] cut to its sharpest words, moved to the front. Or a craft line naming the viewer\'s specific pain in the request\'s own words. Never a general statement, a title, a setup or background line, "In this video" or "Did you know". After the hook, tell the story from its start without repeating the hook\'s words.`
-      : `- LINE 1 IS THE HOOK: one full spoken sentence of ${HOOK_WORDS.min} to ${HOOK_WORDS.max} words: her most concrete line, cut to its sharpest words. Never a setup line, "In this video" or "Did you know".`,
+      ? `- LINE 1 IS THE HOOK: one full spoken sentence of ${HOOK_WORDS.min} to ${HOOK_WORDS.max} words, never a fragment, that ${HOOK_CRITERIA} It is her sharpest line (e.g. [${pk.ref}] cut to its sharpest words) or a fact-free line naming the viewer\'s pain in the request\'s own words. Never "In this video" or "Did you know". After the hook, tell the story from its start without repeating the hook\'s words.`
+      : `- LINE 1 IS THE HOOK: one full spoken sentence of ${HOOK_WORDS.min} to ${HOOK_WORDS.max} words that ${HOOK_CRITERIA} Never "In this video" or "Did you know".`,
     '- ONE THREAD: the lead story, told in order (setup, what happened, the turn), with her answers about it. Add an item from MORE OF HERS only when it serves the same point.',
     `- ${HOOK_ONCE} ${ENDING_ANSWERS_HOOK}`,
     '- Her answers that are only a time, a place or who was there are context: never a line of their own ("It was that winter.").',
