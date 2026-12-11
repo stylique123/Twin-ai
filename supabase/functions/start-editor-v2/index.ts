@@ -152,7 +152,7 @@ Deno.serve(async (req: Request) => {
     .select('id', { count: 'exact', head: true })
     .eq('owner_id', user.id)
     .not('status', 'in', '("completed","failed","cancelled")')
-  if ((active ?? 0) >= MAX_ACTIVE_PROJECTS - 1) {
+  if ((active ?? 0) >= MAX_ACTIVE_PROJECTS) {
     return json({ error: 'You already have edits in progress — let them finish first.', code: 'too_many_active_projects' }, 429)
   }
 
