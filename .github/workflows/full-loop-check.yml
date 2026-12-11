@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   full-loop:
-    runs-on: ubuntu-latest
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -103,7 +103,7 @@ jobs:
   # the shared hosted staging DB, run here against a throwaway stack built from
   # ALL migrations. One runner per group, so wall time = the slowest group.
   editor:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
