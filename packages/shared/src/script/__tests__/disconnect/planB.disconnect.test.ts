@@ -1,10 +1,11 @@
-// DISCONNECT TEST, ledger row 25: Plan B assembly (#1292). Switch PLAN_B_ASSEMBLY
-// (on only when 'true'; one path since 10 Dec, so a request's plan_b is ignored).
+// Plan B assembly (#1292). PLAN_B_ASSEMBLY was unset in production, so the
+// post-write assembly never ran; it was removed (one path, 10 Dec). The
+// assembly itself stays as the writer-failure fallback.
 // Fictional fixture only (Mira Fenwick, a made-up candle maker). The polish model is never called.
 import { describe, it, expect } from 'vitest'
 import { assemblePlanB, applyPolish, parsePolish, planBScript, planBInputFromLedger, planBEligible } from '../../planner/planBAssembly'
 import { buildLedger } from '../../inventionGate'
-import { EDGE, edgeExpr, evalEdge, edgeAfter } from './edge'
+import { EDGE } from './edge'
 
 const TARGET = 'p-ember'
 const STORY = { id: 'k-story', text: 'I melted my first batch of soy wax on a camping stove. The wicks drowned twice. On the third try the jar held a clean flame for 40 hours.' }
@@ -15,11 +16,6 @@ const ledger = buildLedger({
 })
 const WRITER_SCRIPT = [{ section: 'hook', line: 'Candles are cozy.' }, { section: 'cta', line: 'Shop now.' }]
 
-/** The edge's Plan B gate (index.ts ~17285), evaluated from its source. */
-function planBOn(env: Record<string, string>, body: Record<string, unknown> = {}, isHeartbeat = false, trialOn = true): boolean {
-  const planBEnv = evalEdge(edgeExpr('planBEnv'), {}, env)
-  return evalEdge(edgeExpr('planBOn'), { trialOn, planBEnv, isHeartbeat, body }, env) as boolean
-}
 /** The edge block: assemble from her items, polish skipped (no model), replace the writer's script. */
 function scriptFor(on: boolean): string[] {
   if (!on) return WRITER_SCRIPT.map((b) => b.line)
@@ -30,26 +26,17 @@ function scriptFor(on: boolean): string[] {
   return planBScript(pol.lines, STORY.text).script.map((b) => b.line)
 }
 
-describe('PLAN_B_ASSEMBLY disconnect', () => {
-  it('the edge gate: off by default; on only with PLAN_B_ASSEMBLY=true; a request (test account or not) cannot turn it on', () => {
-    expect(planBOn({})).toBe(false)
-    expect(planBOn({ PLAN_B_ASSEMBLY: 'true' })).toBe(true)
-    expect(planBOn({}, { plan_b: true }, true)).toBe(false)
-    expect(planBOn({}, { plan_b: true }, false)).toBe(false)
-    expect(planBOn({ PLAN_B_ASSEMBLY: 'off' }, { plan_b: true }, true)).toBe(false)
+describe('Plan B: no post-write assembly, the fallback only', () => {
+  it('the switch and the post-write block are gone', () => {
+    expect(EDGE).not.toContain("Deno.env.get('PLAN_B_ASSEMBLY')")
+    expect(EDGE).not.toMatch(/\bplanBOn\b/)
   })
-  it('on: the body is her story verbatim plus her facts and one CTA; off: the writer script ships', () => {
-    const on = scriptFor(planBOn({ PLAN_B_ASSEMBLY: 'true' }))
-    const off = scriptFor(planBOn({ PLAN_B_ASSEMBLY: 'off' }))
-    expect(on).not.toEqual(off)
+  it('the assembly the fallback uses is her story verbatim plus her facts', () => {
+    const on = scriptFor(true)
     expect(on.join(' ')).toContain('The wicks drowned twice.')
     expect(on.join(' ')).toMatch(/40 hours/)
-    expect(off).toEqual(['Candles are cozy.', 'Shop now.'])
   })
-  it('the edge still assembles under the gate and replaces the script', () => {
-    const block = edgeAfter('if (planBOn && planBTarget && blueprint', 5200)
-    expect(block).toContain('const asm = assemblePlanB(inB)')
-    expect(block).toContain('bpb2.script = out.script')
-    expect(EDGE).toContain("const polishOn = Deno.env.get('PLAN_B_POLISH') !== 'off' && optionalPassTime('plan_b_polish')")
+  it('the writer-failure fallback still assembles from her items', () => {
+    expect(EDGE).toContain('if (templateLedger.length && planBEligible(inB)) planBLines = planBScript(assemblePlanB(inB).lines, storyItem?.text ?? null).script')
   })
 })

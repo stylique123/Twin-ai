@@ -72,12 +72,13 @@ describe('an entertain script whose facts are all off-purpose', () => {
 })
 
 describe('the edge feeds the entitlement check every usable fact', () => {
-  const pool = () => EDGE.slice(EDGE.indexOf('const entitlementPool'), EDGE.indexOf("event: 'knowledge_off_purpose'"))
+  const pool = () => EDGE.slice(EDGE.indexOf('const entitlementPool'), EDGE.indexOf('return factsOnlyKeepsRow(row as never, excludedIds)'))
 
-  it('collects the pool BEFORE the purpose rule drops a row', () => {
+  it('collects the pool from every row, and no purpose rule drops a row any more', () => {
     const block = pool()
     expect(block.indexOf('entitlementPool.push(r)')).toBeGreaterThan(-1)
-    expect(block.indexOf('entitlementPool.push(r)')).toBeLessThan(block.indexOf('servesObjective('))
+    expect(block).not.toContain('servesObjective(')
+    expect(EDGE).not.toContain("event: 'knowledge_off_purpose'")
   })
 
   it('keeps excluded, sensitive and inferred rows out of the pool', () => {

@@ -155,11 +155,12 @@ const ENTITY_TYPE_LABEL: Record<EntityType, string> = {
 }
 import { EASE } from '../components/motion'
 import { cn } from '../lib/cn'
-import type { SellsKind } from '@twinai/shared'
+import type { SellsKind, CreatorQuestion } from '@twinai/shared'
 import { loadProductEntities, sellsAnswerWithLibrary, type LibraryProductView } from '@twinai/shared'
 import { manualVoiceCardOn, sanitizeManualVoiceAnswers, MANUAL_VOICE_KEY } from '@twinai/shared'
 import { otherPlatforms } from '@twinai/shared'
 import { StoryInterview } from '../components/StoryInterview'
+import { loadScanQuestions } from '../lib/scanQuestions'
 import { loadSellsFacet } from '../lib/ownSellsLoad'
 import { clearStoryDraft } from '../lib/storyDraft'
 import { loadVoiceStageBand } from '../lib/voiceNicheLoad'
@@ -1196,10 +1197,14 @@ function StoryStep({
 }) {
   const [sells, setSells] = useState<SellsKind | 'none' | null>(null)
   const [band, setBand] = useState<string | null>(null)
+  // ⚖️ AFTER THE SCAN, HER OWN POSTS (owner, 10 Dec night: generic questions before the scan, realistic ones after).
+  // `undefined` = still reading (a short wait, at most 12 s), `null` = none could be built, so the bank three stay.
+  const [fromScan, setFromScan] = useState<CreatorQuestion[] | null | undefined>(undefined)
   useEffect(() => {
     let alive = true
     void loadSellsFacet().then((v) => { if (alive) setSells(v) })
     void loadVoiceStageBand(draft.voiceId ?? null).then((v) => { if (alive) setBand(v) })
+    void loadScanQuestions(draft.voiceId ?? null).then((v) => { if (alive) setFromScan(v) })
     return () => { alive = false }
   }, [draft.voiceId])
 
@@ -1217,6 +1222,12 @@ function StoryStep({
           {worded && <> Worded for <b className="text-cream">{worded}</b>, from your scan.</>}
         </p>
       </div>
+      {fromScan === undefined ? (
+        <div className="flex items-center gap-3 text-[15px] text-sand-muted" aria-live="polite">
+          <span className="ob-dots inline-flex gap-[5px]" aria-hidden="true"><span /><span /><span /></span>
+          Reading your posts for the right questions…
+        </div>
+      ) : (
       <StoryInterview
         voiceId={draft.voiceId ?? null}
         onDone={onDone}
@@ -1231,7 +1242,9 @@ function StoryStep({
            keeps closing. */
         subNiche={draft.profile?.sub_niche ?? null}
         look="stories"
+        fromScan={fromScan ?? null}
       />
+      )}
     </section>
     </div>
   )

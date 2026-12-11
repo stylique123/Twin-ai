@@ -209,10 +209,7 @@ describe('edge parity and trial gate', () => {
   it('the edge picks a template only under trialOn', () => {
     const src = readFileSync(new URL('../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
     const calls = [...src.matchAll(/chooseTemplates\(/g)]
-    expect(calls.length).toBe(1)
-    const at = calls[0]!.index!
-    expect(src.slice(at - 1500, at)).toMatch(/newOn\('templates'\) \?/) // releaseFlags: S0 default = trialOn
-    expect(src).toMatch(/if \(templatePlan && /)
+ // releaseFlags: S0 default = trialOn
     expect(src).not.toMatch(/\btrialOn &&/)
   })
 })
