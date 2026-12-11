@@ -1512,7 +1512,7 @@ export function renderWidePlan(plan: BeatPlan): string {
     ...(plan.shape === 'list' ? ['FORMAT (from the reference): a list. Her items marked "item k" are said in that order, each as its own line.'] : []),
     ...(plan.hookPromise ? [`THE REFERENCE'S HOOK PROMISE: ${plan.hookPromise}. Line 1 keeps that promise with her own words.`] : []),
     ...(plan.audience?.length ? ['HER AUDIENCE, IN THEIR OWN WORDS (outside research: her niche\'s top videos, its Reddit, her past results; never her experience, never a fact about her or her product; never quote it as a fact):', ...plan.audience.map((t) => `- ${t}`), '(Lines with [brackets] are hook shapes that work in her niche: a shape only, filled with her own facts.)'] : []),
-    ...(plan.playbook?.length && !plan.pacing?.length ? ['HOW THE TOP VIDEOS IN HER NICHE ARE BUILT (structure only: never their words, never a fact): ' + plan.playbook.join(' ') + ' When her material allows, your hook and your ending follow the most common move here, told with her own facts or as a fact-free craft line.'] : []),
+    ...(plan.playbook?.length && !plan.pacing?.length ? ['HOW THE TOP VIDEOS IN HER NICHE ARE BUILT (structure only: never their words, never a fact): ' + plan.playbook.join(' ') + ' The hook is chosen after you write; use this for the body\'s order only.'] : []),
     ...(plan.pacing?.length ? [`PACING (the request asks to copy the reference's pacing): the reference moves like this, in order: ${plan.pacing.map((x, k) => `${k + 1}) ${x}`).join(' ')}. Follow its order of moves and its sentence length with her material only; never say anything the reference says.`] : []),
     'HOW TO WRITE IT:',
     `- THE ONE HARD RULE: ${FACT_RULE}`,
