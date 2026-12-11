@@ -21,6 +21,7 @@ import { geminiJson, type GeminiUsage } from '../gemini.js'
 import { modelForTask } from '../modelRouting.js'
 import { transcribeFreeOnly, downloadReference, type Transcript } from '../media.js'
 import { parseRoute } from '../downloadRoute.js'
+import { readCachedTranscript } from '../transcriptCache.js'
 import { sampleFrames } from '../frameSample.js'
 import { readEarlyAnswer, EARLY_LOOK_FRAMES, EARLY_PROMPT, SYSTEM as LOOK_SYSTEM, type EarlyLookResult } from '../earlyLookRules.js'
 import { canSpend, recordSpend } from './spend.js'
@@ -90,10 +91,21 @@ async function save(c: Candidate, row: Record<string, unknown>, priorFailed: boo
   }, { onConflict: 'gallery_item_id' })
 }
 
+/** The transcript for a top video: the one Twin already holds first, then the
+ *  free route. Link (11 Dec): prod had 6,096 of the 8,543 ranked top videos
+ *  already transcribed in reference_transcripts, yet every YouTube deep read
+ *  re-fetched captions and died on "RequestBlocked" (60 of 60), so 0 deep reads
+ *  finished and niche_playbooks stayed empty. Reuse costs $0 and no download. */
+export async function transcriptFor(url: string): Promise<Transcript> {
+  const hit = await readCachedTranscript(url)
+  if (hit && Array.isArray(hit.transcript.segments) && hit.transcript.segments.length > 0) return hit.transcript
+  return transcribeFreeOnly(url)
+}
+
 export async function readOneDeep(c: Candidate, model: string, priorFailed: boolean): Promise<string> {
   let t: Transcript
   try {
-    t = await transcribeFreeOnly(c.url)
+    t = await transcriptFor(c.url)
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     const status = /NO_FREE_TRANSCRIPT|NO_CAPTIONS/.test(msg) ? 'no_free_transcript' : 'failed'
