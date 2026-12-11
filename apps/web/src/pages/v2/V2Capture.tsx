@@ -1249,6 +1249,7 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
 function sceneTypeLabel(t?: RecordingScene['scene_type']) {
   switch (t) {
     case 'talking_head': return 'Talking'
+    case 'b_roll': return 'Extra shot'
     case 'cta': return 'Final action'
     case 'product_demo': return 'Show the product'
     case 'screen_recording': return 'Screen recording'

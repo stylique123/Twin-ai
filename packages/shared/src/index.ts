@@ -116,12 +116,12 @@ export * from './galleryPolicy'
 // The parity eval's decision layer. Exported here rather than kept beside the
 // script so it CALLS the real `eligibility` above instead of re-listing which
 // fields matter — a second copy of that judgement would drift in silence.
-export * from './extractionParityDecisions'
 export * from './compatibilityGate'
 export * from './editor/index'
 export * from './referenceExtraction'
 export * from './visualExtraction'
 export * from './pilotSample'
+export * from './pilot/knownLimitations'
 export * from './recordingFunnel'
 export * from './referenceLibraryHealth'
 export * from './galleryRemixOffer'
@@ -136,11 +136,6 @@ export * from './speechPolish'
 export * from './scriptValidator'
 export * from './sessionEvents'
 export * from './questionRegistry'
-export * from './pilot/claimSentence'
-export * from './pilot/claimNote'
-export * from './pilot/cutOrder'
-export * from './pilot/knownLimitations'
-export * from './pilot/fieldMeaningUpgrades'
 export * from './gate/talkingHeadFit'
 // ⚖️ THE ACCOUNT HALF'S MISSING READER. The worker writes four columns onto the
 // voice on every sample and apps/web imported `messageForOwnAccount` NOWHERE —
@@ -164,7 +159,6 @@ export * from './screenCaptureConversion'
 export * from './communityMap'
 export * from './communityChecks'
 export * from './communityCapture'
-export * from './pilot/backlogRuns'
 export * from './productQuestions'
 export * from './productLifecycle'
 export * from './productStories'
@@ -354,7 +348,6 @@ export * from './commercialConsistency'
 // written. Every gap is derived from a predicate the WRITER uses —
 // carriesFigure, isFirstPerson, wasSpoken, SUBSTANCE_KINDS — never a parallel
 // re-implementation, so the screen cannot promise what the script will lack.
-export * from './videoPlan'
 
 export * from './cameFromAReference'
 

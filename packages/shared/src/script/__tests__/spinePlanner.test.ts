@@ -168,15 +168,11 @@ describe('edge parity and trial gate', () => {
     const body = b.split('\n').slice(4).join('\n').replace(/from '\.\/(\w+)\.ts'/g, "from './$1.js'")
     expect(body).toBe(a.replace(/from '\.\.\/(?:templates\/)?(\w+)\.js'/g, "from './$1.js'"))
   })
-  it('the edge plans and records only under trialOn', () => {
+  // FINAL_WRITER: the beat plan is the only plan. The edge's spine was set to null
+  // before it was ever read, so its planner, prompt block and record are removed (10 Dec).
+  it('the edge no longer plans a spine', () => {
     const src = readFileSync(new URL(`${root}supabase/functions/generate-blueprint/index.ts`, import.meta.url), 'utf8')
-    const calls = [...src.matchAll(/planSpine\(/g)]
-    expect(calls.length).toBe(1)
-    expect(src.slice(calls[0]!.index! - 300, calls[0]!.index!)).toMatch(/if \(newOn\('planner'\)\) \{/) // releaseFlags: S0 default = trialOn
-    expect(src).toMatch(/if \(newOn\('planner'\) && spinePlan && blueprint/)
-    for (const fn of ['planRecord(', 'checkPlanAdherence(']) {
-      const at = src.indexOf(fn)
-      expect(src.slice(at - 1500, at)).toMatch(/if \(newOn\('planner'\) && spinePlan/)
-    }
+    expect(src).not.toMatch(/planSpine\(/)
+    expect(src).not.toContain('spinePlanBlock')
   })
 })

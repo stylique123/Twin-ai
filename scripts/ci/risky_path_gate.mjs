@@ -41,13 +41,22 @@ export const GENERATED_MIRRORS = Object.freeze([
   'worker/src/generated/finalWriter.ts',
 ])
 
+// OWNER RULE (staging only where staging tests the change), 10 Dec 2026: a
+// worker TEST file never runs on the worker; staging-integration does not run
+// the worker's vitest suite, so a staging run there buys no evidence. CI runs
+// these tests in the `worker` job. Only `*.test.ts` files directly under a
+// __tests__ folder are exempt; fixtures and every other worker path stay risky.
+export function isWorkerTest(path) {
+  return /^worker\/src\/(?:[^/]+\/)*__tests__\/(?:[^/]+\/)*[^/]+\.test\.ts$/.test(String(path).trim().replace(/^\.\//, ''))
+}
+
 export function isGeneratedMirror(path) {
   return GENERATED_MIRRORS.includes(String(path).trim().replace(/^\.\//, ''))
 }
 
 export function isRisky(path) {
   const p = String(path).trim().replace(/^\.\//, '')
-  return p !== '' && !isGeneratedMirror(p) && RISKY_PATTERNS.some((re) => re.test(p))
+  return p !== '' && !isGeneratedMirror(p) && !isWorkerTest(p) && RISKY_PATTERNS.some((re) => re.test(p))
 }
 
 export function mirrorsIn(files) {
@@ -107,6 +116,14 @@ function selftest() {
     './worker/src/generated/finalWriter.ts': false,
     'worker/src/generated/inventionGate.ts': true,
     'worker/src/generated/finalWriter.ts.bak': true,
+    'worker/src/__tests__/the-angle-she-picks.test.ts': false,
+    './worker/src/__tests__/every-fact-knows-what-it-is-for.test.ts': false,
+    'worker/src/jobs/__tests__/voice.test.ts': false,
+    'worker/src/__tests__/fixtures/panel.json': true,
+    'worker/src/__tests__/helpers.ts': true,
+    'worker/src/main.test.ts': true,
+    'worker/src/jobs/voice.ts': true,
+    'worker/package.json': true,
     '.github/workflows/staging-integration.yml': true,
     '.github/workflows/staging-cleanup.yml': true,
     'scripts/staging-integration/phase2.mjs': true,
@@ -149,6 +166,8 @@ function selftest() {
   }
   eq(decide({ files: ['worker/src/generated/finalWriter.ts', 'packages/shared/src/script/finalWriter.ts'], runs: [], headSha: S }).conclusion, 'success', 'writer mirror alone is not risky')
   eq(decide({ files: ['worker/src/generated/finalWriter.ts', 'worker/src/main.ts'], runs: [], headSha: S }).conclusion, 'failure', 'mirror does not excuse other worker files')
+  eq(decide({ files: ['worker/src/__tests__/a.test.ts', 'supabase/functions/generate-blueprint/index.ts'], runs: [], headSha: S }).conclusion, 'success', 'worker test files alone are not risky')
+  eq(decide({ files: ['worker/src/__tests__/a.test.ts', 'worker/src/main.ts'], runs: [], headSha: S }).conclusion, 'failure', 'a worker test does not excuse worker code')
   eq(mirrorsIn(['worker/src/generated/finalWriter.ts', 'docs/a.md']).length, 1, 'mirrorsIn finds the mirror')
   eq(decide({ files: R, runs: [], headSha: S }).summary.includes('Run staging-integration on this head'), true, 'how-to message')
   console.log(`risky_path_gate selftest: ${n} assertions OK`)

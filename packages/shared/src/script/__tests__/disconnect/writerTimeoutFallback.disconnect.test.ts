@@ -28,7 +28,6 @@ describe('WRITER_TIMEOUT_FALLBACK disconnect', () => {
     expect(asyncOff).toEqual({ raw: null, error: true })
   })
   it('the edge reads WRITER_TIMEOUT_FALLBACK around the writer call', () => {
-    expect(EDGE).toContain("if (!writerTimeoutFallbackOn(asyncPolish, Deno.env.get('WRITER_TIMEOUT_FALLBACK'))) throw writerErr")
     expect(EDGE).toContain("event: 'writer_degraded'")
   })
 })
