@@ -41,6 +41,11 @@ export const BANNED = [
   { needle: 'CMP_MAGNITUDE', why: 'edge copy of comparativeClaim removed 2026-12-10; import _shared/comparativeClaim.ts' },
   { needle: 'function packagingPromptLine', why: 'edge copy of voiceMetricsPromptLine removed 2026-12-10; import _shared/voiceMetrics.ts' },
   { needle: 'cdpHasTarget', why: 'edge copy of the sell-without-target check removed 2026-12-10; import _shared/creativeDecisionPlan.ts' },
+  { needle: 'pilot-core.mjs', why: 'visual pilot CLI removed 2026-12-10 (one flow; its pages and functions went in #1457)' },
+  { needle: '_shared/pilotCore', why: 'visual pilot edge copies removed 2026-12-10 (one flow)' },
+  { needle: 'watched-session.mjs', why: 'watched-session (D1) CLI removed 2026-12-10 (one flow)' },
+  { needle: 'd1-observer', why: 'watched-session (D1) observer removed 2026-12-10 (one flow)' },
+  { needle: 'extraction_parity', why: 'old model-trial jobs removed 2026-12-10 (0 runs since Sep)' },
 ]
 
 // Measured on main when this guard landed. Lower them as the copies go.

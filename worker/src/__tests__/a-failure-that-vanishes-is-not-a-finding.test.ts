@@ -80,15 +80,3 @@ describe('the database refuses the contradiction rather than trusting writers', 
     expect(MIG).toContain('add column if not exists visual_failure_code')
   })
 })
-
-describe('the report says WHY, not just how many', () => {
-  it('breaks failures out by code', () => {
-    const REPORT = readFileSync(new URL('../../../scripts/frame-pilot-cohort.mjs', import.meta.url), 'utf8')
-    expect(REPORT).toContain('failures_by_code')
-    // ⚖️ AND NAMES THE REMAINDER. Everything neither looked at nor failed is
-    // un-attempted, and leaving it as a silent remainder invites reading it as
-    // a yield.
-    expect(REPORT).toContain('never_attempted')
-    expect(REPORT).toContain('tried_and_failed')
-  })
-})
