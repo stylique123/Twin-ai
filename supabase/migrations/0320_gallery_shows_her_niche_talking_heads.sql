@@ -199,6 +199,25 @@ $$;
 revoke all on function public.corpus_ranked(integer) from public, anon, authenticated;
 grant execute on function public.corpus_ranked(integer) to service_role;
 
+-- Read the videos the visual pass already saw as talking heads first: the
+-- first 72 prod reads (10 Dec) found 0 usable videos, because 54 were blocked
+-- YouTube captions and 18 were skits, product shots or b-roll. A niche needs
+-- 10 done reads for a playbook, so verified talking heads go to the front.
+create or replace function public.corpus_deep_read_next(p_limit integer default 2, p_per_niche integer default 100)
+returns table (gallery_item_id uuid, niche_key text, niche text, platform text, url text, title text, rnk integer)
+language sql stable security definer set search_path = public as $$
+  select c.gallery_item_id, c.niche_key, c.niche, c.platform, c.url, c.title, c.rnk
+    from public.corpus_ranked(p_per_niche) c
+   where c.read_status is null or c.read_status = 'failed'
+   order by c.real_niche desc,
+            exists (select 1 from public.reference_content_profiles r
+                     where r.url = c.url and r.visual_profile->'primaryMode'->>'value' = 'talking_head') desc,
+            c.rnk, c.gallery_item_id
+   limit greatest(1, least(p_limit, 20));
+$$;
+revoke all on function public.corpus_deep_read_next(integer, integer) from public, anon, authenticated;
+grant execute on function public.corpus_deep_read_next(integer, integer) to service_role;
+
 -- The first prod reads (10 Dec) marked YouTube videos no_free_transcript
 -- because YouTube blocked the caption API from the server's IP. The worker now
 -- falls back to the free download + local transcription, so let those videos
