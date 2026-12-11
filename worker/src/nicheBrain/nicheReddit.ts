@@ -88,6 +88,22 @@ export async function runNicheReddit(log: Log): Promise<void> {
   }
 }
 
+/** Hours after which a FAILED run (refused, aborted, HTTP error) is due again. */
+export const REDDIT_RETRY_HOURS = 12
+
+/** A real empty answer from Reddit, kept for the full week. */
+export function redditEmptyAnswer(failure: string | null): boolean {
+  return failure === 'no items' || /^only \d+ threads$/.test(failure ?? '')
+}
+
+/** ⚠️ 11 Dec: every niche failed on our Apify daily cap or an abort and was
+ *  then "fresh" for 7 days. Same rule as niche_reddit_due (0325): success or
+ *  a real empty answer waits REDDIT_TTL_DAYS, any other failure 12 hours. */
+export function redditDue(researchedAt: number, failure: string | null, now = Date.now()): boolean {
+  const wait = failure == null || redditEmptyAnswer(failure) ? REDDIT_TTL_DAYS * 86_400_000 : REDDIT_RETRY_HOURS * 3_600_000
+  return researchedAt < now - wait
+}
+
 type DueNiche = { niche_key: string; sub_niche: string; niche: string | null }
 
 /** The next ACTIVE niche due a refresh (0312). Until 0312 is applied the
@@ -102,10 +118,10 @@ async function nextDueNiche(log: Log): Promise<DueNiche | undefined> {
   // The sub-niches the researcher already knows are the ones creators brought.
   const { data: known, error: knownErr } = await db.from('niche_research').select('niche_key, sub_niche, niche').limit(500)
   if (knownErr) { log('error', 'niche_reddit_due_failed', { error: knownErr.message }); return undefined }
-  const { data: done } = await db.from('niche_reddit').select('niche_key, researched_at').limit(1000)
+  const { data: done } = await db.from('niche_reddit').select('niche_key, researched_at, failure').limit(1000)
   const at = new Map((done ?? []).map((r) => [String(r.niche_key), Date.parse(String(r.researched_at))]))
-  const stale = Date.now() - REDDIT_TTL_DAYS * 86_400_000
+  const fail = new Map((done ?? []).map((r) => [String(r.niche_key), (r as { failure?: string | null }).failure ?? null]))
   return (known ?? [])
-    .filter((r) => !at.has(String(r.niche_key)) || (at.get(String(r.niche_key)) ?? 0) < stale)
+    .filter((r) => !at.has(String(r.niche_key)) || redditDue(at.get(String(r.niche_key)) ?? 0, fail.get(String(r.niche_key)) ?? null))
     .sort((a, b) => (at.get(String(a.niche_key)) ?? 0) - (at.get(String(b.niche_key)) ?? 0))[0] as DueNiche | undefined
 }
