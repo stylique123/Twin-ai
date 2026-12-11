@@ -200,7 +200,7 @@ export interface StorySelection { lead: string | null; support: string | null; l
  * lead and fits the request); a story used in `restAfter` of her recent
  * scripts never supports. Every other story is listed in `others`.
  */
-export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: { recent?: ReadonlyMap<string, number>; /** Stories that LED one of her recent scripts (story id → times). */ recentLeads?: ReadonlyMap<string, number>; product?: { id: string; name: string } | null; /** Her products: a story of another product never leads or supports a script about `product`. */ products?: ReadonlyArray<{ id: string; name: string }>; restAfter?: number; /** The product a line with no product named belongs to (`productTagger`), or null. */ tagOf?: (text: unknown) => string | null } = {}): StorySelection {
+export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: { recent?: ReadonlyMap<string, number>; /** Stories that LED one of her recent scripts (story id → times). */ recentLeads?: ReadonlyMap<string, number>; product?: { id: string; name: string } | null; /** Her products: a story of another product never leads or supports a script about `product`. */ products?: ReadonlyArray<{ id: string; name: string }>; restAfter?: number; /** The product a line with no product named belongs to (`productTagger`), or null. */ tagOf?: (text: unknown) => string | null; /** The plan follows a list (a list reference): her list leads, the story pick by strength is off. */ listShape?: boolean } = {}): StorySelection {
   const recent = opts.recent ?? new Map<string, number>()
   const restAfter = opts.restAfter ?? 2
   const ids = rowsAll.map((r) => String(r?.id ?? '')).filter(Boolean)
@@ -219,7 +219,9 @@ export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: 
   const leads = opts.recentLeads
   const ledBefore = leads && [...leads.values()].some((n) => n > 0)
   const ledMap = new Map(rows.map((r) => String(r?.id ?? '')).filter((id) => id && (leads?.get(id) ?? 0) > 0).map((id) => [id, (leads!.get(id) ?? 0) * 100 + (recent.get(id) ?? 0)] as [string, number]))
-  let lead = chooseStory(rows, note, ledBefore ? ledMap : recent)?.id ?? null
+  // HER STRONGEST STORY FIRST (chooseStrongStory, below), except for a list request: there her list item that fits leads.
+  const byStrength = !opts.listShape && classifyRequest(note) !== 'list'
+  let lead = chooseStrongStory(rows, note, ledBefore ? ledMap : recent, { strength: byStrength })?.id ?? null
   // NOT THE SAME LEAD AGAIN (owner, 4 Dec; compare-7 requests 35 and 44 both led
   // on "Before we had a shared inbox…"). A story that led one of her recent
   // scripts gives way to any story that fits the request and has not led.
@@ -241,8 +243,8 @@ export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: 
   const leadRow0 = rows.find((r) => String(r?.id ?? '') === lead)!
   const sameAsLead = rows.filter((r) => String(r?.id ?? '') && (String(r.id) === lead || sameEvent(String(r.text ?? ''), String(leadRow0.text ?? ''), common)))
   const best = [...sameAsLead].filter((r) => (leads?.get(String(r.id)) ?? 0) === 0 || String(r.id) === lead)
-    .sort((a, b) => richerTelling(String(a.text ?? ''), String(b.text ?? '')) || String(a.id).localeCompare(String(b.id)))[0]
-  if (best && String(best.id) !== lead && eventFit(String(best.text ?? ''), note) >= eventFit(String(leadRow0.text ?? ''), note) - 1) lead = String(best.id)
+    .sort((a, b) => (byStrength ? strongerStory(a.text, b.text) : 0) || richerTelling(String(a.text ?? ''), String(b.text ?? '')) || String(a.id).localeCompare(String(b.id)))[0]
+  if (best && String(best.id) !== lead && eventFit(String(best.text ?? ''), note) > 0 && eventFit(String(best.text ?? ''), note) >= eventFit(String(leadRow0.text ?? ''), note) - 1) lead = String(best.id)
   const leadRow = rows.find((r) => String(r?.id ?? '') === lead)!
   const leadText = String(leadRow.text ?? '')
   const sameEventIds = new Set(sameAsLead.map((r) => String(r.id)))
@@ -261,6 +263,111 @@ export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: 
     .sort((a, b) => a.used - b.used || b.score - a.score || a.id.localeCompare(b.id))
   const support = cands[0] ?? null
   return { lead, support: support?.id ?? null, link: support?.link ?? null, others: ids.filter((id) => id !== lead && id !== support?.id) }
+}
+
+// ── HER STRONGEST STORY FIRST (owner, 11 Dec: "pick the best story, not the first one") ──
+//
+// Among her saved stories that FIT the request (the event fit in `chooseStory` still decides what is on topic), the
+// lead is the one that is best to tell: a moment with feeling, a turn, and a result. A rambling spoken telling ("um",
+// "no wait", "so yeah") of the same event loses to a clean one. Pure and deterministic: no model call, no I/O, so the
+// question step and the writer agree on the same story.
+//
+// Nothing here adds or changes a word of hers. It only orders stories.
+
+const SS_WORD = (t: string) => String(t ?? '').toLowerCase().replace(/[’]/g, "'")
+
+/** A reaction or a feeling: what makes a moment land (hers, a customer's, a friend's). */
+const SS_EMOTION = /\b(?:swell\w*|flar\w*|peel\w*|sting\w*|burn\w*|itch\w*|red by|cried|cry\w*|tears?|panic\w*|scar\w*|terrif\w*|nervous|embarrass\w*|asham\w*|proud|stubborn\w*|furious|angry|annoy\w*|frustrat\w*|hate[ds]?|loved?|laugh\w*|shock\w*|surpris\w*|gutted|devastat\w*|heartbr\w*|smoke alarm|glued|weld\w*|crack\w*|separat\w*|pilled|tangled|crater|ruin\w*|disaster|threw out|thrown out|binned|lost (?:a|about|the|my|our|whole)\b|refunded|wrong|mistake|worst|tight and squeaky|cardboard|flat|stale|almost quit|quit|gave up|broke(?:n)?\b|failed|fail\w*|cancel\w*|kept answering|by hand|watched|while she watched)/g
+/** A turn: the moment things changed, or what she does differently since. */
+const SS_TURN = /\b(?:until|then\b|but\b|so i\b|so we\b|now i\b|now we\b|now i'm|since then|that was the day|after that|after,|it turned out|turned out|instead|realis\w*|realiz\w*|learn(?:ed|t)\b|taught me|started again|changed|switched|stopped|went back|i thought\b[^.]*\.\s*it was|that is where|that's where|which is how|before (?:we|i)\b[^.]*\. after\b)/g
+/** A result: an outcome she can point to (a count, a sale, a sign-up, a fix, what she does every time now). */
+const SS_RESULT = /\b(?:sold out|sold\b|signed up|bought|ordered|halved|doubled|fixed|cancel\w*|came right|got it right|every (?:scarf|jar|batch|label|mug|tin|step|email|order|foot|time)\b|now i (?:only|always|never|wait|write|tell|explain|wash|check|fix|use)\b|now we\b|from then on|ever since|for good|that afternoon|in the first hour|within (?:the|a|an) (?:hour|day|week|month)|by (?:ten|lunchtime|noon|morning|evening)|overnight)/g
+const SS_NUMBER = /\b(?:\d+(?:[.,]\d+)?%?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|hundred|thousand|half|twice|first)\b/g
+/** Spoken disfluency in a raw telling. Each one is a point against it (the clean telling of the same event wins). */
+const SS_RAMBLE = /\b(?:um+|uh+|erm+|no wait|so yeah|you know|i mean|like,|, like\b|well,|kind of|sort of)\b/g
+
+const ssCount = (re: RegExp, t: string) => { re.lastIndex = 0; return (t.match(re) ?? []).length }
+
+export type StoryStrength = {
+  /** 0–2: a reaction or feeling in the moment. */
+  emotion: number
+  /** 0–2: a turn (until / then / so I / now I / that was the day). */
+  turn: number
+  /** 0–2: a result she can point to. */
+  result: number
+  /** 0–1: a concrete number or time. */
+  concrete: number
+  /** 0–2: spoken disfluency and clipped lines, subtracted. */
+  ramble: number
+  /** emotion + turn + result + concrete − ramble. Higher is stronger. */
+  score: number
+}
+
+/** How strong one of her stories is to lead with. Opinions and rules score low by nature (no moment, no turn). */
+export function storyStrength(text: unknown): StoryStrength {
+  const t = SS_WORD(String(text ?? ''))
+  const emotion = Math.min(2, ssCount(SS_EMOTION, t))
+  const turn = Math.min(2, ssCount(SS_TURN, t))
+  const result = Math.min(2, ssCount(SS_RESULT, t))
+  const concrete = ssCount(SS_NUMBER, t) > 0 ? 1 : 0
+  // A clipped telling ("Look. … Fixed it live.") loses its short lines at the check, so it counts against the story too.
+  const clipped = t.split(/[.!?]+/).map((x) => x.trim()).filter((x) => x && x.split(/\s+/).length <= 3).length
+  const ramble = Math.min(2, (ssCount(SS_RAMBLE, t) + clipped) * 0.5)
+  return { emotion, turn, result, concrete, ramble, score: emotion + turn + result + concrete - ramble }
+}
+
+/**
+ * Strength may decide only among stories that fit about as well as the best: within one point and, once the best fit
+ * is 3 or more, at least three quarters of it. A story that only half fits never wins on drama alone ("what I thought
+ * weaving would be like" keeps the story that says exactly that). The wider one-point window still rotates a story she
+ * used recently (chooseStory).
+ */
+export function competesOnFit(fit: number, best: number): boolean {
+  if (fit <= 0 || fit < best - 1) return false
+  return best < 3 || fit >= best * 0.75
+}
+
+/** Capitalised names in the request ("Calm Cream", "Tide Mug"): the stories that name them compete first. */
+export function namesInRequest(note: unknown): string[] {
+  const words = String(note ?? '').match(/\b[A-Z][a-zA-Z'’-]+\b/g) ?? []
+  return [...new Set(words.filter((w, i) => !(i === 0 && /^(?:I|My|Our|The|A|An|How|Why|What|Use|Copy|Follow|Remix)$/.test(w))).map((w) => w.toLowerCase()))]
+}
+/** True when the story names every capitalised name of the request. */
+export function namesWhatRequestNames(story: unknown, names: readonly string[]): boolean {
+  if (!names.length) return false
+  const t = String(story ?? '').toLowerCase()
+  return names.every((n) => new RegExp(`\\b${n.replace(/[^a-z0-9]/g, '.')}`).test(t))
+}
+
+/** Sort comparator: the stronger story first (score, then feeling, result, turn). 0 when equal. */
+export function strongerStory(a: unknown, b: unknown): number {
+  const x = storyStrength(a), y = storyStrength(b)
+  return y.score - x.score || y.emotion - x.emotion || y.result - x.result || y.turn - x.turn
+}
+
+
+/**
+ * `chooseStory` with her strongest story first: the same event fit and recent-use rotation, and among stories that fit
+ * about as well, the moment with a feeling, a turn and a result leads. A request that names something ("Calm Cream
+ * launch") is led by a story that names it. Her list, rule or opinion keeps its fit order. Off (plain `chooseStory`)
+ * for a list request.
+ */
+export function chooseStrongStory(rows: ReadonlyArray<{ id?: unknown; text?: unknown; kind?: unknown }>, note: string, recent: ReadonlyMap<string, number> = new Map(), opts: { strength?: boolean } = {}): { id: string; fit: number } | null {
+  if (opts.strength === false) return chooseStory(rows, note, recent)
+  const scored = rows.map((r) => ({ id: String(r?.id ?? ''), fit: eventFit(String(r?.text ?? ''), note) })).filter((x) => x.id && x.fit > 0)
+  if (!scored.length) return null
+  const best = Math.max(...scored.map((x) => x.fit))
+  const textOf = new Map(rows.map((r) => [String(r?.id ?? ''), String(r?.text ?? '')]))
+  // Strength ranks moments only: her list, rule or opinion that fits is never out-ranked by drama.
+  const moment = new Set(rows.filter((r) => !/framework|opinion|rule|list|belief/i.test(String(r?.kind ?? ''))).map((r) => String(r?.id ?? '')))
+  const strength = (a: string, b: string) => (moment.has(a) && moment.has(b) ? strongerStory(textOf.get(a), textOf.get(b)) : 0)
+  const near = scored.filter((x) => x.fit >= best - 1)
+  const names = namesInRequest(note)
+  const named = near.filter((x) => namesWhatRequestNames(textOf.get(x.id), names))
+  const pool = named.length ? named : near
+  const close = (x: { fit: number }) => (competesOnFit(x.fit, best) ? 0 : 1)
+  pool.sort((a, b) => ((recent.get(a.id) ?? 0) > 0 ? 1 : 0) - ((recent.get(b.id) ?? 0) > 0 ? 1 : 0) || close(a) - close(b) || strength(a.id, b.id) || b.fit - a.fit || (recent.get(a.id) ?? 0) - (recent.get(b.id) ?? 0) || a.id.localeCompare(b.id))
+  return pool[0]!
 }
 
 /**
@@ -325,6 +432,9 @@ export const FINAL_ENOUGH_WORDS = 70
 // The payoff first (quality thread, 10 Dec): result and lesson make the ending; when/who made flat lines (70% of run-5 asks).
 export const FINAL_PIECE_ORDER = ['when', 'who', 'number', 'result', 'lesson', 'feeling', 'next'] as const
 export type FinalPiece = typeof FINAL_PIECE_ORDER[number]
+/** The order a piece of her lead story is asked in: what carries a script first. */
+const TEACH_GOAL = /^(?:educate|teach)/i
+export const FINAL_PIECE_BY_VALUE: readonly FinalPiece[] = ['result', 'number', 'lesson', 'feeling', 'when', 'who', 'next']
 const FINAL_PIECE_ASK: Record<FinalPiece, string> = {
   when: 'when did it happen?', who: 'who else was part of it?', number: 'what is the exact number in it (how many, how long, or how much)?',
   result: 'what changed because of it?', lesson: 'what did you learn from it?', feeling: 'how did you feel in that moment?', next: 'what happened next?',
@@ -344,10 +454,13 @@ export function pieceOfQuestion(key: unknown, wording: unknown = ''): FinalPiece
  * the same stem is not asked twice in a row (compare-5: "how did you feel in
  * that moment" was 6 of 7 questions).
  */
-export function finalPieceQuestion(story: { id: string; text: string }, ctx: { closedKeys?: readonly string[]; askedKeys?: readonly string[]; askedTexts?: readonly string[]; savedForStory?: readonly string[]; lastPiece?: string | null } = {}): FoQuestion | null {
+export function finalPieceQuestion(story: { id: string; text: string }, ctx: { closedKeys?: readonly string[]; askedKeys?: readonly string[]; askedTexts?: readonly string[]; savedForStory?: readonly string[]; lastPiece?: string | null; goal?: string | null } = {}): FoQuestion | null {
   const known = knownPieces(story.text, ctx.savedForStory ?? [])
   const anchor = storyAnchor(story.text)
-  for (const p of FINAL_PIECE_ORDER) {
+  // MOST USEFUL PIECE FIRST (owner, 10 Dec): the result and its number carry a script; when and who rarely do (prod 7 days: 63 of 256 asks were when/who).
+  // A TEACH SCRIPT NEEDS HER RULE (Judge, 11 Dec: teach scored 5.7; 5 of 14 told her story and never taught): on teach, the lesson comes first.
+  const order = TEACH_GOAL.test(String(ctx.goal ?? '')) ? (['lesson', ...FINAL_PIECE_BY_VALUE.filter((x) => x !== 'lesson')] as FinalPiece[]) : FINAL_PIECE_BY_VALUE
+  for (const p of order) {
     if (p !== 'next' && known.has(p as StoryPiece)) continue
     if (p === 'next' && !(STORY_PIECES as readonly string[]).every((x) => known.has(x as StoryPiece))) continue
     if (ctx.lastPiece && ctx.lastPiece === p) continue
@@ -607,7 +720,7 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   if (leadAgain) { const before = qs.length; push(firstStoryQuestion(i.req), []); if (qs.length === before && i.req.product) push(productMomentQuestion(i.req)) }
   if (under || thin) {
     if (lead) {
-      push(finalPieceQuestion(lead, { ...ctx, savedForStory: savedByStory.get(lead.id) ?? [], lastPiece: lastPieceAsked(i.history) }))
+      push(finalPieceQuestion(lead, { ...ctx, savedForStory: savedByStory.get(lead.id) ?? [], lastPiece: lastPieceAsked(i.history), goal: i.req.goal ?? null }))
       if (under) push({ key: `mn:fo:piece:${lead.id}:more`, kind: 'story', question: `In your story "${storyAnchor(lead.text)}…", tell more of it: what led up to it, what you did, and how it ended.` })
     } else {
       // A story or fact THIS request needs comes first.
@@ -616,7 +729,8 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
     }
     const rel = relevantItems(i.req, i.items, i.ledger ?? []).filter((it) => it.id !== 'note' && !it.profile)
     const opinions = i.items.filter((it) => !!it.opinion && overlap(it.text, `${note} ${i.req.angle ?? ''}`) > 0)
-    const order = ['product_fact', 'story', 'proof', 'number', 'steps', 'opinion']
+    // TEACH = HER METHOD (Judge, 11 Dec: 5 of 14 teach scripts told her story and never taught): on teach, her steps are asked first.
+    const order = TEACH_GOAL.test(String(i.req.goal ?? '')) ? ['steps', 'product_fact', 'story', 'proof', 'number', 'opinion'] : ['product_fact', 'story', 'proof', 'number', 'steps', 'opinion']
     for (const q of [...needsFor(i.req), ...requestKindQuestions(i.req)].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) if (!coveredBy(q, rel, opinions)) push(q, storyTexts)
   }
   if (noLead && !under && !thin) {
@@ -626,7 +740,15 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // TIERS: one gap, 1; thin or under the bar, 2; nothing of her own for this request, up to 3.
   const tierMax = own.length === 0 ? 3 : under || thin || leadAgain ? 2 : 1
   const n = Math.min(left, tierMax, FACTS_ONLY_MAX_QUESTIONS)
-  let askNow = !!qs.length && n > 0 && !!(gap || under || momentMissing || ((thin || leadAgain || noLead) && askedHere === 0 && !i.regenerate))
+  // THIN STORY = ASK AGAIN (owner, 10 Dec, idea 2): after her first answer, a plan still under FINAL_ENOUGH_WORDS whose lead story
+  // has neither its result nor a number is asked about once more (within the 3), never padded. Never on skip or regenerate,
+  // never under the nag guard or after the objective card, and never when the next piece asked would not be the result or number.
+  const leadKnown = lead ? knownPieces(lead.text, savedByStory.get(lead.id) ?? []) : null
+  const leadNoPayoff = !!leadKnown && !leadKnown.has('result') && !leadKnown.has('number')
+  const payoffAsk = qs.find((q) => /^mn:fo:piece:[^:]+:(?:result|number)$/.test(q.key))
+  const thinAgain = thin && leadNoPayoff && !!payoffAsk && askedHere > 0 && !i.skip && !i.regenerate && !i.qe?.nag && !i.qe?.objectiveAskedHere
+  if (thinAgain && qs[0] !== payoffAsk) { qs.splice(qs.indexOf(payoffAsk!), 1); qs.unshift(payoffAsk!) }
+  let askNow = !!qs.length && n > 0 && !!(gap || under || momentMissing || thinAgain || ((thin || leadAgain || noLead) && askedHere === 0 && !i.regenerate))
   let nAsk = n
   // ── QE v2 (design 2, 3 and 4). Blocking: no lead story and under PRODUCT_ASK_UNDER words, up to 3 (story → result → the mode's
   // core slot); a skip writes from what is known with a note (the Phase 2 rule), never the stop screen. Improving: 1 or 2, asked
@@ -673,7 +795,7 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // the most useful one for THIS idea that she has not answered: a piece of her lead story, then what the request still
   // lacks, then a story of hers for it. Never more than 3, and she can still skip in the app.
   if (i.questionsStep && !askNow && left > 0 && askedHere === 0 && !i.answeredHere && !i.regenerate) {
-    if (!qs.length && lead) push(finalPieceQuestion(lead, { ...ctx, savedForStory: savedByStory.get(lead.id) ?? [], lastPiece: lastPieceAsked(i.history) }))
+    if (!qs.length && lead) push(finalPieceQuestion(lead, { ...ctx, savedForStory: savedByStory.get(lead.id) ?? [], lastPiece: lastPieceAsked(i.history), goal: i.req.goal ?? null }))
     if (!qs.length && picture) for (const q of improvingQuestions(picture, { asked, lastKind: lastKindAsked(i.history), seen: [...(i.qe?.seen ?? [])] })) push(q)
     if (!qs.length) push(i.req.product ? productMomentQuestion(i.req) : null)
     if (!qs.length) push(firstStoryQuestion(i.req), storyTexts)
@@ -994,10 +1116,10 @@ export function answerSentence(text: string, key: unknown = ''): string {
   const parts = clean.split(SENT).map((x) => x.trim()).filter(Boolean)
   // "I now cool every batch slowly…": a line that opens on its subject and runs four words or more is a sentence already.
   // "My partner counted." is short and whole: it opens on its subject and has its verb (compare-7 request 71 shipped "It was my partner counted.").
-  const full = (x: string) => (subjectAndVerb(x) && !clippedLine(x)) || (/^(?:I|We|She|He|They|It|You)\b/.test(x) && wc(x) >= 4) || (/^(?:I|We|She|He|They|It|You|My|Our|The|A|An|[A-Z][a-z]+)\s/.test(x) && wc(x) >= 3 && subjectAndVerb(x)) || /^(?:I|We|She|He|They|It|You)\s+(?:(?:never|always|just|still|both|all)\s+)?(?:[a-z]+ed|was|were|did|had|have|do|am|is|are|can|could|will|would|know|knew|think|thought|said|told|went|came|saw|made|took|got|left|lost|won|quit|cried|laughed)\b/.test(x)
+  const full = (x: string) => (subjectAndVerb(x) && !clippedLine(x)) || (/^(?:I|We|She|He|They|It|You)\b/.test(x) && wc(x) >= 4) || (/^(?:I|We|She|He|They|It|You|My|Our|The|A|An|[A-Z][a-z]+|[A-Z][a-z]+[A-Z][A-Za-z]*)\s/.test(x) && wc(x) >= 3 && subjectAndVerb(x)) || /^(?:I|We|She|He|They|It|You)\s+(?:(?:never|always|just|still|both|all)\s+)?(?:[a-z]+ed|was|were|did|had|have|do|am|is|are|can|could|will|would|know|knew|think|thought|said|told|went|came|saw|made|took|got|left|lost|won|quit|cried|laughed)\b/.test(x)
   if (parts.every(full)) return clean
   const piece = pieceOfQuestion(key) ?? (/\b(?:felt|feeling)\b|^(?:[a-z]+ed|sick|proud|scared|happy|tired|angry|stubborn)\b/i.test(clean) ? 'feeling' : null)
-  const lower = (x: string) => (/^(?:I\b|[A-Z][a-z]+ [A-Z]|[A-Z]{2,})/.test(x) && !/^(?:Just|Last|Every|Same|My|Our|The|A|An|One|Two|Three|Week|About|Around|Only|Then|That|This|Late|Early|Almost|Nearly|Over|Under|Maybe|Probably|Mostly)\b/.test(x) ? x : x.charAt(0).toLowerCase() + x.slice(1))
+  const lower = (x: string) => (/^(?:I\b|[A-Z][a-z]+ [A-Z]|[A-Z]{2,}|[A-Z][a-z]+[A-Z])/.test(x) && !/^(?:Just|Last|Every|Same|My|Our|The|A|An|One|Two|Three|Week|About|Around|Only|Then|That|This|Late|Early|Almost|Nearly|Over|Under|Maybe|Probably|Mostly)\b/.test(x) ? x : x.charAt(0).toLowerCase() + x.slice(1))
   const end = (x: string) => (/[.!?]$/.test(x) ? x : `${x}.`)
   // Leading fragments are joined (comma) and framed; full sentences after them stay as they are.
   const firstFull = parts.findIndex(full)
@@ -2479,6 +2601,14 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
     prev.sents = [...prev.sents, ...r.sents]
     prev.srcs = [...new Set([...prev.srcs, ...r.srcs])]
     rows.splice(k, 1)
+  }
+  // ...and one that OPENS its story's beats (no beat of that story before it) is said with the beat after it, as its first sentence.
+  for (let k = 0; k < rows.length - 1; k++) {
+    const r = rows[k]!, next = rows[k + 1]!
+    if (!r.story || r.story !== next.story || r.role === 'cta' || next.role === 'cta' || r.item || r.sents.length !== 1 || wc(r.sents[0]!) >= FINAL_MIN_LINE_WORDS) continue
+    next.sents = [...r.sents, ...next.sents]
+    next.srcs = [...new Set([...r.srcs, ...next.srcs])]
+    rows.splice(k, 1); k--
   }
   // 1. Filler: each phrase at most once, never one her last script used.
   const used = new Set<string>()
