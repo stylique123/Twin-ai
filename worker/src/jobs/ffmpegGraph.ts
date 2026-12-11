@@ -22,6 +22,7 @@ import {
 } from './editPlanContract.js'
 import {
   buildContinuousZoomPlan, composeZoomExpression, composePanExpression, resolvePlanDuration,
+  zoomFrameWindows,
   assertFramePreserving, isComposedExpression, type ComposedExpression,
 } from './frameTimeline.js'
 
@@ -368,16 +369,17 @@ function applyTimeGatedZooms(plan: EditPlanV1, vJoined: string, nodes: FilterNod
   // exact tiling sum still rendered 181 of 184. The seams were the mechanism.
   const fpsNum = plan.output.fpsNum
   const fpsDen = plan.output.fpsDen
-  const msToFrame = (ms: number) => Math.round((ms * fpsNum) / (1000 * fpsDen))
   // ⚠️ THE SAME RESOLUTION THE VALIDATOR USES. Derived here independently, this
   // used to ignore `transitionInOverlapMs`, so a plan with a transition gated
   // its zooms against a timeline longer than the one it emitted.
   const targetFrameCount = resolvePlanDuration(plan).targetFrameCount
 
+  // Clamped to the timeline end (see zoomFrameWindows): rounding a zoom that
+  // ends on the last ms used to land one frame past the end and fail the render.
   const zoomPlan = buildContinuousZoomPlan(
-    plan.video.zooms.map((z) => ({
-      startFrame: msToFrame(z.outputStartMs),
-      endFrameExclusive: msToFrame(z.outputEndMs),
+    zoomFrameWindows(plan.video.zooms, fpsNum, fpsDen, targetFrameCount).map(({ zoom: z, startFrame, endFrameExclusive }) => ({
+      startFrame,
+      endFrameExclusive,
       scaleMilli: z.scaleMilli,
       offsetXPx: z.offsetXPx,
       offsetYPx: z.offsetYPx,
