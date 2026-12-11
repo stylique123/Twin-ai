@@ -158,15 +158,23 @@ export async function prepareApifyRun(
   return cappedRunUrl(actor, deps.token, cap)
 }
 
-/** Runs one Apify actor synchronously behind every guard (prepareApifyRun). */
+/** Runs one Apify actor behind every guard (prepareApifyRun).
+ *  creator: Apify's synchronous endpoint (fast single-profile reads).
+ *  batch: started as a normal run and polled (batchRunWait), because Apify's
+ *  synchronous endpoint stops at 300 s and Reddit scrapes take longer. Our
+ *  old 295 s abort threw the data away while the run kept charging (11 Dec:
+ *  "This operation was aborted" with $1 reserved). */
 export async function guardedApifyFetch(
   deps: GuardDeps, feature: string, actor: string, input: unknown,
   opts: { tier: ApifyTier; timeoutMs?: number; capUsd?: number },
 ): Promise<Record<string, unknown>[]> {
   const url = await prepareApifyRun(deps, feature, actor, opts.tier, opts.capUsd)
   if (url === null) return []
+  if (opts.tier === 'batch') {
+    return batchRunWait(deps, actor, url, input, Math.max(opts.timeoutMs ?? 0, batchWaitMs()))
+  }
   const ctl = new AbortController()
-  const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? (opts.tier === 'creator' ? 180_000 : 300_000))
+  const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 180_000)
   try {
     const res = await deps.fetch(url, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input), signal: ctl.signal,
@@ -175,6 +183,55 @@ export async function guardedApifyFetch(
     const j = await res.json()
     return Array.isArray(j) ? (j as Record<string, unknown>[]) : []
   } finally { clearTimeout(timer) }
+}
+
+/** How long a batch run may take before we stop it (APIFY_BATCH_WAIT_MS, default 15 min). */
+export function batchWaitMs(v: string | undefined = process.env.APIFY_BATCH_WAIT_MS): number {
+  const n = Number(String(v ?? '').trim())
+  return v != null && String(v).trim() !== '' && Number.isFinite(n) && n >= 60_000 ? n : 900_000
+}
+
+const API = 'https://api.apify.com/v2'
+const RUNNING = new Set(['READY', 'RUNNING'])
+
+/** Start a batch run (same capped URL, async form), poll until it ends, read
+ *  its dataset. Past the deadline the run is ABORTED (stops the charge) and
+ *  whatever it already scraped is returned; nothing scraped → throws. */
+export async function batchRunWait(
+  deps: GuardDeps, actor: string, cappedSyncUrl: string, input: unknown, deadlineMs: number,
+  pollWaitSecs = 60,
+): Promise<Record<string, unknown>[]> {
+  const t0 = Date.now()
+  const startUrl = cappedSyncUrl.replace('/run-sync-get-dataset-items?', '/runs?')
+  const call = async (u: string, init?: RequestInit) => {
+    const res = await deps.fetch(u, init)
+    if (!res.ok) throw new Error(`apify ${actor} returned ${res.status}`)
+    return res.json() as Promise<unknown>
+  }
+  const runOf = (j: unknown) => ((j as { data?: Record<string, unknown> })?.data ?? {}) as Record<string, unknown>
+  let run = runOf(await call(`${startUrl}&waitForFinish=${pollWaitSecs}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+  }))
+  const id = String(run.id ?? '')
+  if (!id) throw new Error(`apify ${actor} returned no run id`)
+  const tok = `token=${encodeURIComponent(deps.token)}`
+  let timedOut = false
+  while (RUNNING.has(String(run.status ?? ''))) {
+    if (Date.now() - t0 >= deadlineMs) {
+      timedOut = true
+      await deps.fetch(`${API}/actor-runs/${id}/abort?${tok}`, { method: 'POST' }).catch(() => null)
+      break
+    }
+    run = runOf(await call(`${API}/actor-runs/${id}?${tok}&waitForFinish=${pollWaitSecs}`))
+  }
+  const ds = String(run.defaultDatasetId ?? '')
+  const items = ds ? await call(`${API}/datasets/${ds}/items?${tok}&clean=true`) : []
+  const rows = Array.isArray(items) ? (items as Record<string, unknown>[]) : []
+  const status = timedOut ? 'TIMED-OUT (ours)' : String(run.status ?? 'unknown')
+  if (status === 'SUCCEEDED') return rows
+  deps.log?.('warn', 'apify_batch_partial', { actor, status, rows: rows.length, secs: Math.round((Date.now() - t0) / 1000) })
+  if (rows.length) return rows
+  throw new Error(`apify ${actor} run ${status} with no items`)
 }
 
 /** No limit at all: what a creator read passes to 0294 apify_reserve when

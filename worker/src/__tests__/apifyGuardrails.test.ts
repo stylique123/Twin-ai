@@ -27,7 +27,14 @@ function fakeLedger(history: { avgUsd?: number } = {}) {
   }
   return { rows, reserve }
 }
-const okFetch = () => vi.fn(async () => new Response(JSON.stringify([{ id: 'fixture-1' }]), { status: 200 })) as unknown as typeof fetch
+/** Answers both forms: creator reads hit run-sync (items); batch runs start
+ *  with /runs (a finished run object), then read the dataset (items). */
+const okFetch = () => vi.fn(async (u: string) => new Response(JSON.stringify(
+  String(u).includes('/runs?') ? { data: { id: 'run-1', status: 'SUCCEEDED', defaultDatasetId: 'ds-1' } } : [{ id: 'fixture-1' }],
+), { status: 200 })) as unknown as typeof fetch
+/** Runs STARTED (one per creator read or batch run), not every HTTP call. */
+const starts = (f: typeof fetch) => (f as unknown as { mock: { calls: [string][] } }).mock.calls
+  .filter(([u]) => /run-sync-get-dataset-items|\/runs\?/.test(String(u))).length
 const deps = (led: ReturnType<typeof fakeLedger>, f: typeof fetch, extra: Partial<GuardDeps> = {}): GuardDeps =>
   ({ token: 't', reserve: led.reserve, fetch: f, limits: L, testMode: false, batchPaused: false, ...extra })
 
@@ -97,13 +104,13 @@ describe('batch (tier-B) jobs: hard caps', () => {
     const led = fakeLedger(); const f = okFetch()
     for (let i = 0; i < 5; i++) await guardedApifyFetch(deps(led, f), 'comments', 'a', {}, { tier: 'batch' })
     await expect(guardedApifyFetch(deps(led, f), 'comments', 'a', {}, { tier: 'batch' })).rejects.toBeInstanceOf(ApifyRefusedError)
-    expect(f).toHaveBeenCalledTimes(5)
+    expect(starts(f)).toBe(5)
   })
   it('creator spend does not eat the batch cap', async () => {
     const led = fakeLedger(); const f = okFetch()
     for (let i = 0; i < 20; i++) await guardedApifyFetch(deps(led, f), 'profile_read', 'a', {}, { tier: 'creator' })
     await guardedApifyFetch(deps(led, f), 'comments', 'a', {}, { tier: 'batch' })
-    expect(f).toHaveBeenCalledTimes(21)
+    expect(starts(f)).toBe(21)
   })
   it('the anomaly breaker pauses batch jobs', async () => {
     const led = fakeLedger({ avgUsd: 0.01 }); const f = okFetch()
@@ -210,5 +217,49 @@ describe('reddit scan v2', () => {
     expect(JSON.stringify(map)).not.toContain('#')
     expect(map[0].expires_at).toBe(new Date(now + 90 * 86_400_000).toISOString())
     expect(livePatterns(map, now + 91 * 86_400_000)).toEqual([])
+  })
+})
+
+describe('batch runs are polled, not synchronous (11 Dec: Reddit aborted at 295 s)', () => {
+  const run = (status: string) => ({ data: { id: 'run-1', status, defaultDatasetId: 'ds-1' } })
+  it('starts an async run, polls until it ends, returns the dataset', async () => {
+    const urls: string[] = []
+    let polls = 0
+    const f = vi.fn(async (u: string) => {
+      urls.push(String(u))
+      if (String(u).includes('/acts/')) return new Response(JSON.stringify(run('RUNNING')))
+      if (String(u).includes('/actor-runs/')) return new Response(JSON.stringify(run(++polls < 3 ? 'RUNNING' : 'SUCCEEDED')))
+      return new Response(JSON.stringify([{ id: 'p1' }, { id: 'p2' }]))
+    }) as unknown as typeof fetch
+    const out = await guardedApifyFetch(deps(fakeLedger(), f), 'niche_reddit', 'trudax~reddit-scraper-lite', {}, { tier: 'batch', timeoutMs: 295_000 })
+    expect(out).toHaveLength(2)
+    expect(urls[0]).toMatch(/\/acts\/trudax~reddit-scraper-lite\/runs\?token=t&maxTotalChargeUsd=0\.40&waitForFinish=60/)
+    expect(urls.some((u) => u.includes('run-sync'))).toBe(false)
+    expect(urls.at(-1)).toMatch(/\/datasets\/ds-1\/items/)
+  })
+  it('past the deadline: aborts the run (stops the charge) and keeps what it scraped', async () => {
+    const urls: string[] = []
+    const log = vi.fn()
+    const f = vi.fn(async (u: string) => {
+      urls.push(String(u))
+      if (String(u).includes('/abort')) return new Response('{}')
+      if (String(u).includes('/runs?') || String(u).includes('/actor-runs/')) return new Response(JSON.stringify(run('RUNNING')))
+      return new Response(JSON.stringify([{ id: 'partial' }]))
+    }) as unknown as typeof fetch
+    const { batchRunWait } = await import('../apifyGuard.js')
+    const out = await batchRunWait({ ...deps(fakeLedger(), f), log }, 'a', 'https://api.apify.com/v2/acts/a/run-sync-get-dataset-items?token=t&maxTotalChargeUsd=1.00', {}, 0)
+    expect(out).toEqual([{ id: 'partial' }])
+    expect(urls.some((u) => u.includes('/actor-runs/run-1/abort'))).toBe(true)
+    expect(log).toHaveBeenCalledWith('warn', 'apify_batch_partial', expect.objectContaining({ rows: 1 }))
+  })
+  it('a failed run with nothing scraped throws (stamped as a failure, never an empty ok)', async () => {
+    const f = vi.fn(async (u: string) => new Response(JSON.stringify(
+      String(u).includes('/runs?') ? run('FAILED') : [],
+    ))) as unknown as typeof fetch
+    await expect(guardedApifyFetch(deps(fakeLedger(), f), 'niche_reddit', 'a', {}, { tier: 'batch' })).rejects.toThrow(/run FAILED with no items/)
+  })
+  it('a 401 on start says so', async () => {
+    const f = vi.fn(async () => new Response('{}', { status: 401 })) as unknown as typeof fetch
+    await expect(guardedApifyFetch(deps(fakeLedger(), f), 'niche_reddit', 'a', {}, { tier: 'batch' })).rejects.toThrow(/returned 401/)
   })
 })
