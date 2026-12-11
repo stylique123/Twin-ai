@@ -1162,6 +1162,8 @@ jobs:
         run: node scripts/ops/deploy_drift.mjs --selftest
       - name: apply-prod-migrations (offline selftest of plan, dry-run and apply SQL)
         run: node scripts/ops/apply_migrations.mjs --selftest
+      - name: Loop health logic selftest
+        run: node scripts/ops/loop_health.mjs --selftest
 
   # Phase-7 Gate 0 MANDATORY real-token evidence: run the provider countTokens on
   # the EXACT maximum-legal Director envelope and FAIL CLOSED if GEMINI_API_KEY is
