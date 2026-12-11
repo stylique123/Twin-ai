@@ -55,8 +55,15 @@ export function spokenChars(t: Pick<Transcript, 'text' | 'segments'>): number {
 }
 
 /** True when any creator job is waiting or running: the learning loop yields. */
+/** A queued job counts only once it is due: a retry parked for later (run_after
+ *  in the future) is not a creator waiting. Link (11 Dec): 4 remine_knowledge
+ *  retries backing off for 30+ min stopped every deep read on prod. */
+export function busyFilter(nowIso: string): string {
+  return `status.eq.running,and(status.eq.queued,run_after.is.null),and(status.eq.queued,run_after.lte.${nowIso})`
+}
+
 async function creatorsBusy(): Promise<boolean> {
-  const { count, error } = await db.from('jobs').select('id', { count: 'exact', head: true }).in('status', ['queued', 'running'])
+  const { count, error } = await db.from('jobs').select('id', { count: 'exact', head: true }).or(busyFilter(new Date().toISOString()))
   return error ? true : (count ?? 0) > 0
 }
 

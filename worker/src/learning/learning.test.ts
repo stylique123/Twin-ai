@@ -8,7 +8,7 @@ vi.mock('../transcriptCache.js', () => ({ readCachedTranscript: vi.fn() }))
 
 import { costOf, capUsd, underCap, priceFor, DEFAULT_CAP_USD } from './spend.js'
 import { normalizeDeepRead, spokenEnglish, DEEP_READ_SCHEMA, buildPlaybook, beatOrder, measuredWpm, MIN_PLAYBOOK_VIDEOS, type PlaybookInput } from './deepReadParse.js'
-import { lookRulesOut, spokenChars, deepReadEnabled, transcriptFor } from './deepRead.js'
+import { lookRulesOut, spokenChars, deepReadEnabled, transcriptFor, busyFilter } from './deepRead.js'
 import { transcribeFreeOnly } from '../media.js'
 import { readCachedTranscript } from '../transcriptCache.js'
 import { playbookRows } from './playbooks.js'
@@ -205,5 +205,14 @@ describe('deep read reuses transcripts Twin already holds', () => {
     vi.mocked(transcribeFreeOnly).mockResolvedValueOnce(cached as never)
     await transcriptFor('https://www.tiktok.com/@a/video/2')
     expect(transcribeFreeOnly).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('deep read yields only to due creator jobs', () => {
+  it('counts running jobs and due queued jobs, not retries parked for later', () => {
+    const f = busyFilter('2026-12-11T06:00:00.000Z')
+    expect(f).toContain('status.eq.running')
+    expect(f).toContain('and(status.eq.queued,run_after.lte.2026-12-11T06:00:00.000Z)')
+    expect(f).toContain('and(status.eq.queued,run_after.is.null)')
   })
 })
