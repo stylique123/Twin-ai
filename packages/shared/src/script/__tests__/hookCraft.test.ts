@@ -32,6 +32,11 @@ describe('hook moves from the niche playbook', () => {
   it('takes the playbook moves first, by share, then fills from the goal defaults', () => {
     expect(hookMovesFor(pb, 'personal_brand')).toEqual(['reveal_verdict', 'buyer_callout', 'confession', 'cold_open'])
   })
+  it('C13: a result-first card puts its other move first when the goal is sell or leads', () => {
+    expect(hookMovesFor(null, 'sell', 4, 'result_first')[0]).toBe('stakes_number')
+    expect(hookMovesFor(null, 'leads', 4, 'result_first').indexOf('reveal_verdict')).toBe(1)
+    expect(hookMovesFor(null, 'personal_brand', 4, 'result_first')[0]).toBe('reveal_verdict')
+  })
   it('H1: to sell or get leads, the buyer\'s pain comes first and a verdict-first open goes last, whatever the playbook says', () => {
     expect(hookMovesFor(pb, 'sell')).toEqual(['buyer_callout', 'confession', 'stakes_number', 'cold_open'])
     expect(hookMovesFor(null, 'leads')[0]).toBe('buyer_callout')
