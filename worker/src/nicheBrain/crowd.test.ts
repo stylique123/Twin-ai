@@ -45,6 +45,8 @@ describe('crowdParse', () => {
     expect(p).toContain('- It burns'); expect(p).toContain('1. One.\n2. Two.')
     const r = revisePrompt({ request: 'req', goal: 'sell', voice: 'warm', material: 'MATERIAL', plan: 'BEAT PLAN', draft: [{ section: 'Hook', line: 'One.', source_ids: ['F1'] }], checked: ['One.'], notes: ['Line 1: sharper'] })
     expect(r).toContain('MATERIAL'); expect(r).toContain('BEAT PLAN'); expect(r).toContain('"source_ids":["F1"]'); expect(r).toContain('- Line 1: sharper'); expect(r).toContain('HER VOICE: warm')
+    expect(r).not.toContain('WORD LIMIT')
+    expect(revisePrompt({ request: 'req', goal: 'sell', material: 'M', plan: 'P', draft: [], checked: [], notes: [], maxWords: 90 })).toContain('never more than 90 spoken words')
   })
 })
 
@@ -59,7 +61,7 @@ describe('the old rewrite loop is gone (one flow)', () => {
 // ── runCrowd with the database and the model mocked.
 process.env.SUPABASE_URL ||= 'https://stub.supabase.co'
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'stub-service-role-key'
-const state = { updates: [] as Array<Record<string, unknown>>, job: null as unknown, herWork: 0, revisionVotes: 8, shortRevision: false }
+const state = { updates: [] as Array<Record<string, unknown>>, job: null as unknown, herWork: 0, revisionVotes: 8, shortRevision: false, maxWords: null as number | null }
 function chain(table: string): unknown {
   const self: Record<string, unknown> = {}
   for (const m of ['select', 'eq', 'in', 'not', 'is', 'or', 'order', 'limit', 'ilike']) self[m] = () => self
@@ -72,7 +74,7 @@ vi.mock('../db.js', () => ({ db: { from: (t: string) => chain(t), rpc: async () 
 vi.mock('../jobs/inventionRecheck.js', () => ({
   liveRecheckDeps: async () => ({}),
   recheckInputs: async () => ({ ledger: [], products: [], target: null }),
-  finalCheckContext: () => ({ plan: { beats: [] }, items: [], ckOpts: {}, finOpts: {} }),
+  finalCheckContext: () => ({ plan: { beats: [], budget: state.maxWords ? { words: state.maxWords, min: 1, max: state.maxWords } : undefined }, items: [], ckOpts: {}, finOpts: {} }),
   // The writer's own check: here it passes every line through.
   runFinalChain: (script: Array<{ line: string }>) => ({ script, hooks: ['h'], cut: 0 }),
 }))
@@ -93,7 +95,7 @@ vi.mock('../gemini.js', () => ({
 }))
 const gen = () => ({ id: 'g1', user_id: 'u1', reference_note: 'why the bottom is not glazed', profile: { niche: 'pottery', sub_niche: 'mugs' },
   blueprint: { check_status: 'checked', script: [{ section: 'Hook', line: 'My first kiln load came out with every mug glued to the shelf.' }, { section: 'Story', line: 'My first kiln load was ruined, every mug glued to the shelf.' }], hook_options: [] } })
-beforeEach(() => { state.updates = []; state.herWork = 0; state.revisionVotes = 8; state.shortRevision = false; state.job = { payload: { generation_id: 'g1', ledger: { final_writer: true, facts_only: true } } } })
+beforeEach(() => { state.updates = []; state.herWork = 0; state.revisionVotes = 8; state.shortRevision = false; state.maxWords = null; state.job = { payload: { generation_id: 'g1', ledger: { final_writer: true, facts_only: true } } } })
 
 describe('runCrowd', () => {
   it('keeps the revision when the viewers prefer it blind (16 of 20), and records it', async () => {
@@ -124,6 +126,11 @@ describe('runCrowd', () => {
     state.shortRevision = true
     const { runCrowd } = await import('./crowd.js')
     expect((await runCrowd(gen(), () => {})).record.why).toBe('shorter')
+  })
+  it('a revision past the writer\'s word ceiling is not offered (the ceiling rule wins)', async () => {
+    state.maxWords = 26
+    const { runCrowd } = await import('./crowd.js')
+    expect((await runCrowd(gen(), () => {})).record.why).toBe('too_long')
   })
   it('a script that is not from the final writer is recorded, not changed', async () => {
     state.job = { payload: { generation_id: 'g1', ledger: { final_writer: false } } }

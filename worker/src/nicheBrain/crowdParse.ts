@@ -76,7 +76,7 @@ export const REVISE_SYSTEM = [
   'Test viewers from her niche watched the checked script. Rewrite the draft so it fixes their notes.',
   'Every rule still holds: use only her material, with the same source_ids on every line that carries one of her facts; never invent a fact, number, time, name, place, person, feeling, result or claim; never merge two events; a craft line (hook frame, bridge, the turn, the ending the goal needs) carries no fact at all. A note that would need a new fact is skipped.',
   'Line 1 is the hook and line 2 never retells it: say each moment once. Keep what the viewers did not complain about.',
-  'KEEP EVERY DETAIL, STEP AND NUMBER OF HERS that the draft says. Fix a repeat by merging the two sentences, never by dropping her content. The revision must be about as long as the draft, or longer.',
+  'KEEP EVERY DETAIL, STEP AND NUMBER OF HERS that the draft says. Fix a repeat by merging the two sentences, never by dropping her content. The revision must be about as long as the draft, and never more than the word limit given with the draft.',
   'Return JSON {"script":[{"section":"Hook|Story|Point|Product|CTA","line":"...","source_ids":["item ids"],"layer_tag":"fact|opinion|style"}],"hook_options":["..."]}.',
 ].join('\n')
 
@@ -89,7 +89,7 @@ export const REVISE_SCHEMA = {
   required: ['script'],
 }
 
-export function revisePrompt(a: { request: string; goal: string | null; voice?: string | null; material: string; plan: string; draft: ReadonlyArray<Record<string, unknown>>; checked: readonly string[]; notes: readonly string[] }): string {
+export function revisePrompt(a: { request: string; goal: string | null; voice?: string | null; material: string; plan: string; draft: ReadonlyArray<Record<string, unknown>>; checked: readonly string[]; notes: readonly string[]; maxWords?: number | null }): string {
   const draft = a.draft.map((b) => ({ section: b.section ?? null, line: b.line ?? '', source_ids: Array.isArray(b.source_ids) ? b.source_ids : [] }))
   return [
     `REQUEST: ${a.request}`,
@@ -101,6 +101,7 @@ export function revisePrompt(a: { request: string; goal: string | null; voice?: 
     a.plan,
     '',
     `THE DRAFT (JSON):\n${JSON.stringify({ script: draft })}`,
+    ...(a.maxWords ? [`WORD LIMIT: about as long as the draft, never more than ${a.maxWords} spoken words.`] : []),
     '',
     `AFTER THE CHECKS, THE SCRIPT READ:\n${numbered(a.checked)}`,
     '',

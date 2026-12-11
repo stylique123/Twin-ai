@@ -27,7 +27,7 @@ const spoken = (script: unknown): string[] => (Array.isArray(script) ? script : 
 
 export interface CrowdRecord {
   v: number
-  why: 'kept' | 'viewers_prefer_original' | 'no_notes' | 'not_final_writer' | 'no_job' | 'revise_failed' | 'empty_after_checks' | 'repeat' | 'same' | 'shorter' | 'her_work' | 'failed'
+  why: 'kept' | 'viewers_prefer_original' | 'no_notes' | 'not_final_writer' | 'no_job' | 'revise_failed' | 'empty_after_checks' | 'repeat' | 'same' | 'shorter' | 'too_long' | 'her_work' | 'failed'
   notes?: string[]
   votes?: { original: number; revision: number }
   repeat?: string
@@ -80,7 +80,7 @@ export async function runCrowd(g: { id: string; user_id: string; blueprint: unkn
     if (!notes || !notes.notes.length) return finish({ v: CROWD_VERSION, why: 'no_notes', notes: [], lines_before: lines.length, at: at() }, null)
     const material = renderFactsOnlyBlock(fc.items, [], [], { planned: true })
     const draft = (Array.isArray(bp0.script) ? bp0.script : []) as Array<Record<string, unknown>>
-    const raw = rec(await geminiJson(REVISE_SYSTEM, revisePrompt({ request, goal, voice: [p.voice, p.tone].filter((x) => typeof x === 'string' && x.trim()).join('; ') || null, material, plan: renderBeatPlan(fc.plan), draft, checked: lines, notes: notes.notes }),
+    const raw = rec(await geminiJson(REVISE_SYSTEM, revisePrompt({ request, goal, voice: [p.voice, p.tone].filter((x) => typeof x === 'string' && x.trim()).join('; ') || null, material, plan: renderBeatPlan(fc.plan), draft, checked: lines, notes: notes.notes, maxWords: fc.plan.budget?.max ?? null }),
       REVISE_SCHEMA, 90_000, undefined, model, [], 0.4))
     const base = { v: CROWD_VERSION, notes: notes.notes, lines_before: lines.length }
     if (!Array.isArray(raw.script) || !raw.script.length) return finish({ ...base, why: 'revise_failed', at: at() }, null)
@@ -93,6 +93,9 @@ export async function runCrowd(g: { id: string; user_id: string; blueprint: unkn
     if (rep) return finish({ ...base, why: 'repeat', repeat: rep, lines_after: after.length, at: at() }, null)
     if (after.join('\n') === lines.join('\n')) return finish({ ...base, why: 'same', at: at() }, null)
     if (spokenWords(after) < MIN_WORDS_SHARE * spokenWords(lines)) return finish({ ...base, why: 'shorter', words: { before: spokenWords(lines), after: spokenWords(after) }, lines_after: after.length, at: at() }, null)
+    // The writer's length rule is a ceiling: a revision past it is never offered.
+    const maxW = fc.plan.budget?.max ?? null
+    if (maxW && spokenWords(after) > maxW && spokenWords(after) > spokenWords(lines)) return finish({ ...base, why: 'too_long', words: { before: spokenWords(lines), after: spokenWords(after) }, lines_after: after.length, at: at() }, null)
     const [r1, r2] = await Promise.all([
       geminiJson(PICK_SYSTEM, pickPrompt(brain, request, goal, lines, after), PICK_SCHEMA, 60_000, undefined, model, [], 0),
       geminiJson(PICK_SYSTEM, pickPrompt(brain, request, goal, after, lines), PICK_SCHEMA, 60_000, undefined, model, [], 0),
