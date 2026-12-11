@@ -599,6 +599,10 @@ jobs:
         run: |
           node scripts/ci/check_storage_bucket_limits.mjs --selftest
           node scripts/ci/check_storage_bucket_limits.mjs
+      # One rule, one source: post-media limits, Apify caps and credits are
+      # copied across web, edge, worker, Python and SQL; a copy that drifts fails here.
+      - name: Rule sources agree (no clashing copies)
+        run: node scripts/ci/check_rule_sources.mjs
       # The pilot's draw decides what the labelling session sees, so a draw
       # nobody can re-run is a sample nobody can argue with. The selftest needs
       # no credentials, which is the only reason it can run here at all.

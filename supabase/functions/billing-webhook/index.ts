@@ -21,8 +21,8 @@ const json = (body: unknown, status = 200) =>
 
 // Monthly recreations granted per plan, x10 = internal credits (1 recreation = 10).
 // Tunable via env without a redeploy.
-// MUST match src/lib/brand.ts grant() so the credits granted == the advertised
-// allowance (Starter 8→100, Pro 20→240, Agency 75→830, incl. the hidden buffer).
+// MUST match packages/shared/src/brand.ts grant() so the credits granted == the
+// advertised allowance plus the hidden buffer. CI: scripts/ci/check_rule_sources.mjs.
 const PLAN_CREDITS: Record<string, number> = {
   aspiring: Number(Deno.env.get('PLAN_CREDITS_ASPIRING') ?? '80'),
   professional: Number(Deno.env.get('PLAN_CREDITS_PROFESSIONAL') ?? '180'),

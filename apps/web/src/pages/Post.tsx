@@ -19,6 +19,7 @@ import {
   type PlatformConnection, type Post as PostRow,
 } from '../lib/api'
 import type { Generation, Platform, FinishedOutput } from '../lib/types'
+import { CAPTION_LIMIT } from '@twinai/shared'
 import { cn } from '../lib/cn'
 import { checkPostLink } from '../lib/postLink'
 import '../styles/onboarding.css'
@@ -46,9 +47,6 @@ const UPLOAD_URL: Record<string, string> = {
   linkedin: 'https://www.linkedin.com/feed/',
 }
 
-// Each platform's own published caption limit: a fact about the platform, not
-// advice. Moved here from the script screen's old per-platform rows.
-const CAPTION_LIMIT: Record<string, number> = { instagram: 2200, tiktok: 2200, youtube: 5000, linkedin: 3000 }
 
 type When = 'best' | 'now' | 'pick'
 

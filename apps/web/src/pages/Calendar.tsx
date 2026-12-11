@@ -11,6 +11,7 @@ import type { Generation, Platform, FinishedOutput } from '../lib/types'
 import '../styles/onboarding.css'
 import '../styles/app.css'
 import { POSTING_LIVE } from '../lib/brand'
+import { YOUTUBE_TITLE_MAX, POST_MEDIA_MIME } from '@twinai/shared'
 import { cn } from '../lib/cn'
 
 const ALL_PLATFORMS: Platform[] = ['tiktok', 'instagram', 'youtube', 'linkedin']
@@ -725,7 +726,7 @@ function ScheduleModal({ day, initialGenId, gens, finished, finishedComplete, pl
             >
               <Upload className="mx-auto h-5 w-5 text-stone" />
               <span className="mt-2 block">{file ? file.name : 'Drag a video here, or tap to choose'}</span>
-              <input type="file" accept="video/*" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              <input type="file" accept={POST_MEDIA_MIME.join(',')} className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             </label>
           )}
 
@@ -747,7 +748,7 @@ function ScheduleModal({ day, initialGenId, gens, finished, finishedComplete, pl
           {hasYouTube && (
             <div>
               <label className="eyebrow mb-1.5 block">YouTube video title</label>
-              <input value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} className="field" placeholder="What the video is called on YouTube" data-testid="youtube-title" />
+              <input value={title} maxLength={YOUTUBE_TITLE_MAX} onChange={(e) => setTitle(e.target.value)} className="field" placeholder="What the video is called on YouTube" data-testid="youtube-title" />
             </div>
           )}
 
