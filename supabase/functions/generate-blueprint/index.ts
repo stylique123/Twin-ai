@@ -105,7 +105,7 @@ import { setUrlSafeSplitting, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyKeepsRow, closedKeysFrom, chooseStory, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planAskFirst, finalCheck, fittingStoryIds, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, restingStoryIds, thinStopBody, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
 import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, playbookKeys, pickPlaybook, type PlaybookRow, type WriterGoal } from '../_shared/createFlowV1.ts'
-import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, spokenCta, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -115,6 +115,7 @@ import { chooseDuration, countsFromLedger, type DurationChoice } from '../_share
 import { askedStory, enforceStoryFirst, restoreAskedStory } from '../_shared/storyFirst.ts'
 import { guardScript as writerGuardScript } from '../_shared/writerGuards.ts'
 import { resolveNicheLabels, nicheKeyOf as nicheKeyOfLabel } from '../_shared/nicheLabels.ts'
+import { openAndClose, type JsonCall } from '../_shared/hookCraft.ts'
 import { dropNovelSentences, findNovelDetails } from '../_shared/novelDetail.ts'
 import { blueprintCompliance } from '../_shared/blueprintCompliance.ts'
 import { restRepeatedLines } from '../_shared/lineRepeat.ts'
@@ -2223,6 +2224,38 @@ function renderNicheVocabularyInline(
 }
 // ── END NICHE VOCABULARY ──────────────────────────────────────────────────
 
+/** One small JSON call for the hook and ending pass (hookCraft.openAndClose): low temperature, 20 s cap, null on any failure. */
+function openCloseCall(apiKey: string, model: string): JsonCall {
+  return async (system: string, user: string) => {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 20_000)
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 4096, responseMimeType: 'application/json' } }),
+      })
+      if (!res.ok) return null
+      const b = await res.json()
+      const t = (b?.candidates?.[0]?.content?.parts ?? []).filter((x: { thought?: boolean }) => !x.thought).map((x: { text?: string }) => x.text ?? '').join('')
+      return t ? JSON.parse(t) : null
+    } catch { return null } finally { clearTimeout(timer) }
+  }
+}
+/** The niche playbook keys, best first: niche#goal, niche, bucket#goal, bucket (her raw labels; never prompted or logged). */
+function nichePlaybookKeys(labels: { lookupKey: string; lookupNiche: string; lookupBucket: string | null }, goal: string | null): string[] {
+  return [...new Set([...playbookKeys(labels.lookupKey, goal, null), ...playbookKeys(nicheKeyOfLabel(labels.lookupNiche), goal, labels.lookupBucket)])].filter(Boolean)
+}
+/** One read of niche_playbooks (#1455) for the directions and write steps: 1.5 s cap, the best key that has a row of 10+ videos. */
+async function readNichePlaybook(admin: ReturnType<typeof createClient>, keys: readonly string[]): Promise<(PlaybookRow & { label?: string | null }) | null> {
+  if (!keys.length) return null
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 1500)
+  try {
+    const { data } = await admin.from('niche_playbooks').select('key, videos, playbook, label').in('key', [...keys]).abortSignal(ctrl.signal)
+    return pickPlaybook((data ?? []) as PlaybookRow[], keys) as (PlaybookRow & { label?: string | null }) | null
+  } finally { clearTimeout(timer) }
+}
 function nicheBucketInline(niche: unknown): string | null {
   const t = typeof niche === 'string' ? niche.trim() : ''
   if (t === '') return null
@@ -8462,6 +8495,14 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     if (p && typeof p.offer === 'string') return { ...p, offer: scrubForeignOffer(p.offer, foreignOffer) }
     return p
   })() as (typeof voice)['profile'] | null
+  // NICHE LABELS, READ ONCE, BEFORE THE DIRECTIONS STEP (Hook thread, 11 Dec): the directions step reads her niche#goal playbook,
+  // and it returns long before the prompt is built, so the labels are worked out here (same inputs as before; see the note below).
+  const nicheLabels = resolveNicheLabels({
+    scrubbedVoice: vp as { niche?: unknown; sub_niche?: unknown } | null, scrubbedDna: dna as { niche?: unknown; sub_niche?: unknown },
+    rawVoice: (voice?.profile ?? null) as { niche?: unknown; sub_niche?: unknown } | null,
+    rawDna: (profile?.dna ?? null) as { niche?: unknown; sub_niche?: unknown } | null,
+    bucketOf: nicheBucketInline, isSensitive: (t) => isPrivate(t),
+  })
   // ── THE VOICE CARD (owner: the generic AI voice is a bug) ─────────────────
   // Counted off her own `samples` only (after the privacy scrub above). Behind
   // the trial AND a kill-switch: `VOICE_CARD_ENABLED` unset = fictional
@@ -9360,12 +9401,13 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     const fwStep = flowStepOf(body as { flow_step?: unknown; angle?: unknown })
     if (fwStep === 'directions') {
       const allCards = directionCards({ note: String(foReq.note ?? ''), items: foItemsGap, lead: fwLead ?? null, productNames: ((libraryRows ?? []) as Array<{ name?: unknown }>).map((x) => String(x.name ?? '')).filter((x) => x.trim()), missing: d.action === 'write' ? (d as { missing?: string[] }).missing ?? [] : [], all: true })
-      // CREATE v1: the niche#goal playbook picks WHICH of her openings are offered and in what order
-      // (structure and choice only; every card is still her own words). No playbook yet: her order stands.
-      // The niche#goal playbook read (table niche_playbooks) is added when the learning PR (#1455) that
-      // creates the table merges; until then no playbook exists and her own order stands.
-      const directions = v1Directions(allCards, null, { answerFirst: yesNoRequest(String(foReq.note ?? '')) })
-      console.log(JSON.stringify({ event: 'final_flow_step', step: 'directions', cards: directions.length, ready: directions.filter((c) => !c.needs.length).length, action: d.action, playbook: null }))
+      // CREATE v1: the niche#goal playbook (niche_playbooks, #1455) picks WHICH of her openings are offered and in what order
+      // (structure and choice only; every card is still her own words). Same keys and read as the write step; fail-open: no row,
+      // no table or a slow read (1.5 s) leaves her own order.
+      let dirPb: PlaybookRow | null = null
+      try { dirPb = await readNichePlaybook(admin, nichePlaybookKeys(nicheLabels, typeof body.goal === 'string' ? body.goal : null)) } catch { dirPb = null }
+      const directions = v1Directions(allCards, dirPb, { answerFirst: yesNoRequest(String(foReq.note ?? '')) })
+      console.log(JSON.stringify({ event: 'final_flow_step', step: 'directions', cards: directions.length, ready: directions.filter((c) => !c.needs.length).length, action: d.action, playbook: dirPb ? (dirPb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (dirPb.key.includes('#') ? '+goal' : '') : null, playbook_videos: dirPb?.videos ?? 0 }))
       return json({ flow_step: 'directions', directions, final_writer: true, ...v1GoalOut })
     }
     if (fwStep === 'questions' && d.action === 'write') {
@@ -9772,12 +9814,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // and `??` never fell back on "". Lookups use the unscrubbed labels (never
     // prompted, never logged); prompt text falls back to the onboarding niche,
     // then "unspecified", or a generic parent category if the label is private.
-    const nicheLabels = resolveNicheLabels({
-      scrubbedVoice: vp as { niche?: unknown; sub_niche?: unknown } | null, scrubbedDna: dna as { niche?: unknown; sub_niche?: unknown },
-      rawVoice: (voice?.profile ?? null) as { niche?: unknown; sub_niche?: unknown } | null,
-      rawDna: (profile?.dna ?? null) as { niche?: unknown; sub_niche?: unknown } | null,
-      bucketOf: nicheBucketInline, isSensitive: (t) => isPrivate(t),
-    })
+    // (nicheLabels is worked out once, above the directions step.)
     const niche = nicheLabels.promptNiche
 
     // ── THE NICHE'S OWN VOCABULARY, CACHED WEEKLY ─────────────────────────────
@@ -12919,15 +12956,11 @@ This is the video's position. Every field below must serve it. If the reference'
           // THE NICHE PLAYBOOK (#1455, owner 10 Dec: the craft lines draw on the corpus): how her niche's top videos for this goal
           // hook, open and close. Structure only. Niche+goal, niche, bucket+goal, bucket; fail-open (no table yet = no playbook).
           const fwGoalNow = fwPlan.goal ?? (typeof body.goal === 'string' ? body.goal : null)
-          const fwPbKeys = [...new Set([...playbookKeys(nicheLabels.lookupKey, fwGoalNow, null), ...playbookKeys(nicheKeyOfLabel(nicheLabels.lookupNiche), fwGoalNow, nicheLabels.lookupBucket)])].filter(Boolean)
+          const fwPbKeys = nichePlaybookKeys(nicheLabels, fwGoalNow)
           let fwPlaybook: string[] = []
           try {
             if (fwPbKeys.length) {
-              const pbCtrl = new AbortController()
-              const pbTimer = setTimeout(() => pbCtrl.abort(), 1500)
-              const { data: pbRows } = await admin.from('niche_playbooks').select('key, videos, playbook, label').in('key', fwPbKeys).abortSignal(pbCtrl.signal)
-              clearTimeout(pbTimer)
-              const pb = pickPlaybook((pbRows ?? []) as PlaybookRow[], fwPbKeys)
+              const pb = await readNichePlaybook(admin, fwPbKeys)
               fwPlaybook = playbookLines(pb as WriterPlaybook | null)
               fwPlaybookRow = pb as (PlaybookRow & { label?: string | null }) | null
               console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: !!pb, key_kind: pb ? (pb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (pb.key.includes('#') ? '+goal' : '') : null, videos: pb?.videos ?? 0, lines: fwPlaybook.length }))
@@ -17866,10 +17899,35 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
             }
             console.log(JSON.stringify({ event: 'final_cleanup_last', ...rc.record, panel: !!isPanel, cleanup_v1: true }))
           } catch { /* a cleanup never fails a build */ }
-          // Hook options: built in code from her planned beats (plus the writing call's own, under the same rules), each through the same check. No model call.
+          // HOOKS AND ENDINGS FROM WINNERS (owner, 11 Dec, ideas 5 and 6; Hook thread): ~8 first lines written for the hook moves her
+          // niche's top videos use for this goal (and the direction she picked), plus endings that pay off the hook and end the way the
+          // goal needs; every line through the same fact gate as a script line; a blind judge keeps the writer's own line unless a
+          // new one beats it. Runs after the clean-up, on the final text; fail-open (any failure keeps the script). Every account.
+          // (Its own time check, so the single check above never sits behind the budget: needs 60 s left of the 150 s, else recorded as skipped.)
+          let fwJudgedHooks: string[] | null = null
+          const ocVerdict = finalModelCall('open_close', Date.now() - reqStartedAt)
+          if (!ocVerdict.allowed) fwSkippedCalls.push({ step: 'open_close', reason: ocVerdict.reason, at_ms: Date.now() - reqStartedAt })
+          else {
+            const ctaB = fwPlan.beats.find((b) => b.role === 'cta')
+            const angleK = (body as { angle?: unknown }).angle
+            const oc = await openAndClose({
+              beats: bpo.script as Array<Record<string, unknown>>, plan: fwPlan, items: foItems, ckOpts: fwOpts, note: String(reference_note ?? ''),
+              goal: fwPlan.goal ?? (typeof body.goal === 'string' ? body.goal : null), playbook: fwPlaybookRow,
+              direction: angleK && typeof angleK === 'object' ? String((angleK as { kind?: unknown }).kind ?? '') || null : null,
+              ctaSpoken: ctaB ? [...new Set([spokenCta(ctaB.text, fwFinOpts.productName), ctaB.text])] : [],
+              seed: (bpo.script as unknown[]).length, call: openCloseCall(apiKey, Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.8-flash'),
+            })
+            bpo.script = oc.beats
+            fwJudgedHooks = oc.hookOptions
+            bpo.open_close = oc.record
+            console.log(JSON.stringify({ event: 'feature_fired', feature: 'open_close', hook_changed: oc.record.hook?.changed ?? null, hooks_passed: oc.record.hook?.passed ?? 0, ending_changed: oc.record.ending?.changed ?? null, endings_passed: oc.record.ending?.passed ?? 0, playbook: !!fwPlaybookRow, error: oc.record.error ?? null }))
+          }
+          // Hook options: the judged top 3 when the pass ran; else built in code from her planned beats (plus the writing call's own,
+          // under the same rules), each through the same check.
           const fwModelHooks = Array.isArray(bpo.hook_options) ? (bpo.hook_options as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim()) : []
           // Owner, 8 Dec: never a copy of the script's own first line; three kinds of hook first.
           bpo.hook_options = buildHooks(fwPlan, foItems, fwModelHooks, fwOpts, { opening: (bpo.script as Array<{ line?: unknown }>).map((b) => (typeof b?.line === 'string' ? b.line.trim() : '')).find((l) => l) ?? null })
+          if (fwJudgedHooks?.length) bpo.hook_options = fwJudgedHooks
           // The hook list is new: the per-hook move labels are re-made to its length (no stale label on a different hook).
           bpo.hook_moves = (bpo.hook_options as string[]).map(() => 'other')
           // The spend ledger records the stories this script actually told, so rotation rests what was said.

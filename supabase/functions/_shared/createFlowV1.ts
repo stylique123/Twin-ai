@@ -169,6 +169,8 @@ const KIND_OF_OPENING: Record<string, Kind> = {
   bold_claim: 'contrarian_claim', contrarian_order: 'contrarian_claim', reveal_verdict: 'contrarian_claim',
   result_first: 'result_first', someone_result: 'result_first', stakes_number: 'result_first',
   question: 'problem_question', problem_first: 'problem_question', question_answered: 'problem_question', buyer_callout: 'problem_question',
+  // Hook moves the corpus reads use that had no card (Hook thread, 11 Dec): each counts for the card it opens like.
+  mid_step: 'feeling_story', insider_credential: 'result_first', counted_list: 'problem_question', shared_list: 'problem_question', list_promise: 'problem_question', direct_callout: 'problem_question',
 }
 
 /** Each direction's weight in this niche: the share of top videos that open that way. */
