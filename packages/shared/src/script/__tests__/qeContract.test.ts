@@ -71,8 +71,8 @@ describe('QE v2 contract: the backend matches qe-response-shapes.json', () => {
   it('the old path is unchanged: its stop has no final_writer, retry_asks or stop_reason', () => {
     const body = thinStopBody([], false)
     for (const k of ['final_writer', 'retry_asks', 'stop_reason']) expect(body).not.toHaveProperty(k)
-    expect(EDGE).toContain('return json(stopLog ? finalStopBody(steps, { reason: stopLog.reason, missing: stopMissing, retry: retryQs }) : thinStopBody(steps, false), 409)')
-    expect(EDGE).toContain(': finalNow() ? finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }) : thinStopBody(thinNextSteps(foReqT), true), 409)')
+    expect(EDGE).toContain('return json(stopLog ? withV1Stop(finalStopBody(steps, { reason: stopLog.reason, missing: stopMissing, retry: retryQs }), false) : thinStopBody(steps, false), 409)')
+    expect(EDGE).toContain(': withV1Stop(finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }), true), 409)')
   })
 
   it('every final-path 409 carries final_writer: true (question round, thin question, message-only stop, card stop)', () => {
@@ -86,7 +86,7 @@ describe('QE v2 contract: the backend matches qe-response-shapes.json', () => {
     const at = EDGE.indexOf("return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier")
     expect(at).toBeGreaterThan(0)
     const line = EDGE.slice(at, EDGE.indexOf('\n', at))
-    for (const k of Object.keys(want)) expect(line, k).toContain(k === 'questions' ? 'questions: d.questions.map((q) => ({ field: q.key, kind: q.kind, question: q.question' : `${k}:`)
+    for (const k of Object.keys(want)) expect(line, k).toContain(k === 'questions' ? 'questions: d.questions.map((q) => ({ field: q.key, key: q.key, ingredient: ingredientOf({ key: q.key, kind: q.kind }), can_skip: true, kind: q.kind, question: q.question' : `${k}:`)
     expect(EDGE).toContain('Number((body as { fo_asked?: unknown }).fo_asked)')
   })
 

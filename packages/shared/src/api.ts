@@ -29,8 +29,6 @@ import {
   EXTRACTED_FIELDS, EXTRACTION_SOURCES, type ExtractedFact,
 } from './productExtraction'
 import { generationLifecycle, resolveFinishedOutputs, resolveFinishedOutputsResult } from './editor/finishedOutput'
-import { refusalText } from './pilot/refusalText'
-import { classifyPilotFailure, type PilotFailure } from './pilot/callFailure'
 
 // ---- Client injection ------------------------------------------------------
 // The web app is the single client surface. It wires its Supabase client, an
@@ -185,11 +183,21 @@ export interface CaseStudy {
 // Admin (superadmin): activate a paid plan for a user by email — used to confirm a
 // crypto payment and unlock the plan + its credit allowance. Resolves the user via
 // the admin `users` search, then calls grant_plan with the plan's full credits.
+// Security audit #12: the `users` search is a partial (ilike %q%) match, so taking its
+// first row could activate a paid plan on the WRONG account ("a@x.com" also matches
+// "ba@x.com"). Only an exact, case-insensitive email match may be activated.
+export function exactEmailMatch<T extends { email: string | null }>(users: T[], email: string): T | null {
+  const want = email.trim().toLowerCase()
+  if (!want) return null
+  const hits = users.filter((u) => (u.email ?? '').trim().toLowerCase() === want)
+  return hits.length === 1 ? hits[0]! : null
+}
+
 export async function adminActivatePlan(email: string, plan: string): Promise<{ ok: boolean; error?: string }> {
-  const list = await supabase.functions.invoke('admin', { body: { action: 'users', q: email, limit: 1 } })
+  const list = await supabase.functions.invoke('admin', { body: { action: 'users', q: email.trim(), limit: 50 } })
   if (list.error) return { ok: false, error: 'Lookup failed — admin access required.' }
-  const u = ((list.data?.users ?? []) as { id: string; email: string }[])[0]
-  if (!u) return { ok: false, error: 'No user with that email.' }
+  const u = exactEmailMatch((list.data?.users ?? []) as { id: string; email: string }[], email)
+  if (!u) return { ok: false, error: 'No user with exactly that email.' }
   const credits = planFor(plan).credits
   const g = await supabase.functions.invoke('admin', { body: { action: 'grant_plan', user_id: u.id, plan, credits } })
   if (g.error) return { ok: false, error: 'Activation failed — superadmin required.' }
@@ -219,14 +227,6 @@ export async function getProfileStrict(): Promise<Profile> {
   if (error) throw error
   if (!data) throw new Error('Your account profile is not ready yet')
   return data as Profile
-}
-
-export async function getProfile(): Promise<Profile | null> {
-  try {
-    return await getProfileStrict()
-  } catch {
-    return null
-  }
 }
 
 // Record that this account has seen the first-run product tour (column-granted
@@ -858,55 +858,6 @@ export async function deleteGeneration(id: string): Promise<DeleteGenerationResu
   // P0002 = no_data_found, which the RPC raises for both "no such row" and
   // "not yours".
   if (code === 'P0002') return { ok: false, reason: 'not_found' }
-  return { ok: false, reason: 'failed' }
-}
-
-export type BrandTruthResult =
-  | { ok: true; id: string; sha256: string; reused: boolean }
-  /** The function is not deployed here yet. Reported rather than swallowed:
-   *  a caller that treated this as "no snapshot" would go on to build a plan
-   *  with no lineage, which is the state C3 exists to end. */
-  | { ok: false; reason: 'unavailable' }
-  | { ok: false; reason: 'not_found' }
-  | { ok: false; reason: 'failed' }
-
-/**
- * Issue (or reuse) the brand-truth snapshot a creative-transfer plan pins.
- *
- * C3. `creativeTransferPlan.ts` refuses a plan whose `brandTruthSnapshotId` and
- * `brandTruthSha256` the SERVER did not issue — and until now nothing issued
- * one, so those mismatch checks had never been able to fire and the lineage
- * they enforce was decorative.
- *
- * ── WHY THIS IS A THIN CALL AND NOT A PROJECTION ──────────────────────────
- *
- * It sends a SELECTOR and nothing else. 0095 grants `brand_truth_snapshots` to
- * service_role alone and states the reason: "a client that could insert one
- * could assert its own brand truth, which is authority level 1." A projection
- * computed here and posted would be that insert wearing a hat, so the edge
- * function reads `profiles.dna` and the `brand_voices` row itself and projects
- * from what is actually stored.
- *
- * Calling it twice with an unchanged brand returns the SAME id — 0095's unique
- * index on (owner_id, snapshot_sha256) makes that a property of the data rather
- * than of the caller's discipline.
- */
-export async function ensureBrandTruthSnapshot(brandVoiceId?: string): Promise<BrandTruthResult> {
-  const { data, error } = await supabase.functions.invoke('brand-truth', {
-    body: brandVoiceId ? { brand_voice_id: brandVoiceId } : {},
-  })
-  if (!error && data && typeof (data as { id?: string }).id === 'string') {
-    const d = data as { id: string; sha256: string; reused?: boolean }
-    return { ok: true, id: d.id, sha256: d.sha256, reused: d.reused === true }
-  }
-  const status = (error as { context?: Response } | null)?.context?.status
-  // 404 from the function is "no such brand voice", which it answers
-  // identically to "not yours" so nobody can probe which ids exist.
-  if (status === 404) return { ok: false, reason: 'not_found' }
-  // A function that was never deployed answers 404 at the GATEWAY too, which is
-  // indistinguishable here — so `not_found` is the honest report for both, and
-  // `unavailable` is reserved for the transport failing outright.
-  if (error && status === undefined) return { ok: false, reason: 'unavailable' }
   return { ok: false, reason: 'failed' }
 }
 
@@ -3206,218 +3157,8 @@ export async function saveMintedEntity(
   return readEntityRow(data as ProductEntityRow)
 }
 
-// ── the visual pilot's labelling page ────────────────────────────────────────
-// The review lives INSIDE Twin, at /internal/review/visual/:pilotRunId, behind
-// a normal authenticated admin session. Every one of these calls goes to the
-// pilot-review edge function, which re-checks platform_admins with the service
-// role -- the route guard is convenience, the function is the boundary.
-export type PilotLabel = 'SUPPORTED' | 'UNSUPPORTED' | 'INDETERMINATE' | 'WRONG_EVIDENCE'
-
-export interface PilotClaim {
-  id: string; url: string; claim_path: string; answered: boolean
-  claim_value: unknown; cited_frames: number[] | null; canonical_values: string[] | null
-  current: { label: PilotLabel | null; corrected_value: unknown } | null
-}
-export interface PilotFrame {
-  url: string; frame_index: number; sha256: string
-  at_seconds: number | null; schedule_basis: string | null; signed_url: string | null
-}
-export interface PilotPacket {
-  run: {
-    id: string; status: string; frozen_size: number; sample_digest: string
-    selection_version: string; locked_at: string | null; review_version: number
-  }
-  references: Array<Record<string, unknown>>
-  claims: PilotClaim[]
-  frames: PilotFrame[]
-  vocabulary: Record<string, string>
-  claim_paths: string[]
-}
-
-/** A pilot-review failure carrying the classified facts, not just a string.
- *  ⚠️ The page needs to know whether a reply ARRIVED; `message` alone cannot
- *  say. See pilot/callFailure.ts for why that distinction is load-bearing. */
-export class PilotCallError extends Error {
-  readonly failure: PilotFailure
-  constructor(failure: PilotFailure) { super(failure.message); this.failure = failure }
-}
-
-const pilot = async <T>(body: Record<string, unknown>): Promise<T> => {
-  const { data, error } = await supabase.functions.invoke('pilot-review', { body })
-  // ⚠️ A FAILED CALL IS NOT AN EMPTY RESULT. Returning null here would let the
-  // page render "0 claims remaining" over a request that never landed, and the
-  // Finish button would light up on a run nobody labelled.
-  // Same fixed-string trap as the pilot-start helper — read the body.
-  if (error) {
-    const said = await refusalText(error, 'the review service refused')
-    // ⚠️ `context` is the Response for a non-2xx, and ABSENT for a transport
-    // failure. Its absence is the evidence that nothing reached the server.
-    const ctx = (error as { context?: unknown }).context
-    const res = ctx instanceof Response ? ctx : null
-    throw new PilotCallError(
-      classifyPilotFailure(String(body.action ?? 'unknown'), said, res))
-  }
-  if ((data as { error?: string })?.error) {
-    // A 200 carrying {error} is the server speaking, so it is a REFUSED with a
-    // response -- not a transport failure.
-    throw new PilotCallError(classifyPilotFailure(
-      String(body.action ?? 'unknown'), (data as { error: string }).error, { status: 200 }))
-  }
-  return data as T
-}
-
-export const getPilotPacket = (pilotRunId: string) =>
-  pilot<PilotPacket>({ action: 'packet', pilot_run_id: pilotRunId })
-
-/** Autosave. The label is persisted server-side before the reviewer moves on;
- *  null is an explicit SKIP and is recorded as one, not as an absence. */
-export const savePilotLabel = (
-  pilotRunId: string, claimId: string, label: PilotLabel | null, correctedValue?: unknown,
-) => pilot<{ ok: true }>({
-  action: 'label', pilot_run_id: pilotRunId, claim_id: claimId, label, corrected_value: correctedValue ?? null,
-})
-
-/** ⚖️ THE FRICTION LOG IS THE ONLY INPUT TO #69. Requirements come from what was
- *  slow and repetitive in a real session, not from a memo written beforehand. */
-export const logPilotEvent = (pilotRunId: string, kind: string, detail?: unknown) =>
-  pilot<{ ok: true }>({ action: 'event', pilot_run_id: pilotRunId, kind, detail: detail ?? null })
-
-export const finishPilotReview = (pilotRunId: string) =>
-  pilot<{ ok: true; decision: unknown; report: unknown }>({ action: 'finish', pilot_run_id: pilotRunId })
-
-// ── starting a pilot ────────────────────────────────────────────────────────
-//
-// ⚠️ THIS CLIENT CANNOT SEND MORE THAN THE ENDPOINT ACCEPTS, AND THAT IS NOT
-// THE BOUNDARY. pilot-start refuses unknown keys itself; these helpers simply
-// have no parameter for a URL list, a payload, or a backlog flag, so a caller
-// cannot fumble one in by accident either. The server check is the real one.
-
-export interface PilotQuote {
-  references: number
-  /** ⚠️ TWO PER REFERENCE. force:true re-acquires AND pulls frames. */
-  downloads: number
-  visionCalls: number
-}
-
-const start = async <T>(body: Record<string, unknown>): Promise<T> => {
-  const { data, error } = await supabase.functions.invoke('pilot-start', { body })
-  if (error) throw new Error(await refusalText(error, 'the pilot service refused'))
-  if ((data as { error?: string })?.error) throw new Error((data as { error: string }).error)
-  return data as T
-}
-
-/**
- * The pilot that is already in flight, if there is one.
- *
- * ⚖️ RECOVERY, NOT DISCOVERY. It returns an id the caller may poll, which is
- * how a run that was started in some other session — or before a fix shipped —
- * becomes reachable again without starting, re-enqueuing or re-paying anything.
- */
-export const activePilot = () =>
-  start<{ ok: true; pilot_run_id: string | null; status: string | null }>({ action: 'active' })
-
-/** What it would cost. Touches no table and enqueues nothing, so the bill can
- *  be seen without running the version that spends it. */
-export const quotePilot = (size: number, costCeilingDownloads: number) =>
-  start<{ ok: true; quoted: PilotQuote; ceiling: number; enqueued: 0 }>({
-    action: 'quote', size, cost_ceiling_downloads: costCeilingDownloads,
-  })
-
-/** Freeze a sample and enqueue exactly it. Refuses while another pilot is
- *  live, and refuses if the real bill exceeds the ceiling the caller stated. */
-/** Which population a pilot draws from. `speech` is the one that can exercise
- *  the content-beats arm; `no_speech` cannot, because a silent reference has no
- *  content profile to take beats from. */
-export type PilotCohort = 'no_speech' | 'speech'
-
-export const startPilot = (size: number, costCeilingDownloads: number, cohort: PilotCohort = 'no_speech') =>
-  start<{ ok: true; pilot_run_id: string; frozen: number; enqueued: number; quoted: PilotQuote; ceiling: number }>({
-    action: 'start', size, cost_ceiling_downloads: costCeilingDownloads, cohort,
-  })
-
-export interface PilotStatus {
-  ok: true
-  pilot_run_id: string
-  status: string
-  collecting: boolean
-  progress: {
-    /** ⚠️ THE DENOMINATOR. Never the survivors — a 6-of-8 pilot must not read as 100%. */
-    selected: number
-    ready_for_label: number
-    failed: number
-    unreadable: number
-    still_running: number
-  }
-  attrition: Record<string, unknown>
-  /** What the server stored, the moment it stored it. Null until it could. */
-  packet: { references: number; ready: number; claims: number } | null
-  /**
-   * ⚠️ WHY THE PACKET WAS REFUSED, VERBATIM. "a reference has no terminal state",
-   * "no reference produced claims", "the packet does not match the attrition
-   * report" — each is a reason this run must not be labelled yet, and each is
-   * shown rather than flattened into a spinner.
-   */
-  packet_error: string | null
-  /**
-   * ⚠️ GATED ON A PERSISTED, NON-EMPTY PACKET — NOT ON PROGRESS. Progress reads
-   * reference_content_profiles; the review page reads visual_pilot_claims. A
-   * real pilot once handed over this URL on the strength of the first while the
-   * second was empty, and eight references of paid-for evidence rendered as
-   * "Claim 1 of 0".
-   */
-  review_url: string | null
-}
-
-/** Poll a run. Read-only; refuses unknown keys exactly like start does. */
-export const pilotStatus = (pilotRunId: string) =>
-  start<PilotStatus>({ action: 'status', pilot_run_id: pilotRunId })
-
-// ── the watched session (D1) ───────────────────────────────────────────────
-//
-// ⚖️ THE MACHINE COLLECTS, THE OBSERVER ASKS WHY. Every call below either moves
-// the session's state or records what a human typed. None of them produces a
-// blocker, and no client-side default may ever supply one.
-
-export interface WatchedSessionGap { event_name: string; reason: string }
-export interface WatchedSessionFinish {
-  ok: true
-  status: string
-  events_captured: number
-  /** ⚠️ NAMED, NOT COUNTED. "uninstrumented" is a fact about the code;
-   *  "unknown" is an honest shrug. Neither means the creator did not do it. */
-  blind_spots: WatchedSessionGap[]
-  required_events: number
-}
-
-const watched = async <T>(body: Record<string, unknown>): Promise<T> => {
-  const { data, error } = await supabase.functions.invoke('watched-session', { body })
-  if (error) throw new Error(error.message ?? 'the session service refused')
-  if ((data as { error?: string })?.error) throw new Error((data as { error: string }).error)
-  return data as T
-}
-
-export const createWatchedSession = (subjectUserId: string) =>
-  watched<{ ok: true; watched_session_id: string }>({ action: 'create', subject_user_id: subjectUserId })
-
-/** Records the yes. The server refuses to start watching without it. */
-export const consentWatchedSession = (id: string) =>
-  watched<{ ok: true }>({ action: 'consent', watched_session_id: id })
-
-export const startWatchedSession = (id: string) =>
-  watched<{ ok: true; status: string }>({ action: 'start', watched_session_id: id })
-
-export const finishWatchedSession = (id: string) =>
-  watched<WatchedSessionFinish>({ action: 'finish', watched_session_id: id })
-
-/** ⚠️ THE ONLY HUMAN WRITE. `creatorReason` is the creator's own words and the
- *  server refuses an empty one — a blocker code alone says nothing. */
-export const observeWatchedSession = (id: string, blocker: string, creatorReason: string) =>
-  watched<{ ok: true }>({
-    action: 'observe', watched_session_id: id, blocker, creator_reason: creatorReason,
-  })
-
-export const lockWatchedSession = (id: string) =>
-  watched<{ ok: true; status: string; observations: number }>({ action: 'lock', watched_session_id: id })
+// The visual pilot and watched-session client helpers were removed 10 Dec
+// (clean-up: one flow). Their pages and edge functions are gone too.
 
 // ── the owner console ──────────────────────────────────────────────────────
 //
@@ -3425,14 +3166,10 @@ export const lockWatchedSession = (id: string) =>
 // computed from rows and schema probes at read time, so a card cannot be stale
 // — there is nowhere for it to be stale from.
 //
-// ⚖️ APPENDED AT THE END DELIBERATELY. The pilot helpers above are being edited
-// on another branch; putting an unrelated addition in the middle of them buys a
-// merge conflict for no reason.
-
 export type OwnerCardState = 'done' | 'action_needed' | 'working' | 'blocked' | 'waiting' | 'unknown'
 
 export interface OwnerCard {
-  card: 'production_schema' | 'visual_pilot' | 'recordings' | 'watched_session' | 'key_rotation'
+  card: 'production_schema' | 'recordings' | 'key_rotation'
   state: OwnerCardState
   /** Null whenever there is nothing for a person to do — never a filler task. */
   ownerAction: string | null

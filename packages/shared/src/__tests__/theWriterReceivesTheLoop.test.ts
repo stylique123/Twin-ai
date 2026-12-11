@@ -71,14 +71,13 @@ describe('the edge wiring', () => {
   it('the block sits straight after the hook rule in the writer brief', () => {
     expect(EDGE).toMatch(/\$\{hookRule\}\$\{writerLoopBlock \?/)
   })
-  it('the retry keeps the spine block (S4)', () => {
-    expect(EDGE).toMatch(/const familyHookRuleRetry = familyHookRulePlain \+ \(spinePlanBlock \?/)
+  it('ONE FLOW: no WRITER_LOOP switch is read; the loop block is built for every account', () => {
+    expect(EDGE).not.toContain("Deno.env.get('WRITER_LOOP')")
+    expect(EDGE).not.toContain('writerLoopOn(')
+    expect(EDGE).toContain('const writerLoopBlock = (() => {')
   })
   it('the voice card is not repeated at the tail when the loop carries it (V4)', () => {
     expect(EDGE).toMatch(/\$\{writerLoopCarriesVoice \? '' : voiceCardBlock\}/)
-  })
-  it('reads WRITER_LOOP for the stage', () => {
-    expect(EDGE).toMatch(/writerLoopOn\(writerLoopFlag, trialOn, user\.id\)/)
   })
 })
 
@@ -91,8 +90,8 @@ describe('plan v7.1 S7: the CTA is last', () => {
     expect(r.script.map((b) => b.line)).toEqual(['A', 'B', 'Link in bio.'])
     expect(moveCtaLast(r.script).moved).toBe(false)
   })
-  it('the edge runs it on the WRITER_LOOP stage', () => {
-    expect(EDGE).toMatch(/writerLoopOn\(writerLoopFlag, trialOn, user\.id\) && blueprint[\s\S]{0,300}moveCtaLast\(/)
+  it('the edge runs it for every account', () => {
+    expect(EDGE).toMatch(/if \(blueprint && typeof blueprint === 'object' && Array\.isArray\(\(blueprint as \{ script\?: unknown \}\)\.script\)\) \{\s+try \{\s+const bpc = blueprint as Record<string, unknown>\s+const r = moveCtaLast\(/)
   })
 })
 
@@ -117,9 +116,11 @@ describe('plan v7.1 WP4: her stored stories reach the pile', () => {
 })
 
 describe('plan v7.1: her own way to show the product reaches the writer', () => {
-  it('the show_action fact rides the show line on the WRITER_LOOP stage', () => {
-    expect(EDGE).toMatch(/const herShowAction = ownedEntity && writerLoopOn\(writerLoopFlag, trialOn, user\.id\)[^\n]*f\.field === 'show_action'/)
-    expect(EDGE).toMatch(/HER OWN WAY TO SHOW IT/)
+  // ONE FLOW (owner 10 Dec): read for every account, not behind WRITER_LOOP,
+  // and it leads the showing beat through productShots.ts.
+  it('the show_action fact rides the show line for every account', () => {
+    expect(EDGE).toMatch(/const herShowAction = ownedEntity \? \(knowledgeFacts\(chosenEntity\)\.find\(\(f\) => f\.field === 'show_action'\)/)
+    expect(EDGE).toMatch(/productShotBrief\(\{[\s\S]{0,300}showAction: herShowAction \|\| null/)
   })
 })
 
@@ -131,8 +132,9 @@ describe('plan v7.1 WP6: her audience pain themes reach the writer, labelled out
     expect(out.indexOf('outside research')).toBeLessThan(out.indexOf('THE HOUSE STRUCTURE'))
   })
   it('the edge reads the pain map for her niche on the WRITER_LOOP stage', () => {
-    expect(EDGE).toMatch(/const loopPainThemes: string\[\] = await[\s\S]{0,300}writerLoopOn\(writerLoopFlag, trialOn, user\.id\)[\s\S]{0,400}painItemsFromMap\(/)
-    expect(EDGE).toMatch(/painThemes: loopPainThemes/)
+    expect(EDGE).toMatch(/const loopPainThemes: string\[\] = await[\s\S]{0,600}painItemsFromMap\(/)
+    // FINAL_WRITER: the themes reach the writer in LAYER 3, labelled outside research.
+    expect(EDGE).toContain('...loopPainThemes.map((t) => `Her audience says (outside research, never her experience): ${t}`)')
   })
 })
 
@@ -152,8 +154,8 @@ describe('plan v7.1 WP14: the WRITER_LOOP ramp', async () => {
 
 describe('advisor 28 Oct: script hygiene runs on the WRITER_LOOP stage', () => {
   it('outside text includes the reference and the niche brain block; her words include knowledge and answers', () => {
-    expect(EDGE).toMatch(/writerLoopOn\(writerLoopFlag, trialOn, user\.id\) && Deno\.env\.get\('SCRIPT_HYGIENE'\) !== 'off'/)
     expect(EDGE).toMatch(/const outside = \[reference_note \?\? '', [^\n]*brainBlock\]/)
+    expect(EDGE).not.toContain("Deno.env.get('SCRIPT_HYGIENE')")
   })
 })
 
@@ -173,7 +175,6 @@ describe('plan v7.1 ramp: the question step and the voice card reach real creato
   it('the angle plan is retired for everyone (owner, 9 Dec); the voice card still reaches the WRITER_LOOP share', () => {
     expect(EDGE).toContain("return json({ disabled: true, retired: true, cards: [], questions: [] })")
     expect(EDGE).not.toContain("Deno.env.get('ANGLES_QUESTIONS_KILL')")
-    expect(EDGE).toMatch(/voiceCardOn\(trialOn, fictional, voiceCardFlag, user\.id\)/)
   })
 })
 
@@ -197,9 +198,8 @@ describe('advisor review: a real creator in the 5% share goes through the honest
     expect(inventionGateOn(true, true, '5', inShare[0])).toBe(false)
   })
   it('the edge uses it at both invention-gate sites', () => {
-    expect(EDGE).toMatch(/const inventionOn = inventionGateOn\(newOn\('invention_gate'\), [^\n]*writerLoopFlag, user\.id\)/)
-    expect(EDGE.match(/if \(inventionOn && /g)?.length).toBe(2)
     expect(EDGE).not.toMatch(/if \(newOn\('invention_gate'\)/)
+    expect(EDGE).not.toContain('inventionGateOn(')
   })
 })
 
@@ -230,13 +230,9 @@ describe('advisor review of #1351 (a): the novel-detail and invented-cause check
     expect(novel.removed.length).toBeGreaterThan(0)
     expect(dropInventedCauses.length).toBe(2)
   })
-  it('the edge gates the whole late block on lateChecksOn, and the three checks sit inside it', () => {
-    const at = EDGE.indexOf("if (lateChecksOn(trialOn, writerLoopFlag, user.id) && Array.isArray(bp.script)) {")
-    expect(at).toBeGreaterThan(0)
-    let depth = 0, end = at
-    for (let i = EDGE.indexOf('{', at); i < EDGE.length; i++) { const c = EDGE[i]; if (c === '{') depth++; else if (c === '}' && --depth === 0) { end = i; break } }
-    const block = EDGE.slice(at, end)
-    for (const call of ['dropInventedCauses(', 'dropInventedEvents(', 'dropNovelSentences(']) expect(block).toContain(call)
+  it('the edge runs the late checks for every account (no lateChecksOn gate)', () => {
+    expect(EDGE).not.toContain('lateChecksOn(')
+    for (const call of ['dropInventedCauses(', 'dropInventedEvents(', 'dropNovelSentences(']) expect(EDGE).toContain(call)
   })
 })
 
@@ -253,11 +249,6 @@ describe('panel 13 (owner 5 Nov): WRITER_LOOP_ACCOUNTS', async () => {
     expect(loopFlagFor(undefined, '', 'p-2')).toBeUndefined()
     expect(loopFlagFor('5', 'p-1', 'someone-else')).toBe('5')
     expect(loopFlagFor('off', 'p-1', null)).toBe('off')
-  })
-  it('the edge reads both switches through it, once, and nowhere directly', () => {
-    expect(EDGE).toMatch(/const writerLoopFlag = loopFlagFor\(Deno\.env\.get\('WRITER_LOOP'\), Deno\.env\.get\('WRITER_LOOP_ACCOUNTS'\), user\.id\)/)
-    expect(EDGE.match(/Deno\.env\.get\('WRITER_LOOP'\)/g)?.length).toBe(1)
-    expect(EDGE.match(/Deno\.env\.get\('VOICE_CARD_ENABLED'\)/g)?.length).toBe(1)
   })
 })
 
@@ -276,9 +267,5 @@ describe('panel 13 (advisor): a fictional voice listed in WRITER_LOOP_ACCOUNTS g
   it('the kill switch still wins over the list', () => {
     expect(voiceCardOn(false, true, loopFlagFor('false', id, id), id)).toBe(false)
     expect(writerLoopOn(loopFlagFor('off', id, id), false, id)).toBe(false)
-  })
-  it('the edge passes the listed flag to the voice card at generation and on its screen', () => {
-    expect(EDGE).toContain("if (!voiceCardOn(trialOn, fictional, voiceCardFlag, user.id)) return null")
-    expect(EDGE).toMatch(/voiceCardOn\(false, false, voiceCardFlag, user\.id\)/)
   })
 })

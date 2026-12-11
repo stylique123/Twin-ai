@@ -1,10 +1,7 @@
-// FINAL_WRITER disconnect (default OFF). The old path is unchanged for every
-// account that is not a test account, and for test accounts with the flag off:
-//  1. the switch needs the env value 'on' AND trialOn (test/panel accounts);
-//  2. every final-writer difference on the edge reads `finalNow()`; this test
-//     lists each use, so a new unguarded branch fails here;
-//  3. the shared functions the old paths call behave the same when the final
-//     writer's optional inputs (angle, supportId) are absent.
+// FINAL_WRITER. One path since 10 Dec: the final writer is the only writer, so
+// the switch and the old-path branches are gone from the edge. This test lists
+// the final-writer steps the edge must keep, and checks the shared functions
+// behave the same when the final writer's optional inputs are absent.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { finalWriterOn, writerOldAllowed } from '../../finalWriter'
@@ -20,110 +17,84 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(factsOnlyWriterOn('on', false)).toBe(false)
     expect(factsOnlyWriterOn(undefined, true)).toBe(false)
   })
-  it('the edge reads the switch only through finalWriterOn, with trialOn', () => {
-    expect(EDGE).toContain("const finalNow = (): boolean => finalWriterOn(Deno.env.get('FINAL_WRITER'), trialOn) && !writerOld()")
-    expect(EDGE).toContain("const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(Deno.env.get('FACTS_ONLY_WRITER'), trialOn) && !writerOld())")
-    expect(EDGE).toContain("const writerOld = (): boolean => writerOldAllowed(Deno.env.get('FINAL_WRITER'), trialOn, (body as { writer?: unknown }).writer)")
-    // Read twice: the switch and the rollback. trialOn itself never reads it, so 'all' turns on no other trial-only feature.
-    expect(EDGE.match(/Deno\.env\.get\('FINAL_WRITER'\)/g)).toHaveLength(2)
-    expect(EDGE).not.toMatch(/trialOn\s*=[^=][^\n]*FINAL_WRITER/)
+  it('ONE FLOW (owner, 10 Dec): the final writer is the only writer; no switch is read', () => {
+    expect(EDGE).not.toMatch(/\bfinalNow\b|\bfactsOnlyNow\b/)
+    expect(EDGE).not.toContain("Deno.env.get('FINAL_WRITER')")
   })
-  it('every final-writer branch on the edge is behind finalNow(): the full list', () => {
+  it('the final-writer steps are all on the edge (one path, no switch): the full list', () => {
     const uses = [
       // Billing rule (one charge per request; nothing under the thin bar).
-      "  const requestFp = finalNow() ? requestFingerprint(body as Record<string, unknown>) : null",
-      "        if (finalNow() && rescuedBp && typeof rescuedBp === 'object') {",
-      "{ topicKey: key }, finalNow() ? { voiceId: (voice as { id?: string } | null)?.id ?? null } : undefined)",
-      "          if (finalNow()) countSave(r)",
-      "      if (finalNow() && qualityProfile()) {",
-      "savedRows, finalNow() ? { now: Date.now() } : undefined)",
-      "      // asked, so the retry asks them for real.\n      if (finalNow()) {",
+      "  const requestFp = requestFingerprint(body as Record<string, unknown>)",
+      "        if (rescuedBp && typeof rescuedBp === 'object') {",
+      "{ topicKey: key }, { voiceId: (voice as { id?: string } | null)?.id ?? null })",
+      "savedRows, { now: Date.now() })",
+      "      // asked, so the retry asks them for real.\n      {",
       "        await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id",
-      "    if (qualityProfile() && !finalNow()) {",
-      "        if (q && finalNow()) await recordShownFinal(admin, [{",
-      "    if (finalNow() && !isShadowRun && (gen as { id?: unknown } | null)?.id) {",
-      "    return json(finalNow() && !isShadowRun ? { ...(gen as Record<string, unknown>), final_writer: true } : gen)",
-      "const retryQs = finalNow() ? ((d as { retry?: FoQuestion[] }).retry ?? []) : []",
-      "finalNow() && fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle)",
-      "const factsOnlyNow = (): boolean => finalNow() || (factsOnlyWriterOn(",
-      "...(finalNow() ? { final_writer: true, facts_only_support: fwSel.support, final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, request_note: String(reference_note ?? ''), measure_only: true } : {})",
+      "        if (q) await recordShownFinal(admin, [{",
+      "    if ((gen as { id?: unknown } | null)?.id) {",
+      "    return json({ ...(gen as Record<string, unknown>), final_writer: true, flow_step: 'write' })",
+      "const retryQs = ((d as { retry?: FoQuestion[] }).retry ?? [])",
+      "fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle)",
       // Prompt cleanup: ONE read of the switch for every old-brief rule left out of the writing call
       // (system prompt, creator DNA, hook rule, writer loop, facts-only block, reference block).
       // Everything else reads `fwClean` / `oldBrief(...)`, never the switch again.
-      'const fwClean = finalNow()\n',
-      'if (finalNow() && fwPlan) {\n        // FINAL_WRITER: ONE check.',
-      '    if (finalNow()) {\n      fwSkip = skip; fwAnsweredHere = answeredHere\n      const angleRaw',
-      '    if (finalNow() && !chosenRows && !fwGapPlan) {\n      const rowsF',
-      '? finalNow() ? (fwSel.lead ? { id: fwSel.lead, fit: 0 } : null)',
-      'if (finalNow() && !chosenRows) foChosenStoryId = fwSel.lead',
-      'const foRestingAll = factsOnlyNow() && !finalNow() && !chosenRows ? restingStoryIds(',
-      'if (foNamed?.id && !finalNow()) {',
+      'if (fwPlan) {\n        // FINAL_WRITER: ONE check.',
+      '    {\n      fwSkip = skip; fwAnsweredHere = answeredHere\n      const angleRaw',
+      '    if (!chosenRows && !fwGapPlan) {\n      const rowsF',
+      '? (fwSel.lead ? { id: fwSel.lead, fit: 0 } : null)',
+      'if (!chosenRows) foChosenStoryId = fwSel.lead',
+      'const foRestingAll = ',
+      '',
       // Quality round: the plan is built before the writer's block; both branches hang off this one read of the switch.
-      '        if (finalNow()) {\n          // The beat plan',
-      'const fwSelShown = finalNow() && fwPlan ?',
+      '        {\n          // The beat plan',
+      'const fwSelShown = ',
       // Prompt cleanup: `planned` drops the block's own length, "link", copy-limit and hook-count lines.
-      'factsOnlyBlock = renderFactsOnlyBlock(finalNow() ? emphasise(foItems, fwSelShown, { targetProductId: fwPlan?.product ?? pid }) : foItems, foStyle, foBackground, fwClean ? { planned: true } : {})',
-      '        if (finalNow() && !!fwPlan) {\n          const ansF',
+      'factsOnlyBlock = renderFactsOnlyBlock(emphasise(foItems, fwSelShown, { targetProductId: fwPlan?.product ?? pid }), foStyle, foBackground, { planned: true })',
+      '        if (!!fwPlan) {\n          const ansF',
       // Prompt cleanup: the "Produce the full shootable blueprint" list and the reply format, only with a beat plan in the brief.
-      'const fwOn = finalNow() && !!fwPlan\n    finalSchemaOn = fwOn && factsOnlySchemaOn',
-      '    if (!finalNow()) return false\n    const v = finalModelCall(step, Date.now() - reqStartedAt)',
-      'const steps = finalNow() ? finalNextSteps(foReq, fwLead, foItemsGap, fwGapWords) : thinNextSteps(',
+      'const fwOn = !!fwPlan\n    finalSchemaOn = fwOn && factsOnlySchemaOn',
+      '    const v = finalModelCall(step, Date.now() - reqStartedAt)',
+      'const steps = finalNextSteps(foReq, fwLead, foItemsGap, fwGapWords)',
       // Lane A (4 Dec): a non-answer is never saved; every stop carries its reason; the thin stop asks once.
-      'if (finalNow() && metaInstruction(v)) {',
-      'const foMetaHere = finalNow() && foAnsHere.some(',
-      'const answeredHere = finalNow() ? foAnsHere.some(([, v]) => !metaInstruction(v)) : foAnsHere.length > 0',
-      "const stopLog = finalNow() ? { event: 'final_stop', where: 'gap',",
+      'if (metaInstruction(v)) {',
+      'const foMetaHere = foAnsHere.some(',
+      'const answeredHere = foAnsHere.some(([, v]) => !metaInstruction(v))',
+      "const stopLog = { event: 'final_stop', where: 'gap',",
       // Owner, 8 Dec: the after-check ask (off request, under the length floor, lead reused, a repeat), final path only.
-      'const fwAsk = finalNow() && !isShadowRun ? finalAfterCheckAsk({',
-      'const fwThinQ = finalNow() && fwAsk ? finalAfterCheckQuestion(fwAsk, foReqT,',
-      'const fwNoAsk = finalNow() && !isShadowRun && !fwAsk ? finalNoAskStop({',
-      'if (finalNow() && fwNoAsk) {',
+      'const fwAsk = finalAfterCheckAsk({',
+      'const fwThinQ = fwAsk ? finalAfterCheckQuestion(fwAsk, foReqT,',
+      'const fwNoAsk = !fwAsk ? finalNoAskStop({',
+      'if (fwNoAsk) {',
       // Owner, 9 Dec: questions → directions → write (both steps free, final path only).
-      'const fwStep = finalNow() ? flowStepOf(body as { flow_step?: unknown; angle?: unknown }) : null',
-      "if (finalNow() && fwStep === 'directions') {",
-      "if (finalNow() && fwStep === 'questions' && d.action === 'write') {",
-      "...(finalNow() && fwStep === 'questions' ? { flow_step: 'questions' } : {}) }",
-      "finalNow() && fwStep === 'questions' ? 200 : 409)",
-      "if (finalNow() && fwAsk) console.log(JSON.stringify({ event: 'final_after_check_ask',",
-      'const fwThinSteps = finalNow() ? finalNextSteps(foReqT,',
-      "if (finalNow()) console.log(JSON.stringify({ event: 'final_stop', where: 'after_check',",
-      ': finalNow() ? finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }) : thinStopBody(thinNextSteps(foReqT), true), 409)',
-      'const optional = finalNow() ? null : foGapCtx?.optional',
-      'const q = finalNow() ? fwThinQ : thinQ && questionRulesOk(thinQ, foReqT, qctx) ? thinQ : null',
-      'supportId: finalNow() ? fwSel.support : null',
-      'const thin0 = finalNow() ? finalScriptThin(bpo.script as Array<{ line?: unknown }>) : thinOld',
+      'const fwStep = flowStepOf(body as { flow_step?: unknown; angle?: unknown })',
+      "if (fwStep === 'directions') {",
+      "if (fwStep === 'questions' && d.action === 'write') {",
+      "...(fwStep === 'questions' ? { flow_step: 'questions', ...v1GoalOut } : {}) }",
+      "fwStep === 'questions' ? 200 : 409)",
+      "if (fwAsk) console.log(JSON.stringify({ event: 'final_after_check_ask',",
+      'const fwThinSteps = finalNextSteps(foReqT,',
+      ': withV1Stop(finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }), true), 409)',
+      'const optional = null',
+      'const q = fwThinQ',
+      'supportId: fwSel.support',
+      'const thin0 = finalScriptThin(bpo.script as Array<{ line?: unknown }>)',
       // Phase 2 (plan once, ask up to 3, never a dead end): every real answer is hers to say; the stop says what is missing;
       // the question carries its count; a short script is delivered with a note instead of a stop.
-      '(finalNow() ? /^mn:fo:/.test(k) && !metaInstruction(v) : /^mn:fo:(?:piece|story):/.test(k))',
-      'const stopMissing = finalNow() ? (',
-      '...(finalNow() ? { asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true } : {})',
-      'const thin = offRequest && !(finalNow() && thin0.words > 0) ? { ...thin0, thin: true } : thin0',
-      'if (finalNow() && offRequest && thin0.words > 0 && !fwMissing.length) {',
-      'if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0 || thin.thin)) {',
+      '(/^mn:fo:/.test(k) && !metaInstruction(v))',
+      'const stopMissing = (',
+      'const thin = offRequest && !(thin0.words > 0) ? { ...thin0, thin: true } : thin0',
+      'if (offRequest && thin0.words > 0 && !fwMissing.length) {',
+      'if ((thin.thin || (!!fwThinQ)) && (!!fwThinQ || thin.words === 0 || thin.thin)) {',
       // (its second use: the final path stops for an after-check question even when the script is over the thin bar)
-      '(thin.thin || (finalNow() && !!fwThinQ))',
-      ": finalNow() && fwAsk && fwAsk !== 'thin' ? fwAsk : offRequest ? 'request_unanswered' : 'thin_after_check'",
-      "...(finalNow() ? { can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true } : {})",
-      '      if (finalNow() && !isShadowRun) {\n        if (thin.thin && !fwShort) {',
+      '(thin.thin || (!!fwThinQ))',
+      ": fwAsk && fwAsk !== 'thin' ? fwAsk : offRequest ? 'request_unanswered' : 'thin_after_check'",
+      "can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true",
+      '      {\n        if (thin.thin && !fwShort) {',
       // The 12: her number never changes on the final path (the old path still renumbers).
-      '{ keepOrdinals: finalNow() })',
+      '{ keepOrdinals: true })',
       // Owner, 10 Dec (rule 4): on the final path the panel pass and cleanup v1 wait until after the final check.
-      'const fwCleanLater = factsOnlyNow() && finalNow() && !!fwPlan',
     ]
     for (const u of uses) expect(EDGE, u).toContain(u)
-    // No use outside the list (the definition line is not a call).
-    expect(EDGE.match(/finalNow\(\)/g)).toHaveLength(uses.length)
-    // The only state the final writer sets outside those branches is inert when off.
-    expect(EDGE).toContain('        fwRegenerate = true\n')
-    for (const name of ['fwSel', 'fwFlow', 'fwFrom', 'fwRegenerate', 'fwPlan', 'fwRested', 'fwRecentLeads', 'fwGapWords', 'fwLead', 'fwRecentLines', 'fwSkip', 'fwAnsweredHere', 'fwAskedKeys', 'fwGapPlan', 'fwAllowRepeats', 'fwAskedHere', 'fwShort', 'fwMissing', 'fwOffTopic', 'fwLeads3', 'fwFormat', 'fwAsk']) {
-      for (const m of EDGE.matchAll(new RegExp(`^.*\\b${name}\\b.*$`, 'gm'))) {
-        const line = m[0]
-        const declared = /^\s*let fw/.test(line) || line.includes('fwRegenerate = true')
-        // `fwOn` is finalNow() && !!fwPlan (its one definition is in the list above).
-        const guarded = /finalNow\(\)|\bfwOn\b/.test(line) || insideFinalBlock(m.index ?? 0)
-        expect(declared || guarded, line.trim().slice(0, 120)).toBe(true)
-      }
-    }
   })
   it('the edge question step is the shared finalGapStep, given every saved row and the question history as read', () => {
     expect(EDGE).toContain('const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ')
@@ -136,20 +107,13 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(block).toContain('const ckS = checkAgainstPlan(approved.script as Array<Record<string, unknown>>, plan, items, ckOpts)')
     expect(block).not.toContain('JSON.parse(JSON.stringify(approved')
   })
-  it("the per-request writer setting: test accounts (or anyone while FINAL_WRITER=all), and it can only turn the new writers OFF", () => {
-    // Read only through writerOldAllowed: trialOn, or the flag 'all'. Off/on keeps a real creator's body from changing the writer.
-    expect(EDGE).toContain("const writerOld = (): boolean => writerOldAllowed(Deno.env.get('FINAL_WRITER'), trialOn, (body as { writer?: unknown }).writer)")
-    expect(EDGE.match(/\(body as \{ writer\?: unknown \}\)\.writer/g)).toHaveLength(1)
-    // It appears only as `&& !writerOld()` on the two switches: it narrows them, never widens.
-    expect(EDGE.match(/writerOld\(\)/g)).toHaveLength(2)
-    expect(EDGE.match(/&& !writerOld\(\)/g)).toHaveLength(2)
-    // No value turns a writer ON: the switches still need their env flag and trialOn.
-    expect(finalWriterOn(undefined, true)).toBe(false)
-    expect(finalWriterOn('on', false)).toBe(false)
+  it("ONE FLOW (owner, 10 Dec): no per-request writer setting; a body cannot pick the old writer", () => {
+    expect(EDGE.match(/\(body as \{ writer\?: unknown \}\)\.writer/g)).toBeNull()
+    expect(EDGE).not.toContain('writerOld')
   })
   it('final path: the line-rewrite and script-read model calls are not made, and every skip is recorded', () => {
     // One switch decides; off the final path it never skips anything.
-    expect(EDGE).toMatch(/const fwCallSkipped = \(step: string\): boolean => \{\n    if \(!finalNow\(\)\) return false/)
+    expect(EDGE).toMatch(/const fwCallSkipped = \(step: string\): boolean => \{\n\n?    const v = finalModelCall\(step, Date\.now\(\) - reqStartedAt\)/)
     for (const site of [
       "entFails = fwKeep('entitlement_repair', entFails)",
       "if (fwKeep('number_leak', leaks).length) {",
@@ -164,7 +128,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     ]) expect(EDGE, site).toContain(site)
     expect(EDGE).toContain('calls_skipped: fwSkippedCalls, elapsed_ms: Date.now() - reqStartedAt')
     // The single check itself is never behind the budget or an optional pass.
-    const block = EDGE.slice(EDGE.indexOf('if (finalNow() && fwPlan) {'), EDGE.indexOf('      } else {\n        let foPolish: unknown = null'))
+    const block = EDGE.slice(EDGE.indexOf('if (fwPlan) {'), EDGE.indexOf('      } else {\n        let foPolish: unknown = null'))
     expect(block).toContain('checkAgainstPlan(')
     expect(block).not.toMatch(/optionalPassTime|fwCallSkipped/)
   })
@@ -178,23 +142,22 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(WORKER).toContain("supportId: typeof extra.facts_only_support === 'string' ? extra.facts_only_support : null")
   })
   it('on the final path the model gate only measures (a log): it never rewrites', () => {
-    expect(EDGE).toContain("final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, request_note: String(reference_note ?? ''), measure_only: true }")
+    expect(EDGE).toContain("final_plan: fwPlan, final_rested: fwRested, final_openings: fwOpenings, final_required: fwRequired, request_note: String(reference_note ?? ''), measure_only: true,")
     // Spread after the gate's own extras on both enqueues, so it wins.
     expect(EDGE.match(/Object\.assign\((?:inventionRecheck|rescueRecheck)\.ledger, factsOnlyGateExtras\(\)\)/g)).toHaveLength(2)
   })
   it('on the final path there is one check: no trace pass, no second final check, no assembly', () => {
-    const block = EDGE.slice(EDGE.indexOf('if (finalNow() && fwPlan) {'), EDGE.indexOf('      } else {\n        let foPolish: unknown = null'))
+    const block = EDGE.slice(EDGE.indexOf('if (fwPlan) {'), EDGE.indexOf('      } else {\n        let foPolish: unknown = null'))
     expect(block.length).toBeGreaterThan(500)
     expect(block).toContain('checkAgainstPlan(')
     for (const gone of ['traceAndCut(', 'finalCheck(', 'assembleFromMaterial(', 'traceHooks(']) expect(block).not.toContain(gone)
   })
   it('prompt cleanup: the old-brief rules leave the writing call only on the final path', () => {
-    // One read of the switch, after the body is parsed; `oldBrief(x)` is x when it is off.
-    expect(EDGE).toContain("  const fwClean = finalNow()\n  const oldBrief = (s: string): string => (fwClean ? '' : s)\n")
-    expect(EDGE.match(/\bconst fwClean\b/g)).toHaveLength(1)
+    // The old-brief rules are gone from the edge (they were '' on the final path).
+    expect(EDGE).not.toMatch(/\bfwClean\b|\boldBrief\b/)
     expect(EDGE.match(/\bconst fwOn\b/g)).toHaveLength(1)
     // The system prompt: SYSTEM is never edited; the cuts are applied to the writer's copy, final path only.
-    expect(EDGE).toContain('const writerSystem = fwClean ? finalWriterSystem(writerSystemOld) : writerSystemOld')
+    expect(EDGE).toContain('const writerSystem = finalWriterSystem(writerSystemOld)')
     expect(EDGE.match(/finalWriterSystem\(/g)).toHaveLength(2) // the definition and that one call
     expect(EDGE.match(/FINAL_SYSTEM_CUTS/g)).toHaveLength(2) // the list and the helper's loop
     // The reply format: the final schema is chosen only when the module value is set, and it is set only from fwOn (reset per request).
@@ -234,15 +197,3 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(planAskFirst({ ...req, angle: undefined }, items)).toEqual(planAskFirst(req, items))
   })
 })
-
-/** True when the position sits inside one of the `if (finalNow()…) {` blocks. */
-function insideFinalBlock(pos: number): boolean {
-  for (const m of EDGE.matchAll(/if \(finalNow\(\)[^\n]*\{\n/g)) {
-    const start = (m.index ?? 0) + m[0].length
-    let depth = 1
-    let i = start
-    for (; i < EDGE.length && depth > 0; i++) { const c = EDGE[i]; if (c === '{') depth++; else if (c === '}') depth-- }
-    if (pos >= start && pos < i) return true
-  }
-  return false
-}

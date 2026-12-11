@@ -93,7 +93,6 @@ export * from './disclosureCheck'
 // ⚠️ A SCRIPT MAY NOT TELL A CREATOR WHAT THE LAW ALLOWS. Idea-Mode run I2 wrote
 // two invented cottage-food licence limits into a Florida baker's script.
 export * from './regulatoryClaim'
-export * from './ownPerformance'
 // Only a named thing with real commercial evidence may be suggested as a product.
 export * from './productSuggestionConfidence'
 // The six onboarding questions asked while the scan runs, and what they change.
@@ -139,11 +138,9 @@ export * from './sessionEvents'
 export * from './questionRegistry'
 export * from './pilot/claimSentence'
 export * from './pilot/claimNote'
-export * from './pilot/nextUnanswered'
 export * from './pilot/cutOrder'
 export * from './pilot/knownLimitations'
 export * from './pilot/fieldMeaningUpgrades'
-export * from './pilot/callFailure'
 export * from './gate/talkingHeadFit'
 // ⚖️ THE ACCOUNT HALF'S MISSING READER. The worker writes four columns onto the
 // voice on every sample and apps/web imported `messageForOwnAccount` NOWHERE —
@@ -356,7 +353,6 @@ export * from './commercialConsistency'
 // written. Every gap is derived from a predicate the WRITER uses —
 // carriesFigure, isFirstPerson, wasSpoken, SUBSTANCE_KINDS — never a parallel
 // re-implementation, so the screen cannot promise what the script will lack.
-export * from './videoPlan'
 
 export * from './cameFromAReference'
 
@@ -380,6 +376,7 @@ export * from './handleShape'
 export * from './productSplit'
 export * from './outcomeClaim'
 export * from './socialStats'
+export * from './postCalendar'
 export * from './script/ideaQuestions'
 export * from './script/factPurpose'
 export { SENSITIVE } from './script/storyRotation'

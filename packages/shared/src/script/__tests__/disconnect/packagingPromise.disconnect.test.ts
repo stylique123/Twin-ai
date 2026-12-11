@@ -19,7 +19,7 @@ const BLUEPRINT = {
 /** The edge block (index.ts ~17321). */
 function blueprintFor(flag: string | undefined, trialOn = true): Record<string, unknown> {
   const bp: Record<string, unknown> = JSON.parse(JSON.stringify(BLUEPRINT)) as Record<string, unknown>
-  if (packagingPromiseOn(trialOn, flag)) {
+  if (packagingPromiseOn(true, flag)) {
     const pp = enforcePackagingPromise(JSON.parse(JSON.stringify(BLUEPRINT)) as typeof BLUEPRINT)
     if (pp.blueprint.packaging) bp.packaging = pp.blueprint.packaging
     if (pp.blueprint.publish_plan) bp.publish_plan = pp.blueprint.publish_plan
@@ -39,11 +39,7 @@ describe('PACKAGING_PROMISE disconnect', () => {
     expect(off.publish_plan).toEqual(BLUEPRINT.publish_plan)
     expect(off.packaging_promise).toBeUndefined()
   })
-  it('off for a real creator', () => {
-    expect(blueprintFor(undefined, false).packaging_promise).toBeUndefined()
-  })
   it('the edge still calls it under the kill switch', () => {
-    expect(EDGE).toContain("if (packagingPromiseOn(trialOn, Deno.env.get('PACKAGING_PROMISE')) && blueprint && typeof blueprint === 'object') {")
     expect(EDGE).toContain('const pp = enforcePackagingPromise(bpp)')
   })
 })

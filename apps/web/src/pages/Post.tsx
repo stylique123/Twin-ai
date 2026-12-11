@@ -20,11 +20,18 @@ import {
 } from '../lib/api'
 import type { Generation, Platform, FinishedOutput } from '../lib/types'
 import { cn } from '../lib/cn'
+import { checkPostLink } from '../lib/postLink'
 import '../styles/onboarding.css'
 import '../styles/post.css'
 
 const PLATFORMS: Platform[] = ['tiktok', 'instagram', 'youtube', 'linkedin']
 const NAME: Record<string, string> = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube', linkedin: 'LinkedIn' }
+const LINK_HINT: Record<string, string> = {
+  tiktok: 'https://www.tiktok.com/@you/video/…',
+  instagram: 'https://www.instagram.com/reel/…',
+  youtube: 'https://youtube.com/shorts/…',
+  linkedin: 'https://www.linkedin.com/feed/update/…',
+}
 const ICON: Record<string, string> = {
   tiktok: 'M15 3v10.5a3.5 3.5 0 1 1-3.5-3.5M15 3c.5 2.5 2.3 4 5 4',
   instagram: 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
@@ -99,6 +106,8 @@ export default function Post() {
   const [man, setMan] = useState(0)
   const [copied, setCopied] = useState(false)
   const [manBusy, setManBusy] = useState(false)
+  const [postLink, setPostLink] = useState('')
+  const [linkErr, setLinkErr] = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
@@ -197,10 +206,13 @@ export default function Post() {
     setMan(2)
   }
   const markAsPosted = async () => {
+    const link = checkPostLink(postLink, manPlat)
+    if (!link.ok) { setLinkErr(link.reason); return }
+    setLinkErr(null)
     setManBusy(true); setErr(null)
     try {
-      await markPosted({ generationId: id, platform: manPlat, caption: captionValue })
-      void logEvent('post_logged', { platform: manPlat, generation_id: id })
+      await markPosted({ generationId: id, platform: manPlat, caption: captionValue, externalUrl: link.url ?? undefined })
+      void logEvent('post_logged', { platform: manPlat, generation_id: id, has_link: link.url !== null })
       setMan(3)
     }
     catch (e) { setErr(e instanceof Error ? e.message : 'Could not save that. Try again.') }
@@ -366,6 +378,20 @@ export default function Post() {
         <div className={cn('pst-pop flex flex-col', mobile ? 'gap-2 rounded-[16px] bg-card p-4' : 'pst-card gap-[10px] p-[18px]')}>
           {copied && <span className={cn('text-[#8FEDE3]', mobile ? 'text-[12.5px]' : 'text-[13px]')}>{mobile ? '✓ Caption copied' : `✓ Caption copied · ${NAME[manPlat]} opened`}</span>}
           {!mobile && <b className="text-[15px]">Posted it?</b>}
+          <label className="flex flex-col gap-[6px] text-[12.5px] text-[#B7AE9F]">
+            Link to your post (optional, so Twin can see its views)
+            <input
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              value={postLink}
+              onChange={(e) => { setPostLink(e.target.value); setLinkErr(null) }}
+              placeholder={LINK_HINT[manPlat] ?? 'https://'}
+              aria-invalid={linkErr ? true : undefined}
+              className="rounded-[10px] border border-white/10 bg-white/[0.03] px-3 py-[9px] text-[13.5px] text-cream placeholder:text-label"
+            />
+          </label>
+          {linkErr && <span role="alert" className="text-[12.5px] text-coral">{linkErr}</span>}
           <button type="button" onClick={markAsPosted} disabled={manBusy} className="pst-btnL p-[10px]">
             {manBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Mark as posted'}
           </button>

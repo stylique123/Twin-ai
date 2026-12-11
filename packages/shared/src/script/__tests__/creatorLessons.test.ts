@@ -9,22 +9,10 @@ import {
 const root = resolve(__dirname, '../../../../..')
 const EDGE = readFileSync(resolve(root, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
 const SWEEP = readFileSync(resolve(root, 'worker/src/nicheBrain/sweep.ts'), 'utf8')
-const RATE = readFileSync(resolve(root, 'apps/web/src/components/RateThisScript.tsx'), 'utf8')
 
 const NOTE = 'This is close. Don\'t add "for twenty years," I never said that. And don\'t add "burnt, overly acidic," I didn\'t describe it that way.'
 
 describe('Twin learns from her ratings, viewers and picks (0250)', () => {
-  it('every tag on the rating card that teaches something is mapped', () => {
-    const tags = [...RATE.matchAll(/'([^']+)'/g)].map((m) => m[1])
-    for (const t of ['Too long', 'Too salesy', 'Hook is weak', 'Not my voice', 'Hard to film']) {
-      expect(tags).toContain(t)
-      expect(lessonsFromTags([t]).length, t).toBe(1)
-    }
-    // A system rule, not her preference (audit 2026-10-01 B4).
-    expect(tags).toContain('Wrong product facts')
-    expect(lessonsFromTags(['Wrong product facts'])).toEqual([])
-  })
-
   it('a phrase is kept only when she actually quoted it', () => {
     const got = cleanRatingLessons({ lessons: [
       { kind: 'avoid', text: 'Never add a timeframe she did not give.', phrase: 'for twenty years', scope: 'standing' },

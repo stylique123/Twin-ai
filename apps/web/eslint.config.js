@@ -8,7 +8,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import globals from 'globals'
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'eslint.config.js', 'postcss.config.js', 'tailwind.config.js', 'vite.config.ts'] },
+  { ignores: ['dist', 'phone-check/dist', 'node_modules', 'eslint.config.js', 'postcss.config.js', 'tailwind.config.js', 'vite.config.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

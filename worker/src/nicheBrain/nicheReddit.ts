@@ -16,8 +16,10 @@ import { REDDIT_SYSTEM, REDDIT_SCHEMA, redditPrompt, cleanRedditItems, threadsFr
 
 type Log = (level: string, msg: string, extra?: Record<string, unknown>) => void
 export const REDDIT_CHECK_MS = 10 * 60 * 1000
-// One read per niche per 30 days (owner, 23 Oct; was 7 — the weekly Monday bursts).
-export const REDDIT_TTL_DAYS = 30
+// One read per ACTIVE niche per 7 days (learning loops L5, owner brief 10 Dec,
+// which replaces the 23 Oct 30-day rule). Only niches with a script in the last
+// 30 days are due (0312 niche_reddit_due), so the weekly cost is ~13 reads, not 60.
+export const REDDIT_TTL_DAYS = 7
 let lastCheck = 0
 
 /**
@@ -33,15 +35,7 @@ export async function runNicheReddit(log: Log): Promise<void> {
   if (!nicheRedditEnabled()) return
   if (!env.apifyToken || Date.now() - lastCheck < REDDIT_CHECK_MS) return
   lastCheck = Date.now()
-  // The sub-niches the researcher already knows are the ones creators brought.
-  const { data: known, error } = await db.from('niche_research').select('niche_key, sub_niche, niche').limit(500)
-  if (error) { log('error', 'niche_reddit_due_failed', { error: error.message }); return }
-  const { data: done } = await db.from('niche_reddit').select('niche_key, researched_at').limit(1000)
-  const at = new Map((done ?? []).map((r) => [String(r.niche_key), Date.parse(String(r.researched_at))]))
-  const stale = Date.now() - REDDIT_TTL_DAYS * 86_400_000
-  const due = (known ?? [])
-    .filter((r) => !at.has(String(r.niche_key)) || (at.get(String(r.niche_key)) ?? 0) < stale)
-    .sort((a, b) => (at.get(String(a.niche_key)) ?? 0) - (at.get(String(b.niche_key)) ?? 0))[0] as { niche_key: string; sub_niche: string; niche: string | null } | undefined
+  const due = await nextDueNiche(log)
   if (!due) return
   const key = nicheKey(due.sub_niche) || due.niche_key
   const stamp = (patch: Record<string, unknown>) => db.from('niche_reddit').upsert({
@@ -82,4 +76,26 @@ export async function runNicheReddit(log: Log): Promise<void> {
     await stamp({ failure: msg })
     log('error', 'niche_reddit_failed', { niche: key, error: msg })
   }
+}
+
+type DueNiche = { niche_key: string; sub_niche: string; niche: string | null }
+
+/** The next ACTIVE niche due a refresh (0312). Until 0312 is applied the
+ *  function is missing, and the old picker (every known niche) answers. */
+async function nextDueNiche(log: Log): Promise<DueNiche | undefined> {
+  const { data, error } = await db.rpc('niche_reddit_due', { p_ttl_days: REDDIT_TTL_DAYS })
+  if (!error) {
+    const row = (Array.isArray(data) ? data[0] : null) as DueNiche | null
+    return row?.sub_niche ? row : undefined
+  }
+  log('error', 'niche_reddit_due_rpc_failed', { error: error.message })
+  // The sub-niches the researcher already knows are the ones creators brought.
+  const { data: known, error: knownErr } = await db.from('niche_research').select('niche_key, sub_niche, niche').limit(500)
+  if (knownErr) { log('error', 'niche_reddit_due_failed', { error: knownErr.message }); return undefined }
+  const { data: done } = await db.from('niche_reddit').select('niche_key, researched_at').limit(1000)
+  const at = new Map((done ?? []).map((r) => [String(r.niche_key), Date.parse(String(r.researched_at))]))
+  const stale = Date.now() - REDDIT_TTL_DAYS * 86_400_000
+  return (known ?? [])
+    .filter((r) => !at.has(String(r.niche_key)) || (at.get(String(r.niche_key)) ?? 0) < stale)
+    .sort((a, b) => (at.get(String(a.niche_key)) ?? 0) - (at.get(String(b.niche_key)) ?? 0))[0] as DueNiche | undefined
 }

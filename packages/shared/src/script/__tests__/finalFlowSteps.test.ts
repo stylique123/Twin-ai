@@ -55,23 +55,23 @@ describe('three direction cards from her answers and facts', () => {
 
 describe('the edge: both steps free, the write charged once, her answers reused', () => {
   const spendAt = EDGE.indexOf("await admin.rpc('spend_credits'")
-  const dirAt = EDGE.indexOf("return json({ flow_step: 'directions', directions, final_writer: true })")
-  const qAt = EDGE.indexOf("return json({ flow_step: 'questions', questions: [], final_writer: true })")
-  const askAt = EDGE.indexOf("finalNow() && fwStep === 'questions' ? 200 : 409)")
+  const dirAt = EDGE.indexOf("return json({ flow_step: 'directions', directions, final_writer: true, ...v1GoalOut })")
+  const qAt = EDGE.indexOf("return json({ flow_step: 'questions', questions: [], final_writer: true, ...v1GoalOut })")
+  const askAt = EDGE.indexOf("fwStep === 'questions' ? 200 : 409)")
   it('(a) questions and (b) directions return before anything is spent', () => {
     for (const at of [dirAt, qAt, askAt]) { expect(at).toBeGreaterThan(0); expect(at).toBeLessThan(spendAt) }
     // Nothing between the top of the request and these returns calls the model writer or refunds (nothing to refund).
-    const free = EDGE.slice(EDGE.indexOf('const fwStep = finalNow()'), Math.max(dirAt, qAt))
+    const free = EDGE.slice(EDGE.indexOf('const fwStep = flowStepOf('), Math.max(dirAt, qAt))
     expect(free).not.toMatch(/spend_credits|refundOnce|callModel|callClaude/)
   })
   it('(c) a request with an angle takes the one path that spends, once (the #1403 path, unchanged)', () => {
     expect(EDGE.match(/admin\.rpc\('spend_credits'/g)).toHaveLength(1)
-    expect(EDGE).toContain('const fwStep = finalNow() ? flowStepOf(body as { flow_step?: unknown; angle?: unknown }) : null')
+    expect(EDGE).toContain('const fwStep = flowStepOf(body as { flow_step?: unknown; angle?: unknown })')
   })
   it('her answers from (a) are saved before either step, so (b) and (c) read them back', () => {
     const storeAt = EDGE.indexOf("event: 'qc_answer_stored'")
     const savedReadAt = EDGE.indexOf("admin.from('creator_knowledge').select('id, text, source_ref').eq('owner_id', user.id).eq('source', 'asked')")
-    const stepAt = EDGE.indexOf('const fwStep = finalNow()')
+    const stepAt = EDGE.indexOf('const fwStep = flowStepOf(')
     expect(storeAt).toBeGreaterThan(0)
     expect(storeAt).toBeLessThan(savedReadAt)
     expect(savedReadAt).toBeLessThan(stepAt)

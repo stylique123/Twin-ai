@@ -105,8 +105,8 @@ describe('questionRules (design 7): wording varies, never a repeat, never the sa
     expect(again.some((q) => qs.some((x) => x.key === q.key))).toBe(false)
     expect(lastKindAsked([{ slot_id: 'mn:fo:imp:a:result', created_at: '2' }, { slot_id: 'mn:fo:imp:a:feeling', created_at: '1' }])).toBe('result')
   })
-  it('improving: 1 when only 1 or 2 slots are missing, otherwise 2; never 3', () => {
-    const many = requestPicture({ note: 'my first market stall' })
+  it('improving: 1 when only 1 or 2 slots are missing, otherwise 2; never 3 (with a story of hers to name, owner 10 Dec)', () => {
+    const many = requestPicture({ note: 'my first market stall', lead: { id: 's1', text: 'I set up my first market stall in the rain with two tables and a borrowed tent.' } })
     expect(many.missing.length).toBeGreaterThan(2)
     expect(improvingQuestions(many, { asked: new Set() })).toHaveLength(2)
     const few = { ...many, missing: many.missing.slice(0, 2) }
@@ -128,7 +128,7 @@ describe('angleInputs (design 5): the gap step, the outside picker and the write
   })
   it('the edge passes the picture from finalGapStep to the outside picker on the final path only', () => {
     expect(EDGE).toContain('fwPicture = gs.picture ?? null')
-    expect(EDGE).toContain("finalNow() && fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle)")
+    expect(EDGE).toContain("fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle)")
   })
 })
 
@@ -221,8 +221,9 @@ describe('the realistic mix (design 13, Proof 2 shape, offline): counts reported
 })
 
 describe('disconnects', () => {
-  it('requestPicture: the edge gives finalGapStep the qe input, on unless QUESTION_ENGINE_V2=off', () => {
-    expect(EDGE).toContain("if (Deno.env.get('QUESTION_ENGINE_V2') !== 'off') {")
+  it('requestPicture: the edge always gives finalGapStep the qe input (one path, no switch)', () => {
+    expect(EDGE).not.toContain("Deno.env.get('QUESTION_ENGINE_V2')")
+    expect(EDGE).toContain('qeIn = { request: { note: String(foReq.note ?? \'\'), product: foReq.product ?? null,')
     expect(EDGE).toContain('const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads,')
   })
   it('questionStep: the 409 carries the step\'s questions; each link row carries the QE tier', () => {

@@ -10,7 +10,7 @@ const candidates = [own('a1', 'I fold every Harbor Tote by hand.'), own('a2', 'T
 
 /** The edge block (index.ts ~8085): the floor runs on the kept rows with the gate from MATERIAL_FLOOR_ENABLED. */
 const knowledgeFor = (flag: string | undefined, trialOn = true) =>
-  applyMaterialFloor([], candidates, new Set<string>(), materialFloorOn(trialOn, flag))
+  applyMaterialFloor([], candidates, new Set<string>(), materialFloorOn(true, flag))
 
 describe('MATERIAL_FLOOR disconnect', () => {
   it('on: her own answers come back to the writer; MATERIAL_FLOOR_ENABLED=false: the writer gets nothing', () => {
@@ -21,11 +21,7 @@ describe('MATERIAL_FLOOR disconnect', () => {
     expect(on.rows.map((r) => r.id)).toEqual(['a1', 'a2'])
     expect(off).toEqual({ rows: [], restored: 0 })
   })
-  it('off for a real creator (no trial) even with the flag on', () => {
-    expect(knowledgeFor('true', false)).toEqual({ rows: [], restored: 0 })
-  })
   it('the edge still calls the floor with the kill switch', () => {
-    expect(EDGE).toMatch(/const floor = applyMaterialFloor\([\s\S]{0,400}materialFloorOn\(trialOn, Deno\.env\.get\('MATERIAL_FLOOR_ENABLED'\)\)/)
     expect(EDGE).toContain('knowledgeRows.splice(0, knowledgeRows.length, ...floor.rows)')
   })
 })

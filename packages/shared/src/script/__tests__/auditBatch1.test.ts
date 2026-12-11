@@ -6,7 +6,6 @@ import { rewriteIsSafe } from '../privacyGuard.js'
 
 const read = (p: string) => readFileSync(new URL(`../../../../../${p}`, import.meta.url), 'utf8')
 const AUDIENCE = read('worker/src/nicheBrain/audience.ts')
-const BUILDING = read('apps/web/src/pages/v2/V2Building.tsx')
 const RESULT = read('apps/web/src/pages/Result.tsx')
 const EDGE = read('supabase/functions/generate-blueprint/index.ts')
 
@@ -25,15 +24,6 @@ describe('#1 a test-viewer rewrite may only say what the checked script said', (
     expect(AUDIENCE).toMatch(/const fresh = drafted\.filter\(safe\)/)
     expect(AUDIENCE).toMatch(/drafted\.changed\.filter\(\(i\) => !safe\(drafted\.lines\[i\]\)\)/)
     expect(AUDIENCE.indexOf('rewriteIsSafe(t,')).toBeLessThan(AUDIENCE.indexOf(".update({ blueprint: next })"))
-  })
-})
-
-describe('#2 the facts the plan card showed are the facts sent', () => {
-  it('captures the list at the tap, before the plan is cleared', () => {
-    const tap = BUILDING.indexOf('idsAtWrite.current = usedKnowledgeIds')
-    expect(tap).toBeGreaterThan(0)
-    expect(tap).toBeLessThan(BUILDING.indexOf('setPlan(null)', tap))
-    expect(BUILDING).toMatch(/use_knowledge_ids: ids[\s\S]{0,40}\(usedKnowledgeIds \?\? idsAtWrite\.current\)/)
   })
 })
 

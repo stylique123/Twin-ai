@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest'
 import type { LedgerItem } from '../../inventionGate'
 import { guardScript } from '../../writerGuards'
-import { EDGE, edgeAfter } from './edge'
+import { EDGE } from './edge'
 
 const item = (o: Partial<LedgerItem> & Pick<LedgerItem, 'id' | 'origin'>): LedgerItem => ({
   product_id: null, field: null, text: 'a made-up line', numbers: [], first_party: true, live: false, source_label: o.origin, ...o,
@@ -39,11 +39,10 @@ describe('writer guards disconnect', () => {
     expect(Object.keys(on.rules ?? {})).toEqual(expect.arrayContaining(['first_person_unbacked', 'scarcity_not_live']))
     expect(off.script.join(' ')).toMatch(/every single morning/)
   })
-  it('the edge still guards the script inside the trial block, and the picked hooks', () => {
-    const i = EDGE.indexOf('if (trialOn && blueprint && typeof blueprint === \'object\') {\n      const bpw')
-    const j = EDGE.indexOf('const g = writerGuardScript({\n            script: bpw.script')
+  it('the edge guards the written script', () => {
+    const i = EDGE.indexOf('if (blueprint && typeof blueprint === \'object\') {\n      const bpw')
+    const j = EDGE.indexOf('const g = writerGuardScript({', i)
     expect(i).toBeGreaterThan(0)
     expect(j).toBeGreaterThan(i)
-    expect(edgeAfter('const gp = writerGuardScript({ script: [], hook_options: engine.pick.hooks', 80)).toBeTruthy()
   })
 })

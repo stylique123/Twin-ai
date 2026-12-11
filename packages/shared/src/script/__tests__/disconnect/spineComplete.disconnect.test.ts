@@ -1,10 +1,11 @@
 // DISCONNECT TEST, ledger rows SPINE_COMPLETE and POLISH_REORDER (craft rubric v1 C/F).
-// Fictional material only. No model call. Flag off = byte-identical script.
+// Fictional material only. No model call. One path since 10 Dec: both on for every account.
 import { describe, it, expect } from 'vitest'
 import { completeSpine, reorderEnding, spineCompleteOn, polishReorderOn, missingProblemQuestion, problemAnswerItem } from '../../planner/spineComplete'
 import { EDGE, readRepo, edgeAfter } from './edge'
 
 const WORKER = readRepo('worker/src/jobs/inventionRecheck.ts')
+const SPINE_BLOCK = "const ledgerS = templateLedger.length ? templateLedger : nuL(buildInventionLedger({"
 const script = [
   { section: 'hook', line: 'How fresh are your coffee beans, really?' },
   { section: 'body', line: 'Grab a bag, link in bio.' },
@@ -33,9 +34,10 @@ describe('SPINE_COMPLETE disconnect', () => {
     expect(edgeStep('on', false)).toBe(original)
     expect(edgeStep('on')).not.toBe(original)
   })
-  it('the edge gates on SPINE_COMPLETE for test accounts and calls completeSpine', () => {
-    expect(EDGE).toContain("spineCompleteOn(trialOn, isHeartbeat, Deno.env.get('SPINE_COMPLETE'))")
-    expect(edgeAfter("spineCompleteOn(trialOn, isHeartbeat, Deno.env.get('SPINE_COMPLETE'))", 6000)).toContain('completeSpine(bps.script')
+  it('the edge calls completeSpine for every account, with no switch', () => {
+    expect(EDGE).not.toContain("Deno.env.get('SPINE_COMPLETE')")
+    expect(EDGE).not.toMatch(/\bspineCompleteOn\(/)
+    expect(edgeAfter(SPINE_BLOCK, 6000)).toContain('completeSpine(bps.script')
   })
 })
 
@@ -45,8 +47,9 @@ describe('POLISH_REORDER disconnect', () => {
     expect(workerStep(polishReorderOn(true, true, undefined))).toBe(original)
     expect(workerStep(polishReorderOn(true, true, 'on'))).not.toBe(original)
   })
-  it('the edge hands reorder to the worker only behind POLISH_REORDER; the worker checks before applying', () => {
-    expect(EDGE).toContain("...(polishReorderOn(trialOn, isHeartbeat, Deno.env.get('POLISH_REORDER')) ? { reorder: true } : {})")
+  it('the edge always hands reorder to the worker; the worker checks before applying', () => {
+    expect(EDGE).not.toContain("Deno.env.get('POLISH_REORDER')")
+    expect(EDGE).toMatch(/polish = \{[^\n]*reorder: true \}/)
     expect(WORKER).toContain('if (polishOpts.reorder === true && Array.isArray(bp.script))')
     expect(WORKER).toContain('reorderEnding(before)')
     expect(WORKER).toContain('reorderCheck(before, ro.next)')
@@ -70,8 +73,8 @@ describe('missing_problem question disconnect', () => {
     expect(run(undefined)).toBe(JSON.stringify({ script: noProblem }))
     expect(run('on')).not.toBe(JSON.stringify({ script: noProblem }))
   })
-  it('the edge asks through gate_questions and stores her answer through answerFactRow, inside the SPINE_COMPLETE gate', () => {
-    const block = edgeAfter("spineCompleteOn(trialOn, isHeartbeat, Deno.env.get('SPINE_COMPLETE'))", 6000)
+  it('the edge asks through gate_questions and stores her answer through answerFactRow, in the spine-complete block', () => {
+    const block = edgeAfter(SPINE_BLOCK, 6000)
     expect(block).toContain('missingProblemQuestion(bps.script')
     expect(block).toContain('bps.gate_questions = mergeQuestions(prior, [askProblem])')
     expect(block).toContain("answerFactRow({ ownerId")

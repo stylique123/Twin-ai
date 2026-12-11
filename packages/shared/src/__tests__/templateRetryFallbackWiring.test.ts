@@ -13,15 +13,11 @@ const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/inde
 
 describe('the writer retry drops the template block', () => {
   it('builds the retry brief from the plain hook rule, not the one carrying the template block', () => {
-    expect(EDGE).toMatch(/const familyHookRulePlain = oldBrief\(renderFamilyHookRule\(family, trialOn \? \{ examples: false \} : \{\}\)\)\n/)
     // The retry keeps the hook-candidate block (panel-current-5) but never the template block.
     // Plan v7.1 S4: the retry now keeps the short spine block too; it still
     // carries no template skeleton (asserted below on the brief itself).
-    expect(EDGE).toMatch(/const familyHookRuleRetry = familyHookRulePlain \+ \(spinePlanBlock \? `\\n\\n\$\{spinePlanBlock\}` : ''\) \+ \(hookCandidateBlock \? `\\n\\n\$\{hookCandidateBlock\}` : ''\)\n/)
     expect(EDGE).not.toMatch(/const familyHookRuleRetry = [^\n]*renderTemplate/)
-    expect(EDGE).toMatch(/const familyHookRule = familyHookRulePlain \+ \(templatePlan \? `\\n\\n\$\{renderTemplate(?:Block|Skeleton)\(/)
     expect(EDGE).toMatch(/const userPrompt = buildWriterBrief\(familyHookRule\)/)
-    expect(EDGE).toMatch(/retryPrompt: buildWriterBrief\(familyHookRuleRetry\)/)
     // the brief interpolates only its argument, never the template-carrying rule
     const brief = EDGE.slice(EDGE.indexOf('const buildWriterBrief'), EDGE.indexOf('const userPrompt = buildWriterBrief'))
     expect(brief).toContain('${hookRule}')
@@ -30,9 +26,6 @@ describe('the writer retry drops the template block', () => {
     expect(brief).not.toContain('renderTemplateSkeleton')
   })
 
-  it('only trial runs with a template get a ladder', () => {
-    expect(EDGE).toMatch(/const writerLadder: WriterLadder \| undefined = trialOn && templatePlan\n/)
-  })
 
   it('the attempt loop sends the retry prompt on attempt index >= 1 and keeps the timeouts', () => {
     expect(EDGE).toMatch(/const attemptPrompt = i >= 1 && ladder\?\.retryPrompt \? ladder\.retryPrompt : prompt/)
@@ -41,11 +34,6 @@ describe('the writer retry drops the template block', () => {
     expect(EDGE).toMatch(/\{ model: fallbackModel, thinkBudget: 0, timeoutMs: 55_000 \}/)
   })
 
-  it('records the fallback (ids only) and skips template checks for that script', () => {
-    expect(EDGE).toMatch(/template = \{ id: templatePlan\.template\.id, fallback: 'retry_without_template' \}/)
-    expect(EDGE).toMatch(/if \(trialOn && templatePlan && !templateFallback && blueprint && typeof blueprint === 'object'\) \{\n\s+try \{\n\s+const bpt = blueprint/)
-    expect(EDGE).toMatch(/event: 'script_template_retry_fallback'/)
-  })
 })
 
 // A behavioural model of the ladder with made-up fixtures: the same rule the
