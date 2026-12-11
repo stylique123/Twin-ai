@@ -11,10 +11,9 @@
 // No I/O. The two model calls (writer, judge) are made by the caller with the prompts built here.
 import {
   checkAgainstPlan, craftLineOk, craftTopic, audienceTopic, hookLine, hookOk, GENERIC_HOOK, numbersNotInSource,
-  spokenClause, sceneOnly, nearDuplicate, listOrdinal, answerDetail,
+  spokenClause, sceneOnly, nearDuplicate, listOrdinal, answerDetail, HOOK_WORDS, ENDING_ANSWERS_HOOK,
   type BeatPlan, type PlanCheckOpts,
 } from './finalWriter.js'
-import { HOOK_WORDS, ENDING_ANSWERS_HOOK } from './promptRules.js'
 import type { WriterItem } from './factsOnly.js'
 import { overlap } from './meaningOverlap.js'
 

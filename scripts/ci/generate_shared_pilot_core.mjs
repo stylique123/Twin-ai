@@ -359,9 +359,6 @@ const SOURCES = [
   ['packages/shared/src/script/factsOnly.ts', 'supabase/functions/_shared/factsOnly.ts'],
   ['packages/shared/src/script/factsOnly.ts', 'worker/src/generated/factsOnly.ts'],
   ['packages/shared/src/script/readinessUnderFactsOnly.ts', 'supabase/functions/_shared/readinessUnderFactsOnly.ts'],
-  // One rule set for every prompt that writes script lines (Tune, 11 Dec): finalWriter and hookCraft import it.
-  ['packages/shared/src/script/promptRules.ts', 'supabase/functions/_shared/promptRules.ts'],
-  ['packages/shared/src/script/promptRules.ts', 'worker/src/generated/promptRules.ts'],
   ['packages/shared/src/script/finalWriter.ts', 'supabase/functions/_shared/finalWriter.ts'],
   ['packages/shared/src/script/finalWriter.ts', 'worker/src/generated/finalWriter.ts'],
   // Create flow v1 (spec Contract): goal map, product role, ending, request checks.

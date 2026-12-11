@@ -13,7 +13,6 @@
 // the piece question is `pieceQuestion`, the rules are `questionRulesOk`, the
 // meaning check is `overlap`.
 import { overlap } from './meaningOverlap.js'
-import { HOOK_WORDS, FACT_RULE, CRAFT_RULE, HOOK_ONCE, ENDING_ANSWERS_HOOK, ctaRule, lengthRule } from './promptRules.js'
 import {
   chooseStory, eventFit, questionRulesOk, relevantItems, needsFor, foSlug, knownPieces, storyAnchor, NEXT_STEP_PLACES,
   FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO, ORPHAN_OPENER,
@@ -1404,6 +1403,42 @@ export function goalEnding(goal: string | null, hasCta: boolean): string {
   if (/follow/.test(g)) return '- GOAL FOLLOWERS: one story of hers, then her point (a planned beat), then end on her point or ONE question to viewers about their own experience. Never promise future videos.'
   if (/entertain/.test(g)) return '- GOAL ENTERTAIN: the worst or funniest moment first, then what happened beat by beat, then what she does now. No call to action.'
   return '- GOAL STORY: the moment, what happened in order, the turn, then end on her lesson or what she does now (a planned beat). No call to action.'
+}
+
+// ── PROMPT RULES: ONE RULE SET FOR EVERY MODEL CALL THAT WRITES SCRIPT LINES (Tune, 11 Dec 2026) ─────────
+// The writer (renderWidePlan), the hook and ending writer (hookCraft, imports these) and the viewer rewrite (worker crowd,
+// via worker/src/generated/finalWriter.ts) take their rule text from here. Kept in this file (not a new module) so the
+// worker copy stays a generated mirror of an existing file. Change a rule HERE, and the check that enforces it
+// (checkAgainstPlan, craftLineWhy, craftBudget) in the same PR (lessons P2, P5, P9). Map: quality/prompt-conflicts.md.
+/** Hook (line 1 and every hook option): one full spoken sentence of this many words. */
+export const HOOK_WORDS = { min: 6, max: 14 } as const
+
+/** The one hard rule. */
+export const FACT_RULE = 'Never invent a fact. Every event, number, time, name, place, person, result, feeling, claim about her, her customers or her product comes from ONE item of hers, with the same meaning, numbers exact. Never merge two different events. Never turn her story into a promise to the viewer.'
+
+/** What a line of your own may be. checkAgainstPlan keeps at most one craft line for every two of hers (craftBudget). */
+export const CRAFT_RULE = 'A craft line carries no fact at all: no number, name, event, result, claim or feeling, never about other people ("most", "many", "people", "customers"), never says I, my, we or our, and gives no advice she did not give. At most one craft line for every two lines of hers.'
+
+/** Line 1 is said once. */
+export const HOOK_ONCE = 'Line 1 is the hook; line 2 never retells it. Say each moment once.'
+
+/** The ending closes the loop line 1 opened (reel psychology, change 1). */
+export const ENDING_ANSWERS_HOOK = 'The ending answers what line 1 opened, with one point the script already set up: never a new topic, story or detail.'
+
+/** Talk, don't list. */
+export const TALK_DONT_LIST = 'Talk, don\'t list: say it the way she would tell one person, in connected sentences with plain links (so, because, then, that is why). Never three short lines in a row.'
+
+/** The call to action, exactly as it ships (spokenCta form), or none. Nothing comes after it. */
+export function ctaRule(spoken: string | null | undefined): string {
+  const s = String(spoken ?? '').trim()
+  return s
+    ? `The last line is her call to action, this sentence word for word: "${s}" It may follow a few fact-free words ("If you want one, ..."). Never a price, a URL or a product fact inside it, and nothing after it.`
+    : 'There is no call to action on file: never invent an offer, a link, a DM or a sign-up.'
+}
+
+/** Length is a range reached only with more of the same thread; the max is a ceiling the checks keep. */
+export function lengthRule(min: number, max: number): string {
+  return `LENGTH: about ${min}-${max} spoken words, never more than ${max}, reached only with more of the SAME thread (her details, her rule, her lesson), never with craft lines and never with a second unrelated story. If her thread is short, the script is short.`
 }
 
 /**
