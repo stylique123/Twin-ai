@@ -12,7 +12,7 @@ import {
   profileQuestionsFor, asksScreenCapability, asksProductCapability,
   ONBOARDING_SELLS_ANSWERS, sellsAnswerOf, SELLS_ANSWER_TO_TIES, handleShapeError, NOT_A_HANDLE,
   type OnboardingSellsAnswer,
-  AUDIENCE_SEGMENTS, AUDIENCE_KNOWLEDGE, goalFromCtas, goalConfirmationLine,
+  AUDIENCE_KNOWLEDGE, goalFromCtas, goalConfirmationLine,
   scannedAudienceFacts, audienceFactConfirmed,
   CAPABILITY_ANSWERS,
   DEPTH_QUESTION_IDS,
@@ -159,6 +159,7 @@ import type { SellsKind, CreatorQuestion } from '@twinai/shared'
 import { loadProductEntities, sellsAnswerWithLibrary, type LibraryProductView } from '@twinai/shared'
 import { manualVoiceCardOn, sanitizeManualVoiceAnswers, MANUAL_VOICE_KEY } from '@twinai/shared'
 import { otherPlatforms } from '@twinai/shared'
+import { AUDIENCE_FACES, AUDIENCE_FACE_LABEL, cleanRoleModels } from '@twinai/shared'
 import { StoryInterview } from '../components/StoryInterview'
 import { loadScanQuestions } from '../lib/scanQuestions'
 import { loadSellsFacet } from '../lib/ownSellsLoad'
@@ -924,10 +925,12 @@ function BuildingStep({
 
   const set = (patch: Partial<OnboardingDraft>) => onDraftChange({ ...draft, ...patch })
   const shownSells = sellsAnswerWithLibrary(draft.commercialTies, library)
+  const scannedPain = scannedAudienceFacts(draft.profile).find((f) => f.field === 'audience_pain')?.text ?? null
+  const [roleModelSlots, setRoleModelSlots] = useState(1)
   const answers = profileAnswersOf(draft)
   const answered = [
     draft.workKind != null || draft.commercialTies.length > 0,
-    draft.audienceSeg != null || draft.audienceKnowledge != null,
+    draft.audienceFace != null || draft.audienceSeg != null || draft.audienceKnowledge != null || !!draft.audience.trim(),
     depthDone,
   ]
   const TABS = [
@@ -1018,17 +1021,54 @@ function BuildingStep({
   )
   const audience = (
     <div className="ob-pop flex flex-col gap-5">
+      {/* OWNER, 11 DEC (Persona §4): "Everyday people" said nothing. Who the videos are for picks the persona
+          face, her one line replaces the chip with real words, and what stops them feeds the objection line. */}
       <div className="flex flex-col gap-3">
-        <QHead n={1} title="Who do you mainly want to reach?" />
-        <OptGrid cls="grid grid-cols-2 gap-2 lg:grid-cols-4" pad="px-[10px] py-2" size="text-[13px]"
-          values={AUDIENCE_SEGMENTS} label={AUDIENCE_LABEL} chosen={draft.audienceSeg}
-          onPick={(a) => set({ audienceSeg: draft.audienceSeg === a ? null : a })} />
+        <QHead n={1} title="Who are your videos mostly for?" />
+        <OptGrid cls="grid grid-cols-1 gap-2 sm:grid-cols-3" pad="px-[10px] py-2" size="text-[13px]"
+          values={AUDIENCE_FACES} label={AUDIENCE_FACE_LABEL} chosen={draft.audienceFace}
+          onPick={(a) => set({ audienceFace: draft.audienceFace === a ? null : a })} />
       </div>
       <div className={divider}>
-        <QHead n={2} title="How much do they already know?" hint="So Twin knows what to explain and what to skip." />
+        <QHead n={2} title="Describe them in one line." hint="For example: new moms getting back into training at home." />
+        <input className="ob-fld" type="text" aria-label="Describe your audience in one line" maxLength={160}
+          value={draft.audience} placeholder="Who they are, in your words"
+          onChange={(e) => set({ audience: e.target.value.slice(0, 160) })} />
+      </div>
+      <div className={divider}>
+        <QHead n={3} title="How much do they already know?" hint="So Twin knows what to explain and what to skip." />
         <OptGrid cls="grid grid-cols-2 gap-2 lg:grid-cols-4" center pad="px-[6px] py-2" size="text-[13px]"
           values={AUDIENCE_KNOWLEDGE} label={KNOWLEDGE_LABEL} chosen={draft.audienceKnowledge}
           onPick={(k) => set({ audienceKnowledge: draft.audienceKnowledge === k ? null : k })} />
+      </div>
+      {shownSells.answer === 'yes' && (
+        <div className={divider}>
+          <QHead n={4} title="What stops them from buying or starting?" hint="In your words. Twin answers it in your scripts." />
+          {scannedPain && !draft.audienceBlocker && (
+            <div className="flex flex-wrap gap-2">
+              <Opt pad="px-[10px] py-2" size="text-[13px]" on={false} onClick={() => set({ audienceBlocker: scannedPain.slice(0, 300) })}>{scannedPain}</Opt>
+            </div>
+          )}
+          <input className="ob-fld" type="text" aria-label="What stops your audience from buying or starting" maxLength={300}
+            value={draft.audienceBlocker} placeholder="Something else"
+            onChange={(e) => set({ audienceBlocker: e.target.value.slice(0, 300) })} />
+        </div>
+      )}
+      {/* IDOL (owner, 11 Dec): optional, last. Style only (pacing, hooks, energy), never their words. */}
+      <div className={divider}>
+        <QHead n={shownSells.answer === 'yes' ? 5 : 4} title="Is there a creator you want to be like?" hint="Paste their @handle or profile link. Twin learns their style (pacing, hooks, energy), never their words. You can add up to 2." />
+        {(draft.roleModels.length ? draft.roleModels : ['']).concat(roleModelSlots > Math.max(1, draft.roleModels.length) ? [''] : []).slice(0, 2).map((v, i) => (
+          <input key={i} className="ob-fld" type="text" aria-label={`Creator you want to be like ${i + 1}`} maxLength={80}
+            value={v} placeholder="@handle or profile link"
+            onChange={(e) => {
+              const next = [...draft.roleModels]
+              next[i] = e.target.value.slice(0, 80)
+              set({ roleModels: next.slice(0, 2) })
+            }} />
+        ))}
+        {roleModelSlots < 2 && draft.roleModels.length < 2 && !!draft.roleModels[0]?.trim() && (
+          <button type="button" onClick={() => setRoleModelSlots(2)} className="cursor-pointer self-start border-0 bg-transparent p-0 text-[13px] text-label underline">+ add another</button>
+        )}
       </div>
     </div>
   )
@@ -1638,6 +1678,10 @@ export function ConfirmStep({
         confirmedDreamOutcome: draft.confirmedDreamOutcome ?? null,
         contentPillars: draft.contentPillars?.length ? draft.contentPillars : null,
         background: draft.background?.trim() || null,
+        // Owner, 11 Dec (Persona §4, Idol): who the videos are for, what stops them, the creators she wants to be like.
+        audienceFace: draft.audienceFace ?? null,
+        audienceBlocker: draft.audienceBlocker.trim() || null,
+        roleModels: cleanRoleModels(draft.roleModels).length ? cleanRoleModels(draft.roleModels) : null,
       })
       // THE ENTITY Q3 MINTED — written here, not asked anywhere.
       //
@@ -2239,7 +2283,7 @@ export function AnswerSummary({ draft }: { draft: OnboardingDraft }) {
   const sells = sellsAnswerOf(draft.commercialTies)
   const parts: string[] = [
     draft.workKind ? WORK_KIND_LABEL[draft.workKind] : '',
-    draft.audienceSeg ? AUDIENCE_LABEL[draft.audienceSeg] : '',
+    draft.audienceFace ? AUDIENCE_FACE_LABEL[draft.audienceFace] : draft.audienceSeg ? AUDIENCE_LABEL[draft.audienceSeg] : '',
     draft.audienceKnowledge ? KNOWLEDGE_LABEL[draft.audienceKnowledge] : '',
     ...draft.contentGoals.map((g) => CONTENT_GOAL_LABEL[g]),
     // ⚠️ A CONFIRMATION THAT NOTHING READS IS THE DEFECT IT WAS BUILT TO FIX.
@@ -2456,10 +2500,10 @@ export function ProfileQuestion({ id, draft, onDraftChange, library = null }: {
             The same subject for beginner founders and expert founders is two
             different videos. */}
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
-          <Field label="Who do you mainly want to reach?">
+          <Field label="Who are your videos mostly for?">
             <Chips
-              values={AUDIENCE_SEGMENTS} label={AUDIENCE_LABEL} chosen={draft.audienceSeg}
-              onPick={(a) => set({ audienceSeg: draft.audienceSeg === a ? null : a })}
+              values={AUDIENCE_FACES} label={AUDIENCE_FACE_LABEL} chosen={draft.audienceFace}
+              onPick={(a) => set({ audienceFace: draft.audienceFace === a ? null : a })}
             />
           </Field>
           <Field label="How much do they already know?">
