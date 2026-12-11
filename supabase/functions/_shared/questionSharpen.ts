@@ -33,6 +33,23 @@ export interface SharpenCtx {
   pains?: readonly string[]
   /** Her goal for this video (sell, leads, educate, personal_brand, conversations). */
   goal?: string | null
+  /** What buyers of products like hers ask, complain about or miss (product_research), for choosing which detail of HER product to ask about. Never her facts. */
+  buyers?: readonly string[]
+}
+
+/** product_research items → short buyer lines: only what buyers ask, complain about or miss (never competitors or news), at most 4. */
+export function buyerLines(items: unknown): string[] {
+  if (!Array.isArray(items)) return []
+  const out: string[] = []
+  for (const it of items as Array<{ kind?: unknown; name?: unknown; detail?: unknown }>) {
+    const kind = String(it?.kind ?? '')
+    if (kind !== 'complaint' && kind !== 'question' && kind !== 'gap') continue
+    const text = String(it?.detail ?? it?.name ?? '').replace(/\s+/g, ' ').trim()
+    if (text.length < 12) continue
+    out.push(`${kind === 'complaint' ? 'buyers complain' : kind === 'question' ? 'buyers ask' : 'missing in the market'}: ${text.slice(0, 160)}`)
+    if (out.length >= 4) break
+  }
+  return out
 }
 
 /** What the top videos in her niche lead with, as short plain lines (structure only, never anyone's facts). */
@@ -183,6 +200,7 @@ export function sharpenPrompt(qs: ReadonlyArray<{ q: SharpenQuestion; ingredient
   if (ctx.goal) lines.push(`This video's goal: ${ctx.goal}.`)
   if (ctx.nicheMoves?.length) lines.push(`What the top videos in her niche do (use only to choose what to ask for, never as her facts): ${ctx.nicheMoves.slice(0, 5).join('; ')}.`)
   if (ctx.pains?.length) lines.push(`What her audience struggles with (use only to choose which detail matters most, never as her facts, never quote them): ${ctx.pains.slice(0, 5).join('; ')}.`)
+  if (ctx.buyers?.length && ctx.product?.name) lines.push(`What buyers of products like ${ctx.product.name} ask, complain about or miss (use only to choose which detail of HER product to ask about; never name another brand, never state these as facts): ${ctx.buyers.slice(0, 4).join('; ')}.`)
   qs.forEach((x, i) => {
     lines.push('')
     lines.push(`QUESTION ${i + 1} (key ${x.q.key})`)

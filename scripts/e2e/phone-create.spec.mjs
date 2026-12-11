@@ -59,6 +59,11 @@ try {
 
   // 2. Goal: Sell needs a product, so Continue waits for one.
   await page.getByTestId('start-idea').tap()
+  // Her own ideas sit under the box (creator_ideas); a tap fills it.
+  if (!(await page.getByTestId('idea-i1').isVisible())) fail('idea: her ideas are not shown on the "My idea" start')
+  await page.getByTestId('idea-i1').tap()
+  if (!(await page.getByTestId('idea-box').inputValue()).startsWith('The mistake every roaster')) fail('idea: tapping an idea did not fill the box')
+  await checkScreen(page, '2a-ideas')
   await page.getByTestId('idea-box').fill('Why my small-batch coffee sells out by nine')
   await page.getByTestId('goal-list').getByRole('radio', { name: /Sell/ }).tap()
   if (!(await page.getByTestId('create-continue').isDisabled())) fail('goal: Sell without a product should not continue')

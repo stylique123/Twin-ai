@@ -13,7 +13,7 @@ import {
   recordTalkingHeadChoice, classifyReferenceRead, REFERENCE_UNREAD_TEXT, isReadCapacityExhausted,
   type FitWarning,
 } from '../../lib/api'
-import { platformFromUrl } from '@twinai/shared'
+import { platformFromUrl, ANSWER_INPUT_MAX } from '@twinai/shared'
 import { TalkingHeadWarning } from '../../components/TalkingHeadWarning'
 import { readCreatorCtas } from '../../lib/creatorCtasRead'
 import { useAuth } from '../../context/AuthContext'
@@ -258,7 +258,7 @@ export default function V2Flow() {
       <span className="text-[13px] font-semibold text-label" data-testid="question-count">Question {phase.at + 1} of {phase.questions.length}</span>
       <label className="flex flex-col gap-3">
         <h1 className="m-0 text-[22px] font-bold leading-[1.3]" data-testid="question-text">{q.question}</h1>
-        <textarea value={draft} onChange={(e) => setDraft(e.target.value.slice(0, 600))} rows={4} data-testid="question-answer"
+        <textarea value={draft} onChange={(e) => setDraft(e.target.value.slice(0, ANSWER_INPUT_MAX))} rows={4} data-testid="question-answer"
           placeholder="In your own words"
           className="w-full rounded-[14px] border border-white/10 bg-row p-4 font-[inherit] text-[16px] text-cream placeholder:text-label" />
       </label>

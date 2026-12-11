@@ -4,10 +4,13 @@ vi.mock('../db.js', () => ({ db: { from: vi.fn(), rpc: vi.fn() } }))
 vi.mock('../env.js', () => ({ env: { geminiKey: 'fake' } }))
 vi.mock('../media.js', () => ({ transcribeFreeOnly: vi.fn(), downloadReference: vi.fn() }))
 vi.mock('../frameSample.js', () => ({ sampleFrames: vi.fn() }))
+vi.mock('../transcriptCache.js', () => ({ readCachedTranscript: vi.fn() }))
 
 import { costOf, capUsd, underCap, priceFor, DEFAULT_CAP_USD } from './spend.js'
-import { normalizeDeepRead, buildPlaybook, beatOrder, measuredWpm, MIN_PLAYBOOK_VIDEOS, type PlaybookInput } from './deepReadParse.js'
-import { lookRulesOut, spokenChars, deepReadEnabled } from './deepRead.js'
+import { normalizeDeepRead, spokenEnglish, DEEP_READ_SCHEMA, buildPlaybook, beatOrder, measuredWpm, MIN_PLAYBOOK_VIDEOS, type PlaybookInput } from './deepReadParse.js'
+import { lookRulesOut, spokenChars, deepReadEnabled, transcriptFor } from './deepRead.js'
+import { transcribeFreeOnly } from '../media.js'
+import { readCachedTranscript } from '../transcriptCache.js'
 import { playbookRows } from './playbooks.js'
 import { vocabularyRows } from './vocabulary.js'
 import { parseProductResearch, productPrompt, productResearchEnabled } from './productResearchParse.js'
@@ -24,6 +27,8 @@ describe('learning spend ledger', () => {
   })
   it('prices an unknown model high, never low', () => {
     expect(priceFor('some-new-model')).toEqual({ input: 2, output: 12 })
+    // ai_model_prices (0287) says the decide model (3.5 Flash) is $1.50 / $9.00: never count it cheaper.
+    expect(priceFor(modelForTask('decide'))).toEqual({ input: 1.5, output: 9 })
   })
   it('bills thinking tokens as output', () => {
     const usd = costOf(READ, { input: 1_000_000, output: 0, thoughts: 1_000_000 }, new Date('2026-12-10'))
@@ -172,3 +177,33 @@ describe('product research parsing', () => {
   })
 })
 
+describe('deep read keeps only English talking heads', () => {
+  it('asks the model for the language, and anything but an explicit true is not English', () => {
+    expect(DEEP_READ_SCHEMA.required).toContain('spoken_english')
+    expect(spokenEnglish({ spoken_english: true })).toBe(true)
+    expect(spokenEnglish({ spoken_english: false })).toBe(false)
+    expect(spokenEnglish({ spoken_english: 'yes' })).toBe(false)
+    expect(spokenEnglish({})).toBe(false)
+    expect(spokenEnglish(null)).toBe(false)
+  })
+})
+
+describe('deep read reuses transcripts Twin already holds', () => {
+  const cached = { language: 'en', duration_sec: 30, text: 'hi there', words: [{ w: 'hi', start: 0, end: 0.3 }], segments: [{ start: 0, end: 1, text: 'hi there' }], source: 'local_whisper' }
+  it('uses the cached transcript and never re-fetches', async () => {
+    vi.mocked(readCachedTranscript).mockResolvedValueOnce({ transcript: cached as never, chars: 8, capturedAt: 'x' })
+    vi.mocked(transcribeFreeOnly).mockClear()
+    const t = await transcriptFor('https://www.youtube.com/watch?v=abc')
+    expect(t.text).toBe('hi there')
+    expect(transcribeFreeOnly).not.toHaveBeenCalled()
+  })
+  it('falls back to the free route when nothing is cached or the cache has no segments', async () => {
+    vi.mocked(readCachedTranscript).mockResolvedValueOnce(null)
+    vi.mocked(transcribeFreeOnly).mockResolvedValueOnce(cached as never)
+    await transcriptFor('https://www.tiktok.com/@a/video/1')
+    vi.mocked(readCachedTranscript).mockResolvedValueOnce({ transcript: { ...cached, segments: [] } as never, chars: 0, capturedAt: 'x' })
+    vi.mocked(transcribeFreeOnly).mockResolvedValueOnce(cached as never)
+    await transcriptFor('https://www.tiktok.com/@a/video/2')
+    expect(transcribeFreeOnly).toHaveBeenCalledTimes(2)
+  })
+})
