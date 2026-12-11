@@ -12,7 +12,7 @@
 
 import { db } from '../db.js'
 import { env } from '../env.js'
-import { guardedApifyFetch, liveApifyDeps } from '../apifyGuard.js'
+import { apifyOwnerScope, guardedApifyFetch, liveApifyDeps } from '../apifyGuard.js'
 import { insertKnowledge } from '../knowledgeInsert.js'
 import { candidateIn, commentKnowledge, normalizeComments, pickCandidates } from './commentMiningParse.js'
 
@@ -21,9 +21,19 @@ export const COMMENTS_INTERVAL_MS = 10 * 60 * 1000
 const COMMENTS_PER_POST = 60
 let last = 0
 
-async function apifyItems(actor: string, input: unknown): Promise<Record<string, unknown>[]> {
-  // Apify guardrails v6.4: background job = tier B (hard caps, breaker).
-  return guardedApifyFetch(await liveApifyDeps(env.apifyToken), 'comments', actor, input, { timeoutMs: 240_000, tier: 'batch' })
+/** Most one comment read may cost. */
+export const COMMENTS_RUN_CAP_USD = 0.25
+
+async function apifyItems(ownerId: string, actor: string, input: unknown): Promise<Record<string, unknown>[]> {
+  // ⚠️ IT WAS A BATCH JOB, AND THE BATCH CAP STARVED IT (prod, 10 Dec): 15 of
+  // 15 reads since 1 Dec failed "apify refused: daily_limit", so Home's
+  // "people are asking" had nothing newer than 2 Oct. Comments under HER OWN
+  // posts are a creator read (owner, 10 Dec: "go home data"): recorded, never
+  // refused for money, and held small instead by a per-run cap and the
+  // once-a-month / after-a-new-post cadence in comments_due (0319).
+  return apifyOwnerScope.run({ ownerId, testOwner: false }, async () =>
+    guardedApifyFetch(await liveApifyDeps(env.apifyToken), 'comments', actor, input,
+      { timeoutMs: 240_000, tier: 'creator', capUsd: COMMENTS_RUN_CAP_USD }))
 }
 
 export async function runCommentMiner(log: Log): Promise<void> {
@@ -38,8 +48,8 @@ export async function runCommentMiner(log: Log): Promise<void> {
     .upsert({ voice_id: v.voice_id, read_at: new Date().toISOString(), ...patch }, { onConflict: 'voice_id' })
   try {
     const items = v.platform === 'tiktok'
-      ? await apifyItems(env.apifyTiktokCommentsActor, { postURLs: v.urls, commentsPerPost: COMMENTS_PER_POST, maxRepliesPerComment: 0 })
-      : await apifyItems(env.apifyInstagramCommentsActor, { directUrls: v.urls, resultsLimit: COMMENTS_PER_POST })
+      ? await apifyItems(v.owner_id, env.apifyTiktokCommentsActor, { postURLs: v.urls, commentsPerPost: COMMENTS_PER_POST, maxRepliesPerComment: 0 })
+      : await apifyItems(v.owner_id, env.apifyInstagramCommentsActor, { directUrls: v.urls, resultsLimit: COMMENTS_PER_POST })
     const comments = normalizeComments(items)
     const picked = pickCandidates(comments, v.handle)
     if (picked.length) {

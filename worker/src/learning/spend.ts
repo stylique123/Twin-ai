@@ -28,7 +28,9 @@ export function priceFor(model: string, at: Date = new Date()): Price {
   if (/^gemini-3\.8-flash/.test(m)) {
     return at.getTime() < Date.UTC(2027, 0, 1) ? { input: 0.75, output: 3.75 } : { input: 1.5, output: 7.5 }
   }
-  if (/^gemini-3\.5-flash/.test(m)) return { input: 0.75, output: 3.75 }
+  // Same numbers as ai_model_prices (0287), the table the rest of Twin reads.
+  if (/^gemini-3\.7-flash/.test(m)) return { input: 0.75, output: 3.75 }
+  if (/^gemini-3\.5-flash/.test(m)) return { input: 1.5, output: 9 }
   return { input: 2, output: 12 }
 }
 

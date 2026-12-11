@@ -136,16 +136,6 @@ export const REGISTRY = {
     why: 'Its one screen reader was lib/ownSampleLoad.ts, unreached and removed 2026-12-10 (old-path sweep). Pinned by the gate tests. '
       + 'Changes when the own-account sample job is retired or a screen reads it again: delete or wire it then.',
   },
-  'pilot/claimNote.ts': {
-    symbols: ['claimNote'],
-    why: 'Its one production reader was the visual pilot labelling page, removed 2026-12-10 (clean-up PR 1, one flow). Still pinned by the knownLimitations and fieldMeaningUpgrades tests. '
-      + 'Changes when the pilot CLI scripts and their tests are retired: delete it then.',
-  },
-  'pilot/claimSentence.ts': {
-    symbols: ['claimSentence'],
-    why: 'Its one production reader was the visual pilot labelling page, removed 2026-12-10 (clean-up PR 1, one flow). Still pinned by the knownLimitations and claimNote tests. '
-      + 'Changes when the pilot CLI scripts and their tests are retired: delete it then.',
-  },
   'generationReadiness.ts': {
     symbols: ['assessReadiness', 'isCommercialField'],
     why: 'Client readiness pre-check ended by owner decision 2026-12-09 (PR #1435, create flow v5): the build screen no longer asks, it only pre-fills from Create. Its one production reader was that pre-check; the edge runs its own readiness. '
@@ -390,14 +380,6 @@ export const REGISTRY = {
       + 'yet. REOPEN with task #117 (acoustically-grounded disfluency detector) — '
       + 'these must be wired BEFORE the flag flips, never after.',
   },
-  'extractionParityDecisions.ts': {
-    symbols: ['downstreamVerdicts', 'downstreamDisagreements', 'hardContradictions'],
-    why: 'The pass criterion for a model swap, computed on DECISIONS rather than '
-      + 'raw field equality. Unreached because the routing decision it exists to '
-      + 'settle is still open: extract stays on Pro until a replacement passes '
-      + 'semantic parity. This is the instrument for that run, not dead code — it '
-      + 'gets its caller when the parity run is executed.',
-  },
   'formatOutcomes.ts': {
     symbols: ['rankFormatsByOutcome', 'outcomeSpread'],
     why: 'Joins posts.views to the generation that produced each post — the join '
@@ -405,29 +387,6 @@ export const REGISTRY = {
       + 'not know whether their listicles beat their storytimes. Both halves have '
       + 'existed for months. BLOCKED ON DATA, not effort: it needs published '
       + 'videos with view counts, which is an owner task.',
-  },
-  'pilot/backlogRuns.ts': {
-    symbols: ['assessedRate', 'lostBeforeLooking', 'backlogBatch'],
-    why: 'Pins what a backlog batch measured so it cannot drift, and so a batch '
-      + 'is never pooled with a labelled pilot run. Deliberately a record rather '
-      + 'than a code path — its job is to be read by a person deciding, which is '
-      + 'why it has no caller. Same shape as knownLimitations.',
-  },
-  'pilot/cutOrder.ts': {
-    symbols: ['presentationOrder', 'presentToReviewer'],
-    why: 'Hides the controls from a reviewer, because a reviewer who can spot the '
-      + 'controls has been told the answer. Unreached because the review queue it '
-      + 'orders does not exist yet. WIRE with the cut-by-cut review queue — and '
-      + 'it must be wired in the same PR as the queue, or the first session is '
-      + 'run unblinded and its labels are worthless.',
-  },
-  'pilot/fieldMeaningUpgrades.ts': {
-    symbols: ['upgradeFor'],
-    why: '#483 put the field question under each claim for the REVIEWER; '
-      + 'FIELD_QUESTIONS in worker/src/visualPrompt.ts still asks the model the '
-      + 'loose original. This is the upgrade for the model side and nothing '
-      + 'applies it, so reviewer and model are answering different questions. '
-      + 'A real gap with a known fix, blocked only on a visual-prompt version bump.',
   },
   'pilot/knownLimitations.ts': {
     symbols: ['openLimitations', 'limitationById'],

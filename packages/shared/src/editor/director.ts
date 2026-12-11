@@ -863,6 +863,27 @@ export function directorResponseSchema(): Record<string, unknown> {
   }
 }
 
+// ⚠️ OPTIONAL CREATIVE LISTS NEVER SINK THE EDIT (11 Dec 2026, "Cut").
+// Staging saw a Director answer repeat emphasis/zoom items past their caps, and
+// the whole edit failed with director_decision_too_large — the CUTS were fine,
+// the decoration overflowed. These lists only ADD polish, so an exact repeat is
+// dropped (keeping the first) and anything past the cap is cut off, in the
+// model's own order. Nothing is invented: every kept item is still checked
+// below (real index, selectable, catalog value), and `selections` — the cuts —
+// stay fully strict.
+export function dedupeCapped(arr: unknown[], cap: number, key: (v: unknown) => unknown = (v) => v): unknown[] {
+  const out: unknown[] = []
+  const seen = new Set<unknown>()
+  for (const v of arr) {
+    if (out.length >= cap) break
+    const k = key(v)
+    if (typeof k === 'number' && seen.has(k)) continue
+    if (typeof k === 'number') seen.add(k)
+    out.push(v)
+  }
+  return out
+}
+
 export function validateDirectorDecision(raw: unknown, envelope: DirectorEnvelope): DirectorDecision {
   if (!isPlainObject(raw)) failDecision('decision: not a plain object', 'director_decision_not_object')
   if (!('selections' in raw) || !Array.isArray(raw.selections)) {
@@ -899,11 +920,8 @@ export function validateDirectorDecision(raw: unknown, envelope: DirectorEnvelop
     if (!Array.isArray(raw.keptBoundaries)) failDecision('keptBoundaries: not an array', 'director_decision_bad_boundary')
     // Advisory emphasis list, BOUNDED (output-budget proof): absent = no constraint, so
     // listing every boundary is never needed and an unbounded list breaks the worst-case
-    // output fit. Recorded encoding choice: cap at MAX_DECISION_KEPT_BOUNDARIES.
-    if ((raw.keptBoundaries as unknown[]).length > MAX_DECISION_KEPT_BOUNDARIES) {
-      failDecision('keptBoundaries: too many', 'director_decision_too_large')
-    }
-    keptBoundaries = (raw.keptBoundaries as unknown[]).map((b) => {
+    // output fit. Recorded encoding choice: cap at MAX_DECISION_KEPT_BOUNDARIES (trimmed, not failed).
+    keptBoundaries = dedupeCapped(raw.keptBoundaries as unknown[], MAX_DECISION_KEPT_BOUNDARIES).map((b) => {
       if (typeof b !== 'number' || !Number.isInteger(b) || b < 0 || b >= envelope.boundaries.length) {
         failDecision(`keptBoundaries: index ${String(b)} out of range`, 'director_decision_bad_boundary')
       }
@@ -935,8 +953,7 @@ export function validateDirectorDecision(raw: unknown, envelope: DirectorEnvelop
   let emphasisWordIndices: number[] = []
   if ('emphasisWordIndices' in raw && raw.emphasisWordIndices !== undefined) {
     if (!Array.isArray(raw.emphasisWordIndices)) failDecision('emphasisWordIndices: not an array', 'director_decision_bad_emphasis')
-    const arr = raw.emphasisWordIndices as unknown[]
-    if (arr.length > MAX_EMPHASIS_WORDS) failDecision('emphasisWordIndices: too many', 'director_decision_too_large')
+    const arr = dedupeCapped(raw.emphasisWordIndices as unknown[], MAX_EMPHASIS_WORDS)
     const seenW = new Set<number>()
     emphasisWordIndices = arr.map((w) => {
       if (typeof w !== 'number' || !Number.isInteger(w) || w < 0 || w >= envelope.words.length) failDecision(`emphasisWordIndices: index ${String(w)} out of range`, 'director_decision_bad_emphasis')
@@ -966,8 +983,7 @@ export function validateDirectorDecision(raw: unknown, envelope: DirectorEnvelop
   let visualWasteSelections: DirectorVisualWasteSelection[] = []
   if ('visualWasteSelections' in raw && raw.visualWasteSelections !== undefined) {
     if (!Array.isArray(raw.visualWasteSelections)) failDecision('visualWasteSelections: not an array', 'director_decision_bad_visual_waste')
-    const arr = raw.visualWasteSelections as unknown[]
-    if (arr.length > MAX_VISUAL_WASTE) failDecision('visualWasteSelections: too many', 'director_decision_too_large')
+    const arr = dedupeCapped(raw.visualWasteSelections as unknown[], MAX_VISUAL_WASTE)
     const seenV = new Set<number>()
     visualWasteSelections = arr.map((w) => {
       if (typeof w !== 'number' || !Number.isInteger(w) || w < 0 || w >= envelope.visualWaste.length) failDecision(`visualWasteSelections: index ${String(w)} out of range`, 'director_decision_bad_visual_waste')
@@ -998,8 +1014,7 @@ export function validateDirectorDecision(raw: unknown, envelope: DirectorEnvelop
   let zoomRequests: DirectorZoomRequest[] = []
   if ('zoomRequests' in raw && raw.zoomRequests !== undefined) {
     if (!Array.isArray(raw.zoomRequests)) failDecision('zoomRequests: not an array', 'director_decision_bad_zoom')
-    const arr = raw.zoomRequests as unknown[]
-    if (arr.length > MAX_ZOOM_REQUESTS) failDecision('zoomRequests: too many', 'director_decision_too_large')
+    const arr = dedupeCapped(raw.zoomRequests as unknown[], MAX_ZOOM_REQUESTS, (z) => (isPlainObject(z) ? z.anchorWordIndex : z))
     const seenA = new Set<number>()
     zoomRequests = arr.map((z) => {
       if (!isPlainObject(z)) failDecision('zoomRequests: not an object', 'director_decision_bad_zoom')

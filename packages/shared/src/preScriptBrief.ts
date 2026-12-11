@@ -343,6 +343,35 @@ export interface BriefAnswers {
   contentPillars?: readonly string[] | null
   /** Plan v3.10: her background in one or two sentences, in her words. */
   background?: string | null
+  /** Owner, 11 Dec (Persona §4): who her videos are mostly for. Picks the persona face (learners or buyers). */
+  audienceFace?: AudienceFace | null
+  /** Owner, 11 Dec (Persona §4): what stops her audience from buying or starting, in her words (asked only if she sells). */
+  audienceBlocker?: string | null
+  /** Owner, 11 Dec (Idol): up to 2 creators she wants to be like: @handle or profile link. Style only, never their words. */
+  roleModels?: readonly string[] | null
+}
+
+/** Who her videos are mostly for (Persona §4, Q1). */
+export const AUDIENCE_FACES = ['learners', 'buyers', 'both'] as const
+export type AudienceFace = (typeof AUDIENCE_FACES)[number]
+export const AUDIENCE_FACE_LABEL: Record<AudienceFace, string> = {
+  learners: 'People learning to do it', buyers: 'People who buy from me', both: 'Both',
+}
+
+/** Role models as stored: trimmed, non-empty, deduped (case-insensitive), at most 2, each at most 80 characters. */
+export function cleanRoleModels(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const x of raw) {
+    if (typeof x !== 'string') continue
+    const v = x.trim().slice(0, 80)
+    if (!v || seen.has(v.toLowerCase())) continue
+    seen.add(v.toLowerCase())
+    out.push(v)
+    if (out.length >= 2) break
+  }
+  return out
 }
 
 export interface BriefQuestion {
@@ -531,12 +560,14 @@ export const BRIEF_STORED_KEYS = [
   // Plan v3.10 (Part 16, Need Check pillar layer): her pillars and background,
   // asked once in onboarding. Read by generate-blueprint's Need Check.
   'contentPillars', 'background',
+  // Owner, 11 Dec: the audience questions (Persona §4) and the role models (Idol), asked at onboarding. 0323 widens the CHECK.
+  'audienceFace', 'audienceBlocker', 'roleModels',
 ] as const
 
 /** ⚠️ THE MULTI-SELECTS, NAMED ONCE. The CHECK admits arrays for exactly these
  *  keys and non-empty strings everywhere else; a list that disagrees with the
  *  constraint would fail at write time, in production, on somebody's onboarding. */
-export const BRIEF_ARRAY_KEYS = ['contentGoals', 'desiredFormats', 'commercialTies', 'contentPillars'] as const
+export const BRIEF_ARRAY_KEYS = ['contentGoals', 'desiredFormats', 'commercialTies', 'contentPillars', 'roleModels'] as const
 
 /**
  * What is safe to WRITE — and the whole of the three-state discipline at the
@@ -576,8 +607,11 @@ export function sanitizeBriefForWrite(answers: BriefAnswers): Record<string, unk
     if (!Array.isArray(v)) continue
     const clean = v.filter((x): x is string => typeof x === 'string' && x.trim() !== '')
       .map((x) => x.trim())
+    if (k === 'roleModels') { const rm = cleanRoleModels(clean); if (rm.length) out.roleModels = rm; continue }
     if (clean.length > 0) out[k] = k === 'contentPillars' ? clean.slice(0, 3).map((x) => x.slice(0, 80)) : clean
   }
+  if (answers.audienceFace && (AUDIENCE_FACES as readonly string[]).includes(answers.audienceFace)) out.audienceFace = answers.audienceFace
+  if (typeof answers.audienceBlocker === 'string' && answers.audienceBlocker.trim()) out.audienceBlocker = answers.audienceBlocker.trim().slice(0, 300)
   // ⚠️ `onCamera` IS IN THIS LIST BECAUSE A KEY IN BRIEF_STORED_KEYS THAT THE
   // WRITE PATH DOES NOT NAME IS STORED IN NAME ONLY. The first version of this
   // change added the question, the stored key, the migration and the reader, and
@@ -629,6 +663,7 @@ export function readStoredBrief(raw: unknown): BriefAnswers {
       // not a BRIEF_GOAL would otherwise flow into a prompt as if the creator
       // had chosen it.
       if (k === 'goal') { if ((BRIEF_GOALS as readonly string[]).includes(v)) out.goal = v as BriefGoal }
+      else if (k === 'audienceFace') { if ((AUDIENCE_FACES as readonly string[]).includes(v)) out.audienceFace = v as AudienceFace }
       else if (k === 'workKind') {
         if ((BRIEF_WORK_KINDS as readonly string[]).includes(v)) out.workKind = v as BriefWorkKind
       } else if (k === 'promotes') {

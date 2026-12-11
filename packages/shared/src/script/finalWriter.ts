@@ -3598,6 +3598,8 @@ export function flowStepOf(body: { flow_step?: unknown; angle?: unknown }): Flow
 }
 export type DirectionKind = 'feeling_story' | 'contrarian_claim' | 'result_first' | 'problem_question'
 export interface DirectionCard { kind: DirectionKind; label: string; gist: string; /** The line the script would open on: her own words. */ opening: string | null; /** Her items this direction would use. */ uses: Array<{ id: string; text: string }>; /** What is still missing for it, in plain words (empty: ready). */ needs: string[] }
+// B3 (clash map): ANGLE_KINDS becomes the single source once Sweep deletes the old angle path; editing
+// ideaQuestions now needs a staging run (its worker copy is outside the gate's mirror list).
 const DIRECTION_LABEL: Record<DirectionKind, string> = { feeling_story: 'Tell the moment', contrarian_claim: 'Bust a myth', result_first: 'Show it working', problem_question: 'Answer the question' }
 const firstSentenceOf = (t: string) => (String(t ?? '').replace(/\s+/g, ' ').trim().split(SENT)[0] ?? '').trim()
 const OPINION_LINE = /\b(?:i think|i believe|i don'?t think|most (?:people|beginners|shops|small)|nobody|everyone|the (?:only|real|best|worst)|is not|isn'?t|not a|never|always|wants?|matters? more)\b/i

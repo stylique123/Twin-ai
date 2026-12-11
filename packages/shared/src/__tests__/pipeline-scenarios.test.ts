@@ -802,7 +802,7 @@ describe('Scenario 11 — the override reaches this video and stops there', () =
     // it. A plan certified against the stored goal while the writer follows the
     // typed one is two systems disagreeing about what the video is.
     expect(BLUEPRINT).toMatch(/body\.goal = String\(answers\.goal\)/)
-    expect(BLUEPRINT).toMatch(/cdpObjective = String\(body\.goal/)
+    expect(BLUEPRINT).toMatch(/sellWithoutCommercialTarget\(\{ goal: String\(body\.goal/)
   })
 
   it('SCRIPT — and a CTA typed at the remix card carries the creator\'s authority', () => {

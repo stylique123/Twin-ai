@@ -106,31 +106,45 @@ const ALWAYS = 70
  * ⚖️ EMITS NOTHING when the sample is too small to mean anything. Twelve titles
  * cannot establish that someone "never" does a thing, and a fabricated habit is
  * the same class of error as a fabricated opinion.
+ *
+ * ONE COPY (clean-up 10 Dec): generate-blueprint imports this through the
+ * generated _shared copy. It reads the STORED `profile.packaging` JSON, so every
+ * field is optional and a missing or non-numeric one adds no rule.
  */
-export function voiceMetricsPromptLine(m: VoiceMetrics, minSample = 20): string {
-  if (m.sampled < minSample) return ''
+export function voiceMetricsPromptLine(m: Partial<VoiceMetrics> | null | undefined, minSample = 20): string {
+  const p = m ?? {}
+  const n = Number(p.sampled ?? 0)
+  if (!Number.isFinite(n) || n < minSample) return ''
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
   const rules: string[] = []
   const say = (cond: boolean, text: string) => { if (cond) rules.push(`  * ${text}`) }
 
-  say(m.questionOpenRate <= NEVER,
-    `They almost NEVER package a video as a question (${m.questionOpenRate}% of ${m.sampled}). Do not write a question hook.`)
-  say(m.questionOpenRate >= ALWAYS,
-    `They usually package as a question (${m.questionOpenRate}% of ${m.sampled}). A question hook fits them.`)
-  say(m.imperativeOpenRate >= 25,
-    `They frequently open with a command — "Stop…", "Meet…" (${m.imperativeOpenRate}%).`)
-  say(m.numberRate >= 40, `They lean on numbers (${m.numberRate}% carry one).`)
-  say(m.numberRate <= NEVER, `They rarely use numbers in packaging (${m.numberRate}%). Do not force a count.`)
-  say(m.firstPersonRate >= 40, `They front themselves — "I bought", "my" (${m.firstPersonRate}%).`)
-  say(m.firstPersonRate <= NEVER, `They keep themselves OUT of the packaging (${m.firstPersonRate}%). Lead with the subject, not with "I".`)
-  say(m.secondPersonRate >= 40, `They speak straight to the viewer — "you", "your" (${m.secondPersonRate}%).`)
-  say(m.shoutRate >= 30, `They SHOUT a word for emphasis (${m.shoutRate}%).`)
-  say(m.emojiRate >= 30, `They use an emoji (${m.emojiRate}%).`)
-  if (m.topOpener) rules.push(`  * Their most common opening word is "${m.topOpener}".`)
-  rules.push(`  * Their median packaging length is ${m.medianWords} words — match that, not a paragraph.`)
+  const q = num(p.questionOpenRate)
+  say(q !== null && q <= NEVER, `They almost NEVER package a video as a question (${q}% of ${n}). Do not write a question hook.`)
+  say(q !== null && q >= ALWAYS, `They usually package as a question (${q}% of ${n}). A question hook fits them.`)
+  const imp = num(p.imperativeOpenRate)
+  say(imp !== null && imp >= 25, `They frequently open with a command — "Stop…", "Meet…" (${imp}%).`)
+  const nu = num(p.numberRate)
+  say(nu !== null && nu >= 40, `They lean on numbers (${nu}% carry one).`)
+  say(nu !== null && nu <= NEVER, `They rarely use numbers in packaging (${nu}%). Do not force a count.`)
+  const fp = num(p.firstPersonRate)
+  say(fp !== null && fp >= 40, `They front themselves — "I bought", "my" (${fp}%).`)
+  say(fp !== null && fp <= NEVER, `They keep themselves OUT of the packaging (${fp}%). Lead with the subject, not with "I".`)
+  const sp = num(p.secondPersonRate)
+  say(sp !== null && sp >= 40, `They speak straight to the viewer — "you", "your" (${sp}%).`)
+  const sh = num(p.shoutRate)
+  say(sh !== null && sh >= 30, `They SHOUT a word for emphasis (${sh}%).`)
+  const em = num(p.emojiRate)
+  say(em !== null && em >= 30, `They use an emoji (${em}%).`)
+  if (typeof p.topOpener === 'string' && p.topOpener) rules.push(`  * Their most common opening word is "${p.topOpener}".`)
+  const mw = num(p.medianWords)
+  if (mw) rules.push(`  * Their median packaging length is ${mw} words — match that, not a paragraph.`)
+  if (!rules.length) return ''
 
   return '\nHOW THIS CREATOR PACKAGES A VIDEO — measured from their own titles, not adjectives.'
     + ' These describe the HOOK and the title, which do the same job.'
-    // ⚖️ One line, so the parity test can see it — see the note in the edge copy.
+    // ⚖️ KEPT ON ONE LINE ON PURPOSE, so it stays greppable: this caveat stops a
+    // hook rule quietly becoming a rule about body prose.
     + ' They are NOT rules about body prose. Break one only if the reference mechanism requires it.\n'
     + rules.join('\n')
 }

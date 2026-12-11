@@ -106,11 +106,24 @@ describe('Gate 7: worker director contract == shared authority', () => {
       [{ selections: [], pacing: 'chaotic' }, 'director_decision_bad_pacing'],
       [{ selections: [], music: 'lofi' }, 'director_decision_bad_music'],
       [{ selections: [], emphasisWordIndices: [2] }, 'director_decision_bad_emphasis'],
-      [{ selections: [], emphasisWordIndices: [0, 0] }, 'director_decision_duplicate'],
     ] as const) {
       expect(code(() => W.validateDirectorDecision(bad, small as unknown as W.DirectorEnvelope))).toBe(expected)
       expect(code(() => sharedValidateDecision(bad, small))).toBe(expected)
     }
+    // 11 Dec 2026: an over-long or repeating OPTIONAL list is trimmed, never fatal —
+    // identically in both copies. Cuts (selections) stay strict.
+    for (const over of [
+      { selections: [0], emphasisWordIndices: [0, 0, 1, 1, 0] },
+      { selections: [0], emphasisWordIndices: Array.from({ length: 300 }, (_, i) => i % 2) },
+      { selections: [0], zoomRequests: Array.from({ length: 50 }, () => ({ anchorWordIndex: 1 })) },
+      { selections: [0], keptBoundaries: Array.from({ length: 900 }, () => 0) },
+    ]) {
+      const ws = W.validateDirectorDecision(over, small as unknown as W.DirectorEnvelope)
+      expect(JSON.stringify(ws)).toBe(JSON.stringify(sharedValidateDecision(over, small)))
+      expect(ws.selections.length).toBe(1)
+    }
+    expect(W.validateDirectorDecision({ selections: [], emphasisWordIndices: [1, 0, 1, 0] }, small as unknown as W.DirectorEnvelope).emphasisWordIndices).toEqual([1, 0])
+    expect(code(() => W.validateDirectorDecision({ selections: [0, 0] }, small as unknown as W.DirectorEnvelope))).toBe('director_decision_duplicate')
     // hook: keep by default; open_at_word must name a real word past the first; fabricated rejected
     expect(def.hookTreatment).toBe('keep'); expect(def.hookStartWordIndex).toBe(null)
     const openHook = { selections: [], hookTreatment: 'open_at_word', hookStartWordIndex: 1 }

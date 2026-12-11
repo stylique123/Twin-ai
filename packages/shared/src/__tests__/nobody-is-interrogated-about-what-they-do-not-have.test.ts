@@ -50,8 +50,8 @@ const ECOMMERCE: CreatorProfileAnswers = {
 }
 
 describe('the SaaS founder is asked about a screen, not about holding it up', () => {
-  it('asks the screen question', () => {
-    expect(asksScreenCapability(SAAS_FOUNDER)).toBe(true)
+  it('is never asked to record a screen (owner rule 10 Dec: talking-head only, no screen recording)', () => {
+    expect(asksScreenCapability(SAAS_FOUNDER)).toBe(false)
   })
   it('does NOT ask them to hold software up to the camera', () => {
     // ⚠️ Software is shown on a screen. Asking someone to point a phone at their
@@ -102,10 +102,8 @@ describe('the reviewer owns nothing and still needs both', () => {
   it('is asked to show products, because affiliate and review both put objects in hands', () => {
     expect(asksProductCapability(AFFILIATE_CREATOR)).toBe(true)
   })
-  it('is asked about a screen, because reviewing is demonstrating', () => {
-    // ⚖️ THE ROUTE THAT AN OWNERSHIP-ONLY RULE WOULD MISS. A reviewer of apps
-    // owns no software and records more screens than most founders.
-    expect(asksScreenCapability(AFFILIATE_CREATOR)).toBe(true)
+  it('is never asked to record a screen (talking-head only)', () => {
+    expect(asksScreenCapability(AFFILIATE_CREATOR)).toBe(false)
   })
 })
 
@@ -124,8 +122,8 @@ describe('the ecommerce founder has an object', () => {
   it('is asked to show it', () => {
     expect(asksProductCapability(ECOMMERCE)).toBe(true)
   })
-  it('is asked about a screen too, because they want product and review videos', () => {
-    expect(asksScreenCapability(ECOMMERCE)).toBe(true)
+  it('is never asked to record a screen (talking-head only)', () => {
+    expect(asksScreenCapability(ECOMMERCE)).toBe(false)
   })
 })
 

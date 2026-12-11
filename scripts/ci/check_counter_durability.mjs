@@ -330,6 +330,17 @@ const EVENTS = {
     kind: 'counter_ephemeral',
     why: 'Learning loops L1: how many corpus_reads rows corpus_score_views() re-scored. The score is durable on corpus_reads (views, account_median_views, account_videos, views_vs_normal), so every count is a query.',
   },
+  remine_sweep: {
+    kind: 'counter_ephemeral',
+    why: 'Thin data (11 Dec): re-mines queued this cycle by enqueue_stale_knowledge_remine. Durable as the remine_knowledge jobs rows (payload.below_version, result.voice_mined), so every count is a query.',
+  },
+  voice_mined_failed: { kind: 'incident', why: 'Her voice record (profile.voice_mined) could not be built in a re-mine. Per occurrence; the re-mine itself still stores its knowledge, and the job result carries voice_mined.error.' },
+  knowledge_extract_failed: { kind: 'incident', why: 'A knowledge extraction pass (audio / captions / targeted) threw and returned nothing, usually a Gemini 429. Per occurrence: since Oct these failures were swallowed and a scan with 0 knowledge looked like success.' },
+  quota_requeued: { kind: 'incident', why: 'A creator scan step (build_voice) died on the DAILY Gemini quota and was put back in the queue for after the reset. Per occurrence: before 11 Dec these jobs failed for good and the creator kept caption items only.' },
+  post_views: {
+    kind: 'counter_ephemeral',
+    why: 'Home views (owner 10 Dec): posts due a 1/3/7-day check, voices read, posts with views, failed reads this cycle. Durable per post in post_view_checks (views, failure, checked_at) and post_stat_snapshots, so every count is a query.',
+  },
   account_rescan: {
     kind: 'counter_ephemeral',
     why: 'Learning loops L3: re-scans queued this cycle (monthly / quota_retry counts only). Durable as the scrape_dna jobs rows themselves (payload.reason, keep_profile), so every count is a query.',
@@ -943,6 +954,8 @@ const EVENTS = {
   final_writer_plan: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): whether a lead and a supporting story were chosen, how many other stories were shown as context, and where the request is in the flow. Counts only; the blueprint carries the per-line record.' },
   final_writer_check: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): the single check on the edge and in the worker; counts of lines cut, replaced by her own words, restored and added to length. The per-line table is on the blueprint.' },
   final_answer_not_saved: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): a non-answer to a question (the skip text, "just write it") was not saved as hers. Reason only, no text. Read from the edge logs during a proof run.' },
+  questions_sharpened: { kind: 'counter_ephemeral', why: 'Ask thread (owner, 10 Dec): per questions step, how many picked questions were re-worded from her material vs kept, refusal reasons, ms and whether a playbook/pains were present. No text. The durable record of what was asked is question_asks.wording (the sharpened sentence is what is recorded there). Read from the edge logs for the prod check.' },
+  scan_questions: { kind: 'counter_ephemeral', why: 'Ask thread (owner, 10 Dec): onboarding post-scan questions built from her posts: rows read, anchors, rewritten, shown, ms. No text. What she answers is durable in creator_knowledge (source asked, source_ref asked:scan_*) and creator_questions_put.' },
   final_flow_step: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (owner, 9 Dec): the free questions or directions step of the questions → directions → write flow, with counts only (questions, cards, ready cards). Nothing is written or spent on these steps. Read from the edge logs during a proof run.' },
   final_stop: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): every stop without a script, with its reason, the planned words and the kinds of material to add. Counts and kinds only; the reply to the client carries the same reason. Read from the edge logs during a proof run.' },
   final_cleanup_last: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (owner, 10 Dec rule 4): the repeat and story clean-up that runs after the final check, with no refill after it; counts of sentences and retold events cut. The blueprint carries final_cleanup.' },

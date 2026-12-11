@@ -39,6 +39,7 @@ import {
 } from './directorContract.js'
 import { callDirectorOnce, DirectorProviderError, DIRECTOR_DETAIL_MAX, type DirectorProviderResult, type DirectorUsage } from './directorProvider.js'
 import { scriptStartSpokenIndex } from './scriptAlignment.js'
+import { countSpokenWords, MIN_SPOKEN_WORDS } from './spokenWords.js'
 
 export interface DirectorOutcome {
   reused: boolean            // a prior succeeded decision was reused (no call)
@@ -403,6 +404,16 @@ export async function runDirectingStage(
 
     const versions = (pinned.manifest.manifest as { componentVersions: Record<string, string> }).componentVersions
     const speech = await loadComponentStrict(asset.id, asset.content_sha256, 'speech', versions.speech)
+
+    // NOTHING TO EDIT WITHOUT SPEECH — say so before any paid call or ledger row.
+    // Prod's 30 Sep take was black and silent (one "[silence]" token); today's
+    // compiler would turn it into a ~1.6 s near-empty "finished" video. A
+    // talking-head edit with no talking is a re-film, and she should hear that.
+    const spoken = countSpokenWords(speech)
+    if (spoken < MIN_SPOKEN_WORDS) {
+      throw new PermanentJobError(
+        `director: only ${spoken} spoken word(s) heard (need ${MIN_SPOKEN_WORDS})`, 'edit_no_speech')
+    }
 
     // Load the digested evidence components the Director must SEE (§3.5). They are
     // identified by the digests PINNED in the boot manifest — the same immutable evidence

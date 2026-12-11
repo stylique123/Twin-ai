@@ -43,9 +43,10 @@ describe('my twin left the script', () => {
     expect(mounts).toHaveLength(1)
   })
 
-  it('the question is asked on Settings, not nowhere', () => {
-    expect(SETTINGS).toContain("from '../components/CreatorQuestionCard'")
-    expect(SETTINGS).toContain('<CreatorQuestionCard voiceId={defaultVoiceId} />')
+  it('the question is asked on Settings, not nowhere (10 Dec: from her own posts, not the old bank)', () => {
+    expect(SETTINGS).toContain("from '../components/MyTwinQuestions'")
+    expect(SETTINGS).toContain('<MyTwinQuestions voiceId={defaultVoiceId} />')
+    expect(SETTINGS).not.toContain('<CreatorQuestionCard')
   })
 
   it('the link names an anchor the page actually has, and lands on it', () => {
