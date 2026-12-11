@@ -16,7 +16,7 @@
  * lower, so neither ships. What ships: when the word match finds no lead story, the topic after the format words picks
  * one (#51 "process reveal… mugs" and #52 "hot take… AI summaries" went from no script to 9 and 9).
  */
-import type { StorySelection } from './finalWriter.ts'
+import type { StorySelection } from './finalWriter.js'
 
 /** Words that name a reference's FORMAT, not her topic. */
 const FORMAT_WORDS = /\b(?:remix|copy|use|follow|do|stay close to|the|this|that|these|shape|structure|format|pacing|style|template|video|clip|reel|myth-?busting|myth|bust(?:ing)?|hot take|take|process|reveal|before and after|rewrite|escalating|complaint|sketch|kids react|react|compilation|debate|one question|question|quiet|slow|rapid|confession|almost-quit|almost quit|student taught the teacher|things i wish i knew|mistakes? list|mistake then fix|list|do this not that|care routine|routine|of|a|an)\b/gi

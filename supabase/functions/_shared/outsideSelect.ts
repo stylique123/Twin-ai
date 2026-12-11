@@ -64,6 +64,8 @@ export const OUTSIDE_MIN_REQUEST_OVERLAP = 2
 export const OUTSIDE_MIN_KEEP = 4
 /** At most this many audience/niche items are added by the floor. */
 export const OUTSIDE_AUDIENCE_FLOOR = 3
+/** Kinds that carry her audience's words and niche shapes, not outside facts. */
+const AUDIENCE_KINDS = new Set(['reddit', 'note'])
 
 const STOP = new Set(('a an and are as at be but by can do does for from has have her his how i if in into is it its just me my no not of on or our she so than that the their them then there these they this to too up us was we what when where which who why will with you your about after all also any been being more most much only other over some such very want get got make made like one two new'
   ).split(' '))
@@ -115,19 +117,21 @@ export function selectOutside(items: readonly OutsideItem[], topicTexts: readonl
     // never reached the writer. The writer's check now keeps outside items to
     // fact-free craft and hook lines (craftLineOk), so the floor is tiered:
     //   1. items sharing `need` request words (the old floor), best first;
-    //   2. then items sharing ONE request word;
+    //   2. then AUDIENCE items (Reddit, niche notes) sharing ONE request word.
+    //      Research, trends and moments still need the full floor: they carry
+    //      outside facts (an event, a product), the advisor's invented-line cases;
     //   3. then, only while fewer than OUTSIDE_MIN_KEEP are kept, up to
     //      OUTSIDE_AUDIENCE_FLOOR audience/niche items (Reddit, niche notes) that
     //      share a word with her niche or sub-niche: her audience's words, never facts.
     const strong = need === 0 ? [] : scored.filter((s) => s.overlap >= need).sort(byScore)
-    const weak = need <= 1 ? [] : scored.filter((s) => s.overlap === 1).sort(byScore)
+    const weak = need <= 1 ? [] : scored.filter((s) => s.overlap === 1 && AUDIENCE_KINDS.has(s.kind)).sort(byScore)
     let kept = [...strong, ...weak].slice(0, cap)
     let lane = 0
     if (kept.length < OUTSIDE_MIN_KEEP) {
       const niche = new Set<string>()
       for (const t of opts.laneTexts ?? topicTexts) for (const w of contentWords(t)) niche.add(w)
       const laneItems = items
-        .filter((i) => (i.kind === 'reddit' || i.kind === 'note') && !kept.some((k) => k.id === i.id))
+        .filter((i) => AUDIENCE_KINDS.has(i.kind) && !kept.some((k) => k.id === i.id))
         .map((i) => ({ ...scoreOutside(i, niche, now), overlap: 0 }))
         .filter((s) => s.score > 0)
         .sort(byScore)

@@ -510,6 +510,8 @@ function coveredBy(q: FoQuestion, rel: readonly WriterItem[], opinions: readonly
 export interface GapRow { id?: unknown; kind?: unknown; text?: unknown; basis?: unknown; product_entity_id?: unknown; sensitive?: unknown; creator_excluded_at?: unknown }
 export interface GapStepInput {
   req: FoRequest
+  /** Reference topic fallback (referenceShape.ts: referenceTopicNote / referenceLead), passed in by the edge so this file needs no new import. */
+  referenceFallback?: { topicOf: (note: string) => string; lead: (sel: StorySelection, rows: ReadonlyArray<{ id: string; text: string }>, topic: string) => StorySelection }
   /** CREATE v1 Questions step (owner, 10 Dec: "every [script] should ask 1 to 3 questions"): at least one question is asked. */
   questionsStep?: boolean
   /** C14: the requested format (`requestFormat`), handed to the plan. */
@@ -558,6 +560,8 @@ export interface GapStepInput {
 }
 export interface GapStepResult {
   sel: StorySelection; plan: FinalPlan; flow: FlowState
+  /** The reference topic the plan was built on, when the topic fallback picked the lead (else absent). */
+  planNote?: string
   /** Saved answer or story-like fact → the story it belongs to. */
   storyOf: Map<string, string>
   /** Words of the plan, counted ONCE, after every cutting rule (product tag, topic fit, repeats). */
@@ -644,7 +648,19 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // (12b, requests 30 and 63: the scarf story told for one request opened the next one too.) Any saved answer that stands as a story counts.
   const savedIds = new Set(i.savedRows.filter((r) => String(r.source_ref ?? '').startsWith('asked:')).map((r) => String(r.id ?? '')).filter(Boolean))
   for (const r of rows) if ((toldStoryIds.has(String(r.id)) || savedIds.has(String(r.id))) && !recentLeads.has(String(r.id)) && saidLately(String(r.text ?? '').split(SENT)[0] ?? '')) recentLeads.set(String(r.id), Math.max(1, ...recentLeads.values()))
-  const sel = selectStories(rows, note, { recent: i.recent, recentLeads, product: i.req.product, products: i.products, restAfter: i.restAfter, tagOf: productTagger(i.items, i.products ?? []) })
+  const selOpts = { recent: i.recent, recentLeads, product: i.req.product, products: i.products, restAfter: i.restAfter, tagOf: productTagger(i.items, i.products ?? []) }
+  let sel = selectStories(rows, note, selOpts)
+  // REFERENCE TOPIC FALLBACK (Mirror, PR 1519): a reference request whose note is mostly format words ("this format for
+  // my skincare routine") finds no lead by the word match. Then the topic alone picks her story that touches it most;
+  // still none → she is asked as before. Only in that case does the plan read the topic instead of the whole note.
+  let planNote = note
+  if (i.reference && i.referenceFallback && !sel.lead) {
+    const topic = i.referenceFallback ? i.referenceFallback.topicOf(note) : ''
+    if (topic && topic !== note) {
+      const s2 = i.referenceFallback!.lead(selectStories(rows, topic, selOpts), rows, topic)
+      if (s2.lead) { sel = s2; planNote = topic }
+    }
+  }
   const storyOf = new Map<string, string>()
   const savedByStory = new Map<string, string[]>()
   const thisRequest = foSlug(note)
@@ -678,7 +694,7 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   const gap = need && !answered ? need : null
   // ── THE PLAN, ONCE: the same plan the writing call is given.
   const budget = i.budget ?? { words: 140, min: 119, max: 154 }
-  const build = (allowRepeats: boolean, anyTopic = false) => buildBeatPlan(i.items, { format: i.format ?? i.reference?.format ?? null, reference: i.reference ?? null, sel, storyOf, note, product: i.req.product ?? (anyTopic && (i.products ?? []).length === 1 ? i.products![0]! : null), products: i.products, goal: i.req.goal ?? null, recentLines: i.recentLines, answerIds: i.answerIds, budget, noOffer: i.noOffer, allowRepeats, anyTopic })
+  const build = (allowRepeats: boolean, anyTopic = false) => buildBeatPlan(i.items, { format: i.format ?? i.reference?.format ?? null, reference: i.reference ?? null, sel, storyOf, note: planNote, product: i.req.product ?? (anyTopic && (i.products ?? []).length === 1 ? i.products![0]! : null), products: i.products, goal: i.req.goal ?? null, recentLines: i.recentLines, answerIds: i.answerIds, budget, noOffer: i.noOffer, allowRepeats, anyTopic })
   // THE ONE COUNT: the plan as it will be said (after the finish step names the product once), so no later step can make it shorter.
   const countOf = (p: BeatPlan) => finalScriptThin(finishScript(scriptFromPlan(p), p, { productName: (i.products ?? []).find((x) => x.id === (p.product ?? i.req.product?.id))?.name ?? null, note, productNames: names }).beats)
   // FILL BEFORE ASKING (owner, 8 Dec): under the floor, more of her own lines that fit the request go in first.
@@ -759,7 +775,7 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // on the first round only, never under the nag guard. Neither when the objective card was on screen.
   const qeTier = i.qe ? questionTier({ lead: !!lead, planWords: count.words }) : null
   const picture = i.qe ? requestPicture({ ...i.qe.request, lead, herTexts: [...i.items.filter((it) => !it.profile && it.id !== 'note' && it.origin !== 'product_fact' && it.origin !== 'offer').map((it) => it.text), ...savedAnswers] }) : undefined
-  const base = { sel, flow, storyOf, lead, gap, ...(picture ? { picture } : {}), ...(fill ? { fill } : {}) }
+  const base = { sel, flow, storyOf, lead, gap, ...(planNote !== note ? { planNote } : {}), ...(picture ? { picture } : {}), ...(fill ? { fill } : {}) }
   if (i.qe && picture && left > 0) {
     const p = picture
     const seen = [...(i.qe.seen ?? []), ...qs.map((q) => q.question)]

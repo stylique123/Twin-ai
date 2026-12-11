@@ -109,6 +109,7 @@ import { setUrlSafeSplitting, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyKeepsRow, closedKeysFrom, chooseStory, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planAskFirst, finalCheck, fittingStoryIds, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, restingStoryIds, thinStopBody, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
 import { attachSceneSetups, type NicheSet } from '../_shared/sceneSetup.ts'
+import { referenceTopicNote, referenceLead } from '../_shared/referenceShape.ts'
 import { sharpenQuestions, playbookMoves, buyerLines as qBuyerLines } from '../_shared/questionSharpen.ts'
 import { nicheKeyOf as qNicheKeyOf } from '../_shared/nicheLabels.ts'
 import { playbookKeys as qPlaybookKeys, pickPlaybook as qPickPlaybook, type PlaybookRow as QPlaybookRow } from '../_shared/createFlowV1.ts'
@@ -6835,6 +6836,7 @@ async function handle(req: Request): Promise<Response> {
   let fwLead: { id: string; text: string } | null = null
   // Final writer: the stories of this script, where the request is in the flow, and what it is written from.
   let fwSel: StorySelection = { lead: null, support: null, link: null, others: [] }
+  let fwPlanNote: string | null = null
   let fwFlow: FlowState = 'first_build'
   let fwRegenerate = false
   let fwFrom: 'material' | 'product_facts' = 'material'
@@ -9255,9 +9257,10 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         qeIn = { request: { note: String(foReq.note ?? ''), product: foReq.product ?? null, referenceUrl: reference_url || null, angle: angleRaw && typeof angleRaw === 'object' ? { kind: String((angleRaw as { kind?: unknown }).kind ?? ''), gist: angleGist } : angleGist }, objectiveAskedHere, nag, seen }
         fwQStep.nag_guard = nag; fwQStep.objective_asked_here = objectiveAskedHere
       }
-      const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate, recentLines: fwRecentLines, answerIds: foAnswerIdsOf(body.readiness_answers), askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3, questionsStep: flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions' })
+      const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, referenceFallback: { topicOf: referenceTopicNote, lead: referenceLead }, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate, recentLines: fwRecentLines, answerIds: foAnswerIdsOf(body.readiness_answers), askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3, questionsStep: flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions' })
       fwAskedKeys = [...closedKeys, ...(histRows as Array<{ slot_id?: unknown }>).map((r) => String(r.slot_id ?? '')).filter(Boolean)]
       fwSel = gs.sel
+      fwPlanNote = gs.planNote ?? null
       fwPicture = gs.picture ?? null
       console.log(JSON.stringify({ event: 'final_plan_step', fill_before: gs.fill?.before ?? null, fill_after: gs.fill?.after ?? null, filled: gs.fill?.added ?? 0, floor: fwFloorG, plan_check: gs.check ?? null, reference_shape: fwReference?.shape ?? null, plan_shape: gs.beatPlan.shape ?? null, action: gs.plan.action }))
       if (fwPicture) console.log(JSON.stringify({ event: 'qe_question_step', mode: fwPicture.mode, action: gs.plan.action, tier: gs.plan.action === 'ask' ? (gs.plan.qe_tier ?? null) : null, questions: gs.plan.action === 'ask' ? gs.plan.questions.length : 0, missing: fwPicture.missing.length, nag: fwQStep.nag_guard, objective_asked_here: fwQStep.objective_asked_here }))
@@ -12892,7 +12895,7 @@ This is the video's position. Every field below must serve it. If the reference'
               console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: !!pb, key_kind: pb ? (pb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (pb.key.includes('#') ? '+goal' : '') : null, videos: pb?.videos ?? 0, lines: fwPlaybook.length }))
             }
           } catch (e) { console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: false, read_error: String((e as Error)?.message ?? e).slice(0, 160) })) }
-          fwPlan = widenPlan({ ...fwPlan, goal: fwGoalNow }, foItems, { note: String(reference_note ?? ''), products: fwProductsP, recentLines: fwRecentLines, audience: audienceWordsFrom([...foItems, ...foBackground], fwPlan, String(reference_note ?? '')), playbook: fwPlaybook })
+          fwPlan = widenPlan({ ...fwPlan, goal: fwGoalNow }, foItems, { note: fwPlanNote ?? String(reference_note ?? ''), products: fwProductsP, recentLines: fwRecentLines, audience: audienceWordsFrom([...foItems, ...foBackground], fwPlan, String(reference_note ?? '')), playbook: fwPlaybook })
           console.log(JSON.stringify({ event: 'feature_fired', feature: 'audience_words', count: fwPlan.audience?.length ?? 0, outside: foItems.filter((it) => it.layer === 'background' && !it.opinion && !it.profile).length, background: foBackground.length }))
           try {
             const { data: lastGen } = await admin.from('generations').select('script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
