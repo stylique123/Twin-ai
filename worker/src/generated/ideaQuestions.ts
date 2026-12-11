@@ -113,13 +113,12 @@ export function cleanIdeaRead(raw: unknown, paragraph: string): IdeaRead {
 // is the most common angle but under-indexes everywhere; problem-question
 // under-indexes almost everywhere. So the order is per niche, not one list.
 
-/** label = old angle path (deleted after #1488); short = the v1 direction card label (single source). */
 export const ANGLE_KINDS = {
   teach_list: { label: 'Teach it in steps', how: 'a counted list or steps of what she knows; every item delivered' },
-  result_first: { label: 'Show the result first', short: 'Show it working', how: 'open on the finished result or the moment it works, then how she got there' },
-  contrarian_claim: { label: 'Say what most people get wrong', short: 'Bust a myth', how: 'name a common belief in her world and say why she does it differently' },
-  feeling_story: { label: 'Tell the moment it happened', short: 'Tell the moment', how: 'one real moment from her own life, told as it happened' },
-  problem_question: { label: 'Answer the question people ask', short: 'Answer the question', how: 'the exact question her viewer has, answered straight away' },
+  result_first: { label: 'Show the result first', how: 'open on the finished result or the moment it works, then how she got there' },
+  contrarian_claim: { label: 'Say what most people get wrong', how: 'name a common belief in her world and say why she does it differently' },
+  feeling_story: { label: 'Tell the moment it happened', how: 'one real moment from her own life, told as it happened' },
+  problem_question: { label: 'Answer the question people ask', how: 'the exact question her viewer has, answered straight away' },
   curiosity: { label: 'Hold back the answer', how: 'raise one specific question and pay it off at the end' },
 } as const
 export type AngleKind = keyof typeof ANGLE_KINDS
