@@ -25,7 +25,7 @@ import { sampleFrames } from '../frameSample.js'
 import { readEarlyAnswer, EARLY_LOOK_FRAMES, EARLY_PROMPT, SYSTEM as LOOK_SYSTEM, type EarlyLookResult } from '../earlyLookRules.js'
 import { canSpend, recordSpend } from './spend.js'
 import {
-  DEEP_READ_SCHEMA, DEEP_READ_SYSTEM, DEEP_READ_VERSION, deepReadPrompt, measuredWpm, normalizeDeepRead,
+  DEEP_READ_SCHEMA, DEEP_READ_SYSTEM, DEEP_READ_VERSION, deepReadPrompt, measuredWpm, normalizeDeepRead, spokenEnglish,
 } from './deepReadParse.js'
 
 type Log = (level: string, msg: string, extra?: Record<string, unknown>) => void
@@ -129,7 +129,7 @@ export async function readOneDeep(c: Candidate, model: string, priorFailed: bool
     await save(c, { ...base, status: 'failed', look: seen.look, failure: 'unreadable model answer', cost_usd: usd, model }, priorFailed)
     return 'failed'
   }
-  const status = r.format === 'talking_head' ? 'done' : 'not_talking_head'
+  const status = r.format !== 'talking_head' ? 'not_talking_head' : !spokenEnglish(raw) ? 'not_english' : 'done'
   await save(c, { ...base, ...r, status, look: seen.look, cost_usd: usd, model, failure: null }, priorFailed)
   return status
 }
