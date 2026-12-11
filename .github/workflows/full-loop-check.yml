@@ -10,7 +10,7 @@ name: full-loop-check
 on:
   workflow_dispatch:
   push:
-    branches: ['claude/full-loop-*']
+    branches: ['claude/full-loop-*', 'claude/project-thread-uxv12t']
 
 concurrency:
   group: full-loop-check-${{ github.ref }}
@@ -83,3 +83,251 @@ jobs:
       - name: Edge function log (on failure)
         if: failure()
         run: tail -200 /tmp/functions.log || true
+
+  # Editor phases 1-8: the same matrices staging-integration.yml runs against
+  # the shared hosted staging DB, run here against a throwaway stack built from
+  # ALL migrations. One runner per group, so wall time = the slowest group.
+  editor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [p12, p3, p4, p5, p6, p7, p8]
+    env:
+      EDITOR_SPEECH_MODEL_PATH: ${{ github.workspace }}/.pinned-model
+      WORKER_GIT_SHA: ${{ github.sha }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.109.1
+      - name: Start a throwaway backend from ALL migrations
+        run: scripts/full-loop/up.sh
+      - name: Caption font pin (the cache key IS the digest)
+        id: fontpin
+        run: |
+          set -eu
+          k=$(python3 -c "import json;c=json.load(open('worker/render_catalog_v1.json'))['fonts'];print('-'.join(c[f]['sha256'][:16] for f in sorted(c)))")
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+      - name: Restore the pinned caption fonts
+        uses: actions/cache@v4
+        with:
+          path: ~/dejavu-cache
+          key: dejavu-${{ steps.fontpin.outputs.key }}
+      # ⚠️ SEPARATE CACHES ON PURPOSE. ffmpeg and espeak-ng are independent, so a
+      # change to one must not invalidate the other, and a miss on one must not
+      # re-download both. They are two keys because they are two problems.
+      #
+      # ⚖️ THE MIRROR LEAVES THE HOT PATH. On a hit the .deb bytes are already on
+      # disk and dpkg installs them offline — no `apt-get update`, no download.
+      # apt failed six times on 2026-08-19 and each failure blocked a merge for
+      # twenty minutes; this is what stops somebody else's uptime gating ours.
+      # ⚠️ THE KEY VERSION IS `v2` BECAUSE `v1` WAS POISONED, AND `actions/cache`
+      # CANNOT HEAL A POISONED KEY. On an exact key hit the action restores the
+      # entry and SKIPS its post-job save — so the empty payload written under
+      # `v1` back when `apt_artifacts_fetch` could never populate anything was
+      # restored forever. Three consecutive runs logged
+      # `apt_cache_warmed set=ffmpeg artifacts=87`: the warm worked every time
+      # and the saved bytes were discarded every time, because the key had
+      # already hit. Bumping the version is the ONLY way to write a fresh entry.
+      # A future change to what these caches hold needs the same bump.
+      - name: Restore the ffmpeg .deb artifacts
+        uses: actions/cache@v4
+        with:
+          path: ~/.apt-artifacts/ffmpeg
+          key: aptdebs-ffmpeg-${{ runner.os }}-${{ runner.arch }}-v2
+      - name: Restore the espeak-ng .deb artifacts
+        uses: actions/cache@v4
+        with:
+          path: ~/.apt-artifacts/espeak-ng
+          key: aptdebs-espeak-ng-${{ runner.os }}-${{ runner.arch }}-v2
+      - name: Install ffmpeg + espeak-ng (fixtures & audio extraction) + caption fonts
+        # fonts-dejavu-core is REQUIRED by Phase 8: the worker refuses a caption
+        # font that is absent or does not match its pinned digest, so a runner
+        # without it fails every render carrying cues.
+        #
+        # NOT installed via apt on this (Ubuntu) runner: Ubuntu's own package
+        # ships different bytes than Debian bookworm (worker/Dockerfile's base)
+        # for the nominally same font — proven directly, since render_catalog_v1.json
+        # is pinned from a real bookworm build and the VPS deploy failed the first
+        # time this was measured on Ubuntu instead. `apt-get install` here would
+        # reproduce that exact bug in the other direction. This runs the SAME base
+        # image and SAME install command the Dockerfile uses and copies the result
+        # onto the runner, rather than hardcoding a Debian package URL/version that
+        # could silently drift out of sync with the Dockerfile.
+        #
+        # ⚠️ AND IT IS CACHED BY DIGEST, because on 2026-08-19 this exact step hung
+        # past 30 minutes here and in `unit-tests` simultaneously, on two runners,
+        # while every registry-free job finished inside two minutes. The key is
+        # built from the catalog's own sha256s, so re-pinning the fonts changes
+        # the key and forces a refetch — a stale cache cannot outlive its pin. The
+        # digest assert immediately below is what makes restoring from a mutable
+        # store as trustworthy as fetching from the image.
+        timeout-minutes: 25
+        run: |
+          set -eu
+          # ⚠️ APT WAS THE CULPRIT, NOT THE REGISTRY — SETTLED BY EVIDENCE, NOT GUESSED.
+          # The font cache HIT on the failing run ("Cache restored from key:
+          # dejavu-...") so the docker pull never ran, and the step still timed
+          # out at ten minutes. The hang is here, in apt, and it is intermittent:
+          # the same command took 28 seconds on the previous head.
+          #
+          # ⚠️ AND THE MIRROR ITSELF GOES AWAY, WHICH IS A THIRD FAILURE MODE.
+          # The previous version assumed `apt-get update` was the only thing that
+          # hangs and that `install` would then be served from the runner's
+          # existing lists. On 2026-08-19 15:36 the install-only attempt burned
+          # its full 120s too — because `install` still has to DOWNLOAD the .deb,
+          # and it was the archive that was unreachable, not just the index.
+          # Skipping `update` is still right (it is redundant work on the happy
+          # path, and 27s vs 9m24s proved that), but it cannot rescue an
+          # unreachable mirror.
+          #
+          # ⚖️ SO THE ANSWER TO A FLAPPING MIRROR IS PATIENCE, NOT CLEVERNESS.
+          # This flapped three times today: 51s at 11:44, 27s at 14:19, dead at
+          # 15:36. A budget that gives up after 7.5 minutes turns a transient
+          # outage into a blocked merge, and merges are the thing being
+          # protected. Three refreshes with widening backoff spans ~20 minutes,
+          # which covers the outages seen so far.
+          apt_get_retry() {
+            if timeout 120 sudo apt-get install -y -qq --no-install-recommends "$@"; then
+              echo "installed from the runner's existing package lists (no apt-get update needed)"
+              return 0
+            fi
+            echo "install from cached lists failed; refreshing the index"
+            backoff=15
+            for attempt in 1 2 3; do
+              if timeout 180 sudo apt-get update -qq \
+                 && timeout 180 sudo apt-get install -y -qq --no-install-recommends "$@"; then
+                echo "installed after $attempt refresh(es)"
+                return 0
+              fi
+              echo "apt attempt $attempt failed or timed out; retrying in ${backoff}s"
+              sleep "$backoff"
+              backoff=$((backoff * 2))
+            done
+            echo "::error::apt could not install: $* (cached lists + 3 bounded refreshes over ~20min)"
+            return 1
+          }
+          # ⚠️ CACHE FIRST, MIRROR ONLY ON A MISS — and the retry above is still
+          # the miss path, because a miss is exactly when the mirror might be
+          # down. Each set is tried independently: ffmpeg hitting while espeak-ng
+          # misses is a normal, useful outcome, and pooling them would throw away
+          # the half that worked.
+          . scripts/ci/apt_artifact_cache.sh
+          for set_name in ffmpeg espeak-ng; do
+            apt_ensure "$set_name" "$set_name"
+          done
+          # ⚖️ ASSERTED, NOT ASSUMED, AND FUNCTIONALLY. `command -v` proves a path
+          # exists, not that the install is healthy: a half-configured dpkg run
+          # can leave the binary on PATH and unable to start. Running each tool
+          # is the assertion that survives either route.
+          command -v ffmpeg >/dev/null || { echo "::error::ffmpeg is not on PATH after install"; exit 1; }
+          command -v espeak-ng >/dev/null || { echo "::error::espeak-ng is not on PATH after install"; exit 1; }
+          ffmpeg -version >/dev/null || { echo "::error::ffmpeg is on PATH but will not run"; exit 1; }
+          espeak-ng --version >/dev/null || { echo "::error::espeak-ng is on PATH but will not run"; exit 1; }
+          echo "ffmpeg: $(ffmpeg -version | head -1)"
+          D=/usr/share/fonts/truetype/dejavu
+          sudo mkdir -p "$D"
+          if ls "$HOME/dejavu-cache"/*.ttf >/dev/null 2>&1; then
+            echo "fonts restored from cache (key ${{ steps.fontpin.outputs.key }})"
+            sudo cp "$HOME/dejavu-cache"/*.ttf "$D/"
+          else
+            docker run --rm -v "$D:/out" node:22-bookworm-slim bash -c \
+              "apt-get update -qq && apt-get install -y -qq --no-install-recommends fonts-dejavu-core && cp /usr/share/fonts/truetype/dejavu/*.ttf /out/"
+            mkdir -p "$HOME/dejavu-cache"
+            sudo cp "$D"/*.ttf "$HOME/dejavu-cache/"
+            sudo chown "$(id -u):$(id -g)" "$HOME/dejavu-cache"/*.ttf
+          fi
+
+      - name: Assert the CI caption fonts match the pinned catalog digests
+        # If the runner's fonts differ from the catalog, Phase 8 would fail deep
+        # inside a render with render_font_integrity_failed. Checking here says
+        # so in one line, at the top of the run, instead.
+        run: |
+          set -eu
+          d=/usr/share/fonts/truetype/dejavu
+          for f in DejaVuSans.ttf DejaVuSans-Bold.ttf; do
+            want=$(python3 -c "import json,sys;print(json.load(open('worker/render_catalog_v1.json'))['fonts'][sys.argv[1]]['sha256'])" "$f")
+            got=$(sha256sum "$d/$f" | cut -d' ' -f1)
+            if [ "$want" != "$got" ]; then
+              echo "::error::CI caption font $f does not match the pinned catalog digest (catalog $want, runner $got). Phase 8 renders would fail on this."
+              exit 1
+            fi
+            echo "font pinned: $f $got"
+          done
+
+      # The worker's Phase-5 speech stage shells out to python3 + faster-whisper
+      # (phases 3-5 all drive it now that `transcribing` is real). Pinned — a
+      # mutable ASR dependency would silently move the component contract.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install the worker's pinned Python deps + fetch the PINNED ASR model
+        # SAME locked source the Docker image installs from (worker/
+        # requirements.txt) — the speech component's ASR/VAD stack is identical
+        # in CI and on the VPS.
+        run: |
+          pip install --quiet -r worker/requirements.txt
+          # OpenCV runtime with ENFORCED wheel SHA-256 (same as the Docker build):
+          # --require-hashes fails the install if the wheel bytes don't match.
+          pip install --quiet --require-hashes -r worker/requirements-opencv.txt
+          # Offline verifier guard (mirror of the build): a digest mismatch must fail.
+          python worker/scripts/test_fetch_model.py
+          python worker/scripts/test_editor_speech_pin.py
+          python worker/scripts/test_editor_speech_offline.py
+          # tiny = the fast model Phase-3/4 pin (alias is fine — not immutable).
+          python -c "from faster_whisper import WhisperModel; WhisperModel('tiny', device='cpu', compute_type='int8')"
+          # small = the SHIPPED Phase-5 model — fetch the EXACT pinned revision and
+          # digest-verify it (speech-6). Same fetch_model.py the Docker build runs.
+          python worker/scripts/fetch_model.py \
+            --manifest worker/models/faster-whisper-small.manifest.json \
+            --dest "$GITHUB_WORKSPACE/.pinned-model"
+
+      - name: Editor fixtures + schema checks the staging run also makes
+        run: |
+          DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          psql "$DB" -v ON_ERROR_STOP=1 -q -f scripts/ci/check_client_write_grants.sql
+          psql "$DB" -v ON_ERROR_STOP=1 -q -f scripts/ci/check_analysis_component_bounded.sql
+          psql "$DB" -v ON_ERROR_STOP=1 -q -f scripts/staging-integration/staging-storage-fixture.sql
+          psql "$DB" -At -c "select string_agg(id, ',') from storage.buckets"
+      - name: Build worker + harness dependency
+        run: |
+          (cd worker && npm ci && npm run build)
+          npm i --no-save --no-audit --no-fund @supabase/supabase-js@2
+      - name: Point the matrices at the throwaway stack
+        run: |
+          set -a; . /tmp/local.env; set +a
+          {
+            echo "STAGING_URL=$API_URL"
+            echo "STAGING_ANON_KEY=$ANON_KEY"
+            echo "STAGING_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+          } >> "$GITHUB_ENV"
+
+      - name: Start gate - unset fails closed, '1' stays disabled
+        if: matrix.group == 'p12'
+        run: |
+          scripts/full-loop/serve.sh
+          node scripts/staging-integration/phase2-disabled.mjs
+          scripts/full-loop/serve.sh EDITOR_V2_START_ENABLED=1
+          node scripts/staging-integration/phase2-disabled.mjs
+      - name: Serve functions with the start gate on
+        run: scripts/full-loop/serve.sh EDITOR_V2_START_ENABLED=true
+      - name: Phases 1-2 (source-asset chain, start-editor-v2)
+        if: matrix.group == 'p12'
+        run: |
+          node scripts/staging-integration/run.mjs
+          node scripts/staging-integration/phase2.mjs
+      - name: Phase ${{ matrix.group }}
+        if: matrix.group != 'p12'
+        run: node scripts/staging-integration/phase${MATRIX_GROUP#p}.mjs
+        env:
+          MATRIX_GROUP: ${{ matrix.group }}
+      - name: Edge function log (on failure)
+        if: failure()
+        run: tail -150 /tmp/functions.log || true
