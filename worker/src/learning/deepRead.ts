@@ -84,9 +84,19 @@ async function look(url: string, model: string, ref: string): Promise<{ look: Ea
 }
 
 async function save(c: Candidate, row: Record<string, unknown>, priorFailed: boolean): Promise<void> {
-  await db.from('corpus_deep_reads').upsert({
+  const base = {
     gallery_item_id: c.gallery_item_id, version: DEEP_READ_VERSION, niche_key: c.niche_key,
-    read_at: new Date().toISOString(), attempts: priorFailed ? 2 : 1, ...row,
+    read_at: new Date().toISOString(), attempts: priorFailed ? 2 : 1,
+  }
+  const { error } = await db.from('corpus_deep_reads').upsert({ ...base, ...row }, { onConflict: 'gallery_item_id' })
+  if (!error) return
+  // ⚠️ AN UNSAVED READ IS PICKED AGAIN NEXT TICK, AND PAID FOR AGAIN. If the row
+  // is refused (e.g. a status the live database does not know yet, such as
+  // not_english before 0320 is applied), park the video as failed twice so the
+  // ranking skips it, rather than re-reading it every two minutes.
+  await db.from('corpus_deep_reads').upsert({
+    ...base, status: 'failed', attempts: 2, cost_usd: row.cost_usd ?? 0,
+    failure: `save refused: ${error.message}`.slice(0, 200),
   }, { onConflict: 'gallery_item_id' })
 }
 
