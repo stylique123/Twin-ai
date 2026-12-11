@@ -9,7 +9,15 @@ import { Link2 } from 'lucide-react'
 import { markPosted } from '../lib/api'
 import { readPostedLink } from '../lib/postedLink'
 
-export default function IPostedIt({ generationId, onPosted }: { generationId: string; onPosted: () => void }) {
+const LINK_TRIGGER = 'min-h-12 self-start border-0 bg-transparent p-0 font-[inherit] text-[14.5px] font-semibold text-cream underline underline-offset-4 touch-manipulation'
+
+export default function IPostedIt({ generationId, onPosted, triggerClassName = LINK_TRIGGER, trigger = 'Post as it is' }: {
+  generationId: string
+  onPosted: () => void
+  /** The opener's look: a quiet link by default; a button where the frame puts one (laptop D5/D6). */
+  triggerClassName?: string
+  trigger?: React.ReactNode
+}) {
   const [open, setOpen] = useState(false)
   const [link, setLink] = useState('')
   const [saving, setSaving] = useState(false)
@@ -32,9 +40,8 @@ export default function IPostedIt({ generationId, onPosted }: { generationId: st
 
   return (
     <>
-      <button type="button" data-testid="i-posted-it" onClick={() => setOpen(true)}
-        className="min-h-12 self-start border-0 bg-transparent p-0 font-[inherit] text-[14.5px] font-semibold text-cream underline underline-offset-4 touch-manipulation">
-        Post as it is
+      <button type="button" data-testid="i-posted-it" onClick={() => setOpen(true)} className={triggerClassName}>
+        {trigger}
       </button>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 md:items-center" role="dialog" aria-modal="true" aria-labelledby="posted-title"
