@@ -985,7 +985,7 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
       <span className="flex flex-col gap-2 text-[13px] leading-[1.45]">
         {next?.setup && <SetupChanges key={next.scene_number} setup={next.setup} />}
         {/* The pre-roll reminder comes first: the last thing read before the countdown. */}
-        {!next?.setup && preRollChecklist(next?.movement ?? null) && (
+        {preRollChecklist(next?.movement ?? null) && (
           <span><b className="font-semibold text-amber-soft">Set up first · </b><span className="text-sand-soft">{preRollChecklist(next?.movement ?? null)}</span></span>
         )}
         {!next?.setup && !preRollChecklist(next?.movement ?? null) && next?.background && <span><b className="font-semibold text-amber-soft">Set up first · </b><span className="text-sand-soft">{next.background}</span></span>}
