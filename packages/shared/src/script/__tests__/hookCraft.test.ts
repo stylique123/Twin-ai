@@ -30,11 +30,18 @@ const script = [
 describe('hook moves from the niche playbook', () => {
   const pb = { videos: 86, playbook: { hook: { moves: [{ id: 'buyer_callout', share: 0.23 }, { id: 'reveal_verdict', share: 0.48 }, { id: 'other', share: 0.2 }, { id: 'cold_open', share: 0.05 }] } } }
   it('takes the playbook moves first, by share, then fills from the goal defaults', () => {
-    expect(hookMovesFor(pb, 'sell')).toEqual(['reveal_verdict', 'buyer_callout', 'confession', 'stakes_number'])
+    expect(hookMovesFor(pb, 'personal_brand')).toEqual(['reveal_verdict', 'buyer_callout', 'confession', 'cold_open'])
+  })
+  it('H1: to sell or get leads, the buyer\'s pain comes first and a verdict-first open goes last, whatever the playbook says', () => {
+    expect(hookMovesFor(pb, 'sell')).toEqual(['buyer_callout', 'confession', 'stakes_number', 'cold_open'])
+    expect(hookMovesFor(null, 'leads')[0]).toBe('buyer_callout')
+    expect(hookMovesFor(null, 'educate')[0]).toBe('buyer_callout')
+    expect(hookMovesFor(null, 'conversations')[0]).toBe('confession')
+    expect(hookMovesFor({ videos: 50, playbook: { hook: { moves: [{ id: 'reveal_verdict', share: 0.9 }] } } }, 'sell', 6)).toEqual(['buyer_callout', 'confession', 'stakes_number', 'cold_open', 'reveal_verdict'])
   })
   it('ignores a playbook under 10 videos and unknown or rare moves', () => {
-    expect(hookMovesFor({ ...pb, videos: 6 }, 'sell')).toEqual(['confession', 'reveal_verdict', 'buyer_callout', 'stakes_number'])
-    expect(hookMovesFor(pb, 'sell')).not.toContain('cold_open')
+    expect(hookMovesFor({ ...pb, videos: 6 }, 'sell')).toEqual(['buyer_callout', 'confession', 'stakes_number', 'cold_open'])
+    expect(hookMovesFor(pb, 'educate')).toEqual(['reveal_verdict', 'buyer_callout', 'contrarian_order', 'insider_credential'])
     expect(hookMovesFor(pb, 'sell')).not.toContain('other')
   })
   it('puts the moves of the direction she picked first', () => {
@@ -99,6 +106,11 @@ describe('the blind pick', () => {
     expect(w).toContain('2. So I made my own')
     const j = hookJudgePrompt({ note, goal: 'sell', candidates: ['x', 'y'], script })
     expect(j).toContain('0. x')
+    // H2/H3: the judge sees how it ends and scores relevance, the gap the ending closes, and line 2 adding.
+    expect(j).toContain('HOW IT ENDS (its last 2 lines): Calm Cream is $28 for a 50 ml glass jar. Calm Cream is at the link in my bio.')
+    expect(j).toMatch(/RELEVANCE:.*"you"/)
+    expect(j).toMatch(/GAP:.*ending actually answers/)
+    expect(j).toMatch(/LINE 2 ADDS:/)
     expect(j).not.toMatch(/writer|own line|material/i)
   })
 })
