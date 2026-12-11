@@ -343,6 +343,7 @@ const EVENTS = {
   },
   voice_mined_failed: { kind: 'incident', why: 'Her voice record (profile.voice_mined) could not be built in a re-mine. Per occurrence; the re-mine itself still stores its knowledge, and the job result carries voice_mined.error.' },
   knowledge_extract_failed: { kind: 'incident', why: 'A knowledge extraction pass (audio / captions / targeted) threw and returned nothing, usually a Gemini 429. Per occurrence: since Oct these failures were swallowed and a scan with 0 knowledge looked like success.' },
+  quota_requeued: { kind: 'incident', why: 'A creator scan step (build_voice) died on the DAILY Gemini quota and was put back in the queue for after the reset. Per occurrence: before 11 Dec these jobs failed for good and the creator kept caption items only.' },
   account_rescan: {
     kind: 'counter_ephemeral',
     why: 'Learning loops L3: re-scans queued this cycle (monthly / quota_retry counts only). Durable as the scrape_dna jobs rows themselves (payload.reason, keep_profile), so every count is a query.',
