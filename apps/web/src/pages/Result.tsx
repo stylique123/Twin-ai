@@ -4,7 +4,7 @@ import {
   ArrowLeft,
   Wand2, Loader2, Video,
   SlidersHorizontal, BadgeCheck,
-  User, Download,
+  User, Download, Mic,
 } from 'lucide-react'
 import { ScriptIntentAsk } from '../components/ScriptIntentAsk'
 import { FocusTeleprompter } from '../components/FocusTeleprompter'
@@ -1587,6 +1587,24 @@ export default function Result() {
                       )
                     ) : editFinishedWithoutVideo(editProject) ? (
                       <p className="px-5 text-center text-xs text-stone">This run finished without producing a video.</p>
+                    ) : editProject.status === 'failed' && editProject.failure_code === 'edit_no_speech' ? (
+                      // ROUND 3 FRAME P6 / D7. The take had almost no words, so
+                      // the edit never started and nothing was charged (#1509).
+                      // Retrying the same take cannot help; the only fix is a
+                      // new take, so that is the one action offered.
+                      <div className="px-5 text-center" role="status">
+                        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full border border-amber/40 bg-amber/10"><Mic className="h-6 w-6 text-amber" /></span>
+                        <p className="mt-3 text-[17px] font-extrabold tracking-[-0.02em] text-cream">We could not hear you.</p>
+                        <p className="mt-1 text-[12.5px] leading-relaxed text-sand">Twin found almost no words in this take, so it did not start the edit. Nothing was charged.</p>
+                        <ul className="mx-auto mt-3 max-w-[260px] list-none space-y-1 p-0 text-left text-[12.5px] text-sand">
+                          <li>· Check the mic is not covered</li>
+                          <li>· Turn off apps that block the mic</li>
+                          <li>· Speak towards the phone</li>
+                        </ul>
+                        <Link to={`/record/${gen.id}`} className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[14px] bg-cream text-[14px] font-bold text-ink no-underline">
+                          Record again
+                        </Link>
+                      </div>
                     ) : editProject.status === 'failed' ? (
                       // §9's "failure at 11pm": a batch films Sunday, two renders
                       // come back broken, the user churns silently without filing
