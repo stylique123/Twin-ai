@@ -40,17 +40,23 @@ export const HOOK_MOVE_HOW: Readonly<Record<string, string>> = {
 /** Writer goal → the corpus goal labels the playbook rows use. */
 export const CORPUS_GOAL: Readonly<Record<string, string>> = { sell: 'sales', leads: 'leads', educate: 'authority', authority: 'authority', conversations: 'community', personal_brand: 'views', followers: 'views', entertain: 'views' }
 
-/** With no playbook: moves that suit the goal, best first (owner's flow: hook = surprising moment or claim). */
+/**
+ * With no playbook: moves that suit the goal, best first. H1 (hook psychology, research/reel-psychology.md §5, 11 Dec): prod's
+ * corpus (views vs the account's normal) says call out the buyer's pain to sell or get leads (buyer_callout 1.03 / 1.04) and that
+ * a verdict-first open does badly there (reveal_verdict 0.49 / 0.61); confession leads for reach and conversation.
+ */
 const DEFAULT_MOVES: Readonly<Record<string, readonly string[]>> = {
-  sell: ['confession', 'reveal_verdict', 'buyer_callout', 'stakes_number'],
-  leads: ['buyer_callout', 'confession', 'reveal_verdict', 'question_answered'],
-  educate: ['contrarian_order', 'confession', 'question_answered', 'reveal_verdict'],
-  authority: ['insider_credential', 'contrarian_order', 'reveal_verdict', 'confession'],
-  conversations: ['question_answered', 'confession', 'contrarian_order', 'cold_open'],
-  personal_brand: ['cold_open', 'confession', 'stakes_number', 'reveal_verdict'],
-  followers: ['cold_open', 'confession', 'contrarian_order', 'reveal_verdict'],
+  sell: ['buyer_callout', 'confession', 'stakes_number', 'cold_open'],
+  leads: ['buyer_callout', 'question_answered', 'confession', 'stakes_number'],
+  educate: ['buyer_callout', 'contrarian_order', 'insider_credential', 'confession'],
+  authority: ['buyer_callout', 'contrarian_order', 'insider_credential', 'confession'],
+  conversations: ['confession', 'question_answered', 'contrarian_order', 'cold_open'],
+  personal_brand: ['confession', 'cold_open', 'stakes_number', 'reveal_verdict'],
+  followers: ['confession', 'cold_open', 'stakes_number', 'reveal_verdict'],
   entertain: ['cold_open', 'confession', 'stakes_number', 'reveal_verdict'],
 }
+/** H1: a verdict-first open is never a first choice when the goal is to sell or get leads, whatever the playbook's share. */
+const DEMOTED: Readonly<Record<string, readonly string[]>> = { sell: ['reveal_verdict'], leads: ['reveal_verdict'] }
 
 export interface HookPlaybook { key?: string; videos?: number; playbook?: { hook?: { moves?: Array<{ id: string; share: number }> } } | null }
 
@@ -68,9 +74,12 @@ export function hookMovesFor(p: HookPlaybook | null | undefined, goal: string | 
   const fromPb = Number(p?.videos) >= 10
     ? (p?.playbook?.hook?.moves ?? []).filter((m) => HOOK_MOVE_HOW[m.id] && Number(m.share) >= 0.08).sort((a, b) => b.share - a.share).map((m) => m.id)
     : []
+  const demoted = DEMOTED[g] ?? []
+  const dir = MOVES_OF_DIRECTION[String(direction ?? '')] ?? []
+  const all = [...dir, ...fromPb.filter((m) => !demoted.includes(m)), ...(DEFAULT_MOVES[g] ?? DEFAULT_MOVES.personal_brand!), ...fromPb.filter((m) => demoted.includes(m))]
   const out: string[] = []
-  for (const m of [...(MOVES_OF_DIRECTION[String(direction ?? '')] ?? []), ...fromPb, ...(DEFAULT_MOVES[g] ?? DEFAULT_MOVES.personal_brand!)]) if (!out.includes(m) && out.length < n) out.push(m === 'shared_list' ? 'counted_list' : m)
-  return [...new Set(out)]
+  for (const m0 of all) { const m = m0 === 'shared_list' ? 'counted_list' : m0; if (!out.includes(m) && out.length < n) out.push(m) }
+  return out
 }
 
 export interface HookCand { text: string; move: string; source: string[] }
@@ -95,7 +104,8 @@ export function hookWriterPrompt(i: { note: string; goal: string | null; plan: B
     '- One full spoken sentence of 6 to 14 words. Never a fragment, a title, a setup line, "In this video", "Did you know", "Let me tell you".',
     '- A hook that states anything about her, her customers, her product, a number, a time or an event is HER planned line cut to its sharpest words, same meaning, numbers exact: put its ref in source.',
     '- Otherwise it is a fact-free line to the viewer about their situation (no number, no name, no event, no result, no claim, no I/my/we/our, nothing about other people), using the request\'s words or ONE pain word from HER AUDIENCE: source [].',
-    '- It opens a loop the script then closes: a surprising moment, a stake, a flat admission or the viewer\'s exact question. It never gives away the ending and never repeats a later line.',
+    '- It opens a loop the script\'s ending closes (see the last lines): a surprising moment, a stake, a flat admission or the viewer\'s exact question about a named topic. It never gives away the ending and never repeats a later line.',
+    '- At least half of the hooks speak to the viewer: "you", or the viewer\'s own pain in their words (a fact-free line).',
     '- Every hook is different from the others and from line 2.',
   ].join('\n')
 }
@@ -104,14 +114,22 @@ export const HOOK_JUDGE_SYSTEM = 'You are a blind judge of the first line of sho
 
 /** The blind judge's brief. Candidates are shown in the order given (shuffle before calling). */
 export function hookJudgePrompt(i: { note: string; goal: string | null; candidates: readonly string[]; script: readonly string[] }): string {
+  const end = i.script.slice(-2)
   return [
     `GOAL: ${i.goal ?? 'story'}`,
     `REQUEST: ${i.note}`,
     'THE REST OF THE SCRIPT (lines 2 on; the chosen first line is said before line 2):',
     ...i.script.slice(1).map((l, k) => `${k + 2}. ${l}`),
+    `HOW IT ENDS (its last ${end.length} line${end.length === 1 ? '' : 's'}): ${end.join(' ')}`,
     'CANDIDATE FIRST LINES:',
     ...i.candidates.map((c, k) => `${k}. ${c}`),
-    'Score each 0-10: would it stop the scroll in 2 seconds (specific, concrete, tension, stakes or surprise) AND lead naturally into line 2, without saying what a later line says? 0 = generic, a setup line, vague, or repeats a later line; 10 = sharp, specific, and makes line 2 the obvious next sentence.',
+    // H2 and H3 (hook psychology, research/reel-psychology.md §5): relevance, a gap the ending closes, line 2 adds instead of repeating.
+    'Score each 0-10 on all of these together:',
+    '- STOP: would it stop the scroll in 2 seconds (specific, concrete, tension, stakes, surprise or a flat admission)?',
+    '- RELEVANCE: does the viewer feel "this is about me" (it says "you" or names the viewer\'s own pain or situation), in this line or in line 2?',
+    '- GAP: does it open a question about a named topic that the script\'s ending actually answers? A gap the ending never closes scores low.',
+    '- LINE 2 ADDS: does line 2 follow naturally and add stakes or the next step, instead of repeating what this line said?',
+    '0 = generic, a setup line, vague, clickbait the ending does not pay off, or repeats a later line; 10 = sharp, about the viewer, and paid off by the ending.',
   ].join('\n')
 }
 
