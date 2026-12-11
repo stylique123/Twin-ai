@@ -31,6 +31,7 @@ import '../../styles/onboarding.css'
 import '../../styles/app.css'
 import { cn } from '../../lib/cn'
 import { GOALS_NEEDING_PRODUCT, type FlowSetup, type FlowGoal } from '../../lib/createFlowV1'
+import { loadOpenIdeas, markIdeaUsed, dismissIdea, ideaText, goalForIdea, type CreatorIdea } from '../../lib/creatorIdeas'
 
 /** The four starts. Gallery is "a video I liked" with the link filled in. */
 export type CreateStart = 'idea' | 'video' | 'gallery' | 'product'
@@ -98,6 +99,8 @@ export default function V2Create() {
   const [addOpen, setAddOpen] = useState(false)
   const [checking, setChecking] = useState(false)
   const [dup, setDup] = useState<string | null>(null)
+  const [ideas, setIdeas] = useState<CreatorIdea[]>([])
+  const [ideaId, setIdeaId] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -107,6 +110,7 @@ export default function V2Create() {
     void loadBrands()
       .then((b) => { if (alive) setBrands(b.filter((x) => x.confirmed && (x.name ?? '').trim() !== '').map((x) => ({ id: x.id, name: x.name }))) })
       .catch(() => { /* brands are optional here */ })
+    void loadOpenIdeas().then((rows) => { if (alive) setIdeas(rows) })
     return () => { alive = false }
   }, [])
 
@@ -179,6 +183,8 @@ export default function V2Create() {
     const door = DOOR[start]
     const t = text.trim()
     void recordEntryDoor({ door, source: 'chosen', offered: ALL_DOORS, text: t || productName(productId) })
+    // She started from one of her ideas (edited or not): it is used, so it leaves the list.
+    if (start === 'idea' && ideaId) void markIdeaUsed(ideaId)
     const setup: FlowSetup = {
       start: FLOW_START[start],
       ...(start === 'idea' ? { reference_note: t } : {}),
@@ -189,6 +195,19 @@ export default function V2Create() {
       ...(o.regenerate ? { regenerate: true } : {}),
     }
     nav('/v2/building', { state: { setup } })
+  }
+
+  const pickIdea = (i: CreatorIdea) => {
+    setIdeaId(i.id)
+    setText(ideaText(i))
+    const g = goalForIdea(i)
+    if (g && !goalId) setGoalId(g)
+    if (i.product_id && !productId && pickable.some((p) => p.id === i.product_id)) setProductId(i.product_id)
+  }
+  const hideIdea = (id: string) => {
+    setIdeas((prev) => prev.filter((x) => x.id !== id))
+    if (ideaId === id) setIdeaId(null)
+    void dismissIdea(id)
   }
 
   const row = (on: boolean) => cn(tap, 'flex w-full items-center gap-3 rounded-[14px] border px-4 py-3 text-left font-[inherit] text-[15px] text-cream',
@@ -227,6 +246,22 @@ export default function V2Create() {
               placeholder="A line or two, however it comes out."
               className="w-full rounded-[14px] border border-white/10 bg-row p-4 font-[inherit] text-[16px] text-cream placeholder:text-label" />
           </label>
+        )}
+        {start === 'idea' && ideas.length > 0 && (
+          <section className="flex flex-col gap-2" aria-label="Ideas for you" data-testid="ideas">
+            <b className="text-[15px]">Or start from one of your ideas</b>
+            {ideas.map((i) => (
+              <div key={i.id} className={cn(row(ideaId === i.id), 'items-start p-0')}>
+                <button type="button" data-testid={`idea-${i.id}`} onClick={() => pickIdea(i)}
+                  className={cn(tap, 'flex min-w-0 flex-grow flex-col gap-[2px] border-0 bg-transparent px-4 py-3 text-left font-[inherit] text-cream')}>
+                  <span className="break-words text-[15px] font-semibold">{i.title}</span>
+                  <span className="break-words text-[13px] text-label">{i.why || i.premise}</span>
+                </button>
+                <button type="button" data-testid={`idea-hide-${i.id}`} aria-label={`Hide idea: ${i.title}`} onClick={() => hideIdea(i.id)}
+                  className={cn(tap, 'min-w-12 shrink-0 border-0 bg-transparent px-3 font-[inherit] text-[18px] text-label')}>×</button>
+              </div>
+            ))}
+          </section>
         )}
         {isVideo && (
           <label className="flex flex-col gap-2">
