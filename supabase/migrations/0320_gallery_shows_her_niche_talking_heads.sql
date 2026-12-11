@@ -198,3 +198,11 @@ language sql stable security definer set search_path = public, auth as $$
 $$;
 revoke all on function public.corpus_ranked(integer) from public, anon, authenticated;
 grant execute on function public.corpus_ranked(integer) to service_role;
+
+-- The first prod reads (10 Dec) marked YouTube videos no_free_transcript
+-- because YouTube blocked the caption API from the server's IP. The worker now
+-- falls back to the free download + local transcription, so let those videos
+-- be read once more (failed with one attempt is retried by corpus_ranked).
+update public.corpus_deep_reads
+   set status = 'failed', attempts = 1
+ where status = 'no_free_transcript' and failure like '%RequestBlocked%';
