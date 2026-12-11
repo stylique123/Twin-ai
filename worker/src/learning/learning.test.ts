@@ -27,6 +27,8 @@ describe('learning spend ledger', () => {
   })
   it('prices an unknown model high, never low', () => {
     expect(priceFor('some-new-model')).toEqual({ input: 2, output: 12 })
+    // ai_model_prices (0287) says the decide model (3.5 Flash) is $1.50 / $9.00: never count it cheaper.
+    expect(priceFor(modelForTask('decide'))).toEqual({ input: 1.5, output: 9 })
   })
   it('bills thinking tokens as output', () => {
     const usd = costOf(READ, { input: 1_000_000, output: 0, thoughts: 1_000_000 }, new Date('2026-12-10'))

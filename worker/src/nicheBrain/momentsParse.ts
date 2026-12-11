@@ -12,7 +12,7 @@ export const MOMENTS_SYSTEM = [
   'If you found nothing current and relevant, answer exactly: NONE',
 ].join('\n')
 
-const NICHE_WORDS: Record<string, string> = {
+export const NICHE_WORDS: Record<string, string> = {
   business: 'business, entrepreneurship, small business and side hustles',
   tech: 'technology, AI tools and gadgets',
   entertainment: 'entertainment, comedy, music and pop culture',
