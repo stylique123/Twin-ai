@@ -37,7 +37,7 @@ type NavItem = { to: string; label: string; d: string; agencyOnly?: boolean }
 const MAIN: NavItem[] = [
   { to: '/dashboard', label: 'Home', d: D.home },
   { to: '/app', label: 'Create', d: D.create },
-  { to: '/history', label: 'Scripts', d: D.scripts },
+  { to: '/history', label: 'Your videos', d: D.scripts },
   { to: '/gallery', label: 'Gallery', d: D.gallery },
   { to: '/calendar', label: 'Calendar', d: D.calendar },
 ]
@@ -53,7 +53,7 @@ const NAV = [...MAIN, ...BRAND, ...FOOT]
 // Phone tab bar (MHome board): Home, Scripts, raised Create, Gallery, My Twin.
 const TABS = [
   { to: '/dashboard', label: 'Home', d: D.home },
-  { to: '/history', label: 'Scripts', d: D.scripts },
+  { to: '/history', label: 'Videos', d: D.scripts },
   { to: '/app', label: 'Create', d: D.create, raised: true },
   { to: '/gallery', label: 'Gallery', d: D.gallery },
   { to: '/brain', label: 'My Twin', d: D.twin },
