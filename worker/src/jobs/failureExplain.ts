@@ -80,6 +80,9 @@ const CLASSES: Record<string, { c: FailureClass, m?: string }> = {
   probe_failed: { c: 'refilm', m: 'We could not read this video file. Please film or upload it again.' },
   output_decode_failed: { c: 'retry_wont_help' },
   missing_frame_rate: { c: 'refilm', m: 'This file does not say what frame rate it was shot at, so we cannot edit it safely. Please film it again.' },
+  // 11 Dec 2026: a take with (almost) no speech — mic covered, muted, or the
+  // wrong file. Caught before the paid Director call.
+  edit_no_speech: { c: 'refilm', m: 'We could not hear you in this recording. Check nothing is covering the mic, then film it again.' },
   speech_too_long: { c: 'refilm', m: 'This recording is longer than we can edit in one go. Please split it or film a shorter take.' },
 
   // ── the source is gone or moved ─────────────────────────────────────────
@@ -108,6 +111,10 @@ const CLASSES: Record<string, { c: FailureClass, m?: string }> = {
   // A deterministic failure that exhausted retries would fail the same way again.
   retries_exhausted: { c: 'retry_wont_help' },
   director_call_failed: { c: 'retry_helps' },
+  // The AI step was slow or the provider hiccupped (10 Dec staging: one call
+  // passed the time limit). Nothing about her recording; a fresh try usually works.
+  director_provider_timeout: { c: 'retry_helps' },
+  director_provider_http: { c: 'retry_helps' },
   asr_failed: { c: 'retry_helps' },
 
   // ── deterministic on this input ─────────────────────────────────────────
