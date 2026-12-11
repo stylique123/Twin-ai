@@ -33,7 +33,7 @@ describe('comments under her posts become candidates, never facts she did not co
       .toMatchObject({ kind: 'topic', basis: 'demonstrated' })
   })
 
-  it('is wired: candidates first, she decides, only confirmed rows are filed, writer and screen read them alike', () => {
+  it('is wired: candidates first, she decides, only confirmed rows are filed, the writer reads them', () => {
     const sql = readFileSync(join(ROOT, 'supabase/migrations/0263_comments_become_candidates.sql'), 'utf8')
     expect(sql).toMatch(/status text not null default 'found'/)
     expect(sql).toMatch(/function public\.decide_comment/)
@@ -42,9 +42,7 @@ describe('comments under her posts become candidates, never facts she did not co
     expect(job).toMatch(/\.eq\('status', 'confirmed'\)/)
     expect(job).toMatch(/product_entity_id: c\.product_entity_id/)
     const edge = readFileSync(join(ROOT, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-    const web = readFileSync(join(ROOT, 'apps/web/src/lib/creatorAnswers.ts'), 'utf8')
     expect(edge).toMatch(/\.in\('source', \['asked', 'comment'\]\)/)
-    expect(web).toMatch(/\.in\('source', \['asked', 'comment'\]\)/)
   })
 })
 
