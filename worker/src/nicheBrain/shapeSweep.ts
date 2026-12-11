@@ -2,7 +2,7 @@
 // ⚖️ ADDITIVE: it only ever APPENDS one `object_shape` fact; it never rewrites
 // what extraction found, and a product it cannot read is stamped and left alone.
 import { db } from '../db.js'
-import { readTextCapped } from '../safeFetch.js'
+import { readTextCapped, safeFetch } from '../safeFetch.js'
 import { geminiJson } from '../gemini.js'
 import { modelForTask } from '../modelRouting.js'
 import { shopifyJsUrl } from '../productAvailability.js'
@@ -14,27 +14,43 @@ const MAX_BYTES = 5 * 1024 * 1024
 type Log = (level: string, msg: string, extra?: Record<string, unknown>) => void
 let last = 0
 
-async function photoUrl(productUrl: string): Promise<string | null> {
+// ⚠️ SECURITY (follow-up to audit #8 / X1): every URL here is creator-typed or read
+// from a creator-chosen page, and this process holds the service-role key inside a
+// cloud network. Plain `fetch` followed redirects to any host, so a product link
+// could point the worker at 169.254.169.254 or a 10.x service. All three reads now
+// go through `safeFetch` (HTTPS only, every redirect hop checked for internal hosts).
+export async function photoUrl(productUrl: string): Promise<string | null> {
   const js = shopifyJsUrl(productUrl)
   if (js) {
     try {
-      const r = await fetch(js, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
+      const r = await safeFetch(js, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
       if (r.ok) { const u = shopifyImage(await r.json()); if (u) return u }
     } catch { /* fall through to the page */ }
   }
   try {
-    const r = await fetch(productUrl, { headers: { accept: 'text/html' }, signal: AbortSignal.timeout(15_000), redirect: 'follow' })
+    const r = await safeFetch(productUrl, { headers: { accept: 'text/html' }, signal: AbortSignal.timeout(15_000) })
     return r.ok ? ogImage(await readTextCapped(r, 400_000)) : null
   } catch { return null }
 }
 
-async function download(url: string): Promise<{ mimeType: string; data: string } | null> {
+export async function download(url: string): Promise<{ mimeType: string; data: string } | null> {
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(20_000) })
+    const r = await safeFetch(url, { signal: AbortSignal.timeout(20_000) })
     const type = (r.headers.get('content-type') ?? '').split(';')[0].trim()
-    if (!r.ok || !/^image\/(jpeg|png|webp)$/.test(type)) return null
-    const buf = Buffer.from(await r.arrayBuffer())
-    return buf.length > 0 && buf.length <= MAX_BYTES ? { mimeType: type, data: buf.toString('base64') } : null
+    if (!r.ok || !/^image\/(jpeg|png|webp)$/.test(type) || !r.body) return null
+    // Read at most MAX_BYTES, then stop: `arrayBuffer()` buffered the whole body first.
+    const reader = r.body.getReader()
+    const parts: Uint8Array[] = []
+    let seen = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      seen += value.byteLength
+      if (seen > MAX_BYTES) { await reader.cancel().catch(() => {}); return null }
+      parts.push(value)
+    }
+    const buf = Buffer.concat(parts)
+    return buf.length > 0 ? { mimeType: type, data: buf.toString('base64') } : null
   } catch { return null }
 }
 
