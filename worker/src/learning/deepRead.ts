@@ -23,7 +23,8 @@ import { transcribeFreeOnly, downloadReference, type Transcript } from '../media
 import { parseRoute } from '../downloadRoute.js'
 import { readCachedTranscript } from '../transcriptCache.js'
 import { sampleFrames } from '../frameSample.js'
-import { readEarlyAnswer, EARLY_LOOK_FRAMES, EARLY_PROMPT, SYSTEM as LOOK_SYSTEM, type EarlyLookResult } from '../earlyLookRules.js'
+import { readEarlyAnswer, EARLY_LOOK_FRAMES, type EarlyLookResult } from '../earlyLookRules.js'
+import { SET_PROMPT, SET_SYSTEM, readSet, type SetLook } from './setRead.js'
 import { canSpend, recordSpend } from './spend.js'
 import {
   DEEP_READ_SCHEMA, DEEP_READ_SYSTEM, DEEP_READ_VERSION, deepReadPrompt, measuredWpm, normalizeDeepRead, spokenEnglish,
@@ -62,7 +63,10 @@ async function creatorsBusy(): Promise<boolean> {
 
 interface Candidate { gallery_item_id: string; niche_key: string; niche: string; platform: string; url: string; title: string | null; rnk: number }
 
-async function look(url: string, model: string, ref: string): Promise<{ look: EarlyLookResult | null; usd: number }> {
+/** The early look plus how the set looks (setRead.ts), from the same call. */
+export type CorpusLook = EarlyLookResult & { set?: SetLook | null }
+
+async function look(url: string, model: string, ref: string): Promise<{ look: CorpusLook | null; usd: number }> {
   const dir = await mkdtemp(join(tmpdir(), 'twinai-deepread-'))
   try {
     const out = join(dir, 'triage.mp4')
@@ -75,10 +79,10 @@ async function look(url: string, model: string, ref: string): Promise<{ look: Ea
     let usage: GeminiUsage | null = null
     let raw: unknown
     try {
-      raw = await geminiJson(LOOK_SYSTEM, EARLY_PROMPT, undefined, 20_000, 0, model, [...sample.frames], 0.4, (u) => { usage = u })
+      raw = await geminiJson(SET_SYSTEM, SET_PROMPT, undefined, 20_000, 0, model, [...sample.frames], 0.4, (u) => { usage = u })
     } catch { return { look: null, usd: 0 } }
     const usd = usage ? await recordSpend('corpus_look', model, usage, ref).catch(() => 0) : 0
-    return { look: readEarlyAnswer(raw, sample.framesSampled), usd }
+    return { look: { ...readEarlyAnswer(raw, sample.framesSampled), set: readSet(raw) }, usd }
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
