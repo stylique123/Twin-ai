@@ -173,6 +173,7 @@ export * from './briefToProfileAnswers'
 // through their generated Deno copies and by their own tests, and are exported
 // here so a future reader does not write a third copy of a rule that exists.
 export * from './script/beatAsk'
+export * from './script/sceneSetup'
 export * from './script/craftBeats'
 export * from './script/beatBudgets'
 export * from './script/beatWriterMap'

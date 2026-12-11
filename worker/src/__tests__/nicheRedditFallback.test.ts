@@ -43,3 +43,20 @@ describe('niche Reddit widens when her communities find nothing', () => {
     expect(upserts.at(-1)?.failure).toBe('no items')
   })
 })
+
+describe('a failed Reddit run retries in 12 hours, a real empty answer waits a week', () => {
+  it('matches niche_reddit_due (0325)', async () => {
+    const { redditDue } = await import('../nicheBrain/nicheReddit.js')
+    const now = Date.parse('2026-12-11T14:00:00Z')
+    const h = (n: number) => now - n * 3_600_000
+    expect(redditDue(h(13), 'apify refused: daily_limit', now)).toBe(true)
+    expect(redditDue(h(13), 'This operation was aborted', now)).toBe(true)
+    expect(redditDue(h(13), 'apify trudax~reddit-scraper-lite returned 400', now)).toBe(true)
+    expect(redditDue(h(11), 'apify refused: daily_limit', now)).toBe(false)
+    expect(redditDue(h(13), null, now)).toBe(false)
+    expect(redditDue(h(13), 'no items', now)).toBe(false)
+    expect(redditDue(h(13), 'only 2 threads', now)).toBe(false)
+    expect(redditDue(h(24 * 7 + 1), 'no items', now)).toBe(true)
+    expect(redditDue(h(24 * 7 + 1), null, now)).toBe(true)
+  })
+})

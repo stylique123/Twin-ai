@@ -72,6 +72,8 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0325_reddit_failed_runs_retry':
+    'Learning loops L5 fix: niche_reddit_due() now makes a failed Reddit run (refused, aborted, HTTP error) due again after 12 hours; real empty answers keep 7 days. Function only; the editor matrix never runs the brain sweep; NOT yet applied (file only, owner applies by hand).',
   '0319_post_views_and_comments_due':
     'Home views and comments (owner 10 Dec): post_view_checks, post_views_due() and a new comments_due(). Read posts/brand_voices/scraped_posts/comment_reads and video_key from 0315, which staging does not have; the editor matrix never runs the brain sweep. NOT yet applied (file only, owner applies by hand after 0315).',
   '0320_gallery_shows_her_niche_talking_heads':

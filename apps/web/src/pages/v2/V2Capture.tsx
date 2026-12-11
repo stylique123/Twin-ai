@@ -8,6 +8,8 @@
 //
 // Only talking scenes (show_in_teleprompter) are recorded. Takes are preserved
 // in-memory across back/exit.
+import { FullSetup, SetupChanges } from '../../components/recorder/SceneSetupCard'
+import { loadTextSize, saveTextSize, TEXT_SIZES, SPEED_LABEL } from '../../lib/teleprompterPrefs'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   captureConstraints, fallbackConstraints, verifyCapture, DEFAULT_CAPTURE_INTENT,
@@ -323,7 +325,7 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
   // can advance word-by-word in step with the chosen WPM.
   // [desktop, phone] px per size, from the Record boards.
   const FONT_PX: [number, number][] = [[19, 22], [23, 26], [27, 31], [32, 36]]
-  const [fontIdx, setFontIdx] = useState(1)
+  const [fontIdx, setFontIdx] = useState(() => loadTextSize(1))
   const [sceneElapsed, setSceneElapsed] = useState(0)
   const [mirror, setMirror] = useState(false)   // flip horizontally for teleprompter glass
   const [countdown, setCountdown] = useState(0)  // 3-2-1 before a scene starts
@@ -925,13 +927,13 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
   const sceneNo = `Scene ${i + 1} of ${scenes.length}`
   const sceneName = sceneTypeLabel(scene?.scene_type)
   const stopLabel = last ? 'Stop & finish' : 'Stop & next'
-  const wpmSub = timeline.wpm === 'natural' ? 'natural' : timeline.wpm === 'slow' ? 'slower' : 'faster'
+  const wpmSub = SPEED_LABEL[timeline.wpm as keyof typeof SPEED_LABEL] ?? 'Natural'
   const cycleWpm = () => {
     if (locked) return
     const keys = Object.keys(WPM_PRESETS) as WpmPreset[]
     void pickSpeed(keys[(keys.indexOf(timeline.wpm) + 1) % keys.length])
   }
-  const cycleSize = () => { if (!locked) setFontIdx((v) => (v + 1) % FONT_PX.length) }
+  const cycleSize = () => { if (!locked) setFontIdx((v) => { const n = (v + 1) % FONT_PX.length; saveTextSize(n); return n }) }
   const toggleMirror = () => { if (!locked) setMirror((m) => !m) }
   const flipCamera = () => { if (!recording) setFacing((f) => (f === 'user' ? 'environment' : 'user')) }
   const canFlipNow = canFlipCamera || between
@@ -952,6 +954,13 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
 
   const setupCard = (
     <div className="rec-pop flex flex-col gap-2.5 rounded-[18px] border border-white/[0.08] bg-[rgba(14,14,18,0.94)] p-4 text-cream">
+      {scene?.setup ? (
+        <>
+          <span className="text-[15px] font-bold">Set up this scene</span>
+          <FullSetup setup={scene.setup} />
+          <span className="h-px bg-white/[0.08]" aria-hidden />
+        </>
+      ) : null}
       <span className="text-[15px] font-bold">Quick check before scene 1</span>
       <span className="flex items-center gap-2.5 text-[13.5px]">
         <span className="text-teal">✓</span>
@@ -974,11 +983,12 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
         <span className="text-[19px] font-bold">{sceneTypeLabel(next?.scene_type)}</span>
       </span>
       <span className="flex flex-col gap-2 text-[13px] leading-[1.45]">
+        {next?.setup && <SetupChanges key={next.scene_number} setup={next.setup} />}
         {/* The pre-roll reminder comes first: the last thing read before the countdown. */}
         {preRollChecklist(next?.movement ?? null) && (
           <span><b className="font-semibold text-amber-soft">Set up first · </b><span className="text-sand-soft">{preRollChecklist(next?.movement ?? null)}</span></span>
         )}
-        {!preRollChecklist(next?.movement ?? null) && next?.background && <span><b className="font-semibold text-amber-soft">Set up first · </b><span className="text-sand-soft">{next.background}</span></span>}
+        {!next?.setup && !preRollChecklist(next?.movement ?? null) && next?.background && <span><b className="font-semibold text-amber-soft">Set up first · </b><span className="text-sand-soft">{next.background}</span></span>}
         {nextSay && <span><b className="font-semibold text-coral-soft">While you talk · </b><span className="text-sand-soft">{nextSay}</span></span>}
         {next?.purpose && <span><b className="font-semibold text-teal-soft">Why it matters · </b><span className="text-sand-soft">{next.purpose}</span></span>}
       </span>
@@ -1139,13 +1149,13 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
                   <span className="rec-ic"><ChevronLeft className="h-5 w-5" /></span>
                   <span className="lg:hidden">Back</span><span className="hidden lg:inline">Previous</span>
                 </button>
-                <button type="button" onClick={cycleSize} disabled={locked} aria-label={`Text size ${fontIdx + 1} of ${FONT_PX.length}`} className="rec-btn rec-ctl">
+                <button type="button" onClick={cycleSize} disabled={locked} aria-label={`Text size ${TEXT_SIZES[fontIdx]}`} className="rec-btn rec-ctl">
                   <span className="rec-ic !w-14 gap-1 lg:!w-[70px] lg:gap-[5px]">
                     {FONT_PX.map((_, j) => (
                       <span key={j} className="rounded-full" style={{ width: 5 + j * 2, height: 5 + j * 2, background: j === fontIdx ? '#F6F1E9' : 'rgba(255,255,255,0.3)' }} />
                     ))}
                   </span>
-                  <span className="lg:hidden">Size</span><span className="hidden lg:inline">Text size</span>
+                  <span className="lg:hidden">Size {TEXT_SIZES[fontIdx]}</span><span className="hidden lg:inline">Text size · {TEXT_SIZES[fontIdx]}</span>
                 </button>
 
                 {recording ? (
@@ -1166,7 +1176,7 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
                   </span>
                 )}
 
-                <button type="button" onClick={cycleWpm} disabled={locked} aria-label={`Speed ${wpmVal} words per minute`} className="rec-btn rec-ctl">
+                <button type="button" onClick={cycleWpm} disabled={locked} aria-label={`Speed ${wpmSub}, ${wpmVal} words per minute`} className="rec-btn rec-ctl">
                   <span className="rec-ic !w-14 flex-col lg:!w-[70px]">
                     <b className="text-[12px] lg:text-[13px]">{wpmVal} wpm</b>
                     <span className="hidden text-[12px] leading-none text-teal-soft lg:block">{wpmSub}</span>

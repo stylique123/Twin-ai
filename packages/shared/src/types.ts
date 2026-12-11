@@ -196,6 +196,9 @@ export interface Blueprint {
     wardrobe?: string
     cuts_info?: string
     action_posing?: string
+    /** SET UP THIS SCENE (script/sceneSetup.ts): sit/stand and where, behind
+     *  you, light, phone, in frame, wear, what changes. On every beat. */
+    setup?: import('./script/sceneSetup').SceneSetup
     /** ⚠️ THE ONE QUESTION THAT UNLOCKS THIS LINE, when the beat rests on
      *  something only this creator knows. It is a QUESTION and never a spoken
      *  line: `generate-blueprint` used to assign the refusal straight into
