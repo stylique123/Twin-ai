@@ -55,9 +55,19 @@ export function spokenChars(t: Pick<Transcript, 'text' | 'segments'>): number {
   return (t.segments ?? []).reduce((n, s) => n + String(s.text ?? '').trim().length, 0)
 }
 
-/** True when any creator job is waiting or running: the learning loop yields. */
+/** A queued job counts only once it is due: a retry parked for later (run_after
+ *  in the future) is not a creator waiting. Link (11 Dec): 4 remine_knowledge
+ *  retries backing off for 30+ min stopped every deep read on prod. */
+export function busyFilter(nowIso: string): string {
+  return `status.eq.running,and(status.eq.queued,run_after.is.null),and(status.eq.queued,run_after.lte.${nowIso})`
+}
+
+/** True when a job a creator is WAITING ON is due or running: the learning
+ *  loop yields. ⚠️ 11 Dec (prod): counting every job starved the deep read for
+ *  5 h (0 reads 01:31Z–06:00Z) behind background work: monthly re-scans and
+ *  remine_knowledge. 0254 gives creator jobs priority 50 and background -10. */
 async function creatorsBusy(): Promise<boolean> {
-  const { count, error } = await db.from('jobs').select('id', { count: 'exact', head: true }).in('status', ['queued', 'running'])
+  const { count, error } = await db.from('jobs').select('id', { count: 'exact', head: true }).or(busyFilter(new Date().toISOString())).gt('priority', 0)
   return error ? true : (count ?? 0) > 0
 }
 
