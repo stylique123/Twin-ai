@@ -77,7 +77,9 @@ export function hookMovesFor(p: HookPlaybook | null | undefined, goal: string | 
     : []
   const demoted = DEMOTED[g] ?? []
   const dir = MOVES_OF_DIRECTION[String(direction ?? '')] ?? []
-  const all = [...dir, ...fromPb.filter((m) => !demoted.includes(m)), ...(DEFAULT_MOVES[g] ?? DEFAULT_MOVES.personal_brand!), ...fromPb.filter((m) => demoted.includes(m))]
+  // C13: a direction's move that this goal demotes (result-first for sell/leads) goes after its other move.
+  const dirSorted = [...dir.filter((m) => !demoted.includes(m)), ...dir.filter((m) => demoted.includes(m))]
+  const all = [...dirSorted, ...fromPb.filter((m) => !demoted.includes(m)), ...(DEFAULT_MOVES[g] ?? DEFAULT_MOVES.personal_brand!), ...fromPb.filter((m) => demoted.includes(m))]
   const out: string[] = []
   for (const m0 of all) { const m = m0 === 'shared_list' ? 'counted_list' : m0; if (!out.includes(m) && out.length < n) out.push(m) }
   return out
