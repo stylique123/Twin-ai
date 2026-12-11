@@ -8,7 +8,6 @@ import { describe, it, expect } from 'vitest'
 import {
   KNOWN_LIMITATIONS, openLimitations, limitationById,
 } from '../knownLimitations'
-import { claimSentence } from '../claimSentence'
 
 const TALKING_HEAD = 'TALKINGHEAD_LOOSER_THAN_INDUSTRY'
 
@@ -45,28 +44,6 @@ describe('known limitations', () => {
     expect(cost).toContain('VISUAL_ANALYSIS_VERSION')
     // The half that is easiest to forget: it does not apply to rows already analysed.
     expect(cost).toContain('NOT retroactive')
-  })
-})
-
-describe('while the talking-head gap is OPEN, the card stays loose', () => {
-  const isOpen = () => limitationById(TALKING_HEAD)?.status === 'OPEN'
-
-  it('says distance does not matter', () => {
-    if (!isOpen()) return
-    expect(claimSentence('performance.talkingHead', true))
-      .toContain('do not have to be close up')
-  })
-
-  it('uses no framing vocabulary the model was never asked about', () => {
-    if (!isOpen()) return
-    const said = [
-      claimSentence('performance.talkingHead', true),
-      claimSentence('performance.talkingHead', false),
-    ].join(' ').toLowerCase()
-    for (const word of ['head and shoulders', 'close-up', 'framing', 'shot size', 'waist up']) {
-      expect(said, `card must not say "${word}" while the model is asked only "is someone speaking to camera?"`)
-        .not.toContain(word)
-    }
   })
 })
 

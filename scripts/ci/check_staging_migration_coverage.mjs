@@ -72,6 +72,12 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0325_reddit_failed_runs_retry':
+    'Learning loops L5 fix: niche_reddit_due() now makes a failed Reddit run (refused, aborted, HTTP error) due again after 12 hours; real empty answers keep 7 days. Function only; the editor matrix never runs the brain sweep; NOT yet applied (file only, owner applies by hand).',
+  '0319_post_views_and_comments_due':
+    'Home views and comments (owner 10 Dec): post_view_checks, post_views_due() and a new comments_due(). Read posts/brand_voices/scraped_posts/comment_reads and video_key from 0315, which staging does not have; the editor matrix never runs the brain sweep. NOT yet applied (file only, owner applies by hand after 0315).',
+  '0320_gallery_shows_her_niche_talking_heads':
+    'Replaces gallery_for_me (her niche label first, talking heads only, best first) and corpus_ranked (skips known non-talking-head and non-English videos), and adds the not_english corpus_deep_reads status; read by the Gallery page and the worker corpus deep read only. Reads gallery_items/corpus_reads/reference_content_profiles/corpus_deep_reads, which staging does not have; the editor matrix never touches them. NOT yet applied (file only, owner applies by hand).',
   '0315_corpus_top100_playbooks':
     'Learning loop (owner 10 Dec): learning_spend ledger, corpus_deep_reads, niche_playbooks, product_research and their service-role ranking functions. Read gallery_items/brand_voices/product_entities, which staging does not have (gallery_items is guarded off in staging); the editor matrix never touches them. NOT yet applied (file only, owner applies by hand).',
   '0313_learning_loops_weekly':
@@ -82,8 +88,12 @@ export const EXCLUDED = {
     'Learning loops L3: account_rescan_due() picks real voices due a monthly scrape_dna re-read. Function only; the editor matrix never runs the brain sweep or DNA scans; NOT yet applied (file only, owner applies by hand).',
   '0310_corpus_views_saved_and_scored':
     'Learning loops L1: backfills corpus_reads.views and adds views_vs_normal + corpus_score_views(). Staging does not hold the niche-brain corpus (0227 is excluded) and the editor matrix never reads it; NOT yet applied (file only, owner applies by hand).',
+  '0314_a_saved_take_means_she_filmed_it':
+    'Learning loop W2: AFTER triggers on generations (take/source/approved output/accepted final) and edit_projects mark the unanswered generation_outcomes row filmed, plus a one-time backfill. The editor matrix never reads was_filmed; checked on staging by hand in its own slot. NOT yet applied (file only, owner applies by hand).',
   '0309_calendar_and_results':
     'Calendar + Results (T22): nullable avg_watch_seconds / retention_pct on posts and post_stat_snapshots, plus an owner/scheduled_for index. Only the social function reads or writes them; the editor matrix never touches posts. NOT yet applied (file only, owner applies by hand).',
+  '0318_the_referral_cap_production_never_got':
+    'Puts back 0031\'s redeem_referral (25-referral cap per referrer) that production never got (found by deploy-drift, 10 Dec). Function body only; 0021/0031 are not in the matrix list and the editor never redeems referrals. NOT yet applied (file only, owner applies by hand).',
   '0308_drop_tmp_visual_baseline_pro':
     'Drops the one-off scratch table tmp_visual_baseline_pro, which nothing reads or writes; the editor matrix never touches it. NOT yet applied (file only, owner applies by hand).',
   '0307_a_running_scan_is_not_stuck':
@@ -133,7 +143,7 @@ export const EXCLUDED = {
   '0285_brief_pillars_background':
     'Re-creates is_pre_script_brief with two more admitted keys (contentPillars array, background string); applied live by hand 2026-10-10 (owner rule). Widening only. No staging-only surface.',
   '0284_story_passages':
-    'New service-role-only table (RLS on, no policies); applied live by hand 2026-10-10 (owner rule). Written only for owners in PASSAGE_STORE_OWNERS; nothing reads it yet. No staging-only surface.',
+    'New service-role-only table (RLS on, no policies); applied live by hand 2026-10-10 (owner rule). Written for every creator by remine_knowledge (11 Dec); generate-blueprint reads complete stories. No staging-only surface.',
   '0283_lessons_synthetic':
     'One boolean column (default false) on creator_lessons; applied live by hand 2026-10-08 (owner rule). Readers tolerate its absence. No staging-only surface.',
   '0282_superseded_facts':

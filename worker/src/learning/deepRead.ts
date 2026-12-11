@@ -21,11 +21,13 @@ import { geminiJson, type GeminiUsage } from '../gemini.js'
 import { modelForTask } from '../modelRouting.js'
 import { transcribeFreeOnly, downloadReference, type Transcript } from '../media.js'
 import { parseRoute } from '../downloadRoute.js'
+import { readCachedTranscript } from '../transcriptCache.js'
 import { sampleFrames } from '../frameSample.js'
-import { readEarlyAnswer, EARLY_LOOK_FRAMES, EARLY_PROMPT, SYSTEM as LOOK_SYSTEM, type EarlyLookResult } from '../earlyLookRules.js'
+import { readEarlyAnswer, EARLY_LOOK_FRAMES, type EarlyLookResult } from '../earlyLookRules.js'
+import { SET_PROMPT, SET_SYSTEM, readSet, type SetLook } from './setRead.js'
 import { canSpend, recordSpend } from './spend.js'
 import {
-  DEEP_READ_SCHEMA, DEEP_READ_SYSTEM, DEEP_READ_VERSION, deepReadPrompt, measuredWpm, normalizeDeepRead,
+  DEEP_READ_SCHEMA, DEEP_READ_SYSTEM, DEEP_READ_VERSION, deepReadPrompt, measuredWpm, normalizeDeepRead, spokenEnglish,
 } from './deepReadParse.js'
 
 type Log = (level: string, msg: string, extra?: Record<string, unknown>) => void
@@ -53,15 +55,28 @@ export function spokenChars(t: Pick<Transcript, 'text' | 'segments'>): number {
   return (t.segments ?? []).reduce((n, s) => n + String(s.text ?? '').trim().length, 0)
 }
 
-/** True when any creator job is waiting or running: the learning loop yields. */
+/** A queued job counts only once it is due: a retry parked for later (run_after
+ *  in the future) is not a creator waiting. Link (11 Dec): 4 remine_knowledge
+ *  retries backing off for 30+ min stopped every deep read on prod. */
+export function busyFilter(nowIso: string): string {
+  return `status.eq.running,and(status.eq.queued,run_after.is.null),and(status.eq.queued,run_after.lte.${nowIso})`
+}
+
+/** True when a job a creator is WAITING ON is due or running: the learning
+ *  loop yields. ⚠️ 11 Dec (prod): counting every job starved the deep read for
+ *  5 h (0 reads 01:31Z–06:00Z) behind background work: monthly re-scans and
+ *  remine_knowledge. 0254 gives creator jobs priority 50 and background -10. */
 async function creatorsBusy(): Promise<boolean> {
-  const { count, error } = await db.from('jobs').select('id', { count: 'exact', head: true }).in('status', ['queued', 'running'])
+  const { count, error } = await db.from('jobs').select('id', { count: 'exact', head: true }).or(busyFilter(new Date().toISOString())).gt('priority', 0)
   return error ? true : (count ?? 0) > 0
 }
 
 interface Candidate { gallery_item_id: string; niche_key: string; niche: string; platform: string; url: string; title: string | null; rnk: number }
 
-async function look(url: string, model: string, ref: string): Promise<{ look: EarlyLookResult | null; usd: number }> {
+/** The early look plus how the set looks (setRead.ts), from the same call. */
+export type CorpusLook = EarlyLookResult & { set?: SetLook | null }
+
+async function look(url: string, model: string, ref: string): Promise<{ look: CorpusLook | null; usd: number }> {
   const dir = await mkdtemp(join(tmpdir(), 'twinai-deepread-'))
   try {
     const out = join(dir, 'triage.mp4')
@@ -74,26 +89,47 @@ async function look(url: string, model: string, ref: string): Promise<{ look: Ea
     let usage: GeminiUsage | null = null
     let raw: unknown
     try {
-      raw = await geminiJson(LOOK_SYSTEM, EARLY_PROMPT, undefined, 20_000, 0, model, [...sample.frames], 0.4, (u) => { usage = u })
+      raw = await geminiJson(SET_SYSTEM, SET_PROMPT, undefined, 20_000, 0, model, [...sample.frames], 0.4, (u) => { usage = u })
     } catch { return { look: null, usd: 0 } }
     const usd = usage ? await recordSpend('corpus_look', model, usage, ref).catch(() => 0) : 0
-    return { look: readEarlyAnswer(raw, sample.framesSampled), usd }
+    return { look: { ...readEarlyAnswer(raw, sample.framesSampled), set: readSet(raw) }, usd }
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
 }
 
 async function save(c: Candidate, row: Record<string, unknown>, priorFailed: boolean): Promise<void> {
-  await db.from('corpus_deep_reads').upsert({
+  const base = {
     gallery_item_id: c.gallery_item_id, version: DEEP_READ_VERSION, niche_key: c.niche_key,
-    read_at: new Date().toISOString(), attempts: priorFailed ? 2 : 1, ...row,
+    read_at: new Date().toISOString(), attempts: priorFailed ? 2 : 1,
+  }
+  const { error } = await db.from('corpus_deep_reads').upsert({ ...base, ...row }, { onConflict: 'gallery_item_id' })
+  if (!error) return
+  // ⚠️ AN UNSAVED READ IS PICKED AGAIN NEXT TICK, AND PAID FOR AGAIN. If the row
+  // is refused (e.g. a status the live database does not know yet, such as
+  // not_english before 0320 is applied), park the video as failed twice so the
+  // ranking skips it, rather than re-reading it every two minutes.
+  await db.from('corpus_deep_reads').upsert({
+    ...base, status: 'failed', attempts: 2, cost_usd: row.cost_usd ?? 0,
+    failure: `save refused: ${error.message}`.slice(0, 200),
   }, { onConflict: 'gallery_item_id' })
+}
+
+/** The transcript for a top video: the one Twin already holds first, then the
+ *  free route. Link (11 Dec): prod had 6,096 of the 8,543 ranked top videos
+ *  already transcribed in reference_transcripts, yet every YouTube deep read
+ *  re-fetched captions and died on "RequestBlocked" (60 of 60), so 0 deep reads
+ *  finished and niche_playbooks stayed empty. Reuse costs $0 and no download. */
+export async function transcriptFor(url: string): Promise<Transcript> {
+  const hit = await readCachedTranscript(url)
+  if (hit && Array.isArray(hit.transcript.segments) && hit.transcript.segments.length > 0) return hit.transcript
+  return transcribeFreeOnly(url)
 }
 
 export async function readOneDeep(c: Candidate, model: string, priorFailed: boolean): Promise<string> {
   let t: Transcript
   try {
-    t = await transcribeFreeOnly(c.url)
+    t = await transcriptFor(c.url)
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     const status = /NO_FREE_TRANSCRIPT|NO_CAPTIONS/.test(msg) ? 'no_free_transcript' : 'failed'
@@ -129,7 +165,7 @@ export async function readOneDeep(c: Candidate, model: string, priorFailed: bool
     await save(c, { ...base, status: 'failed', look: seen.look, failure: 'unreadable model answer', cost_usd: usd, model }, priorFailed)
     return 'failed'
   }
-  const status = r.format === 'talking_head' ? 'done' : 'not_talking_head'
+  const status = r.format !== 'talking_head' ? 'not_talking_head' : !spokenEnglish(raw) ? 'not_english' : 'done'
   await save(c, { ...base, ...r, status, look: seen.look, cost_usd: usd, model, failure: null }, priorFailed)
   return status
 }
