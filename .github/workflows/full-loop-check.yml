@@ -332,11 +332,13 @@ jobs:
           node scripts/staging-integration/phase2-disabled.mjs
       - name: Serve functions with the start gate on
         run: scripts/full-loop/serve.sh EDITOR_V2_START_ENABLED=true
-      - name: Phases 1-2 (source-asset chain, start-editor-v2)
+      - name: Phase 1 (source-asset chain)
         if: matrix.group == 'p12'
-        run: |
-          node scripts/staging-integration/run.mjs
-          node scripts/staging-integration/phase2.mjs
+        run: node scripts/staging-integration/run.mjs
+      - name: Phase 2 (start-editor-v2)
+        # Runs even when phase 1 is red, so one red phase never hides another.
+        if: matrix.group == 'p12' && !cancelled()
+        run: node scripts/staging-integration/phase2.mjs
       - name: Phase ${{ matrix.group }}
         if: matrix.group != 'p12'
         run: node scripts/staging-integration/phase${MATRIX_GROUP#p}.mjs
