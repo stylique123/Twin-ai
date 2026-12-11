@@ -182,8 +182,7 @@ export const AUDITED_QUESTIONS: readonly AuditedQuestion[] = Object.freeze([
       + 'Library -- this is one of the places the same truth is collected.',
   }),
   Object.freeze({
-    // Owner, 11 Dec (Persona §4): the segment chips became who the videos are mostly for (learners / buyers / both).
-    asked: 'Who are your videos mostly for?',
+    asked: 'Who do you mainly want to reach?',
     field: 'audienceSeg',
     screen: 'Onboarding scan step',
     // ⚠️ THIS VERDICT WAS WRONG WHEN IT WAS WRITTEN, not stale by drift. The

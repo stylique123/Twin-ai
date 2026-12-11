@@ -55,13 +55,13 @@ describe('finishing is something the creator does', () => {
 
   it('and only Done or Skip all sets it', () => {
     // ⚖️ UPDATED FOR THE READING BOARD (design-handoff Part 2): three fixed steps
-    // (About you, Your audience, More about them) replace the one-at-a-time queue.
-    // Owner, 11 Dec: the depth question left this screen (the after-scan questions from her posts ask it).
-    // Finishing is still only ever a tap: Next off the last step, or Skip all. No timer or comparison sets it.
+    // (About you, Your audience, Only you know) replace the one-at-a-time queue.
+    // Finishing is still only ever a tap: Next off the last chip step, Skip all,
+    // and the depth question's own Done/Skip. No timer or comparison sets it.
     const sets = SRC.match(/setFinished\(true\)/g) ?? []
-    expect(sets.length).toBe(2)
-    expect(SRC).toMatch(/const skipEverything = \(\) => \{ setFinished\(true\) \}/)
-    expect(SRC).toMatch(/const next = \(\) => \{ if \(tab \+ 1 >= 3\) setFinished\(true\)/)
+    expect(sets.length).toBe(3)
+    expect(SRC).toMatch(/const skipEverything = \(\) => \{ setFinished\(true\); setDepthDone\(true\) \}/)
+    expect(SRC).toMatch(/onDone=\{\(\) => \{ setFinished\(true\); setDepthDone\(true\) \}\}/)
   })
 
   it('the three Reading steps are fixed, so nothing can shrink out from under them', () => {
@@ -71,8 +71,7 @@ describe('finishing is something the creator does', () => {
     expect(SRC).toMatch(/WHILE WE READ · 3 QUICK STEPS/)
     expect(SRC).toMatch(/\{ short: 'About you'/)
     expect(SRC).toMatch(/\{ short: 'Your audience'/)
-    expect(SRC).toMatch(/\{ short: 'More about them'/)
-    expect(SRC).not.toMatch(/\{ short: 'Only you know'/)
+    expect(SRC).toMatch(/\{ short: 'Only you know'/)
   })
 
   it('and the finished scan still waits rather than interrupting', () => {

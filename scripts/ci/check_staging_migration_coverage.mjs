@@ -72,8 +72,6 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
-  '0323_brief_audience_and_role_models':
-    'Onboarding (owner 11 Dec): widens is_pre_script_brief() to allow audienceFace, audienceBlocker and roleModels. Function only; 0285 is not in the matrix list and the editor matrix never writes a brief. Checked on the fresh copy (full-loop). NOT yet applied (file only, goes in the prod migration batch).',
   '0319_post_views_and_comments_due':
     'Home views and comments (owner 10 Dec): post_view_checks, post_views_due() and a new comments_due(). Read posts/brand_voices/scraped_posts/comment_reads and video_key from 0315, which staging does not have; the editor matrix never runs the brain sweep. NOT yet applied (file only, owner applies by hand after 0315).',
   '0320_gallery_shows_her_niche_talking_heads':

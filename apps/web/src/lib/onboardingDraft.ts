@@ -9,7 +9,6 @@ import {
   type OwnServiceKind, type CapabilityAnswer,
 } from './api'
 import type { Platform, VoiceProfile } from './types'
-import { AUDIENCE_FACES, type AudienceFace } from '@twinai/shared'
 import type { CreatorProfileAnswers } from '@twinai/shared'
 
 export const ONBOARDING_DRAFT_VERSION = 2
@@ -65,11 +64,6 @@ export interface OnboardingDraft {
   /** Plan v3.10: 2 to 3 content pillars and her background, in her words (trial only). */
   contentPillars: string[]
   background: string
-  /** Owner, 11 Dec (Persona §4): who her videos are mostly for, one line describing them is `audience`, and what stops them (if she sells). */
-  audienceFace: AudienceFace | null
-  audienceBlocker: string
-  /** Owner, 11 Dec (Idol): up to 2 creators she wants to be like (@handle or profile link). Optional. */
-  roleModels: string[]
   /** Up to two, and `[]` is a real answer meaning "asked, chose nothing". */
   contentGoals: BriefGoal[]
   /**
@@ -166,14 +160,10 @@ export function emptyProfileAnswers(): Pick<OnboardingDraft,
   'audienceSeg' | 'audienceKnowledge' | 'contentGoals' | 'contentGoalsTouched' | 'desiredFormats' |
   'formatExploration' | 'commercialTies' | 'ownProductKind' | 'ownServiceKind' |
   'screenCapability' | 'productCapability' |
-  'confirmedAudiencePain' | 'confirmedDreamOutcome' | 'contentPillars' | 'background' |
-  'audienceFace' | 'audienceBlocker' | 'roleModels'> {
+  'confirmedAudiencePain' | 'confirmedDreamOutcome' | 'contentPillars' | 'background'> {
   return {
     contentPillars: [],
     background: '',
-    audienceFace: null,
-    audienceBlocker: '',
-    roleModels: [],
     audienceSeg: null,
     confirmedAudiencePain: null,
     confirmedDreamOutcome: null,
@@ -245,9 +235,6 @@ function parseDraft(raw: string | null, userId: string): OnboardingDraft | null 
       contentPillars: Array.isArray(value.contentPillars)
         ? value.contentPillars.filter((x): x is string => typeof x === 'string').slice(0, 3).map((x) => x.slice(0, 80)) : [],
       background: typeof value.background === 'string' ? value.background.slice(0, 400) : '',
-      audienceFace: oneOf(value.audienceFace, AUDIENCE_FACES),
-      audienceBlocker: typeof value.audienceBlocker === 'string' ? value.audienceBlocker.slice(0, 300) : '',
-      roleModels: Array.isArray(value.roleModels) ? value.roleModels.filter((x): x is string => typeof x === 'string').slice(0, 2).map((x) => x.slice(0, 80)) : [],
       audienceKnowledge: oneOf(value.audienceKnowledge, AUDIENCE_KNOWLEDGE),
       contentGoals: manyOf(value.contentGoals, BRIEF_GOALS),
       contentGoalsTouched: value.contentGoalsTouched === true,
