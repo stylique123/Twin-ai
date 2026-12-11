@@ -89,10 +89,6 @@ const EVENTS = {
     kind: 'counter_ephemeral',
     why: 'Per generation: no stored fact served the objective and she gave too few words, so one question was asked instead of writing. Visible as the READINESS_INCOMPLETE refusal.',
   },
-  fact_purpose_model_failed: {
-    kind: 'counter_ephemeral',
-    why: 'Per worker sweep: the model pass for facts the rules could not place failed; those rows stay unlabeled (ineligible) and are retried next sweep. Durable as creator_knowledge.serves_at IS NULL.',
-  },
   privacy_by_meaning: {
     kind: 'counter_ephemeral',
     why: 'Per worker sweep: facts read for privacy and how many were marked private. Durable as creator_knowledge.privacy_checked_at / sensitive.',
@@ -100,14 +96,6 @@ const EVENTS = {
   privacy_by_meaning_failed: {
     kind: 'counter_ephemeral',
     why: 'Per worker sweep: the privacy model call failed; rows stay unchecked and are retried next sweep. Durable as privacy_checked_at IS NULL.',
-  },
-  fact_purposes_labeled: {
-    kind: 'counter_ephemeral',
-    why: 'Per worker sweep: facts labeled by rule, model or none. Durable as creator_knowledge.serves_basis / serves_at.',
-  },
-  fact_purposes_learned: {
-    kind: 'counter_ephemeral',
-    why: 'Per worker sweep: labels changed by her plan-screen votes. Durable as fact_purpose_votes.learned_at and serves_basis = her.',
   },
   generation_failed_reason: {
     kind: 'incident',
@@ -233,25 +221,9 @@ const EVENTS = {
     kind: 'counter_ephemeral',
     why: 'Per script: lines that broke a checkable rule from her own donts, and how many were rewritten. Durable in `generations.beat_audit.voice_gate` (rules, flagged, repaired, vocabulary used).',
   },
-  mentions_found: {
-    kind: 'counter_ephemeral',
-    why: 'Per voice searched: podcast/interview/press candidates kept. Durable in `creator_mentions` (status found) and `mention_searches.searched_at`.',
-  },
-  mentions_filed: {
-    kind: 'counter_ephemeral',
-    why: 'Per worker tick: confirmed mentions filed as knowledge. Durable as `creator_mentions.filed_at` and `creator_knowledge` rows with source_ref mention:<id>.',
-  },
   action_pacing: {
     kind: 'counter_ephemeral',
     why: 'Per script: beats marked quiet working beats and plan targets raised to the real action time. Durable in `generations.beat_audit.action_pacing`.',
-  },
-  shifts_found: {
-    kind: 'counter_ephemeral',
-    why: 'Per creator searched: change-of-mind candidates kept. Durable in `creator_shifts` (status found) and `shift_searches.searched_at`.',
-  },
-  shifts_filed: {
-    kind: 'counter_ephemeral',
-    why: 'Per worker tick: confirmed changes of mind filed as knowledge. Durable as `creator_shifts.filed_at` and `creator_knowledge` rows with source_ref shift:<id>.',
   },
   niche_questions: {
     kind: 'counter_ephemeral',

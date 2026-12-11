@@ -12,16 +12,11 @@ import { dirname, join } from 'node:path'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const LIB = readFileSync(join(HERE, 'creatorAnswers.ts'), 'utf8')
-const CARD = readFileSync(join(HERE, '..', 'components', 'CreatorQuestionCard.tsx'), 'utf8')
 const RESULT = readFileSync(join(HERE, '..', 'pages', 'Result.tsx'), 'utf8')
 const MIGRATION = readFileSync(
   join(HERE, '..', '..', '..', '..', 'supabase/migrations/0128_creator_questions_put.sql'), 'utf8')
 
 describe('a decline is as durable as an answer', () => {
-  it('records the skip rather than only hiding the card', () => {
-    expect(CARD).toMatch(/await skipQuestion\(question\.id\)/)
-    expect(LIB).toMatch(/markPut\(questionId, 'skipped'\)/)
-  })
 
   it('cannot be asked twice even if two tabs race', () => {
     // The never-ask-twice rule is this feature's only defence against being
@@ -42,25 +37,6 @@ describe('not-knowing is not nothing', () => {
     expect(fn).not.toMatch(/return \[\]/)
   })
 
-  // ⚠️ THIS PINNED THE LITERAL `!live` AND BROKE WHEN THE LOADER WAS EXTRACTED
-  // SO A SKIP COULD SERVE THE NEXT QUESTION — the liveness check became
-  // `!alive()`, the property was untouched, and the test failed anyway. That is
-  // the fifth source-text coupling to break in this repo in one afternoon.
-  //
-  // ⚖️ SO IT ASSERTS THE PROPERTY, NOT THE SPELLING: a store that could not be
-  // read means ASK NOTHING. `null` is the unreadable case and is different from
-  // an empty list, which means "read fine, nothing put yet" — that distinction
-  // is the whole subject of this describe block, and it is checkable without
-  // naming a variable.
-  it('asks nothing at all when it could not read', () => {
-    // The null guard sits on the store read and returns before any question is
-    // chosen. Both halves matter: it must test for null, and it must bail.
-    expect(CARD).toMatch(/put === null\) return/)
-    // ⚠️ AND IT MUST NOT TREAT UNREADABLE AS EMPTY. `put === null` and
-    // `put.length === 0` need opposite behaviour, so a length check standing in
-    // for the null check is the defect this guards.
-    expect(CARD).not.toMatch(/put\.length === 0\) return/)
-  })
 })
 
 describe('the answer lands in the store, and only there', () => {
@@ -174,13 +150,6 @@ describe('an impression is recorded, and it never retires the question', () => {
     expect(MIG_175).toMatch(/check \(outcome in \('answered', 'skipped', 'shown'\)\)/)
   })
 
-  it('the card records the impression only once a question exists', () => {
-    expect(CARD).toMatch(/if \(q\) void markQuestionShown\(q\.id\)/)
-    // ⚠️ NOT ON MOUNT. Every Result page mounts this card, including the ones
-    // with nothing to ask; recording there would count impressions that never
-    // happened and flatter the denominator.
-    expect(CARD).not.toMatch(/markQuestionShown\(\)/)
-  })
 
   // ⚠️ THE ONE THAT WOULD SILENTLY KILL THE FEATURE. `nextQuestion` retires every
   // id handed to it, so a 'shown' row reaching the reader would retire the

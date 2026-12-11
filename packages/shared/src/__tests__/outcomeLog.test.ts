@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OutcomeObservation } from '../editor/outcomes'
 import {
-  appendObservation, listDnaClaims, listPostObservations, recordPostStats, seriesByMetric,
+  appendObservation, listPostObservations, recordPostStats, seriesByMetric,
 } from '../outcomeLog'
 import { initApi } from '../api'
 
@@ -76,11 +76,6 @@ describe('an absent log is not an empty log', () => {
       metric: 'views', value: 10, observedAt: '2026-01-01T00:00:00.000Z', source: 'manual',
     })).toEqual({ ok: false, reason: 'not_recording' })
   })
-
-  it('claims from a missing table are unknown, not "no claims"', async () => {
-    script.set('dna_claims', { data: null, error: { code: '42P01' } })
-    expect(await listDnaClaims()).toEqual({ known: false, claims: [] })
-  })
 })
 
 describe('rows are validated on the way out', () => {
@@ -102,21 +97,6 @@ describe('rows are validated on the way out', () => {
     })
     const { readings } = await listPostObservations('p1')
     expect(readings.map((r) => r.metric)).toEqual(['views'])
-  })
-
-  it('a correlation without a sample size never reaches a screen', async () => {
-    // The CHECK constraint refuses it, so its presence would mean something
-    // upstream is broken — which is precisely when a causal-sounding sentence
-    // must NOT be shown.
-    script.set('dna_claims', {
-      data: [
-        { claim_type: 'correlation', statement: 'lists win', sample_size: null, attribution: null },
-        { claim_type: 'correlation', statement: 'lists win', sample_size: 6, attribution: null },
-      ],
-      error: null,
-    })
-    const { claims } = await listDnaClaims()
-    expect(claims).toEqual([{ type: 'correlation', statement: 'lists win', sampleSize: 6 }])
   })
 })
 
