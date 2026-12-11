@@ -292,7 +292,6 @@ jobs:
       - name: Editor fixtures + schema checks the staging run also makes
         run: |
           DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres
-          psql "$DB" -v ON_ERROR_STOP=1 -q -f scripts/ci/check_client_write_grants.sql
           psql "$DB" -v ON_ERROR_STOP=1 -q -f scripts/ci/check_analysis_component_bounded.sql
           psql "$DB" -v ON_ERROR_STOP=1 -q -f scripts/staging-integration/staging-storage-fixture.sql
           psql "$DB" -At -c "select string_agg(id, ',') from storage.buckets"
@@ -328,6 +327,9 @@ jobs:
         run: node scripts/staging-integration/phase${MATRIX_GROUP#p}.mjs
         env:
           MATRIX_GROUP: ${{ matrix.group }}
+      - name: Client write-grant guard (blocking; runs last so the phases still report)
+        if: always()
+        run: psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f scripts/ci/check_client_write_grants.sql
       - name: Edge function log (on failure)
         if: failure()
         run: tail -150 /tmp/functions.log || true
