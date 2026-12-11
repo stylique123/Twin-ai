@@ -50,6 +50,17 @@ beforeEach(() => { call.mockReset(); ingest.mockReset(); job.mockReset() })
 afterEach(cleanup)
 const bodies = () => call.mock.calls.map((c) => c[0] as Record<string, unknown>)
 
+describe('her answer', () => {
+  it('keeps up to 2000 characters, the same limit as the server (was cut at 600)', async () => {
+    call.mockResolvedValueOnce(ok({ step: 'questions', questions: [Q(1)], goalResolved: 'educate' }))
+    mount()
+    await screen.findByTestId('flow-questions')
+    const long = 'a'.repeat(1500)
+    fireEvent.change(screen.getByTestId('question-answer'), { target: { value: long + 'b'.repeat(900) } })
+    expect((screen.getByTestId('question-answer') as HTMLTextAreaElement).value.length).toBe(2000)
+  })
+})
+
 describe('the order', () => {
   it('asks one question per screen, then shows three directions, then writes once', async () => {
     call

@@ -14,16 +14,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 const SOURCES = [
-  ['scripts/pilot-core.mjs', 'supabase/functions/_shared/pilotCore.ts'],
-  ['scripts/pilot-decision.mjs', 'supabase/functions/_shared/pilotDecision.ts'],
-  ['scripts/pilot-start.mjs', 'supabase/functions/_shared/pilotStart.ts'],
-  // The packet materialiser and the frozen-run reader it depends on. Generated
-  // rather than reimplemented so loadPilotRun stays ONE authority: the digest
-  // check that refuses a sample changed after freeze must not exist twice.
-  ['scripts/pilot-db.mjs', 'supabase/functions/_shared/pilotDb.ts'],
-  ['scripts/pilot-collect.mjs', 'supabase/functions/_shared/pilotCollect.ts'],
-  ['scripts/d1-core.mjs', 'supabase/functions/_shared/d1Core.ts'],
-  ['scripts/watched-session.mjs', 'supabase/functions/_shared/watchedSession.ts'],
   ['scripts/owner-console.mjs', 'supabase/functions/_shared/ownerConsole.ts'],
   // ⚠️ THE HOOK CONTRACT, COPIED RATHER THAN RE-TYPED AS AN `…Inline` HELPER.
   // The writer's ≤12-word hook rule needs a check on BOTH sides: the shared
@@ -46,6 +36,8 @@ const SOURCES = [
   ['packages/shared/src/script/beatPrompt.ts', 'supabase/functions/_shared/beatPrompt.ts'],
   ['packages/shared/src/script/emphasis.ts', 'supabase/functions/_shared/emphasis.ts'],
   ['packages/shared/src/script/beatAsk.ts', 'supabase/functions/_shared/beatAsk.ts'],
+  ['packages/shared/src/script/questionSharpen.ts', 'supabase/functions/_shared/questionSharpen.ts'],
+  ['packages/shared/src/script/scanQuestions.ts', 'supabase/functions/_shared/scanQuestions.ts'],
   ['packages/shared/src/script/shotLabel.ts', 'supabase/functions/_shared/shotLabel.ts'],
   // ⚠️ THE PHYSICAL-DIRECTION TAXONOMY, GENERATED FOR THE REASON THE HOOK
   // CONTRACT IS. This table decides whether a creator is told to hold her own
@@ -169,6 +161,13 @@ const SOURCES = [
   // reaches the edge. writerInput stays hand-kept: its edge copy is a
   // deliberate subset (slot machinery only), checked by check_resolver_parity.
   ['packages/shared/src/brandTruth.ts', 'supabase/functions/_shared/brandTruth.ts'],
+  // Clean-up 10 Dec (one copy): these four replaced hand-kept mirrors in
+  // generate-blueprint (CMP_*, packagingPromptLine, the writer-entity rule and
+  // the sell-without-target check).
+  ['packages/shared/src/comparativeClaim.ts', 'supabase/functions/_shared/comparativeClaim.ts'],
+  ['packages/shared/src/voiceMetrics.ts', 'supabase/functions/_shared/voiceMetrics.ts'],
+  ['packages/shared/src/writerEntities.ts', 'supabase/functions/_shared/writerEntities.ts'],
+  ['packages/shared/src/creativeDecisionPlan.ts', 'supabase/functions/_shared/creativeDecisionPlan.ts'],
   ['packages/shared/src/claimStrength.ts', 'supabase/functions/_shared/claimStrength.ts'],
   ['packages/shared/src/containerTemplates.ts', 'supabase/functions/_shared/containerTemplates.ts'],
   ['packages/shared/src/factPlacement.ts', 'supabase/functions/_shared/factPlacement.ts'],
@@ -363,6 +362,8 @@ const SOURCES = [
   ['packages/shared/src/script/finalWriter.ts', 'worker/src/generated/finalWriter.ts'],
   // Create flow v1 (spec Contract): goal map, product role, ending, request checks.
   ['packages/shared/src/script/createFlowV1.ts', 'supabase/functions/_shared/createFlowV1.ts'],
+  // Set up this scene: place, light, phone, wear, what changes (owner, 10 Dec).
+  ['packages/shared/src/script/sceneSetup.ts', 'supabase/functions/_shared/sceneSetup.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */

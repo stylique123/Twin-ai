@@ -1,0 +1,108 @@
+# DOES EVERY STAGE OF THE CREATOR LOOP STILL PRODUCE REAL OUTPUT? (daily loop alarm)
+#
+# ⚠️ "DONE" IS NOT "WORKED". The scan, the AI edit, view sync and the Reddit
+# sweep have each produced nothing for days with nothing red anywhere (the scan's
+# jobs even said "done" while result.ok was false). deploy-drift only proves the
+# code is live; this proves the loop actually ran.
+#
+# READ-ONLY and cheap: ONE SELECT through the Supabase Management API, sent as
+# read-only. No model calls, no writes, no deploys.
+#
+# Red when any stage failed or went quiet when it should not have; it then opens
+# (or updates) ONE GitHub issue labelled `loop-health`, comments only when the set
+# of failing stages changes, and closes the issue when everything is back.
+#
+# Logic, stage rules and selftest: scripts/ops/loop_health.mjs.
+name: loop-health
+
+on:
+  schedule:
+    - cron: '17 3 * * *'   # daily, 08:17 PKT
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: loop-health
+  cancel-in-progress: true
+
+env:
+  PROJECT_REF: jmdecibuytznsonrasxw
+
+jobs:
+  loop:
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+
+      - name: Logic selftest
+        run: node scripts/ops/loop_health.mjs --selftest
+
+      # A failed read leaves loop/result.json missing; the check then reports
+      # "could not read production" (red), never "fine".
+      - name: Read production (one read-only query)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -uo pipefail
+          mkdir -p loop
+          node scripts/ops/loop_health.mjs --sql > /tmp/loop.sql
+          node -e 'process.stdout.write(JSON.stringify({query:require("fs").readFileSync("/tmp/loop.sql","utf8"),read_only:true}))' > /tmp/body.json
+          code="$(curl -sS -o loop/result.json -w '%{http_code}' --max-time 60 -X POST \
+            -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" -H 'Content-Type: application/json' \
+            --data @/tmp/body.json "https://api.supabase.com/v1/projects/${PROJECT_REF}/database/query")"
+          if [ "${code}" != "201" ] && [ "${code}" != "200" ]; then
+            echo "::warning::database query returned ${code}: $(head -c 300 loop/result.json)"
+            rm -f loop/result.json
+          fi
+
+      - name: Judge each stage
+        id: check
+        run: |
+          set +e
+          node scripts/ops/loop_health.mjs --check --in loop/result.json --out loop/report.md --json loop/report.json
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          cat loop/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Alert (GitHub issue)
+        if: always() && steps.check.outputs.exit != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          verdict="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("loop/report.json","utf8")).verdict)')"
+          fp="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("loop/report.json","utf8")).fingerprint)')"
+          num="$(gh api "repos/$REPO/issues?state=open&labels=loop-health&per_page=1" --jq '.[0].number // empty')"
+          { echo "A stage of the creator loop produced no real output in production. This issue is kept up to date by the daily loop-health check and closes itself when every stage works."; echo; cat loop/report.md; echo; echo "Last checked: $(date -u +'%Y-%m-%d %H:%M UTC') ([run]($RUN_URL))"; echo; echo "<!-- loop-fingerprint: $fp -->"; } > /tmp/body.md
+          if [ "$verdict" = "fail" ]; then
+            if [ -z "$num" ]; then
+              gh api "repos/$REPO/labels" -f name=loop-health -f color=d73a4a -f description='A creator loop stage produced no real output' >/dev/null 2>&1 || true
+              gh api "repos/$REPO/issues" -f title='Loop health: a stage produced no real output' -F body=@/tmp/body.md -f 'labels[]=loop-health' --jq '.html_url'
+            else
+              old="$(gh api "repos/$REPO/issues/$num" --jq '.body' | sed -n 's/.*loop-fingerprint: \([0-9a-f]*\).*/\1/p')"
+              gh api -X PATCH "repos/$REPO/issues/$num" -F body=@/tmp/body.md >/dev/null
+              if [ "$old" != "$fp" ]; then
+                gh api "repos/$REPO/issues/$num/comments" -f body="Which stages fail changed. See the updated table above. ([run]($RUN_URL))" >/dev/null
+              fi
+              echo "updated issue #$num"
+            fi
+          elif [ -n "$num" ]; then
+            gh api "repos/$REPO/issues/$num/comments" -f body="Every stage produced real output again. Closing. ([run]($RUN_URL))" >/dev/null
+            gh api -X PATCH "repos/$REPO/issues/$num" -f state=closed >/dev/null
+            echo "closed issue #$num"
+          fi
+
+      - name: Red when a stage failed
+        if: steps.check.outputs.exit != '0'
+        run: |
+          echo "::error::A creator loop stage produced no real output. See the job summary and the 'Loop health' issue."
+          exit 1
