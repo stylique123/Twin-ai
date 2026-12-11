@@ -72,6 +72,8 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0323_brief_audience_and_role_models':
+    'Onboarding (owner 11 Dec): widens is_pre_script_brief() to allow audienceFace, audienceBlocker and roleModels. Function only; 0285 is not in the matrix list and the editor matrix never writes a brief. Checked on the fresh copy (full-loop). NOT yet applied (file only, goes in the prod migration batch).',
   '0315_corpus_top100_playbooks':
     'Learning loop (owner 10 Dec): learning_spend ledger, corpus_deep_reads, niche_playbooks, product_research and their service-role ranking functions. Read gallery_items/brand_voices/product_entities, which staging does not have (gallery_items is guarded off in staging); the editor matrix never touches them. NOT yet applied (file only, owner applies by hand).',
   '0313_learning_loops_weekly':
