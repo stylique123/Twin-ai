@@ -169,7 +169,7 @@ export default function History() {
               <h1 className="m-0 text-[30px] font-extrabold tracking-[-0.03em] md:text-[34px]">Your videos</h1>
               <p className="mt-2 text-[15px] text-sand-muted">One row per video, from script to posted.</p>
             </div>
-            <Link to="/app" className="ob-lift hidden min-h-11 items-center gap-2 rounded-[10px] bg-cream px-[18px] py-[11px] text-[14px] font-semibold text-ink no-underline md:inline-flex">
+            <Link to="/app" className="ob-lift hidden min-h-11 items-center gap-2 rounded-[10px] bg-cream px-[18px] py-[11px] text-[14px] font-semibold text-ink no-underline md:inline-flex lg:hidden">
               <Plus className="h-4 w-4" /> New video
             </Link>
           </div>
