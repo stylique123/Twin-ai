@@ -1,6 +1,7 @@
 import type { IdeaRead } from './script/ideaQuestions'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { planFor } from './brand'
+import { YOUTUBE_TITLE_MAX, postMediaProblem } from './platformLimits'
 import {
   readCapabilityFlags, resolveCapabilities, sanitizeCapabilityFlagsForWrite,
   type CapabilityFlags, type ResolvedCapabilities,
@@ -1273,7 +1274,7 @@ export async function schedulePosts(input: {
     media_path: input.generationId ? null : input.mediaPath ?? null,
     platform,
     caption: input.caption ?? null,
-    title: platform === 'youtube' ? (input.title ?? '').trim().slice(0, 100) || null : null,
+    title: platform === 'youtube' ? (input.title ?? '').trim().slice(0, YOUTUBE_TITLE_MAX) || null : null,
     status: 'scheduled',
     scheduled_for: input.scheduledFor,
     ...bound,
@@ -1288,7 +1289,8 @@ export async function schedulePosts(input: {
 export async function uploadPostMedia(file: File): Promise<string> {
   const { data: auth } = await supabase.auth.getUser()
   if (!auth.user) throw new Error('Not signed in')
-  if (!/^video\//.test(file.type)) throw new Error('Choose a video file')
+  const problem = postMediaProblem(file)
+  if (problem) throw new Error(problem)
   const ext = (file.name.split('.').pop() ?? 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4'
   const path = `${auth.user.id}/${crypto.randomUUID()}.${ext}`
   const { error } = await supabase.storage.from('post-media').upload(path, file, { contentType: file.type, upsert: false })

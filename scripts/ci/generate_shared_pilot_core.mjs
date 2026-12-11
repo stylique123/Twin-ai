@@ -118,6 +118,7 @@ const SOURCES = [
   ['packages/shared/src/outstand.ts', 'supabase/functions/_shared/outstand.ts'],
   // Calendar (per-platform state, moving a post) + Results (T22 retention).
   ['packages/shared/src/postCalendar.ts', 'supabase/functions/_shared/postCalendar.ts'],
+  ['packages/shared/src/platformLimits.ts', 'supabase/functions/_shared/platformLimits.ts'],
   // Owner-folder check for service-role storage reads (security audit #2/#3: `../` escaped the prefix check).
   ['packages/shared/src/storagePath.ts', 'supabase/functions/_shared/storagePath.ts'],
   ['packages/shared/src/storagePath.ts', 'worker/src/generated/storagePath.ts'],

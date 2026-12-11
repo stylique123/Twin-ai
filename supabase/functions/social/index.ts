@@ -33,6 +33,7 @@ import { OUTSTAND_API, OUTSTAND_NETWORKS, OUTSTAND_MARKER, outstandAuthUrl, outs
 import { herAnswers, unansweredQuestions, type PlatformComment, type PostQuestion } from '../_shared/postQuestions.ts'
 import { youtubeId, samePermalink, matchTikTokByTime, outcomeWindow, statsFrom, type PostStats } from '../_shared/socialStats.ts'
 import { calendarPosts, checkMove, igInsights, outstandAvgWatchSeconds, resultVideos, retentionPct, MOVABLE_STATUSES, type PostRow } from '../_shared/postCalendar.ts'
+import { CAPTION_LIMIT, YOUTUBE_TITLE_MAX, YOUTUBE_DESCRIPTION_MAX_BYTES, LINKEDIN_MEDIA_TITLE_MAX, clipToBytes } from '../_shared/platformLimits.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -146,7 +147,7 @@ const ADAPTERS: Record<string, Adapter> = {
     },
     publish: async ({ accessToken, videoUrl, title, caption }) => {
       // Resumable upload: init with metadata, then PUT the bytes streamed from storage.
-      const meta = { snippet: { title: title.slice(0, 95), description: caption.slice(0, 4900) }, status: { privacyStatus: 'public', selfDeclaredMadeForKids: false } }
+      const meta = { snippet: { title: title.slice(0, YOUTUBE_TITLE_MAX), description: clipToBytes(caption, YOUTUBE_DESCRIPTION_MAX_BYTES) }, status: { privacyStatus: 'public', selfDeclaredMadeForKids: false } }
       const init = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
         method: 'POST',
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', 'X-Upload-Content-Type': 'video/mp4' },
@@ -197,7 +198,7 @@ const ADAPTERS: Record<string, Adapter> = {
         method: 'POST',
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json; charset=UTF-8' },
         body: JSON.stringify({
-          post_info: { title: title.slice(0, 2200), privacy_level: privacy, disable_comment: false, disable_duet: false, disable_stitch: false },
+          post_info: { title: title.slice(0, CAPTION_LIMIT.tiktok), privacy_level: privacy, disable_comment: false, disable_duet: false, disable_stitch: false },
           source_info: { source: 'PULL_FROM_URL', video_url: videoUrl },
         }),
       })
@@ -272,7 +273,7 @@ const ADAPTERS: Record<string, Adapter> = {
     // poll until Meta finishes ingesting it, then publish the container.
     publish: async ({ accessToken, accountId, videoUrl, caption }) => {
       if (!accountId) throw new Error('No Instagram Business account linked. Reconnect Instagram (a Business/Creator account linked to a Facebook Page is required).')
-      const mk = new URLSearchParams({ media_type: 'REELS', video_url: videoUrl, caption: caption.slice(0, 2200), access_token: accessToken })
+      const mk = new URLSearchParams({ media_type: 'REELS', video_url: videoUrl, caption: caption.slice(0, CAPTION_LIMIT.instagram), access_token: accessToken })
       const created = await fetch(`https://graph.facebook.com/v21.0/${accountId}/media?${mk}`, { method: 'POST' }).then((r) => r.json())
       const creationId = created?.id
       if (!creationId) throw new Error(`Instagram container: ${created?.error?.message || 'failed'}`)
@@ -365,10 +366,10 @@ const ADAPTERS: Record<string, Adapter> = {
         method: 'POST', headers: h,
         body: JSON.stringify({
           author: owner,
-          commentary: caption.slice(0, 3000),
+          commentary: caption.slice(0, CAPTION_LIMIT.linkedin),
           visibility: 'PUBLIC',
           distribution: { feedDistribution: 'MAIN_FEED', targetEntities: [], thirdPartyDistributionChannels: [] },
-          content: { media: { title: caption.slice(0, 100) || 'Video', id: value.video } },
+          content: { media: { title: caption.slice(0, LINKEDIN_MEDIA_TITLE_MAX) || 'Video', id: value.video } },
           lifecycleState: 'PUBLISHED',
           isReshareDisabledByAuthor: false,
         }),
