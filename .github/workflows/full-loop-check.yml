@@ -10,10 +10,23 @@ name: full-loop-check
 on:
   workflow_dispatch:
   push:
-    branches: ['claude/full-loop-*', 'claude/project-thread-uxv12t']
+    branches: ['claude/full-loop-*']
+  # Runs on every PR that touches what the risky-path gate guards, so the gate
+  # can accept it in place of the ~70-min shared staging run.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'worker/**'
+      - 'supabase/**'
+      - 'scripts/full-loop/**'
+      - 'scripts/staging-integration/**'
+      - 'scripts/ci/**'
+      - '.github/workflows/full-loop-check.yml'
+      - '.github/workflows/staging-integration.yml'
+      - '.github/workflows/risky-path-gate.yml'
 
 concurrency:
-  group: full-loop-check-${{ github.ref }}
+  group: full-loop-check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
