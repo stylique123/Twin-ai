@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Link2, Lightbulb, Package, Compass, ChevronLeft } from 'lucide-react'
 import { AddProductDialog } from '../../components/CreateProductDialogs'
+import { LogoMark } from '../../components/Logo'
 import { useAuth } from '../../context/AuthContext'
 import { listGenerations, loadProductEntities, loadBrands, BRAND_CHOICE_PREFIX } from '../../lib/api'
 import type { ProductEntityRecord } from '../../lib/api'
@@ -249,18 +250,22 @@ export default function V2Create() {
         )}
         {start === 'idea' && ideas.length > 0 && (
           <section className="flex flex-col gap-2" aria-label="Ideas for you" data-testid="ideas">
-            <b className="text-[15px]">Or start from one of your ideas</b>
-            {ideas.map((i) => (
-              <div key={i.id} className={cn(row(ideaId === i.id), 'items-start p-0')}>
-                <button type="button" data-testid={`idea-${i.id}`} onClick={() => pickIdea(i)}
-                  className={cn(tap, 'flex min-w-0 flex-grow flex-col gap-[2px] border-0 bg-transparent px-4 py-3 text-left font-[inherit] text-cream')}>
-                  <span className="break-words text-[15px] font-semibold">{i.title}</span>
-                  <span className="break-words text-[13px] text-label">{i.why || i.premise}</span>
-                </button>
-                <button type="button" data-testid={`idea-hide-${i.id}`} aria-label={`Hide idea: ${i.title}`} onClick={() => hideIdea(i.id)}
-                  className={cn(tap, 'min-w-12 shrink-0 border-0 bg-transparent px-3 font-[inherit] text-[18px] text-label')}>×</button>
-              </div>
-            ))}
+            <span className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-eyebrow text-label">
+              <LogoMark size={16} /> Or start from one of your ideas
+            </span>
+            <div className="flex flex-col overflow-hidden rounded-[16px] border border-white/10 bg-row">
+              {ideas.map((i, n) => (
+                <div key={i.id} className={cn('flex items-center', n > 0 && 'border-t border-white/[0.06]', ideaId === i.id && 'bg-[rgba(255,91,123,0.10)]')}>
+                  <button type="button" data-testid={`idea-${i.id}`} aria-pressed={ideaId === i.id} onClick={() => pickIdea(i)}
+                    className={cn(tap, 'flex min-w-0 flex-grow flex-col gap-[2px] border-0 bg-transparent py-3 pl-4 pr-1 text-left font-[inherit] text-cream')}>
+                    <span className="break-words text-[15.5px] font-semibold leading-snug">{i.title}</span>
+                    <span className="truncate text-[13px] text-sand">{i.why || i.premise}</span>
+                  </button>
+                  <button type="button" data-testid={`idea-hide-${i.id}`} aria-label="Hide this idea" title="Hide this idea" onClick={() => hideIdea(i.id)}
+                    className="grid h-11 w-11 shrink-0 place-items-center border-0 bg-transparent font-[inherit] text-[18px] text-label [touch-action:manipulation]">×</button>
+                </div>
+              ))}
+            </div>
           </section>
         )}
         {isVideo && (

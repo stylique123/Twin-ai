@@ -16,7 +16,7 @@ describe('I posted it', () => {
     const save = screen.getByTestId('post-link-save') as HTMLButtonElement
     expect(save.disabled).toBe(true)
     fireEvent.change(screen.getByTestId('post-link'), { target: { value: 'https://vm.tiktok.com/ZMabc/' } })
-    expect(screen.getByRole('alert').textContent).toContain('short share link')
+    expect(screen.getByRole('alert').textContent).toContain('share link')
     expect(save.disabled).toBe(true)
     fireEvent.change(screen.getByTestId('post-link'), { target: { value: 'https://www.tiktok.com/@maya/video/7301234567890123456' } })
     expect(save.disabled).toBe(false)

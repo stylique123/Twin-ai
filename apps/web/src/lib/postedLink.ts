@@ -11,7 +11,7 @@ const SHORT = /^(?:https?:\/\/)?(?:vm|vt)\.tiktok\.com\/|^(?:https?:\/\/)?(?:www
 export function readPostedLink(raw: string): { ok: true; platform: string; url: string } | { ok: false; reason: string | null } {
   const t = raw.trim()
   if (!t) return { ok: false, reason: null }
-  if (SHORT.test(t)) return { ok: false, reason: 'That’s a short share link, which doesn’t say which video it is. Open the video and copy its full link.' }
+  if (SHORT.test(t)) return { ok: false, reason: 'That is a share link, so Twin cannot find the video. Open the video and copy its full link (it has /video/ in it).' }
   const platform = platformFromUrl(/^https?:\/\//i.test(t) ? t : `https://${t}`)
   if (!platform || !NAMED.has(platform)) return { ok: false, reason: 'Paste the link to the one video on TikTok, Instagram or YouTube.' }
   const c = checkPostLink(t, platform)
