@@ -330,6 +330,13 @@ const EVENTS = {
     kind: 'counter_ephemeral',
     why: 'Learning loops L1: how many corpus_reads rows corpus_score_views() re-scored. The score is durable on corpus_reads (views, account_median_views, account_videos, views_vs_normal), so every count is a query.',
   },
+  remine_sweep: {
+    kind: 'counter_ephemeral',
+    why: 'Thin data (11 Dec): re-mines queued this cycle by enqueue_stale_knowledge_remine. Durable as the remine_knowledge jobs rows (payload.below_version, result.voice_mined), so every count is a query.',
+  },
+  voice_mined_failed: { kind: 'incident', why: 'Her voice record (profile.voice_mined) could not be built in a re-mine. Per occurrence; the re-mine itself still stores its knowledge, and the job result carries voice_mined.error.' },
+  knowledge_extract_failed: { kind: 'incident', why: 'A knowledge extraction pass (audio / captions / targeted) threw and returned nothing, usually a Gemini 429. Per occurrence: since Oct these failures were swallowed and a scan with 0 knowledge looked like success.' },
+  quota_requeued: { kind: 'incident', why: 'A creator scan step (build_voice) died on the DAILY Gemini quota and was put back in the queue for after the reset. Per occurrence: before 11 Dec these jobs failed for good and the creator kept caption items only.' },
   post_views: {
     kind: 'counter_ephemeral',
     why: 'Home views (owner 10 Dec): posts due a 1/3/7-day check, voices read, posts with views, failed reads this cycle. Durable per post in post_view_checks (views, failure, checked_at) and post_stat_snapshots, so every count is a query.',

@@ -130,23 +130,13 @@ describe('the registry is TOTAL — no job type may go undeclared', () => {
 })
 
 describe('capabilities, not filenames', () => {
-  it('declares the columns 0158 added, so an older table of the same name still fails', async () => {
+  it('declares the columns 0171 added, so an older table of the same name still fails', async () => {
     const { SCHEMA_REQUIREMENTS } = await import('../schemaCapabilities.js')
-    const cap = SCHEMA_REQUIREMENTS.extraction_replication
-      .find((c) => c.table === 'extraction_parity_replications')
+    const cap = SCHEMA_REQUIREMENTS.sample_own_account
+      .find((c) => c.table === 'brand_voices')
     // ⚖️ THE DIFFERENCE BETWEEN A LEDGER AND EVIDENCE. A ledger row says
     // somebody ran a file. These columns say the job can do its work.
-    expect(cap?.columns).toContain('attempt_number')
-    expect(cap?.columns).toContain('outcome')
-  })
-
-  it('declares arms_asymmetric and manifest for the parity trial, which 0156/0157 added', async () => {
-    const { SCHEMA_REQUIREMENTS } = await import('../schemaCapabilities.js')
-    const cap = SCHEMA_REQUIREMENTS.extraction_parity
-      .find((c) => c.table === 'extraction_parity_trials')
-    // Without these the upsert still succeeds and silently loses the
-    // experiment's identity — the worst kind of missing migration.
-    expect(cap?.columns).toContain('arms_asymmetric')
-    expect(cap?.columns).toContain('manifest')
+    expect(cap?.columns).toContain('own_sample_complete')
+    expect(cap?.columns).toContain('own_sample_no_answer')
   })
 })
