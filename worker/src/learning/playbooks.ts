@@ -1,6 +1,6 @@
 // THE PLAYBOOK REFRESH: what each niche's current top-100 deep reads add up to,
 // one row per niche plus one per coarse bucket (the fallback for a thin niche).
-// Free: SQL and arithmetic, no model call. Every 6 hours.
+// Free: SQL and arithmetic, no model call. Every hour (owner wants playbooks as soon as reads land).
 
 import { db } from '../db.js'
 import { nicheBucketOf } from '../generated/nicheBucket.js'
@@ -8,7 +8,7 @@ import { buildPlaybook, GOALS, type PlaybookInput } from './deepReadParse.js'
 import { TOP_PER_NICHE } from './deepRead.js'
 
 type Log = (level: string, msg: string, extra?: Record<string, unknown>) => void
-export const PLAYBOOK_CHECK_MS = 6 * 60 * 60 * 1000
+export const PLAYBOOK_CHECK_MS = 60 * 60 * 1000
 const PAGE = 1000
 let lastCheck = 0
 

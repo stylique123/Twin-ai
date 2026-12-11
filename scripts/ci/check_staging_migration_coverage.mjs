@@ -74,6 +74,8 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
 export const EXCLUDED = {
   '0319_post_views_and_comments_due':
     'Home views and comments (owner 10 Dec): post_view_checks, post_views_due() and a new comments_due(). Read posts/brand_voices/scraped_posts/comment_reads and video_key from 0315, which staging does not have; the editor matrix never runs the brain sweep. NOT yet applied (file only, owner applies by hand after 0315).',
+  '0320_gallery_shows_her_niche_talking_heads':
+    'Replaces gallery_for_me (her niche label first, talking heads only, best first) and corpus_ranked (skips known non-talking-head and non-English videos), and adds the not_english corpus_deep_reads status; read by the Gallery page and the worker corpus deep read only. Reads gallery_items/corpus_reads/reference_content_profiles/corpus_deep_reads, which staging does not have; the editor matrix never touches them. NOT yet applied (file only, owner applies by hand).',
   '0315_corpus_top100_playbooks':
     'Learning loop (owner 10 Dec): learning_spend ledger, corpus_deep_reads, niche_playbooks, product_research and their service-role ranking functions. Read gallery_items/brand_voices/product_entities, which staging does not have (gallery_items is guarded off in staging); the editor matrix never touches them. NOT yet applied (file only, owner applies by hand).',
   '0313_learning_loops_weekly':
