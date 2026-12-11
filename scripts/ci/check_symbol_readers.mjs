@@ -72,9 +72,9 @@ const REPO = join(fileURLToPath(import.meta.url), '..', '..', '..')
 // registered one is a debt that was named. "Later" is not a reason.
 export const REGISTRY = {
   'script/referenceShape.ts': {
-    symbols: ['referenceTopicNote', 'topicHits', 'referenceLead', 'referenceMoves', 'shapePlanToReference', 'renderReferenceShape'],
+    symbols: ['referenceTopicNote', 'topicHits', 'referenceLead'],
     why: 'Mirror thread, 11 Dec: the reference-video shape for the final writer, built as its own file because the writer files belong to the quality thread (PR #1488). Pinned by referenceShape.test.ts and measured offline (quality/reference/). '
-      + 'Changes when the quality thread wires it into generate-blueprint after the reference A/B (11 Dec 08:30Z slot): then this entry goes. If the A/B does not raise the reference slice, the file is deleted instead.',
+      + 'Changes when the quality thread wires it into generate-blueprint after the reference A/B (11 Dec 08:30Z slot): then this entry goes. A/B done 11 Dec: only the no-lead fallback won (see the file header).',
   },
   'objectiveQuestionPool.ts': {
     symbols: ['answeredForProduct', 'nextObjectiveQuestion', 'objectivePool', 'objectiveProductKey', 'parseObjectiveSourceRef', 'pooledWording', 'promotedObjectiveQuestion'],
