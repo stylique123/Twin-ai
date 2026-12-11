@@ -262,4 +262,9 @@ describe('batch runs are polled, not synchronous (11 Dec: Reddit aborted at 295 
     const f = vi.fn(async () => new Response('{}', { status: 401 })) as unknown as typeof fetch
     await expect(guardedApifyFetch(deps(fakeLedger(), f), 'niche_reddit', 'a', {}, { tier: 'batch' })).rejects.toThrow(/returned 401/)
   })
+  it('a 400 carries Apify\'s reason, so the stamped failure says which input was refused', async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ error: { type: 'invalid-input', message: 'Input is not valid: Field input.searches must be array' } }), { status: 400 })) as unknown as typeof fetch
+    await expect(guardedApifyFetch(deps(fakeLedger(), f), 'niche_reddit', 'a', {}, { tier: 'batch' }))
+      .rejects.toThrow('returned 400: invalid-input Input is not valid: Field input.searches must be array')
+  })
 })

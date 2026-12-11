@@ -192,6 +192,14 @@ export function batchWaitMs(v: string | undefined = process.env.APIFY_BATCH_WAIT
 }
 
 const API = 'https://api.apify.com/v2'
+
+async function errorDetail(res: Response): Promise<string> {
+  try {
+    const j = JSON.parse(await res.text()) as { error?: { type?: string; message?: string } }
+    const e = j?.error
+    return e ? `: ${[e.type, e.message].filter(Boolean).join(' ').slice(0, 160)}` : ''
+  } catch { return '' }
+}
 const RUNNING = new Set(['READY', 'RUNNING'])
 
 /** Start a batch run (same capped URL, async form), poll until it ends, read
@@ -205,7 +213,9 @@ export async function batchRunWait(
   const startUrl = cappedSyncUrl.replace('/run-sync-get-dataset-items?', '/runs?')
   const call = async (u: string, init?: RequestInit) => {
     const res = await deps.fetch(u, init)
-    if (!res.ok) throw new Error(`apify ${actor} returned ${res.status}`)
+    // The body says WHY (11 Dec: a Reddit run "returned 400" and nothing said
+    // which input was refused). Apify error bodies carry no token or creator text.
+    if (!res.ok) throw new Error(`apify ${actor} returned ${res.status}${await errorDetail(res)}`)
     return res.json() as Promise<unknown>
   }
   const runOf = (j: unknown) => ((j as { data?: Record<string, unknown> })?.data ?? {}) as Record<string, unknown>
