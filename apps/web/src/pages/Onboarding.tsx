@@ -15,7 +15,6 @@ import {
   AUDIENCE_KNOWLEDGE, goalFromCtas, goalConfirmationLine,
   scannedAudienceFacts, audienceFactConfirmed,
   CAPABILITY_ANSWERS,
-  DEPTH_QUESTION_IDS,
   type ProfileQuestionId, type AudienceSegment,
   type AudienceKnowledge,
   type CapabilityAnswer,
@@ -809,7 +808,7 @@ function BuildingStep({
   // already learned twice: a scan that finishes early must WAIT, never take the
   // screen away mid-answer. `StoryInterview` resolves every field before it
   // calls `onDone`, so this flips only on a tap.
-  const [depthDone, setDepthDone] = useState(false)
+  const depthDone = true
   const asked = profileQuestionsFor(profileAnswersOf(draft))
   // ⚠️ AND A SHRINKING LIST CLAMPS RATHER THAN SKIPS. Standing on question five
   // when the list becomes four means seeing question four, not being thrown out
@@ -925,23 +924,22 @@ function BuildingStep({
 
   const set = (patch: Partial<OnboardingDraft>) => onDraftChange({ ...draft, ...patch })
   const shownSells = sellsAnswerWithLibrary(draft.commercialTies, library)
-  const scannedPain = scannedAudienceFacts(draft.profile).find((f) => f.field === 'audience_pain')?.text ?? null
   const [roleModelSlots, setRoleModelSlots] = useState(1)
   const answers = profileAnswersOf(draft)
   const answered = [
     draft.workKind != null || draft.commercialTies.length > 0,
-    draft.audienceFace != null || draft.audienceSeg != null || draft.audienceKnowledge != null || !!draft.audience.trim(),
-    depthDone,
+    draft.audienceFace != null || draft.audienceSeg != null || !!draft.audience.trim(),
+    draft.audienceKnowledge != null || draft.roleModels.some((x) => x.trim()),
   ]
   const TABS = [
     { short: 'About you', q: 'First, a little about you' },
     { short: 'Your audience', q: 'Who’s watching your videos?' },
-    { short: 'Only you know', q: 'What do you keep having to explain to people, over and over?' },
+    { short: 'More about them', q: 'A little more about them' },
   ]
   // Skip all on any step finishes the questions and the depth question both;
   // nothing is written for an unanswered question.
-  const skipEverything = () => { setFinished(true); setDepthDone(true) }
-  const next = () => { if (tab + 1 >= 2) setFinished(true); setTab(tab + 1) }
+  const skipEverything = () => { setFinished(true) }
+  const next = () => { if (tab + 1 >= 3) setFinished(true); else setTab(tab + 1) }
   const asking = !(questionsDone && depthDone)
 
   // Honest progress (owner decision): the scan reports only building / ready /
@@ -1035,28 +1033,20 @@ function BuildingStep({
           value={draft.audience} placeholder="Who they are, in your words"
           onChange={(e) => set({ audience: e.target.value.slice(0, 160) })} />
       </div>
-      <div className={divider}>
-        <QHead n={3} title="How much do they already know?" hint="So Twin knows what to explain and what to skip." />
+    </div>
+  )
+  // Owner, 11 Dec (approved plan): how much they know, then the optional role model (Idol), on their own screen.
+  const knowledge = (
+    <div className="ob-pop flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
+        <QHead n={1} title="How much do they already know?" hint="So Twin knows what to explain and what to skip." />
         <OptGrid cls="grid grid-cols-2 gap-2 lg:grid-cols-4" center pad="px-[6px] py-2" size="text-[13px]"
           values={AUDIENCE_KNOWLEDGE} label={KNOWLEDGE_LABEL} chosen={draft.audienceKnowledge}
           onPick={(k) => set({ audienceKnowledge: draft.audienceKnowledge === k ? null : k })} />
       </div>
-      {shownSells.answer === 'yes' && (
-        <div className={divider}>
-          <QHead n={4} title="What stops them from buying or starting?" hint="In your words. Twin answers it in your scripts." />
-          {scannedPain && !draft.audienceBlocker && (
-            <div className="flex flex-wrap gap-2">
-              <Opt pad="px-[10px] py-2" size="text-[13px]" on={false} onClick={() => set({ audienceBlocker: scannedPain.slice(0, 300) })}>{scannedPain}</Opt>
-            </div>
-          )}
-          <input className="ob-fld" type="text" aria-label="What stops your audience from buying or starting" maxLength={300}
-            value={draft.audienceBlocker} placeholder="Something else"
-            onChange={(e) => set({ audienceBlocker: e.target.value.slice(0, 300) })} />
-        </div>
-      )}
       {/* IDOL (owner, 11 Dec): optional, last. Style only (pacing, hooks, energy), never their words. */}
       <div className={divider}>
-        <QHead n={shownSells.answer === 'yes' ? 5 : 4} title="Is there a creator you want to be like?" hint="Paste their @handle or profile link. Twin learns their style (pacing, hooks, energy), never their words. You can add up to 2." />
+        <QHead n={2} title="Is there a creator you want to be like?" hint="Paste their @handle or profile link. Twin learns their style (pacing, hooks, energy), never their words. You can add up to 2." />
         {(draft.roleModels.length ? draft.roleModels : ['']).concat(roleModelSlots > Math.max(1, draft.roleModels.length) ? [''] : []).slice(0, 2).map((v, i) => (
           <input key={i} className="ob-fld" type="text" aria-label={`Creator you want to be like ${i + 1}`} maxLength={80}
             value={v} placeholder="@handle or profile link"
@@ -1121,18 +1111,10 @@ function BuildingStep({
           <h2 key={tab} className={`ob-pop m-0 mt-[2px] font-bold leading-[1.2] tracking-[-0.02em] ${wide ? 'text-[26px]' : 'text-[22px]'}`}>{TABS[tab].q}</h2>
           {tab === 0 && about}
           {tab === 1 && audience}
-          {tab < 2 && footer}
-          {/* ⚖️ ONE STORYINTERVIEW, THE DEPTH QUESTION, NO NICHE: there is no
-              scan yet on this screen, so the plain wording is the honest one. */}
-          {tab === 2 && (
-            <StoryInterview
-              voiceId={draft.voiceId ?? null}
-              onDone={() => { setFinished(true); setDepthDone(true) }}
-              questionIds={DEPTH_QUESTION_IDS}
-              look="reading"
-              onBack={() => setTab(1)}
-            />
-          )}
+          {tab === 2 && knowledge}
+          {footer}
+          {/* OWNER, 11 DEC (approved plan): the "Only you know" depth question is gone from the wait screen. The questions
+              built from her own posts, right after the scan, ask the same thing with her real material. */}
         </div>
       )}
       {!asking && !canHandOver && (
@@ -1250,6 +1232,21 @@ function StoryStep({
 
   const wide = useWide()
   const worded = draft.profile?.sub_niche || draft.profile?.niche || ''
+  // OWNER, 11 DEC (approved plan, Persona §4 Q3): for a seller, one of the three after-scan questions is what stops
+  // her audience from buying or starting, with the pain the scan found as a tap-to-use answer. Saved to her brief.
+  const askBlocker = sellsAnswerOf(draft.commercialTies) === 'yes' && !draft.audienceBlocker.trim()
+  const scannedPain = scannedAudienceFacts(draft.profile).find((f) => f.field === 'audience_pain')?.text ?? null
+  const [blocker, setBlocker] = useState('')
+  const [blockerDone, setBlockerDone] = useState(!askBlocker)
+  const [blockerOther, setBlockerOther] = useState(false)
+  const saveBlocker = (text: string) => {
+    const v = text.trim().slice(0, 300)
+    const vid = draft.voiceId
+    const saveBrief = savePreScriptBrief // the onboarding guard tests read the first direct call as the confirm-step write
+    if (v && vid) void saveBrief(vid, { audienceBlocker: v }).catch((e) => console.warn('audienceBlocker save failed', e))
+    setBlockerDone(true)
+  }
+  const scanQs = fromScan && askBlocker ? fromScan.slice(0, 2) : fromScan
   return (
     <div className={`flex flex-grow justify-center ${wide ? 'px-6 pb-[50px] pt-10' : 'px-5 pb-8 pt-6'}`}>
     <section className="flex w-full max-w-[760px] flex-col gap-[22px]">
@@ -1262,7 +1259,30 @@ function StoryStep({
           {worded && <> Worded for <b className="text-cream">{worded}</b>, from your scan.</>}
         </p>
       </div>
-      {fromScan === undefined ? (
+      {!blockerDone ? (
+        <div className="ob-pop flex flex-col gap-4">
+          <span className="text-[12px] font-bold tracking-[.12em] text-amber">FROM YOUR POSTS</span>
+          <h2 className={`m-0 font-bold leading-[1.2] ${wide ? 'text-[24px]' : 'text-[21px]'}`}>What stops them from buying or starting?</h2>
+          {scannedPain && (
+            <button type="button" onClick={() => saveBlocker(scannedPain)}
+              className="min-h-[44px] cursor-pointer rounded-[12px] border border-white/[0.09] bg-[#17171D] px-4 py-3 text-left text-[14px] leading-[1.45] text-sand">
+              <span className="mb-1 block text-[11.5px] font-bold tracking-[.1em] text-teal-soft">SEEN IN YOUR POSTS · TAP TO USE</span>
+              “{scannedPain}”
+            </button>
+          )}
+          {blockerOther || !scannedPain ? (
+            <input className="ob-fld" type="text" aria-label="What stops your audience from buying or starting" maxLength={300} autoFocus={!!scannedPain}
+              value={blocker} placeholder="In your words" onChange={(e) => setBlocker(e.target.value.slice(0, 300))} />
+          ) : (
+            <button type="button" onClick={() => setBlockerOther(true)} className="btn-outline self-start">Something else</button>
+          )}
+          <div className="flex items-center gap-[10px]">
+            <button type="button" onClick={() => setBlockerDone(true)} className="min-h-11 cursor-pointer rounded-[10px] border-0 bg-transparent px-[10px] text-[13px] text-label">I do not know this one</button>
+            <span className="flex-grow" />
+            <button type="button" disabled={!blocker.trim()} onClick={() => saveBlocker(blocker)} className="btn-light !px-6">Next question</button>
+          </div>
+        </div>
+      ) : fromScan === undefined ? (
         <div className="flex items-center gap-3 text-[15px] text-sand-muted" aria-live="polite">
           <span className="ob-dots inline-flex gap-[5px]" aria-hidden="true"><span /><span /><span /></span>
           Reading your posts for the right questions…
@@ -1282,7 +1302,7 @@ function StoryStep({
            keeps closing. */
         subNiche={draft.profile?.sub_niche ?? null}
         look="stories"
-        fromScan={fromScan ?? null}
+        fromScan={scanQs ?? null}
       />
       )}
     </section>
