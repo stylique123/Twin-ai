@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, Play } from 'lucide-react'
 import { saveStageLabel, type SaveStage } from '@twinai/shared'
 import { DidYouFilmIt } from '../../components/DidYouFilmIt'
+import IPostedIt from '../../components/IPostedIt'
 import './reviewTake.css'
 
 export type ReviewSaveState = 'idle' | 'saving' | 'saved' | 'failed'
@@ -57,6 +58,7 @@ export function ReviewTake(p: ReviewTakeProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
   const [played, setPlayed] = useState(0)
+  const [posted, setPosted] = useState(false)
 
   useEffect(() => {
     const v = videoRef.current
@@ -232,6 +234,11 @@ export function ReviewTake(p: ReviewTakeProps) {
             {saveState === 'idle' && <span className="rev-hint">Save this take first and Twin can edit it.</span>}
             <div className="rev-pair">
               <button type="button" onClick={p.onReRecord} className="rev-btn-g">Record again</button>
+              {/* Posted it straight from the phone, no edit needed (owner, 11 Dec; frames G5 / D5-D6). */}
+              {p.generationId && saveState === 'saved' && (posted
+                ? <span className="rev-sub" data-testid="posted-done">✓ Posted. Twin checks its views 1, 3 and 7 days from now.</span>
+                : <IPostedIt generationId={p.generationId} onPosted={() => setPosted(true)} triggerClassName="rev-btn-g"
+                    trigger={<><span className="rev-d">I posted it myself</span><span className="rev-m">Post as it is</span></>} />)}
               <button type="button" onClick={p.onDownload} className="rev-btn-g">
                 <span className="rev-d">Download raw video</span>
                 <span className="rev-m">Download</span>
