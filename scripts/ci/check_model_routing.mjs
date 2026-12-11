@@ -22,6 +22,13 @@
 //      rather than owning it, and this is what stops the two drifting.
 //   4. No module names a Gemini model literal outside the catalog and the two
 //      pinned contract copies. A second place that decides is the defect.
+//   5. EDGE (supabase/functions, 11 Dec, clash map D2). Edge functions cannot
+//      import the worker catalog, so they keep an env default literal. Each
+//      such literal must be a catalog task-class model, or be listed in
+//      scripts/ci/edge_models.json with the reason it differs. Before this, the edge
+//      fell back to models nothing recorded (dna.ts 3.7-flash, scan-questions
+//      3.8-flash) and this guard never looked there. An `edgeModels` entry no
+//      edge file uses is stale and fails too.
 //
 //   node scripts/ci/check_model_routing.mjs --selftest
 //   node scripts/ci/check_model_routing.mjs
@@ -35,6 +42,9 @@ export const CONTRACT_WORKER = 'worker/src/jobs/directorContract.ts'
 export const CONTRACT_SHARED = 'packages/shared/src/editor/director.ts'
 /** A model literal is legitimate ONLY in these. Everything else routes. */
 export const MODEL_LITERAL_ALLOWED = new Set([CATALOG, CONTRACT_WORKER, CONTRACT_SHARED])
+/** Edge functions: literals allowed only when the catalog records them (rule 5). */
+export const EDGE_PREFIX = 'supabase/functions/'
+export const EDGE_MODELS = 'scripts/ci/edge_models.json'
 
 const MODEL_LITERAL_RE = /['"]gemini-[a-z0-9.-]+['"]/g
 
@@ -113,9 +123,30 @@ export function evaluate(files) {
     }
   }
 
+  // 5. edge literals must be recorded in the catalog
+  let edgeModels = {}
+  if (files[EDGE_MODELS] != null) {
+    try { edgeModels = JSON.parse(files[EDGE_MODELS])?.edgeModels ?? {} } catch (err) { reasons.push(`${EDGE_MODELS}: does not parse (${err.message})`) }
+  }
+  const catalogModels = new Set(Object.values(classes).map((c) => c?.model).filter(Boolean))
+  const edgeUsed = new Set()
+  for (const [p, text] of Object.entries(files)) {
+    if (!p.startsWith(EDGE_PREFIX)) continue
+    for (const lit of new Set([...text.matchAll(MODEL_LITERAL_RE)].map((m) => m[0].slice(1, -1)))) {
+      edgeUsed.add(lit)
+      if (!catalogModels.has(lit) && !(lit in edgeModels)) {
+        reasons.push(`${p}: edge model '${lit}' is not a catalog model and not listed in ${EDGE_MODELS} — record it there with why, or use the catalog's model`)
+      }
+    }
+  }
+  for (const [m, why] of Object.entries(edgeModels)) {
+    if (typeof why !== 'string' || why.trim().length < 10) reasons.push(`${EDGE_MODELS}: '${m}' needs a reason`)
+    if (!edgeUsed.has(m)) reasons.push(`${EDGE_MODELS}: '${m}' is listed but no edge function names it — stale`)
+  }
+
   // 4. no model literal anywhere else
   for (const [p, text] of Object.entries(files)) {
-    if (MODEL_LITERAL_ALLOWED.has(p)) continue
+    if (MODEL_LITERAL_ALLOWED.has(p) || p === EDGE_MODELS || p.startsWith(EDGE_PREFIX)) continue
     const hits = [...text.matchAll(MODEL_LITERAL_RE)].map((m) => m[0])
     if (hits.length) {
       reasons.push(`${p}: names a model literal (${[...new Set(hits)].join(', ')}) outside the catalog — route it through modelForTask instead`)
@@ -176,6 +207,21 @@ function selftest() {
       extract: { model: 'gemini-x', envOverride: 'GEMINI_FAST_MODEL' } } })
   }, 'envOverride omitted rather than null', /does not state envOverride/)
   one((f) => { f[CATALOG] = JSON.stringify({ taskClasses: {} }) }, 'an empty catalog', /zero task classes/)
+  {
+    const f = base(); f['supabase/functions/x/index.ts'] = "Deno.env.get('GEMINI_MODEL') ?? 'gemini-x'"
+    ok(evaluate(f).length === 0, 'CONTROL: an edge default that IS a catalog model passes')
+  }
+  one((f) => { f['supabase/functions/x/index.ts'] = "Deno.env.get('GEMINI_MODEL') ?? 'gemini-9.9-flash'" },
+    'an edge default nothing records', /edge model 'gemini-9.9-flash' is not a catalog model/)
+  {
+    const f = base()
+    f[EDGE_MODELS] = JSON.stringify({ edgeModels: { 'gemini-9.9-flash': 'fallback when the main model is busy' } })
+    f['supabase/functions/x/index.ts'] = "?? 'gemini-9.9-flash'"
+    ok(evaluate(f).length === 0, 'CONTROL: an edge model listed in edgeModels with a reason passes')
+  }
+  one((f) => {
+    f[EDGE_MODELS] = JSON.stringify({ edgeModels: { 'gemini-old': 'used to be the fallback model' } })
+  }, 'a stale edgeModels entry', /listed but no edge function names it/)
   one((f) => { f[CATALOG] = '{ not json' }, 'an unparseable catalog', /does not parse/)
 
   for (const p of [CATALOG, LOADER, CONTRACT_WORKER, CONTRACT_SHARED]) {
@@ -202,10 +248,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--selftest')) selftest()
   else {
     const files = {}
-    for (const p of [CATALOG, LOADER, CONTRACT_WORKER, CONTRACT_SHARED]) {
+    for (const p of [CATALOG, LOADER, CONTRACT_WORKER, CONTRACT_SHARED, EDGE_MODELS]) {
       try { files[p] = readFileSync(p, 'utf8') } catch { /* evaluate() fails closed */ }
     }
-    for (const dir of ['worker/src', 'packages/shared/src']) {
+    for (const dir of ['worker/src', 'packages/shared/src', 'supabase/functions']) {
       for (const p of walk(dir)) if (files[p] == null) files[p] = readFileSync(p, 'utf8')
     }
     const reasons = evaluate(files)
@@ -215,6 +261,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       process.exit(1)
     }
     const classes = parseCatalog(files[CATALOG])
-    console.log(`model-routing guard: OK — ${Object.keys(classes).length} task classes (${Object.keys(classes).join(', ')}); decide is frozen and agrees with both contract copies`)
+    console.log(`model-routing guard: OK — ${Object.keys(classes).length} task classes (${Object.keys(classes).join(', ')}); decide is frozen and agrees with both contract copies; edge defaults recorded`)
   }
 }
