@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Wand2, Clapperboard, Loader2, Play, Video, Plus, Eye, CalendarDays, Trash2 } from 'lucide-react'
+import { Wand2, Loader2, Play, Video, Plus, FileText, Trash2 } from 'lucide-react'
 import { listGenerations, signEditUrls, listPosts, resolveFinishedOutputsResult, generationLifecycle, deleteGeneration } from '../lib/api'
 import type { FinishedOutput } from '../lib/types'
 import type { Generation } from '../lib/types'
@@ -9,24 +9,21 @@ import { draftTitle } from '@twinai/shared'
 import { Reveal, Stagger, RevealItem } from '../components/motion'
 import { cn } from '../lib/cn'
 
-// "My videos" (mock parity): one card per creation, grouped by day, with an
-// HONEST status derived from real data — Draft (script only), Ready (finished
-// render exists), Published (a posted post row references it). There is no
-// "Processing" filter because job state isn't stored on the generation row;
-// an in-flight edit shows live progress on its own screen instead.
-type Filter = 'all' | 'draft' | 'ready' | 'published'
+// "Your videos" (round 3, frames G3 / D8): one row per video, grouped by its
+// next step. HONEST stages from real data: posted (a posted post row references
+// it), ready to post (a finished render exists), ready to edit (a take exists),
+// ready to record (script only).
+type Stage = 'edit' | 'record' | 'post' | 'posted'
 type Status = 'draft' | 'ready' | 'published' | 'unknown'
 
-const STATUS_SKIN: Record<Status, { label: string; cls: string }> = {
-  draft: { label: 'Draft', cls: 'border-white/15 bg-white/[0.06] text-sand' },
-  ready: { label: 'Ready', cls: 'border-coral/40 bg-coral/10 text-coral' },
-  published: { label: 'Published', cls: 'border-teal/40 bg-teal/10 text-teal' },
-  // NOT a fourth status a creator is meant to reason about — it is us admitting
-  // we could not check. Neutral, and worded as our problem rather than as a
-  // judgement about their video, because the alternative ("Draft") is a
-  // confident lie that invites them to re-record work they already have.
-  unknown: { label: 'Couldn\u2019t check', cls: 'border-white/15 bg-white/[0.06] text-stone' },
+const STAGE: Record<Stage, { title: string; line: string; verb: string; tone: string }> = {
+  edit: { title: 'Ready to edit', line: 'Recorded · let Twin edit it', verb: 'Edit', tone: 'text-teal' },
+  record: { title: 'Ready to record', line: 'Script ready', verb: 'Record', tone: 'text-sand' },
+  post: { title: 'Ready to post', line: 'Edited by Twin · ready to post', verb: 'Post', tone: 'text-coral' },
+  posted: { title: 'Posted', line: 'Posted', verb: 'View', tone: 'text-sand' },
 }
+// Phone: one column in this order. Laptop: three columns, as drawn (D8).
+const COLUMNS: Stage[][] = [['edit'], ['record'], ['post', 'posted']]
 
 // Stale-while-revalidate caches across remounts: re-opening the library paints
 // instantly from the last load while a fresh fetch revalidates in the background.
@@ -40,15 +37,6 @@ let FINISHED_CACHE: Map<string, FinishedOutput> = new Map()
 // this is carried alongside it.
 let FINISHED_COMPLETE = true
 
-function dayLabel(iso: string): string {
-  const d = new Date(iso)
-  const today = new Date()
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
-  const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
-  if (sameDay(d, today)) return 'Today'
-  if (sameDay(d, yesterday)) return 'Yesterday'
-  return d.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' })
-}
 
 export default function History() {
   const [items, setItems] = useState<Generation[]>(GENERATIONS_CACHE ?? [])
@@ -58,7 +46,6 @@ export default function History() {
   const [published, setPublished] = useState<Set<string>>(PUBLISHED_CACHE ?? new Set())
   const [finished, setFinished] = useState<Map<string, FinishedOutput>>(FINISHED_CACHE)
   const [finishedComplete, setFinishedComplete] = useState(FINISHED_COMPLETE)
-  const [filter, setFilter] = useState<Filter>('all')
   // The row awaiting confirmation, and the row being deleted. Two states, not
   // one: a `window.confirm` would be quicker to write and would put the most
   // irreversible action in the product behind a dialog the browser styles and
@@ -157,64 +144,34 @@ export default function History() {
   const statusOf = (g: Generation): Status =>
     generationLifecycle(g.id, finished, published, finishedComplete)
 
-  const counts = useMemo(() => {
-    const c = { all: items.length, draft: 0, ready: 0, published: 0, unknown: 0 }
-    for (const g of items) c[statusOf(g)]++
-    return c
+  // ONE VIDEO, ONE ROW (round 3 "Your videos"). Each video sits in the one
+  // group its next step belongs to, with one verb. "Recorded" comes from the
+  // generation's own take/edit path, the same fact Result.tsx calls `filmed`.
+  const stageOf = (g: Generation): Stage => {
+    const s = statusOf(g)
+    if (s === 'published') return 'posted'
+    if (s === 'ready') return 'post'
+    return g.take_path || g.edit_path ? 'edit' : 'record'
+  }
+  const grouped = useMemo(() => {
+    const out: Record<Stage, Generation[]> = { edit: [], record: [], post: [], posted: [] }
+    for (const g of items) out[stageOf(g)].push(g)
+    return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, published, finished, finishedComplete])
 
-  const displayed = items.filter((g) => filter === 'all' || statusOf(g) === filter)
-
-  // Group by day, newest first (listGenerations is already newest-first).
-  const groups = useMemo(() => {
-    const out: { label: string; items: Generation[] }[] = []
-    for (const g of displayed) {
-      const label = dayLabel(g.created_at)
-      const last = out[out.length - 1]
-      if (last && last.label === label) last.items.push(g)
-      else out.push({ label, items: [g] })
-    }
-    return out
-  }, [displayed])
-
-  const CHIPS: [Filter, string][] = [
-    ['all', 'All'],
-    ['draft', `Drafts${counts.draft ? ` (${counts.draft})` : ''}`],
-    ['ready', `Ready${counts.ready ? ` (${counts.ready})` : ''}`],
-    ['published', `Published${counts.published ? ` (${counts.published})` : ''}`],
-  ]
-
   return (
     <main className="page-glow relative min-h-screen overflow-clip leading-[normal] text-cream">
-      <div className="relative mx-auto max-w-[1080px] px-5 py-8 md:px-10 md:py-12">
+      <div className="relative mx-auto max-w-[1180px] px-5 py-8 md:px-10 md:py-12">
         <Reveal>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h1 className="m-0 text-[30px] font-bold tracking-[-0.03em] md:text-[36px]">Scripts</h1>
-              <p className="mt-2 text-[15px] text-sand-muted">Every script you've made — drafts, ready to post, and posted — in one place.</p>
+              <h1 className="m-0 text-[30px] font-extrabold tracking-[-0.03em] md:text-[34px]">Your videos</h1>
+              <p className="mt-2 text-[15px] text-sand-muted">One row per video, from script to posted.</p>
             </div>
-            <Link to="/app" className="ob-lift inline-flex min-h-11 items-center gap-2 rounded-[10px] bg-cream px-[18px] py-[11px] text-[14px] font-semibold text-ink no-underline">
-              <Plus className="h-4 w-4" /> New script
+            <Link to="/app" className="ob-lift hidden min-h-11 items-center gap-2 rounded-[10px] bg-cream px-[18px] py-[11px] text-[14px] font-semibold text-ink no-underline md:inline-flex">
+              <Plus className="h-4 w-4" /> New video
             </Link>
-          </div>
-        </Reveal>
-
-        {/* Status filter chips (mock parity). */}
-        <Reveal delay={0.06}>
-          <div className="mt-6 flex flex-wrap gap-2">
-            {CHIPS.map(([key, label]) => (
-              <button
-                key={key}
-                onClick={() => setFilter(key)}
-                className={cn(
-                  'min-h-11 rounded-full border px-4 py-2 text-[14px] font-medium transition-colors md:min-h-0',
-                  filter === key ? 'border-[rgba(255,91,123,0.6)] bg-[rgba(255,91,123,0.12)] text-cream' : 'border-white/10 bg-transparent text-sand-muted',
-                )}
-              >
-                {label}
-              </button>
-            ))}
           </div>
         </Reveal>
 
@@ -244,112 +201,65 @@ export default function History() {
               <Link to="/app" className="btn-gradient mt-6">Make your first one</Link>
             </div>
           </Reveal>
-        ) : displayed.length === 0 ? (
-          <div className="mt-10 grid place-items-center rounded-[20px] border border-white/[0.08] bg-[#131318] p-12 text-center text-sand">
-            Nothing here yet — switch to “All” to see everything.
-          </div>
         ) : (
-          <div className="mt-8 space-y-8">
-            {groups.map((group) => (
-              <section key={group.label}>
-                <h2 className="m-0 text-[13px] font-bold tracking-[.12em] text-label">{group.label.toUpperCase()}</h2>
-                <Stagger immediate className="mt-3 space-y-3" gap={0.04}>
-                  {group.items.map((g) => {
-                    const status = statusOf(g)
-                    const skin = STATUS_SKIN[status]
-                    const cover = (g.thumb_path && urls[g.thumb_path]) || (g.ai_thumb_path && urls[g.ai_thumb_path]) || undefined
-                    const title = g.selected_hook || g.blueprint?.hook_options?.[0] || draftTitle(g.blueprint) || 'Untitled video'
-                    const when = new Date(g.created_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-                    return (
-                      <RevealItem key={g.id}>
-                        <div className="ob-lift flex gap-4 rounded-[14px] border border-white/[0.07] bg-[#111115] p-3.5 sm:p-4">
-                          {/* Thumbnail */}
-                          <Link to={`/result/${g.id}`} className="relative block h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-coral/20 via-ink2 to-ink sm:h-28 sm:w-44">
-                            {cover ? (
-                              <img src={cover} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
-                            ) : (
-                              <div className="absolute inset-0 grid place-items-center"><Clapperboard className="h-6 w-6 text-amber/70" /></div>
-                            )}
-                            {/* The play affordance is a CLAIM that there is
-                                something to play. `unknown` is excluded with
-                                `draft` for that reason: offering play on a video
-                                we could not confirm exists produces a dead tap. */}
-                            {(status === 'ready' || status === 'published') && (
-                              <span className="absolute inset-0 grid place-items-center">
-                                <span className="grid h-9 w-9 place-items-center rounded-full bg-ink/60 ring-1 ring-white/25 backdrop-blur-sm"><Play className="h-4 w-4 translate-x-0.5 fill-cream text-cream" /></span>
-                              </span>
-                            )}
-                          </Link>
-
-                          {/* Body */}
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Link to={`/result/${g.id}`} className="min-w-0">
-                                <h3 className="m-0 line-clamp-2 text-[15.5px] font-semibold leading-[1.35] text-cream sm:text-[17px]">{title}</h3>
+          <div className="mt-6 grid gap-x-4 lg:grid-cols-3 lg:items-start">
+            {COLUMNS.map((col, ci) => (
+              <div key={ci}>
+                {col.map((stage) => grouped[stage].length > 0 && (
+                  <section key={stage} aria-label={STAGE[stage].title} className="mt-5">
+                    <h2 className={cn('m-0 flex items-center gap-2 text-[16px] font-bold', stage === 'edit' ? 'text-teal' : 'text-cream')}>
+                      {STAGE[stage].title}<span className="text-[13.5px] font-medium text-stone">{grouped[stage].length}</span>
+                    </h2>
+                    <Stagger immediate className="mt-2 flex flex-col overflow-hidden rounded-[18px] border border-white/[0.12] bg-[#13131A]" gap={0.03}>
+                      {grouped[stage].map((g, i) => {
+                        const status = statusOf(g)
+                        const cover = (g.thumb_path && urls[g.thumb_path]) || (g.ai_thumb_path && urls[g.ai_thumb_path]) || undefined
+                        const title = g.selected_hook || g.blueprint?.hook_options?.[0] || draftTitle(g.blueprint) || 'Untitled video'
+                        // `unknown` is us admitting we could not check, worded as our problem.
+                        const line = status === 'unknown' ? 'Couldn’t check if it’s edited' : STAGE[stage].line
+                        const href = stage === 'record' ? `/record/${g.id}` : `/result/${g.id}`
+                        return (
+                          <RevealItem key={g.id}>
+                            <div className={cn('flex min-h-[82px] items-center gap-3 py-2.5 pl-3.5 pr-2', i > 0 && 'border-t border-white/[0.12]')}>
+                              <Link to={`/result/${g.id}`} aria-hidden="true" tabIndex={-1}
+                                className={cn('relative grid h-[62px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-[12px] bg-white/[0.08]', (stage === 'post' || stage === 'posted') && 'ring-1 ring-coral/60')}>
+                                {cover ? <img src={cover} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+                                  : stage === 'record' ? <FileText className="h-4 w-4 text-sand" /> : <Play className="h-3.5 w-3.5 translate-x-px fill-cream text-cream" />}
                               </Link>
-                              <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-[12px] font-bold', skin.cls)}>{skin.label}</span>
-                            </div>
-                            <p className="mt-1 flex items-center gap-1.5 text-[13px] text-label">
-                              <CalendarDays className="h-3 w-3" /> {when}
-                            </p>
-                            {/* ONE action per row — everything opens the same Result
-                                page anyway, so View/Export/Script were three names for
-                                one link. Drafts jump straight to the recorder (the
-                                title/thumbnail already open the script). */}
-                            <div className="mt-3 flex flex-wrap gap-2">
-                              {status === 'draft' ? (
-                                <Link to={`/record/${g.id}`} className="inline-flex min-h-11 items-center gap-[6px] rounded-[10px] px-2 text-[13.5px] font-semibold text-coral-soft no-underline md:min-h-0">
-                                  <span className="h-[7px] w-[7px] rounded-full bg-coral" /> Record
-                                </Link>
-                              ) : (
-                                <Link to={`/result/${g.id}`} className="inline-flex min-h-11 items-center gap-[6px] rounded-[10px] px-2 text-[13.5px] font-semibold text-cream no-underline md:min-h-0">
-                                  <Eye className="h-4 w-4" /> View
-                                </Link>
-                              )}
-                              {/* DELETE, behind an in-place confirm rather than a
-                                  browser dialog — and the confirm says what
-                                  actually goes, because "Delete?" invites a yes
-                                  to a question the creator has not been asked.
-                                  The recording is the part they cannot get back. */}
-                              {confirmingDelete === g.id ? (
-                                <span className="inline-flex items-center gap-2 rounded-[10px] border border-coral/40 bg-coral/5 px-3 py-2 text-[13.5px]">
-                                  <span className="text-sand">Delete this video and its recording?</span>
-                                  <button
-                                    onClick={() => onDelete(g.id)}
-                                    disabled={deleting === g.id}
-                                    className="font-semibold text-coral hover:underline disabled:opacity-60"
-                                  >
-                                    {deleting === g.id ? 'Deleting…' : 'Delete'}
-                                  </button>
-                                  <button onClick={() => setConfirmingDelete(null)} className="text-stone hover:text-cream">
-                                    Cancel
-                                  </button>
-                                </span>
-                              ) : (
-                                <button
-                                  onClick={() => { setConfirmingDelete(g.id); setDeleteError(null) }}
-                                  aria-label={`Delete ${title}`}
-                                  className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border-0 bg-transparent px-2 text-[13.5px] text-label md:min-h-0"
-                                >
-                                  <Trash2 className="h-3 w-3" /> Delete
+                              <Link to={`/result/${g.id}`} className="min-w-0 flex-1 no-underline">
+                                <h3 className="m-0 line-clamp-2 text-[15.5px] font-semibold leading-[1.3] text-cream">{title}</h3>
+                                <p className={cn('m-0 mt-1 text-[13px] font-medium', STAGE[stage].tone)}>{line}</p>
+                              </Link>
+                              <Link to={href} className="inline-flex h-9 min-w-[72px] shrink-0 items-center justify-center rounded-full border border-white/[0.22] px-3 text-[14px] font-bold text-cream no-underline">
+                                {STAGE[stage].verb}
+                              </Link>
+                              {confirmingDelete !== g.id && (
+                                <button onClick={() => { setConfirmingDelete(g.id); setDeleteError(null) }} aria-label={`Delete ${title}`}
+                                  className="-ml-1 -mr-1.5 grid h-11 w-7 shrink-0 place-items-center border-0 bg-transparent text-label">
+                                  <Trash2 className="h-3.5 w-3.5" />
                                 </button>
                               )}
                             </div>
-                            {/* SCOPED TO THE ROW IT IS ABOUT. Rendered inside
-                                the per-row map, an unscoped `deleteError` put
-                                "could not delete that" under EVERY video in the
-                                library — the one that failed and every one that
-                                was never touched. */}
-                            {deleteError?.id === g.id && (
-                              <p className="mt-2 text-[13px] text-coral">{deleteError.message}</p>
+                            {/* Delete stays behind an in-place confirm that says what
+                                goes: the recording is the part they cannot get back. */}
+                            {confirmingDelete === g.id && (
+                              <div className="flex flex-wrap items-center gap-3 border-t border-coral/30 bg-coral/5 px-3.5 py-1 text-[13.5px]">
+                                <span className="text-sand">Delete this video and its recording?</span>
+                                <button onClick={() => onDelete(g.id)} disabled={deleting === g.id} className="min-h-11 border-0 bg-transparent font-semibold text-coral disabled:opacity-60">
+                                  {deleting === g.id ? 'Deleting…' : 'Delete'}
+                                </button>
+                                <button onClick={() => setConfirmingDelete(null)} className="min-h-11 border-0 bg-transparent text-stone">Cancel</button>
+                              </div>
                             )}
-                          </div>
-                        </div>
-                      </RevealItem>
-                    )
-                  })}
-                </Stagger>
-              </section>
+                            {/* Scoped to the row it is about, never under every row. */}
+                            {deleteError?.id === g.id && <p className="m-0 px-3.5 pb-2.5 text-[13px] text-coral">{deleteError.message}</p>}
+                          </RevealItem>
+                        )
+                      })}
+                    </Stagger>
+                  </section>
+                ))}
+              </div>
             ))}
           </div>
         )}
