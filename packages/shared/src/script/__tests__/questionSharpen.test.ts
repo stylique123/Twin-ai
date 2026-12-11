@@ -97,3 +97,21 @@ describe('the niche playbook only says what top videos lead with', () => {
       .toEqual(['hook: result first (42% of top videos)', 'opening: show problem (31%)'])
   })
 })
+
+describe('product research feeds the product questions (connection map row 17)', () => {
+  it('keeps only what buyers ask, complain about or miss; never competitors or news', async () => {
+    const { buyerLines, sharpenPrompt } = await import('../questionSharpen')
+    const lines = buyerLines([
+      { kind: 'competitor', name: 'Cropster', detail: 'Cropster is the industry standard for roast profiling.' },
+      { kind: 'complaint', name: 'sync', detail: 'Roast logs often fail to sync between the roaster laptop and a phone.' },
+      { kind: 'question', name: 'q', detail: 'Can I log a roast without a connected probe?' },
+      { kind: 'news', name: 'n', detail: 'A new roaster model launched this month with built-in logging.' },
+      { kind: 'gap', name: 'g', detail: 'No simple app for home roasters with one small machine.' },
+    ])
+    expect(lines).toHaveLength(3)
+    expect(lines.join(' ')).not.toMatch(/Cropster|launched/)
+    const p = sharpenPrompt([], { note: 'RoastLog App', product: { name: 'RoastLog App' }, stories: [], buyers: lines })
+    expect(p.prompt).toMatch(/never name another brand/)
+    expect(buyerLines(null)).toEqual([])
+  })
+})
