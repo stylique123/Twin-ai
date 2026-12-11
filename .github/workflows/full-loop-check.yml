@@ -1,0 +1,85 @@
+# full-loop-check: the whole product on a THROWAWAY backend built inside the
+# runner from every migration in this checkout. Never touches the hosted
+# staging project or production; nothing is shared between runs, so runs
+# need no queue and leave nothing behind.
+#
+# Suites: (1) all migrations build; (2) core loop: questions -> direction ->
+# write, charged once, on a real (non-test) creator, with the real writer.
+name: full-loop-check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/full-loop-*']
+
+concurrency:
+  group: full-loop-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.109.1
+      - name: Start a throwaway backend from ALL migrations
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          # Build in a copy so the platform baseline goes in front of the real
+          # migrations without ever becoming one.
+          rm -rf /tmp/fl && mkdir -p /tmp/fl && cp -r supabase /tmp/fl/supabase
+          cp scripts/full-loop/0000_platform_defaults.sql /tmp/fl/supabase/migrations/0000_platform_defaults.sql
+          cd /tmp/fl
+          supabase start -x studio,imgproxy,inbucket,vector,logflare,supavisor,realtime,postgres-meta 2>&1 | tee /tmp/start.log
+          echo "started in $(( $(date +%s) - start )) s"
+      - name: Report what was built
+        if: always()
+        run: |
+          DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          psql "$DB" -At -c "select count(*) from supabase_migrations.schema_migrations" | sed 's/^/migrations recorded: /' || true
+          psql "$DB" -At -c "select count(*) from pg_tables where schemaname='public'" | sed 's/^/public tables: /' || true
+          grep -nE "ERROR|error:|failed" /tmp/start.log | head -40 || true
+
+      - name: Suite - privacy (delete my data really deletes; guards hold)
+        run: psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f scripts/full-loop/privacy.sql
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Serve every edge function on the throwaway backend
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          (cd /tmp/fl && supabase status -o env) > /tmp/local.env
+          {
+            echo "GEMINI_API_KEY=$GEMINI_API_KEY"
+            echo "FINAL_WRITER=all"
+          } > /tmp/fn.env
+          nohup supabase functions serve --workdir /tmp/fl --env-file /tmp/fn.env > /tmp/functions.log 2>&1 &
+          # Wait for OUR serve (with the env file), not the stack's default
+          # edge runtime, which answers first without GEMINI_API_KEY.
+          for i in $(seq 1 60); do grep -q "Serving functions on" /tmp/functions.log && break; sleep 2; done
+          sleep 3
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS http://127.0.0.1:54321/functions/v1/generate-blueprint || true)
+            [ "$code" != "000" ] && [ "$code" != "502" ] && [ "$code" != "503" ] && { echo "functions up ($code) after ${i}x2 s"; break; }
+            sleep 2
+          done
+      - name: Suite 2 - core loop (questions, direction, write, charged once)
+        run: |
+          set -a; . /tmp/local.env; set +a
+          # Local throwaway keys only; print names and key shapes, never values.
+          sed 's/=.*//' /tmp/local.env | tr '\n' ' '; echo
+          echo "service key shape: ${SERVICE_ROLE_KEY:0:3}... len ${#SERVICE_ROLE_KEY}"
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -At -c "select has_table_privilege('service_role','public.profiles','UPDATE'), has_table_privilege('service_role','public.profiles','SELECT')"
+          SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+            node scripts/full-loop/coreLoop.mjs
+      - name: Edge function log (on failure)
+        if: failure()
+        run: tail -200 /tmp/functions.log || true
