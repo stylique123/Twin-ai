@@ -313,6 +313,31 @@ export function zoomGateExpression(
   return { cores: [upCore, downCore], expression: `${cap(upCore)}*${cap(downCore)}` }
 }
 
+/**
+ * Plan zooms (output ms) -> frame windows on the RESOLVED timeline.
+ *
+ * ⚠️ ROUNDING MUST NOT RUN PAST THE END (11 Dec 2026). A zoom that ends on the
+ * plan's last millisecond rounds to `targetFrameCount + 1` whenever the ms->frame
+ * conversion rounds up, and buildContinuousZoomPlan then refuses the whole render
+ * ("a zoom ends at frame 178 but the timeline is 177"). Staging hit this
+ * intermittently in phase 8. A frame past the end does not exist, so the window is
+ * clamped to the timeline; a window that clamps to under one frame has nothing
+ * left to zoom and is dropped rather than refused.
+ */
+export function zoomFrameWindows<T extends { outputStartMs: number; outputEndMs: number }>(
+  zooms: ReadonlyArray<T>, fpsNum: number, fpsDen: number, targetFrameCount: number,
+): Array<{ zoom: T; startFrame: number; endFrameExclusive: number }> {
+  const msToFrame = (ms: number) => Math.round((ms * fpsNum) / (1000 * fpsDen))
+  const out: Array<{ zoom: T; startFrame: number; endFrameExclusive: number }> = []
+  for (const z of zooms) {
+    const startFrame = Math.max(0, Math.min(msToFrame(z.outputStartMs), targetFrameCount))
+    const endFrameExclusive = Math.min(msToFrame(z.outputEndMs), targetFrameCount)
+    if (endFrameExclusive - startFrame < 1) continue
+    out.push({ zoom: z, startFrame, endFrameExclusive })
+  }
+  return out
+}
+
 /** Build the plan. Every gate is validated ALONE, before anything is joined. */
 export function buildContinuousZoomPlan(
   zooms: ReadonlyArray<{ startFrame: number; endFrameExclusive: number; scaleMilli: number;
