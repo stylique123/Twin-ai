@@ -40,7 +40,7 @@ on:
   # The authoritative signal: the matrix concluded, so the answer now exists.
   # Costs seconds, fires once per matrix run, and reports the truth.
   workflow_run:
-    workflows: ['staging-integration']
+    workflows: ['staging-integration', 'full-loop-check']
     types: [completed]
   # The PR-time half exists so a PR gets a status at all — otherwise a required
   # status that has never been posted reads as "expected, never reported" with
@@ -94,7 +94,7 @@ jobs:
           set -euo pipefail
           if [ "$EVENT" = "workflow_run" ]; then
             SHA="$WR_SHA"
-            echo "staging-integration concluded '$WR_CONCLUSION' at $SHA"
+            echo "staging-integration or full-loop-check concluded '$WR_CONCLUSION' at $SHA"
           else
             SHA="$PR_SHA"
             # A fork PR's GITHUB_TOKEN is read-only, so the status POST below
@@ -172,10 +172,36 @@ jobs:
           # ONLY runs at this exact SHA. A run on an ancestor commit does not
           # count: the point of the gate is that the bytes being merged are the
           # bytes that were proven.
-          curl -sS -H "Authorization: Bearer $GH_TOKEN" \
-            -H 'Accept: application/vnd.github+json' \
-            "https://api.github.com/repos/$REPO/actions/workflows/staging-integration.yml/runs?head_sha=$HEAD_SHA&per_page=100" \
-            > /tmp/runs.json
+          api() { curl -sS -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$@"; }
+          api "https://api.github.com/repos/$REPO/actions/workflows/staging-integration.yml/runs?head_sha=$HEAD_SHA&per_page=100" \
+            > /tmp/runs-staging.json
+          # The fast path: a green full-loop-check at this exact head counts too
+          # (throwaway copy from every migration, editor phases 1-8; same rule
+          # as risky-path-gate). EXCEPT when the diff edits the fast check
+          # itself: a PR's full-loop-check runs that PR's copy, so it cannot
+          # vouch for itself. Unknown diff = fast runs not counted (fail closed).
+          FILES=/tmp/pr_files.txt
+          if [ ! -s "$FILES" ]; then
+            FILES=/tmp/head_files.txt; : > "$FILES"
+            PR=$(api "https://api.github.com/repos/$REPO/commits/$HEAD_SHA/pulls" | jq -r '[.[] | select(.state=="open")][0].number // empty' || true)
+            if [ -n "$PR" ]; then
+              for PAGE in $(seq 1 30); do
+                RESP=$(api "https://api.github.com/repos/$REPO/pulls/$PR/files?per_page=100&page=$PAGE" || echo '[]')
+                N=$(printf '%s' "$RESP" | jq 'if type=="array" then length else 0 end')
+                printf '%s' "$RESP" | jq -r 'if type=="array" then .[].filename else empty end' >> "$FILES"
+                [ "$N" -lt 100 ] && break
+              done
+            fi
+          fi
+          if [ -s "$FILES" ] && ! grep -qE '^(\.github/workflows/full-loop-check\.yml|scripts/full-loop/)' "$FILES"; then
+            api "https://api.github.com/repos/$REPO/actions/workflows/full-loop-check.yml/runs?head_sha=$HEAD_SHA&per_page=100" \
+              > /tmp/runs-fast.json || echo '{}' > /tmp/runs-fast.json
+          else
+            echo "full-loop-check not counted here (diff edits the fast check, or the diff is unknown)."
+            echo '{}' > /tmp/runs-fast.json
+          fi
+          jq -s 'if (.[0].workflow_runs | type) != "array" then {} else {workflow_runs: (.[0].workflow_runs + (.[1].workflow_runs // []))} end' \
+            /tmp/runs-staging.json /tmp/runs-fast.json > /tmp/runs.json
           if [ ! -f scripts/ci/staging_matrix_gate.mjs ]; then
             # Same bootstrap case as above, and the same fail-closed direction:
             # report pending, which blocks the merge and explains itself.
