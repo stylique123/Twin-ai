@@ -1,0 +1,5 @@
+#!/bin/sh
+# full-loop-check: yt-dlp must never reach the network. Record and refuse.
+echo "{\"vendor\":\"blocked\",\"host\":\"yt-dlp\",\"args\":\"$*\"}" >> "${NETSTUB_LOG:-/tmp/netstub.jsonl}"
+echo "ERROR: yt-dlp is stubbed in full-loop-check" >&2
+exit 1

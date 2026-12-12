@@ -6,7 +6,8 @@
 # Suites: (1) all migrations build; (2) core loop: questions -> direction ->
 # write, charged once, on a real (non-test) creator, with the real writer;
 # (3) Create edges: answer-beat-ask, scan-questions; (4) money: a write that
-# stops after the charge is refunded, Stripe test-signed webhook grants once.
+# stops after the charge is refunded, Stripe test-signed webhook grants once;
+# (5) worker jobs on recorded fixtures (scan -> voice -> knowledge, Reddit).
 name: full-loop-check
 
 on:
@@ -117,6 +118,19 @@ jobs:
           set -a; . /tmp/local.env; set +a
           SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
             node scripts/full-loop/money.mjs
+      # Worker jobs on fixtures: the real worker build runs scrape_dna ->
+      # build_voice and its brain sweep (Reddit) with every vendor faked by
+      # scripts/full-loop/fixtures/netstub.mjs. No live Apify/Gemini/yt-dlp,
+      # no spend, and the suite fails if any call tries to leave the runner.
+      - name: Build worker (for suite 5)
+        if: success() || failure()
+        run: (cd worker && npm ci && npm run build)
+      - name: Suite 5 - worker jobs on fixtures (scan, voice, transcripts, knowledge, Reddit)
+        if: success() || failure()
+        run: |
+          set -a; . /tmp/local.env; set +a
+          SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+            node scripts/full-loop/workerJobs.mjs
       - name: Edge function log (on failure)
         if: failure()
         run: |
