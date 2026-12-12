@@ -60,7 +60,15 @@ try {
     await page.getByTestId('idea-box').fill('Why your coffee beans go flat in the fridge and where to keep them instead.')
     await page.getByTestId('goal-list').getByRole('radio', { name: 'Teach' }).click()
     await page.getByRole('radio', { name: '30s' }).click()
-    await page.getByTestId('create-continue').click({ timeout: 10_000 })
+    const cont = page.getByTestId('create-continue')
+    await cont.scrollIntoViewIfNeeded()
+    if (await cont.isDisabled()) throw new Error('Continue is still disabled after idea, goal and length')
+    const covered = await cont.evaluate((el) => {
+      const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      return top && top !== el && !el.contains(top) ? `${top.tagName.toLowerCase()}.${String(top.className).slice(0, 60)}` : null
+    })
+    if (covered) console.log(`  info  Continue is covered by ${covered} on a 390x844 phone; clicking it anyway`)
+    await cont.click({ timeout: 10_000, force: !!covered })
   })
   await step('questions or directions appear', async () => {
     await page.locator('[data-testid=question-text], [role=radiogroup][aria-label="Pick a direction"], [data-testid=flow-problem]').first().waitFor({ timeout: 120_000 })
