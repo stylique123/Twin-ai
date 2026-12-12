@@ -96,7 +96,7 @@ try {
     await group.locator('[data-testid^=direction-]').first().click()
     await page.getByTestId('direction-write').click()
   })
-  await step('her script opens on the Result page', async () => {
+  await step('the write ends on her script (or an honest refunded stop)', async () => {
     // The writer may stop once for "one more thing from you" (409 + a story
     // question). A creator answers it and the write goes on: so does the test.
     for (let round = 0; round < 3 && !/\/result\//.test(page.url()); round++) {
