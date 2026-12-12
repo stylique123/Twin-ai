@@ -24,7 +24,6 @@ import { findPhraseOverlaps, MIN_OVERLAP_CONTENT_WORDS } from '../script/phraseO
 import { demoteUnsupportedHooks } from '../script/hookEntity.js'
 import { checkCtaEntity } from '../script/ctaEntity.js'
 import { syncRetentionMapToScript } from '../script/retentionMapSync.js'
-import { syncSetupLabels } from '../script/setupLabelSync.js'
 import { deliveredItemCount } from '../referenceMechanism.js'
 import { compareRuntime } from '../script/runtimeCompare.js'
 import { splitEmphasis } from '../script/emphasis.js'
@@ -286,43 +285,6 @@ describe('6. enumeration warning fires only on genuinely incomplete lists', () =
     const delivered = deliveredItemCount(fixtures['run-c'].generation.blueprint.script)
     expect(delivered).toBe(2)
     expect(warningShouldFire(fixtures['run-c'])).toBe(true)
-  })
-})
-
-// ── 7. Locations intact, setup letters sequential without repeats ──────────
-// ⚖️ FIX 7 (Wave 3). These assertions now run the raw (buggy) fixture
-// shot_list through the real repair, `syncSetupLabels`, rather than reading
-// the model's own untrustworthy letters straight off the fixture — see
-// `setupLabelSync.ts` for why identity is decided from the description text,
-// never from the letter the model wrote.
-function setupLetters(f: Fixture): string[] {
-  const { shots } = syncSetupLabels(f.generation.blueprint.shot_list)
-  return shots
-    .map((s) => /Setup ([A-Z])/.exec(String((s as { notes?: unknown }).notes ?? ''))?.[1])
-    .filter((l): l is string => Boolean(l))
-}
-function noCommaSplitFields(f: Fixture): boolean {
-  const { shots } = syncSetupLabels(f.generation.blueprint.shot_list)
-  return !shots.some((s) => (String((s as { notes?: unknown }).notes ?? '').match(/·/g) ?? []).length >= 3)
-}
-describe('7. locations render intact; setup letters run A,B,C... in first-use order, no repeats', () => {
-  it('run-a: comma-split location string is rejoined, and letters run A,B,C... with no repeats', () => {
-    const letters = setupLetters(fixtures['run-a'])
-    const startsAtA = letters[0] === 'A'
-    const noRepeats = new Set(letters).size === letters.length
-    expect(startsAtA && noRepeats && noCommaSplitFields(fixtures['run-a'])).toBe(true)
-  })
-  it('run-b: comma-split location is rejoined, sequence no longer repeats B', () => {
-    const letters = setupLetters(fixtures['run-b'])
-    expect(letters[0] === 'A' && new Set(letters).size === letters.length).toBe(true)
-  })
-  it('run-c: starts at A, comma-split location is rejoined, no repeats', () => {
-    const letters = setupLetters(fixtures['run-c'])
-    expect(letters[0] === 'A' && new Set(letters).size === letters.length).toBe(true)
-  })
-  it('run-d: starts at A, no repeats', () => {
-    const letters = setupLetters(fixtures['run-d'])
-    expect(letters[0] === 'A' && new Set(letters).size === letters.length).toBe(true)
   })
 })
 

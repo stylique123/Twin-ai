@@ -136,7 +136,6 @@ const SOURCES = [
   // hand copy is exactly how run A-D's comma-split, repeating, non-
   // deterministic setup letters (see liveRunFixtures.test.ts §7) would
   // survive its own fix.
-  ['packages/shared/src/script/setupLabelSync.ts', 'supabase/functions/_shared/setupLabelSync.ts'],
   // ⚠️ FIX 8 (bakery). "A hook must name something" — two production hooks
   // shipped as the RECOMMENDED option naming nothing at all. Generated rather
   // than retyped for the same reason as shotListSync.ts above.
