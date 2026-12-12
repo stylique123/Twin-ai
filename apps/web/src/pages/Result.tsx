@@ -38,7 +38,7 @@ import IPostedIt from '../components/IPostedIt'
 import { planPlaces } from '../lib/scenePlaces'
 import { DidYouFilmIt } from '../components/DidYouFilmIt'
 import type { Blueprint, EditProject, EditProjectStatus, EditorOutput, FinishedOutput, OutputBundle, RecordingScript } from '../lib/types'
-import { cameFromAReference, notBilledNotice, shootingNoteAt, hookVarietyNote, isSilentBeat, lengthSentence, measureScriptLength, readVisualHook, shotLabel, stockPhraseNote, stockPhrasesIn , advisoryNote, type AdvisoryFinding, parallelTriadsIn, parallelTriadNote, craftContractNotes, sentenceUniformityNote, compareRuntime, spokenTime, readBeatPlan,
+import { cameFromAReference, notBilledNotice, shootingNoteAt, hookVarietyNote, isSilentBeat, lengthSentence, measureScriptLength, readVisualHook, stockPhraseNote, stockPhrasesIn , advisoryNote, type AdvisoryFinding, parallelTriadsIn, parallelTriadNote, craftContractNotes, sentenceUniformityNote, compareRuntime, spokenTime, readBeatPlan,
   // ⚠️ MERGED INTO THE EXISTING BLOCK, NOT ADDED AS A SECOND ONE. Six wiring
   // tests match the FIRST `@twinai/shared` import in this file to prove a card
   // reads a shared helper; a new import above them answered for all six at
@@ -953,10 +953,6 @@ export default function Result() {
   // hook was left out" beside a hook. A hook put back in front is counted, and
   // a dropped hook beat is not reported while a hook is shown. (The count sits
   // beside the script, as `scriptLengthOnScreen.test.ts` pins.)
-  // ⚠️ AUDIT 2026-09-30: the shot list repeated every spoken line under "What
-  // to say", printing the script twice. The scene cards already carry the
-  // framing for her talking shots, so this list is only the extra clips.
-  const extraClips = shotRows.filter((r) => r.shot_type !== 'talking_head' && r.shot_type !== 'close_up')
   const hookAdded = shotRows.length > b.shot_list.length ? 1 : 0
   const sceneCount = updatedScript.length + hookAdded
   const hookShown = (chosenHook ?? '').trim() !== ''
@@ -1377,27 +1373,6 @@ export default function Result() {
                                 {x.background && <span className="flex flex-col gap-[2px]"><span className="text-stone-dim">Where</span>{x.background}</span>}
                               </div>
                             )}
-                          </div>
-                        )
-                      })}
-                    </div>
-                  )}
-                  {/* Extra clips (b-roll) — only the clips that are not her talking. */}
-                  {extraClips.length > 0 && (
-                    <div className="flex flex-col gap-2">
-                      <span className="text-[12px] font-bold tracking-[.1em] uppercase text-label">Extra clips</span>
-                      {extraClips.map((s, i) => {
-                        const isBroll = s.shot_type === 'b_roll'
-                        const isReplicate = s.b_roll_type === 'replicate'
-                        return (
-                          <div key={i} className="flex flex-col gap-1 rounded-[13px] bg-ink px-[14px] py-[13px]">
-                            <span className="flex flex-wrap items-center gap-2">
-                              <b className="text-[14px]">{shotLabel(s.shot, s.shot_type, s.framing, i)}</b>
-                              {isBroll && s.b_roll_type && <span className="rounded-full bg-white/[0.06] px-2 py-[2px] text-[12px] text-label">{isReplicate ? 'Copy theirs' : 'Stock clip'}</span>}
-                            </span>
-                            {s.framing && <span className="text-[13px] text-sand-muted">{s.framing}</span>}
-                            {s.notes && <span className="text-[13px] text-label">{s.notes}</span>}
-                            {isBroll && s.b_roll_visual && <span className="text-[13px] text-sand-soft">On screen: {s.b_roll_visual}</span>}
                           </div>
                         )
                       })}
