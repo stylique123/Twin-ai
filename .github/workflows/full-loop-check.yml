@@ -7,7 +7,8 @@
 # write, charged once, on a real (non-test) creator, with the real writer;
 # (3) Create edges: answer-beat-ask, scan-questions; (4) money: a write that
 # stops after the charge is refunded, Stripe test-signed webhook grants once;
-# (5) worker jobs on recorded fixtures (scan -> voice -> knowledge, Reddit).
+# (5) worker jobs on recorded fixtures (scan -> voice -> knowledge, Reddit);
+# (6) Create driven in a real browser (Playwright) through to her script.
 name: full-loop-check
 
 on:
@@ -124,6 +125,27 @@ jobs:
           set -a; . /tmp/local.env; set +a
           SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
             node scripts/full-loop/workerJobs.mjs
+      # Create in a real browser on the serve that is live after suite 4 (invalid
+      # Gemini key: the writer-down fallback must still reach her script, 0
+      # Gemini spend). Vite serves the web app against the throwaway stack.
+      - name: Suite 6 - Create in a real browser (Playwright)
+        if: success() || failure()
+        run: |
+          set -a; . /tmp/local.env; set +a
+          mkdir -p /tmp/pw /tmp/pw-shots && (cd /tmp/pw && npm init -y >/dev/null && npm i --no-save --no-audit --no-fund playwright@1.49.1 >/dev/null)
+          (cd /tmp/pw && npx playwright install --with-deps chromium >/dev/null)
+          (cd apps/web && VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_ANON_KEY="$ANON_KEY" nohup npx vite --host 127.0.0.1 --port 5173 --strictPort > /tmp/vite.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5173/ >/dev/null && break; sleep 2; done
+          WEB_URL=http://127.0.0.1:5173 PW_MODULE=/tmp/pw/package.json \
+          SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+            node scripts/full-loop/browserCreate.mjs
+      - name: Browser screenshots (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-loop-browser-shots
+          path: /tmp/pw-shots
+          if-no-files-found: ignore
       - name: Edge function log (on failure)
         if: failure()
         run: |
