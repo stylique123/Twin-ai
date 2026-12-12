@@ -175,6 +175,8 @@ export * from './script/beatAsk'
 export * from './script/sceneSetup'
 export * from './script/craftBeats'
 export * from './script/beatBudgets'
+export { readHerMemory, pickStories, storyPrompt, storyStrength, LOW_STORY_RUNWAY, type HerMemory, type MemoryStory, type KnowledgeRow as MemoryKnowledgeRow } from './script/herMemory'
+export { storyQuestionFor, type StoryQuestion } from './script/storyQuestion'
 
 // ⚖️ THE METER READS THESE. Counts a creator can check, never a score.
 export * from './twinStrength'
