@@ -1,4 +1,5 @@
 import { db, type Job } from '../db.js'
+import { isBackgroundJob } from '../backgroundJob.js'
 import { scrapeProfile, UnsupportedPlatformError, ProfileReadFailedError, type ScrapedPost } from '../media.js'
 import { assessScanTarget } from '../scanTarget.js'
 import { scanFailureCause, type ScanStage } from '../scanFailureCause.js'
@@ -747,7 +748,8 @@ export async function handleScrapeDna(job: Job): Promise<Record<string, unknown>
         // best-effort upgrade — NEVER retry (a retry re-runs the paid transcript
         // calls; default 5 attempts could mean up to 25 paid calls) (#10).
         max_attempts: 1,
-        payload: { brand_voice_id: voiceId, handle, platform, urls, captions: posts.map((x) => x.text).filter(Boolean).slice(0, 120) },
+        // A re-scan's follow-ups are background too (backgroundJob.ts): batch caps.
+        payload: { brand_voice_id: voiceId, handle, platform, urls, captions: posts.map((x) => x.text).filter(Boolean).slice(0, 120), ...(isBackgroundJob(job) ? { background: true } : {}) },
       })
       stage('transcripts_enqueued', 'ok', `${urls.length} queued`)
 
@@ -770,7 +772,7 @@ export async function handleScrapeDna(job: Job): Promise<Record<string, unknown>
           // Never retry: a retry re-spends the downloads and the model calls to
           // re-derive an optional warning. Same rule as build_voice above.
           max_attempts: 1,
-          payload: { brand_voice_id: voiceId, urls },
+          payload: { brand_voice_id: voiceId, urls, ...(isBackgroundJob(job) ? { background: true } : {}) },
         })
         stage('own_sample_enqueued', 'ok', `${Math.min(urls.length, 6)} to look at`)
       } catch (err) {
