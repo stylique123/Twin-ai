@@ -123,6 +123,8 @@ export function keepScanPicks(raw: string, cands: readonly ScanRow[], niche: str
     const q: SharpenQuestion = { key: `mn:fo:piece:${row.id}:${plan.piece}`, kind: plan.kind, question: `In your post "${row.text.slice(0, 60)}…", what happened?` }
     const ctx: SharpenCtx = { note: '', niche, stories: [{ id: row.id, text: row.text }] }
     if (/["“][^"”]*\b(?:he|him|his|she|her|hers)\b[^"”]*["”]/i.test(text)) { no('third_person'); continue }
+    // The extractor's summary verb quoted back at her ("Why do you \"prefers using an awl\"", real creators 12 Dec): not her words.
+    if (/["“](?:also |often |strongly )?(?:believes|prefers|claims|argues|thinks|says|states|notes|explains|recommends|suggests|advises|warns|criticizes|criticises|emphasizes|emphasises|considers|feels|describes|shares|admits|mentions|insists|reveals|advocates)\b/i.test(text)) { no('third_person'); continue }
     const c = checkSharpened(text, q, [{ label: 'Her post', text: row.text }], ctx)
     if (!c.ok) { no(c.reason); continue }
     slots.add(slot); rowsUsed.add(row.id)

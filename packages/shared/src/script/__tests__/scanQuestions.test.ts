@@ -72,4 +72,10 @@ describe('a question speaks to her, not about her', () => {
     expect(k.questions).toEqual([])
     expect(k.reasons).toMatchObject({ third_person: 1 })
   })
+  it('drops a question that quotes the summary verb back at her ("prefers using an awl", real creators 12 Dec)', () => {
+    const r: ScanRow[] = [{ id: '55556666-c708-4423-ab19-ee132d719713', kind: 'opinion', text: 'prefers using an awl instead of a pencil for layout because the divot acts as a registration point', source: 'transcript', times_seen: 2 }]
+    const k = keepScanPicks(JSON.stringify({ picks: [pick(1, 'view', 5, 'Why do you "prefers using an awl" for layout, and what moment made you sure of it?')] }), scanCandidates(r), null, new Set())
+    expect(k.questions).toEqual([])
+    expect(k.reasons).toMatchObject({ third_person: 1 })
+  })
 })
