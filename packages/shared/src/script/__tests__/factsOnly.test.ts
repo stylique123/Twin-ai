@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildLedger } from '../inventionGate'
 import {
-  factsOnlyWriterOn, factsOnlyKeepsRow, writerItems, renderFactsOnlyBlock, resolveSourceIds,
+  factsOnlyKeepsRow, writerItems, renderFactsOnlyBlock, resolveSourceIds,
   needsFor, decideFactsOnly, closedKeysFrom, bestItem, addedBeyond, GENERAL_MAX, traceAndCut, statesAFact, suppliedCounts, styleItems, backgroundItems, layerCounts,
 } from '../factsOnly'
 import { answersForThisVideo, pillarsFrom, sampleLinesFrom, renderWriterLoop } from '../planner/writerLoop'
@@ -28,14 +28,6 @@ const ref = (id: string) => items.find((i) => i.id === id)!.ref
 const beats = (...l: Array<[string, string[]?, string?]>) => l.map(([line, ids, tag], i) => ({ section: i === 0 ? 'Hook' : i === l.length - 1 ? 'CTA' : `Beat ${i}`, line, source_ids: ids ?? [], ...(tag ? { layer_tag: tag } : {}) }))
 const style = styleItems(['So here is the thing.', 'Anyway, that is the whole trick.', 'Real talk:'])
 const background = backgroundItems(['Audience: newsletter writers who use AI tools daily', 'Reddit theme: AI tools invent quotes and people get burned publishing them'], 3)
-
-describe('the flag', () => {
-  it('is on only for the exact value "on", and only on test/panel accounts', () => {
-    expect(factsOnlyWriterOn('on', true)).toBe(true)
-    expect(factsOnlyWriterOn('on', false)).toBe(false)
-    for (const v of [undefined, '', 'true', '1', 'ON', 'off', 'all']) expect(factsOnlyWriterOn(v, true)).toBe(false)
-  })
-})
 
 describe('1. the writer is handed her whole material', () => {
   it('keeps every row except ones she excluded or sensitive ones', () => {

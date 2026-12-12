@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import {
-  HOUSE_STRUCTURE, answersForThisVideo, pillarsFrom, profileForSeconds, renderHouseStructure, renderWriterLoop, writerLoopOn,
+  HOUSE_STRUCTURE, answersForThisVideo, pillarsFrom, profileForSeconds, renderHouseStructure, renderWriterLoop,
 } from '../script/planner/writerLoop'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
@@ -55,15 +55,6 @@ describe('her answers and pillars', () => {
     const order = ['HER VOICE', 'her answers for THIS video', 'Her content pillars', 'THE HOUSE STRUCTURE'].map((k) => out.indexOf(k))
     expect(order.every((i) => i >= 0)).toBe(true)
     expect([...order].sort((x, y) => x - y)).toEqual(order)
-  })
-})
-
-describe('the stage switch', () => {
-  it('unset is trial only; all is everyone; off is nobody', () => {
-    expect(writerLoopOn(undefined, true)).toBe(true)
-    expect(writerLoopOn(undefined, false)).toBe(false)
-    expect(writerLoopOn('all', false)).toBe(true)
-    expect(writerLoopOn('off', true)).toBe(false)
   })
 })
 
@@ -138,20 +129,6 @@ describe('plan v7.1 WP6: her audience pain themes reach the writer, labelled out
   })
 })
 
-describe('plan v7.1 WP14: the WRITER_LOOP ramp', async () => {
-  const { writerLoopOn, loopBucket } = await import('../script/planner/writerLoop')
-  it('a percentage serves trial accounts plus that share of real creators, stably', () => {
-    const ids = Array.from({ length: 400 }, (_, i) => `user-${i}`)
-    const at = (p: string) => ids.filter((id) => writerLoopOn(p, false, id)).length / ids.length
-    expect(at('25')).toBeGreaterThan(0.15)
-    expect(at('25')).toBeLessThan(0.35)
-    expect(ids.filter((id) => writerLoopOn('5', false, id)).every((id) => writerLoopOn('25', false, id))).toBe(true)
-    expect(writerLoopOn('25', true, 'x')).toBe(true)
-    expect(writerLoopOn('25', false, null)).toBe(false)
-    expect(loopBucket('a')).toBe(loopBucket('a'))
-  })
-})
-
 describe('advisor 28 Oct: script hygiene runs on the WRITER_LOOP stage', () => {
   it('outside text includes the reference and the niche brain block; her words include knowledge and answers', () => {
     expect(EDGE).toMatch(/const outside = \[reference_note \?\? '', [^\n]*brainBlock\]/)
@@ -160,61 +137,22 @@ describe('advisor 28 Oct: script hygiene runs on the WRITER_LOOP stage', () => {
 })
 
 describe('plan v7.1 ramp: the question step and the voice card reach real creators', async () => {
-  const { voiceCardOn } = await import('../script/voice/voiceCard')
-  it('VOICE_CARD_ENABLED: all = everyone; a share = trial plus that share; unset and true stay trial-only', () => {
-    expect(voiceCardOn(false, false, 'all', 'u1')).toBe(true)
-    expect(voiceCardOn(false, false, undefined, 'u1')).toBe(false)
-    expect(voiceCardOn(false, false, 'true', 'u1')).toBe(false)
-    expect(voiceCardOn(true, false, '5', 'u1')).toBe(true)
-    expect(voiceCardOn(false, false, 'false', 'u1')).toBe(false)
-    const ids = Array.from({ length: 400 }, (_, i) => `u${i}`)
-    const share = ids.filter((id) => voiceCardOn(false, false, '25', id)).length / ids.length
-    expect(share).toBeGreaterThan(0.15)
-    expect(share).toBeLessThan(0.35)
-  })
   it('the angle plan is retired for everyone (owner, 9 Dec); the voice card still reaches the WRITER_LOOP share', () => {
     expect(EDGE).toContain("return json({ disabled: true, retired: true, cards: [], questions: [] })")
     expect(EDGE).not.toContain("Deno.env.get('ANGLES_QUESTIONS_KILL')")
   })
 })
 
-describe('advisor review: a real creator in the 5% share goes through the honesty checks', async () => {
-  const { inventionGateOn, writerLoopOn } = await import('../script/planner/writerLoop')
-  const { componentOn } = await import('../script/releaseFlags')
-  const ids = Array.from({ length: 1000 }, (_, i) => `real-${i}`)
-  const inShare = ids.filter((id) => writerLoopOn('5', false, id))
-  it('every real creator in the WRITER_LOOP share gets the invention gate, with the release registry at its default (S0)', () => {
-    expect(inShare.length).toBeGreaterThan(20)
-    for (const id of inShare) {
-      const release = componentOn('invention_gate', { userId: id, isTestAccount: false })
-      expect(release).toBe(false)
-      expect(inventionGateOn(release, false, '5', id)).toBe(true)
-    }
-  })
-  it('outside the share and with WRITER_LOOP unset, a real creator is unchanged; the kill switch wins', () => {
-    const outside = ids.find((id) => !writerLoopOn('5', false, id))!
-    expect(inventionGateOn(false, false, '5', outside)).toBe(false)
-    expect(inventionGateOn(false, false, undefined, inShare[0])).toBe(false)
-    expect(inventionGateOn(true, true, '5', inShare[0])).toBe(false)
-  })
-  it('the edge uses it at both invention-gate sites', () => {
+describe('advisor review: the invention gate runs for everyone', () => {
+  it('the edge uses no share gate at the invention-gate sites', () => {
     expect(EDGE).not.toMatch(/if \(newOn\('invention_gate'\)/)
     expect(EDGE).not.toContain('inventionGateOn(')
   })
 })
 
 describe('advisor review of #1351 (a): the novel-detail and invented-cause checks run for a real creator (trialOn=false) in the share', async () => {
-  const { lateChecksOn, writerLoopOn } = await import('../script/planner/writerLoop')
   const { dropInventedCauses } = await import('../script/inventedCause')
   const { dropNovelSentences } = await import('../script/novelDetail')
-  const ids = Array.from({ length: 1000 }, (_, i) => `real-${i}`)
-  const inShare = ids.filter((id) => writerLoopOn('5', false, id))
-  it('the switch: on for every real creator in the share, off outside it and with WRITER_LOOP unset', () => {
-    for (const id of inShare) expect(lateChecksOn(false, '5', id)).toBe(true)
-    expect(lateChecksOn(false, '5', ids.find((id) => !writerLoopOn('5', false, id)))).toBe(false)
-    expect(lateChecksOn(false, undefined, inShare[0])).toBe(false)
-    expect(lateChecksOn(true, undefined, 'x')).toBe(true)
-  })
   it('the checks themselves cut on a real creator\'s script: they take no trial argument', () => {
     const script = [
       { section: 'hook', line: 'Most people store coffee beans wrong.' },
@@ -233,39 +171,5 @@ describe('advisor review of #1351 (a): the novel-detail and invented-cause check
   it('the edge runs the late checks for every account (no lateChecksOn gate)', () => {
     expect(EDGE).not.toContain('lateChecksOn(')
     for (const call of ['dropInventedCauses(', 'dropInventedEvents(', 'dropNovelSentences(']) expect(EDGE).toContain(call)
-  })
-})
-
-describe('panel 13 (owner 5 Nov): WRITER_LOOP_ACCOUNTS', async () => {
-  const { loopFlagFor, writerLoopOn, lateChecksOn, inventionGateOn } = await import('../script/planner/writerLoop')
-  const { voiceCardOn } = await import('../script/voice/voiceCard')
-  it('a listed account gets the whole stack on the real path; empty list changes nobody', () => {
-    const f = loopFlagFor(undefined, ' p-1 , P-2 ', 'p-2')
-    expect(f).toBe('all')
-    expect(writerLoopOn(f, false, 'p-2')).toBe(true)
-    expect(lateChecksOn(false, f, 'p-2')).toBe(true)
-    expect(inventionGateOn(false, false, f, 'p-2')).toBe(true)
-    expect(voiceCardOn(false, false, loopFlagFor(undefined, 'p-2', 'p-2'), 'p-2')).toBe(true)
-    expect(loopFlagFor(undefined, '', 'p-2')).toBeUndefined()
-    expect(loopFlagFor('5', 'p-1', 'someone-else')).toBe('5')
-    expect(loopFlagFor('off', 'p-1', null)).toBe('off')
-  })
-})
-
-describe('panel 13 (advisor): a fictional voice listed in WRITER_LOOP_ACCOUNTS gets the voice card and the stack', async () => {
-  const { loopFlagFor, writerLoopOn, lateChecksOn, inventionGateOn } = await import('../script/planner/writerLoop')
-  const { voiceCardOn } = await import('../script/voice/voiceCard')
-  const id = 'panel-1'
-  it('real path (trialOn=false), fictional voice, env unset: every switch is on for the listed account only', () => {
-    for (const fictional of [true, false]) expect(voiceCardOn(false, fictional, loopFlagFor(undefined, id, id), id)).toBe(true)
-    const wl = loopFlagFor(undefined, id, id)
-    expect(writerLoopOn(wl, false, id)).toBe(true)
-    expect(lateChecksOn(false, wl, id)).toBe(true)
-    expect(inventionGateOn(false, false, wl, id)).toBe(true)
-    expect(voiceCardOn(false, true, loopFlagFor(undefined, id, 'other'), 'other')).toBe(false)
-  })
-  it('the kill switch still wins over the list', () => {
-    expect(voiceCardOn(false, true, loopFlagFor('false', id, id), id)).toBe(false)
-    expect(writerLoopOn(loopFlagFor('off', id, id), false, id)).toBe(false)
   })
 })
