@@ -656,7 +656,7 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   if (i.reference && i.referenceFallback && !sel.lead) {
     const topic = i.referenceFallback ? i.referenceFallback.topicOf(note) : ''
     if (topic && topic !== note) {
-      const s2 = i.referenceFallback!.lead(selectStories(rows, topic, selOpts), rows, topic)
+      const s2 = i.referenceFallback!.lead(selectStories(rows, topic, selOpts), rows.map((r) => ({ id: String(r.id ?? ''), text: String(r.text ?? '') })), topic)
       if (s2.lead) { sel = s2; planNote = topic }
     }
   }
@@ -2592,6 +2592,18 @@ const PROMISED = /\ba few (things|ways|reasons|mistakes|steps|tips|checks|rules|
  * name not repeated line after line, and the ending on her own line, then
  * the call to action.
  */
+/**
+ * OFF-TOPIC LEAD → ASK (Quill fix 2, 12 Dec). Word overlap cannot tell whether her story is about the request (offline: 10 of 38
+ * flagged, most of them good stories), so one tiny yes/no model call decides. A "no" makes the gap step leave that story out as
+ * the lead, and with no fitting story she is asked for one (the existing first-story question). Fail-open: no answer = it fits.
+ * Offline (live-38 + Slice set, flash-lite): 9 of 63 flagged; those scripts averaged 4.4 against ~5.9.
+ */
+export const LEAD_FIT_SYSTEM = 'You check a short-video plan. Given the creator\'s REQUEST (what the video is about) and the STORY of hers picked to lead it, answer whether the story is about the request\'s topic closely enough that a viewer would see the link. Reply ONLY JSON {"fits":true|false,"why":"few words"}.'
+export function leadFitUser(note: unknown, story: unknown): string { return `REQUEST: ${String(note ?? '').trim()}\nSTORY: ${String(story ?? '').trim()}` }
+/** true / false from the model's reply; null when it cannot be read (the caller then keeps the story). */
+export function parseLeadFit(text: unknown): boolean | null {
+  try { const j = JSON.parse(String(text ?? '')) as { fits?: unknown }; return typeof j.fits === 'boolean' ? j.fits : null } catch { return null }
+}
 export function finishScript<B extends { section?: unknown; line?: unknown; source_ids?: unknown }>(beats: readonly B[], plan: BeatPlan, opts: FinishOpts = {}): { beats: B[]; record: FinishRecord } {
   const rec: FinishRecord = { filler_removed: 0, fillers_kept: [], duplicates: 0, broken: 0, clipped_joined: 0, moved: 0, unanswered_dropped: 0, leaks: 0, fragments: 0, opening: 'fresh' }
   // Her own short lines ("Same message, two cards.") may stand without a verb; nothing else may.

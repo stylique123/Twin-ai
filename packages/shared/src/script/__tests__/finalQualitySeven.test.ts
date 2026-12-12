@@ -67,3 +67,13 @@ describe('the niche playbook reaches the writer (structure only)', () => {
     expect(renderWidePlan({ ...plan, playbook: playbookLines(pb) })).toMatch(/TOP VIDEOS IN HER NICHE ARE BUILT/)
   })
 })
+
+describe('off-topic lead → ask (Quill fix 2)', () => {
+  it('reads the fit answer and fails open', async () => {
+    const { parseLeadFit, leadFitUser } = await import('../finalWriter')
+    expect(parseLeadFit('{"fits":false,"why":"x"}')).toBe(false)
+    expect(parseLeadFit('{"fits":true}')).toBe(true)
+    expect(parseLeadFit('not json')).toBeNull()
+    expect(leadFitUser(' bike mistakes ', 'my first kiln')).toBe('REQUEST: bike mistakes\nSTORY: my first kiln')
+  })
+})
