@@ -67,8 +67,12 @@ try {
       const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
       return top && top !== el && !el.contains(top) ? `${top.tagName.toLowerCase()}.${String(top.className).slice(0, 60)}` : null
     })
-    if (covered) console.log(`  info  Continue is covered by ${covered} on a 390x844 phone; clicking it anyway`)
-    await cont.click({ timeout: 10_000, force: !!covered })
+    // A real thumb cannot press a button another layer sits on: this is a
+    // product check, not a harness detail. Report it, then press it by event
+    // so the rest of the loop is still tested.
+    check('Continue is tappable on a 390x844 phone (nothing on top of it)', !covered, `covered by ${covered}`)
+    if (covered) await cont.dispatchEvent('click')
+    else await cont.click({ timeout: 10_000 })
   })
   await step('questions or directions appear', async () => {
     await page.locator('[data-testid=question-text], [role=radiogroup][aria-label="Pick a direction"], [data-testid=flow-problem]').first().waitFor({ timeout: 120_000 })
