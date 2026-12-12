@@ -114,7 +114,7 @@ import { sharpenQuestions, playbookMoves, buyerLines as qBuyerLines } from '../_
 import { nicheKeyOf as qNicheKeyOf } from '../_shared/nicheLabels.ts'
 import { playbookKeys as qPlaybookKeys, pickPlaybook as qPickPlaybook, type PlaybookRow as QPlaybookRow } from '../_shared/createFlowV1.ts'
 import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, playbookKeys, pickPlaybook, type PlaybookRow, type WriterGoal, createModeOf } from '../_shared/createFlowV1.ts'
-import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { storyStrength, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -7716,8 +7716,11 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     try {
       const { data: sp } = await admin.from('story_passages').select('id, text, created_at')
         .eq('owner_id', ownerId).eq('voice_id', voice.id).eq('kind', 'story').eq('complete', true)
-        .order('created_at', { ascending: false }).limit(2)
+        .order('created_at', { ascending: false }).limit(12)
+      // Writer-inputs step 3 (12 Dec): her two STRONGEST complete stories of the last 12 (feeling, turn, result,
+      // a number; rambling counts against), not simply the two newest. Ties keep the newer one.
       const passages = ((sp ?? []) as Array<{ id?: unknown; text?: unknown; created_at?: unknown }>).filter((r) => typeof r.text === 'string' && r.text.trim())
+        .map((r, k) => ({ r, k, s: storyStrength(r.text).score })).sort((a, b) => b.s - a.s || a.k - b.k).slice(0, 2).map((x) => x.r)
       for (const r of passages) {
         const text = String(r.text).replace(/\s+/g, ' ').trim()
         ;(askedRows as unknown as Array<Record<string, unknown>>).push({
@@ -7742,6 +7745,18 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     const optIn = await readKnowledge((cols) => admin.from('creator_knowledge').select(cols)
       .eq('owner_id', ownerId).in('id', optInIds).is('superseded_at', null))
     askedRows.push(...optIn.rows)
+  }
+  // ⚖️ THE STORY AN ANSWER BELONGS TO IS READ TOO (Ask, 12 Dec). A piece answer is saved as
+  // `asked:mn:fo:piece:<her row id>:<piece>` and attached to that story by finalGapStep; when the story row is
+  // outside the top-40 read, the answer pointed at a story the writer never saw. Same view (no private row).
+  const pieceStoryIds = [...new Set(askedRows.map((r) => /^asked:mn:fo:piece:([0-9a-f-]{36}):/i.exec(String((r as { source_ref?: unknown }).source_ref ?? ''))?.[1]).filter((id): id is string => !!id))]
+    .filter((id) => !rankedRows.some((r) => String(r.id) === id) && !askedRows.some((r) => String(r.id) === id))
+    .slice(0, 20)
+  if (pieceStoryIds.length) {
+    const pieceStories = await readKnowledge((cols) => scopeToVoice(admin.from('creator_knowledge_writable').select(cols)
+      .eq('owner_id', ownerId).in('id', pieceStoryIds)))
+    askedRows.push(...pieceStories.rows)
+    console.log(JSON.stringify({ event: 'feature_fired', feature: 'answer_story_rows', wanted: pieceStoryIds.length, read: pieceStories.rows.length }))
   }
   // What the final guard must never let through: private rows she did not
   // switch on, and the facts she tapped out on the plan screen.
