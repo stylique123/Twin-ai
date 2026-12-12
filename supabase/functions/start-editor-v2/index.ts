@@ -158,9 +158,22 @@ Deno.serve(async (req: Request) => {
 
   // Atomic: one project + one queued editor_v2 job. Idempotent and race-safe
   // at the database (unique keys + dedup-keyed job insert).
-  const { data: proj, error: startErr } = await admin.rpc('editor_start_project', {
+  const startArgs = {
     p_owner: user.id, p_generation: generationId, p_source: sourceAssetId, p_idempotency: idempotencyKey,
-  })
+  }
+  let { data: proj, error: startErr } = await admin.rpc('editor_start_project', startArgs)
+  // ⚠️ A GATEWAY FAILURE IS NOT A DATABASE ANSWER. Under concurrent requests the
+  // API gateway can return "An invalid response was received from the upstream
+  // server" before the call ever reaches Postgres (seen in the full-loop check:
+  // no database error at that moment, and the error carries no SQLSTATE). The
+  // RPC is idempotent by key, so ONE retry is safe and returns the same project.
+  // A real database error always has a code and is never retried.
+  if (startErr && !startErr.code) {
+    console.warn('start-editor-v2: gateway error on editor_start_project, retrying once',
+      JSON.stringify({ message: startErr.message }))
+    await new Promise((r) => setTimeout(r, 250))
+    ;({ data: proj, error: startErr } = await admin.rpc('editor_start_project', startArgs))
+  }
   if (startErr?.message?.includes('idempotency_conflict')) {
     return json({ error: 'That request key was already used for a different edit.', code: 'idempotency_key_conflict' }, 409)
   }
