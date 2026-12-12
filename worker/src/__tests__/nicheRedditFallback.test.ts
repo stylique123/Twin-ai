@@ -22,7 +22,7 @@ const posts = (community: string, k: number) => Array.from({ length: k }, (_, i)
 }))
 
 describe('niche Reddit widens when her communities find nothing', () => {
-  beforeEach(() => { upserts.length = 0; apifyCalls.length = 0; vi.resetModules(); process.env.NICHE_REDDIT_ENABLED = 'true' })
+  beforeEach(() => { upserts.length = 0; apifyCalls.length = 0; vi.resetModules() })
 
   it('falls back to a search by sub-niche and broad niche, and saves those items', async () => {
     geminiAnswers = [{ subreddits: ['SensitiveSkin'] }, { items: [{ kind: 'complaint', text: 'Every cream burns my face', weight: 5, threads: 3 }] }]

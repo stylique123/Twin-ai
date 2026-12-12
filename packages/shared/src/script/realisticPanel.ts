@@ -295,15 +295,12 @@ export function painMapPromptBlock(m: UsablePainMap): string {
 }
 
 /**
- * Automated Reddit collection (scan v2, #1320 worker/src/nicheBrain/redditScanV2.ts)
- * stays OFF. Real creators: ALWAYS refused. Test/panel accounts: refused until the
- * owner flips the flag after counsel's WRITTEN confirmation (REDDIT_SCAN_V2 in #1320).
+ * Automated Reddit collection (scan v2, worker/src/nicheBrain/redditScanV2.ts) is
+ * ON for every account (owner rule "Reddit is ON", counsel's OK relayed 10 Dec;
+ * switch removed 13 Dec, audit P2). One flow: no account or flag decides it.
  */
-export function redditScanV2Allowed(input: { account: AccountKind; ownerFlag: unknown }): { allowed: boolean; reason: 'real_creator_never' | 'owner_flag_off' | 'owner_flag_on' } {
-  if (input.account !== 'test' && input.account !== 'panel') return { allowed: false, reason: 'real_creator_never' }
-  const on = String(input.ownerFlag ?? '').trim().toLowerCase()
-  if (on !== 'on' && on !== '1' && on !== 'true') return { allowed: false, reason: 'owner_flag_off' }
-  return { allowed: true, reason: 'owner_flag_on' }
+export function redditScanV2Allowed(): { allowed: true; reason: 'on_for_everyone' } {
+  return { allowed: true, reason: 'on_for_everyone' }
 }
 
 // ─── 3. PRACTICE VIEWERS (PERSONAS) ────────────────────────────────────────

@@ -70,7 +70,7 @@ export function realisticPlan({ fixture, list, env = process.env, today = new Da
   }
   const budget = estimatePanelBudget({ decision, requests: list.length, pageReads: pages.planned, personas: decision.extras.personas ? PERSONAS_PER_SCRIPT : 0 })
   const gate = budgetGate(budget, env.PANEL_BUDGET_USD ?? 2.5)
-  const scanV2 = redditScanV2Allowed({ account: 'panel', ownerFlag: env.REDDIT_SCAN_V2 })
+  const scanV2 = redditScanV2Allowed()
   const extrasByCreator = new Map(Object.entries(extrasDoc.by_creator ?? {}))
   return { decision, offline, budget, gate, pages, painByCreator, extrasByCreator, scanV2, ledger: new ExtrasLedger(decision) }
 }
