@@ -11,9 +11,11 @@ if [ "$swap" = "off" ]; then echo "ci model swap: off"; exit 0; fi
 # auto (owner, 12 Dec: "rotate between these different models for all the tests"): each run takes the next pair from
 # the free models, by run number, so one model's 20 a day are not spent by every run.
 if [ "$swap" = "auto" ]; then
-  pool=(gemini-4-hydrogen gemini-3.5-flash-lite gemini-3.5-flash)
+  # The Director's gemini-3.5-flash is swapped too: it shares the same 20 a day.
+  read -ra pool <<< "${CI_GEMINI_POOL:-gemini-4-hydrogen gemini-3.5-flash-lite}"
   k=$(( ${GITHUB_RUN_NUMBER:-0} % ${#pool[@]} ))
-  swap="gemini-3.8-flash=${pool[$k]},gemini-3.7-flash=${pool[$(( (k + 1) % ${#pool[@]} ))]}"
+  a="${pool[$k]}"; b="${pool[$(( (k + 1) % ${#pool[@]} ))]}"
+  swap="gemini-3.8-flash=$a,gemini-3.7-flash=$b,gemini-3.5-flash=$b"
 fi
 files=$(git ls-files 'supabase/functions/*.ts' 'worker/src/*.ts' 'worker/model_routing_v1.json' | grep -v -e '\.test\.ts$' -e '/__tests__/')
 IFS=',' read -ra pairs <<< "$swap"
