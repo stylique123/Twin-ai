@@ -96,6 +96,24 @@ try {
     await page.getByTestId('direction-write').click()
   })
   await step('her script opens on the Result page', async () => {
+    // The writer may stop once for "one more thing from you" (409 + a story
+    // question). A creator answers it and the write goes on: so does the test.
+    for (let round = 0; round < 3 && !/\/result\//.test(page.url()); round++) {
+      const done = page.waitForURL(/\/result\//, { timeout: 300_000 }).then(() => 'result')
+      const asked = page.getByTestId('question-text').waitFor({ timeout: 300_000 }).then(() => 'question')
+      const dir = page.getByRole('radiogroup', { name: 'Pick a direction' }).waitFor({ timeout: 300_000 }).then(() => 'direction')
+      const what = await Promise.race([done, asked, dir])
+      if (what === 'result') break
+      if (what === 'question') {
+        console.log(`  info  writer asked one more thing: ${(await page.getByTestId('question-text').innerText()).slice(0, 120)}`)
+        await page.getByTestId('question-answer').fill('A regular kept her Harbor Blend in the fridge next to the onions and said it tasted flat after a week, so I told her to keep it in a jar on the counter.')
+        await page.getByTestId('question-next').click()
+      } else {
+        await page.getByRole('radiogroup', { name: 'Pick a direction' }).locator('[data-testid^=direction-]').first().click()
+        await page.getByTestId('direction-write').click()
+      }
+      await page.waitForTimeout(1000)
+    }
     await page.waitForURL(/\/result\//, { timeout: 300_000 })
     resultId = page.url().split('/result/')[1].split(/[?#/]/)[0]
     await page.locator('#script-section').waitFor({ timeout: 30_000 })
