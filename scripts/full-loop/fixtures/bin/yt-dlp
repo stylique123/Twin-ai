@@ -1,5 +1,8 @@
 #!/bin/sh
-# full-loop-check: yt-dlp must never reach the network. Record and refuse.
+# full-loop-check: yt-dlp must never reach the network. `--version` (the
+# worker's startup probe) answers offline; every other call is recorded as a
+# blocked host and refused.
+if [ "$1" = "--version" ]; then echo "2099.01.01-netstub"; exit 0; fi
 echo "{\"vendor\":\"blocked\",\"host\":\"yt-dlp\",\"args\":\"$*\"}" >> "${NETSTUB_LOG:-/tmp/netstub.jsonl}"
 echo "ERROR: yt-dlp is stubbed in full-loop-check" >&2
 exit 1

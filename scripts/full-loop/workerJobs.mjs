@@ -46,7 +46,7 @@ async function waitFor(label, fn, timeoutMs) {
     await sleep(1000)
   }
 }
-const jobOf = async (owner, type) => (await admin.from('jobs').select('id,status,attempts,last_error,result').eq('owner_id', owner).eq('type', type).order('created_at', { ascending: false }).limit(1).maybeSingle()).data
+const jobOf = async (owner, type) => chk(`jobs ${type}`, await admin.from('jobs').select('id,status,attempts,error,result').eq('owner_id', owner).eq('type', type).order('created_at', { ascending: false }).limit(1).maybeSingle())
 const settled = (j) => j && ['done', 'failed', 'dead'].includes(j.status) ? j : null
 const netlog = () => existsSync(NETLOG) ? readFileSync(NETLOG, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
 const n = async (table, filter) => {
@@ -99,7 +99,7 @@ try {
   const by = (v) => calls.filter((x) => x.vendor === v)
   console.log(`  info  faked calls: apify ${by('apify').length}, gemini ${by('gemini').length}`)
   const blocked = by('blocked')
-  check('no call left the runner (0 blocked hosts)', blocked.length === 0, [...new Set(blocked.map((b) => b.host))].join(', '))
+  check('no call left the runner (0 blocked hosts)', blocked.length === 0, blocked.slice(0, 5))
   check('vendors were exercised through the stub (apify>0, gemini>0)', by('apify').length > 0 && by('gemini').length > 0, { apify: by('apify').length, gemini: by('gemini').length })
   const unmatched = calls.filter((x) => x.unmatched || x.rows === null)
   if (unmatched.length) console.log(`  info  apify calls with no fixture: ${JSON.stringify(unmatched.slice(0, 5))}`)

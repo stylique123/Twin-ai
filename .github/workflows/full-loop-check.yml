@@ -149,7 +149,7 @@ jobs:
   # the shared hosted staging DB, run here against a throwaway stack built from
   # ALL migrations. One runner per group, so wall time = the slowest group.
   skipped-gemini:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
     steps:
       - run: echo "::warning::SKIPPED-GEMINI editor p7 + p8 (Director calls Gemini live). NOT green."
   editor:

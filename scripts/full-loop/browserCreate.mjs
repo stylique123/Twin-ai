@@ -36,7 +36,14 @@ let resultId = null
 try {
   await step('sign in through /auth', async () => {
     await page.goto(`${WEB}/auth`)
-    await page.getByRole('tab', { name: /sign in/i }).click()
+    // Desktop shows Start free / Sign in tabs; the phone layout a toggle link.
+    await page.locator('input[type=email]').first().waitFor({ timeout: 30_000 })
+    const tab = page.getByRole('tab', { name: /^sign in$/i })
+    if (await tab.isVisible().catch(() => false)) await tab.click()
+    else {
+      const toggle = page.getByText(/already have an account\? sign in/i)
+      if (await toggle.isVisible().catch(() => false)) await toggle.click()
+    }
     await page.locator('input[type=email]').fill(c.email)
     await page.locator('input[type=password]').first().fill(password)
     await page.locator('form button[type=submit]').first().click()
