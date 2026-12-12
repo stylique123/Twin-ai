@@ -999,6 +999,12 @@ jobs:
         # above; the YuNet .onnx + vision manifest are committed in-repo.
         run: node scripts/staging-integration/phase6.mjs
 
+      - name: Purge probe (deleted recordings' files really go)
+        # Before Phase 7 so it never depends on Gemini. Proves the purge_media
+        # job behind the privacy notice's deletion promise (hard, soft, missing,
+        # still-in-use). It uses the same STAGING_* env as the phases.
+        run: node scripts/staging-integration/purgeProbe.mjs
+
       - name: Run Phase 7 integration matrix (real directing — Director call, decision, filler guards)
         # Requires migration 0088 (edit_director_calls/decisions + RPCs) applied
         # to staging. EDITOR_DIRECTOR_ENABLED is set PER-WORKER inside phase7.mjs
