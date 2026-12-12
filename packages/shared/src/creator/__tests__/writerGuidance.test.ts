@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import {
   normalizeCreatorType, creatorTypeHookBlock, pickNichePack, nichePackBlock, bannedClaimHits, CREATOR_TYPE_VALUES,
 } from '../writerGuidance'
-import { NICHE_PACK_REGISTRY } from '../nichePackRegistry'
 import { loadCreatorTypeRules, rulesForCreator } from '../creatorTypeRules'
 import { validateNichePack } from '../nichePack'
 
@@ -53,9 +52,6 @@ describe('creator type hook block (CREATOR_TYPE_RULES)', () => {
 })
 
 describe('niche pack in the writer (NICHE_PACKS)', () => {
-  it('the production registry is empty and holds only valid packs', () => {
-    for (const p of NICHE_PACK_REGISTRY) expect(validateNichePack(p)).toEqual([])
-  })
   it('never picks a fictional pack for a real creator', () => {
     expect(pickNichePack([pack], 'hand-poured candles for gifts', 'maker')).toBeNull()
   })

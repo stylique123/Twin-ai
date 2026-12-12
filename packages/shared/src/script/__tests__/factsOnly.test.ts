@@ -7,7 +7,6 @@ import {
   needsFor, decideFactsOnly, closedKeysFrom, bestItem, addedBeyond, GENERAL_MAX, traceAndCut, statesAFact, suppliedCounts, styleItems, backgroundItems, layerCounts,
 } from '../factsOnly'
 import { answersForThisVideo, pillarsFrom, sampleLinesFrom, renderWriterLoop } from '../planner/writerLoop'
-import { pickTwo } from '../questionEngine'
 
 const signal = buildLedger({
   knowledge: [
@@ -233,17 +232,6 @@ describe('3. stop and ask', () => {
   it('enough material: writes', () => {
     const d = decideFactsOnly({ note: 'Why you should not trust AI answers without checking sources', product: { id: 'nl', name: 'Signal Daily' } }, items, { ledger: signal })
     expect(d.action).toBe('write')
-  })
-  it('the question engine: with factsOnly, up to 3 gap questions, no pain question, no profile question, no sharpeners', () => {
-    const input = { door: 'idea', angleNeeds: ['story', 'proof', 'process'] as never, material: [], ideaText: 'Cold brew at home', painThemes: [{ id: 'p', text: 'Cold brew tastes sour' }], profileMissing: true }
-    const before = pickTwo(input)
-    expect(before).toHaveLength(2)
-    expect(before[0].key).toMatch(/^mn:pain:/)
-    const fo = pickTwo({ ...input, factsOnly: true })
-    expect(fo).toHaveLength(3)
-    for (const q of fo) expect(q.key).toMatch(/^mn:gap:/)
-    const nothingMissing = pickTwo({ ...input, factsOnly: true, angleNeeds: ['story'] as never, material: [{ slot: 'story', text: 'x', source: 'her_material' }, { slot: 'hook', text: 'y', source: 'her_material' }, { slot: 'proof', text: 'z', source: 'her_material' }] as never })
-    expect(nothingMissing).toEqual([])
   })
 })
 

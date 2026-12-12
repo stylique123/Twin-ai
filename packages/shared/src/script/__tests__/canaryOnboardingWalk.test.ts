@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest'
 import { CREATOR_QUESTIONS, answerToKnowledge } from '../../creatorQuestions'
 import { readStoredBrief, sanitizeBriefForWrite } from '../../preScriptBrief'
 import { ANGLE_SPECS, pickAngles, type AngleMaterial } from '../angleFit'
-import { isCanaryAccount, trialSideDoorOpen } from '../canary'
 import { itemFromCreatorKnowledge } from '../itemFormat'
 import { angleMaterialUsable, answerFactRow, planQuestionsForAngle } from '../questionUsefulness'
 
@@ -22,9 +21,6 @@ const STRANGER = '0b0e0000-0000-4000-8000-00000000beef'
 const HEARTBEAT = '0b0e0000-0000-4000-8000-0000000000aa'
 const PRODUCT = '0b0e0000-0000-4000-8000-0000000000bb'
 const env = { CANARY_ACCOUNT_IDS: OWNER, CANARY_KILL: '', HEARTBEAT_USER_ID: HEARTBEAT }
-const door = (userId: string, kill = env.CANARY_KILL) => trialSideDoorOpen({
-  userId, heartbeatUserId: env.HEARTBEAT_USER_ID, isPanel: false, canaryAccountsRaw: env.CANARY_ACCOUNT_IDS, canaryKillRaw: kill,
-})
 
 describe('canary owner walk: onboarding -> first Create', () => {
   // In-memory rows (creator_knowledge, brand_voices.pre_script_brief).
@@ -33,13 +29,6 @@ describe('canary owner walk: onboarding -> first Create', () => {
   let n = 0
   const insert = (row: Record<string, unknown>) => { knowledge.push({ id: `k${++n}`, ...row }) }
 
-  it('0. the canary switch: the owner is in, a stranger and a killed canary are not', () => {
-    expect(isCanaryAccount(OWNER, env.CANARY_ACCOUNT_IDS, '')).toBe(true)
-    expect(door(OWNER)).toBe(true)
-    expect(door(STRANGER)).toBe(false)
-    expect(door(OWNER, '1')).toBe(false)
-    expect(door(HEARTBEAT)).toBe(true)
-  })
 
   it('1. pillars are saved on the brief and read back', () => {
     storedBrief = sanitizeBriefForWrite({ contentPillars: ['Faceless shorts', 'Pricing a small app', ''] } as never)

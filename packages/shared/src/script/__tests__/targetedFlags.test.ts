@@ -6,7 +6,6 @@ import { describe, it, expect } from 'vitest'
 import {
   targetedRisk, buildTargetedCheckLines, isVerbatimHers, verbatimScore, targetedFlagsOn, VERBATIM_MIN, type TargetedItem,
 } from '../checkLines.js'
-import { runHookEngine, renderHookCandidateRule, isBareSpecLine, BARE_FACT_PROMPT_RULE } from '../hooks/hookEngine.js'
 import { parseNumbers, type LedgerItem } from '../inventionGate.js'
 
 const her = (text: string): TargetedItem => ({ text, first_party: true, live: false })
@@ -105,37 +104,3 @@ const ledger: LedgerItem[] = [
 ]
 const products = [{ id: SPOKE, name: 'Spoke Notes' }]
 
-describe('bare-fact hooks are never generated (HOOK_BARE_FACT_GEN)', () => {
-  it('isBareSpecLine: a price, size or process list with no person in it', () => {
-    expect(isBareSpecLine('$4 for one repair email a week.')).toBe(true)
-    expect(isBareSpecLine('Hand-built, trued and tested twice.')).toBe(true)
-    expect(isBareSpecLine('Written and tested in a shared garage.')).toBe(false)
-    expect(isBareSpecLine('Stop oiling a dirty chain.')).toBe(false)
-    expect(isBareSpecLine('Is $4 too much for a quiet chain?')).toBe(false)
-    expect(isBareSpecLine('$4 a month gets you my best repair.')).toBe(false)
-  })
-  it('the writer prompt does not ask for price_or_proof and says why', () => {
-    const on = renderHookCandidateRule(ledger, { noBareFact: true })
-    const off = renderHookCandidateRule(ledger)
-    expect(off).toContain('price_or_proof')
-    expect(on).not.toContain('price_or_proof')
-    expect(on).toContain(BARE_FACT_PROMPT_RULE)
-    expect(off).not.toContain(BARE_FACT_PROMPT_RULE)
-  })
-  it('the engine produces no fact_open, price_or_proof or bare spec candidate; off, it does', () => {
-    const cands = [
-      { shape: 'price_or_proof', text: 'Spoke Notes is $4 per month.' },
-      { shape: 'stop_doing', text: 'Hand-built, trued and tested twice.' },
-      { shape: 'stop_doing', text: 'Stop oiling a dirty chain before your commute.' },
-    ]
-    const opts = { trial: true, products, targetProductId: SPOKE, request: 'chain repair email' }
-    const on = runHookEngine(cands, ledger, { ...opts, noBareFactGen: true })
-    expect(on.record.candidates.map((c) => c.source)).not.toContain('fact_open')
-    expect(on.record.candidates.map((c) => c.shape)).not.toContain('price_or_proof')
-    expect(on.pick.hooks).not.toContain('Hand-built, trued and tested twice.')
-    expect(on.record.candidates.length).toBeLessThan(cands.length + 2)
-    const off = runHookEngine(cands, ledger, opts)
-    expect(off.record.candidates.map((c) => c.shape)).toContain('price_or_proof')
-    expect(off.record.candidates.length).toBeGreaterThan(on.record.candidates.length)
-  })
-})

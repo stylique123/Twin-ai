@@ -154,7 +154,6 @@ export * from './scanCeiling'
 // onboarding screen still told creators their public account might be private.
 export * from './scanFailure'
 export * from './questionAudit'
-export * from './productScenes'
 export * from './shotGrammar'
 export * from './screenCaptureConversion'
 export * from './communityMap'
@@ -177,8 +176,6 @@ export * from './script/beatAsk'
 export * from './script/sceneSetup'
 export * from './script/craftBeats'
 export * from './script/beatBudgets'
-export * from './script/beatWriterMap'
-export * from './script/beatPrompt'
 
 // ⚖️ THE METER READS THESE. Counts a creator can check, never a score.
 export * from './twinStrength'
