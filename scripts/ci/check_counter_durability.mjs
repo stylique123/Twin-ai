@@ -388,6 +388,13 @@ const EVENTS = {
       + '`failed_rate_limited` in `routes`. A durable retry count would store a '
       + 'number derivable from those two.',
   },
+  youtube_captions_via_proxy: {
+    kind: 'counter_ephemeral',
+    why: 'Free YouTube captions retried once through the residential proxy after the '
+      + 'direct call was IP-blocked (12 Dec). Not persisted because the outcome is '
+      + 'already durable: a transcript that came back free carries source '
+      + '`youtube_captions_free`, and a paid one is a row in apify_spend_ledger.',
+  },
   youtube_apify_failed_falling_back_local: {
     kind: 'incident',
     why: 'The paid YouTube Actor failed for a reason that is OURS rather than a fact '
