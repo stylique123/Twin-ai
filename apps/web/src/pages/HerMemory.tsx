@@ -8,7 +8,7 @@ import { ArrowLeft, ArrowRight, Lightbulb, Play, Plus } from 'lucide-react'
 import { listBrandVoices, loadPreScriptBrief, storyQuestionFor, type StoryQuestion } from '@twinai/shared'
 import {
   addStory, itemsFor, loadMemoryView, markNotMe, saveMemoryText, setMemoryHidden, sourceLabel, usedLabel,
-  TAB_LABEL, type MemoryItem, type MemoryTab, type MemoryView,
+  TAB_LABEL, MEMORY_TEXT_MAX, type MemoryItem, type MemoryTab, type MemoryView,
 } from '../lib/herMemoryScreen'
 import { markQuestionAnswered } from '../lib/creatorAnswers'
 import { cn } from '../lib/cn'
@@ -65,7 +65,7 @@ function Row({ item, selected, onOpen }: { item: MemoryItem; selected: boolean; 
   )
 }
 
-function Detail({ item, tab, onBack, onChanged }: { item: MemoryItem; tab: MemoryTab; onBack: () => void; onChanged: (msg: string) => void }) {
+function Detail({ item, tab, onBack, onChanged, onReplaced }: { item: MemoryItem; tab: MemoryTab; onBack: () => void; onChanged: (msg: string) => void; onReplaced: (id: string) => void }) {
   const [text, setText] = useState(item.text)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -80,7 +80,7 @@ function Detail({ item, tab, onBack, onChanged }: { item: MemoryItem; tab: Memor
       <button type="button" onClick={onBack} className="flex w-fit cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-[14px] font-semibold text-sand lg:hidden"><ArrowLeft size={18} />All {TAB_LABEL[tab].toLowerCase()}</button>
       <div className="flex flex-col gap-2.5">
         <Eyebrow>{tab === 'stories' ? 'A story' : `A ${label}`}</Eyebrow>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={1200} rows={5} aria-label="Edit in your own words"
+        <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={MEMORY_TEXT_MAX} rows={5} aria-label="Edit in your own words"
           className="min-h-[120px] w-full resize-y rounded-[18px] border border-white/[0.16] bg-white/[0.04] p-4 font-[inherit] text-[16px] leading-[1.5] text-cream outline-none focus:border-coral/60 md:text-[15.5px]" />
       </div>
       <div className="flex flex-col gap-2.5">
@@ -101,7 +101,7 @@ function Detail({ item, tab, onBack, onChanged }: { item: MemoryItem; tab: Memor
       {err && <p role="alert" className="m-0 text-[13px] text-coral-soft">{err}</p>}
       <div className="mt-auto flex flex-col gap-2.5 pt-2">
         <button type="button" disabled={busy || !text.trim() || text.trim() === item.text}
-          onClick={() => void run(() => saveMemoryText(item.id, text), 'Saved.')}
+          onClick={() => void run(async () => { onReplaced(await saveMemoryText(item.id, text)) }, 'Saved. Your first version is kept.')}
           className="h-[52px] cursor-pointer rounded-[18px] border-0 bg-cream text-[15.5px] font-bold text-ink transition disabled:cursor-default disabled:opacity-40">{busy ? 'Saving…' : 'Save'}</button>
         <div className="grid grid-cols-2 gap-2.5">
           <button type="button" disabled={busy} onClick={() => void run(() => setMemoryHidden(item.id, !item.hidden), item.hidden ? 'Back in your scripts.' : 'Hidden from scripts.')}
@@ -132,7 +132,7 @@ function AddStory({ voiceId, onDone }: { voiceId: string; onDone: () => void }) 
   }
   return (
     <div className="flex flex-col gap-2.5 rounded-[18px] border border-dashed border-white/25 p-3.5">
-      <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={1200} placeholder="Say it like you’d tell a friend"
+      <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={MEMORY_TEXT_MAX} placeholder="Say it like you’d tell a friend"
         aria-label="Your story" className="w-full resize-y rounded-[14px] border border-white/[0.1] bg-[#0B0B0E] p-3.5 font-[inherit] text-[16px] text-cream outline-none focus:border-coral/60 md:text-[15px]" />
       {err && <p role="alert" className="m-0 text-[13px] text-coral-soft">{err}</p>}
       <div className="flex gap-2.5">
@@ -168,7 +168,7 @@ function AskStory({ voiceId, q, left, onDone }: { voiceId: string; q: StoryQuest
           <Eyebrow>One question</Eyebrow>
           <p className="mt-2 text-[20px] font-extrabold leading-[1.25] tracking-[-0.02em] md:text-[22px]">{q.question}</p>
           <p className="mt-2 text-[13.5px] text-stone">{q.why}</p>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={1200} placeholder="Say it like you’d tell a friend" aria-label="Your answer"
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={MEMORY_TEXT_MAX} placeholder="Say it like you’d tell a friend" aria-label="Your answer"
             className="mt-4 w-full resize-y rounded-[18px] border border-white/[0.1] bg-[#0B0B0E] p-4 font-[inherit] text-[16px] text-cream outline-none focus:border-coral/60 md:text-[15px]" />
           {err && <p role="alert" className="mt-2 text-[13px] text-coral-soft">{err}</p>}
           <button type="button" disabled={busy || text.trim().length < 20} onClick={() => void save()}
@@ -257,7 +257,7 @@ export default function HerMemory() {
         </div>
       </div>
       <aside className={cn('w-full shrink-0 lg:sticky lg:top-6 lg:block lg:h-[calc(100dvh-80px)] lg:w-[360px]', open ? 'block' : 'hidden')}>
-        {open && <Detail item={open} tab={tab} onBack={() => setOpenId(null)} onChanged={(m) => { onChanged(m); if (m.startsWith('Removed')) setOpenId(null) }} />}
+        {open && <Detail item={open} tab={tab} onBack={() => setOpenId(null)} onChanged={(m) => { onChanged(m); if (m.startsWith('Removed')) setOpenId(null) }} onReplaced={setOpenId} />}
       </aside>
     </div>
   )

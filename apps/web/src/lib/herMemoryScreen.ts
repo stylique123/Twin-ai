@@ -69,13 +69,29 @@ export function usedLabel(i: Pick<MemoryItem, 'used' | 'hidden'>): string {
   return i.used > 0 ? `Used in ${i.used} script${i.used === 1 ? '' : 's'}` : 'Not used yet'
 }
 
-/** Her own correction: the new words count as confirmed by her. */
-export async function saveMemoryText(id: string, text: string): Promise<void> {
-  const t = text.trim().slice(0, 1200)
+export const MEMORY_TEXT_MAX = 4000
+
+/** Her own correction. Her original words are KEPT: the edit is a new row in
+ *  her words (confirmed by her, source asked, source_ref edit:<old id>), and the
+ *  old row is stamped superseded, the same way "This isn't me" retires a row.
+ *  Never truncates: text over MEMORY_TEXT_MAX is refused, not cut. Returns the new id. */
+export async function saveMemoryText(id: string, text: string): Promise<string> {
+  const t = text.trim()
   if (!t) throw new Error('empty')
-  const { error } = await supabase.from('creator_knowledge')
-    .update({ text: t, creator_confirmed_at: new Date().toISOString() }).eq('id', id)
-  if (error) throw error
+  if (t.length > MEMORY_TEXT_MAX) throw new Error('too_long')
+  const { data: old, error: readErr } = await supabase.from('creator_knowledge')
+    .select('owner_id, voice_id, kind, basis, confidence, times_seen, used_count, last_used_at, product_entity_id, topic_key')
+    .eq('id', id).single()
+  if (readErr || !old) throw readErr ?? new Error('not_found')
+  const now = new Date().toISOString()
+  const { data: added, error: insErr } = await supabase.from('creator_knowledge').insert({
+    ...(old as Record<string, unknown>),
+    text: t, source: 'asked', source_ref: `edit:${id}`, creator_confirmed_at: now, last_observed_at: now,
+  }).select('id').single()
+  if (insErr || !added) throw insErr ?? new Error('not_saved')
+  const { error: supErr } = await supabase.from('creator_knowledge').update({ superseded_at: now }).eq('id', id)
+  if (supErr) throw supErr
+  return (added as { id: string }).id
 }
 
 /** "Don't use in scripts" (and back). Same stamp the plan card uses (0253). */
@@ -97,8 +113,9 @@ export async function markNotMe(id: string): Promise<void> {
  *  ref: `asked:${sourceRef}` for an answered story question (Ask: the writer reads
  *  `asked:mn:fo:story:` as a story she told), `typed:memory:<time>` for "Add a story". */
 export async function addStory(voiceId: string, text: string, ref: string): Promise<void> {
-  const t = text.trim().slice(0, 1200)
+  const t = text.trim()
   if (!t) throw new Error('empty')
+  if (t.length > MEMORY_TEXT_MAX) throw new Error('too_long')
   const { data: auth } = await supabase.auth.getUser()
   const ownerId = auth?.user?.id
   if (!ownerId) throw new Error('not_signed_in')
