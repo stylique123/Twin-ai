@@ -37,9 +37,9 @@ function assertAllowedUrl(raw: string): URL {
 }
 
 // --- subprocess helper (no shell; args are passed as an array) -------------
-function run(cmd: string, args: string[], timeoutMs: number): Promise<{ stdout: string; stderr: string }> {
+function run(cmd: string, args: string[], timeoutMs: number, extraEnv?: Record<string, string>): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], ...(extraEnv ? { env: { ...process.env, ...extraEnv } } : {}) })
     let stdout = ''
     let stderr = ''
     const timer = setTimeout(() => {
@@ -84,7 +84,7 @@ export type TranscriptSource =
 /** Why a paid route ran. Absent on free routes. */
 export type PaidBecause = 'no_captions' | 'free_path_failed'
 
-import { downloadArgsFor, routeName, type DownloadRoute } from './downloadRoute.js'
+import { downloadArgsFor, routeName, stickySessionId, redactProxy, type DownloadRoute } from './downloadRoute.js'
 import { classifyTranscriptFailure, settledAtVendor, type TranscriptFailure } from './transcriptFailure.js'
 export { classifyTranscriptFailure, type TranscriptFailure }
 import { phaseOf, classifyDownloadFailure, type DownloadTrace } from './downloadFailure.js'
@@ -646,15 +646,41 @@ function wordsFromSegments(segments: { start: number; end: number; text: string 
 // does not block our datacenter IP (verified), so we try this first and only pay
 // for the Apify Actor if it fails. ~1s and $0 vs ~25s and paid. The helper exits
 // non-zero on any problem (no captions, transient block) so the caller falls back.
+//
+// ⚠️ 11-12 Dec (prod): YouTube now BLOCKS this VPS IP. Captions fail with
+// RequestBlocked/IpBlocked and yt-dlp with "Sign in to confirm you're not a
+// bot", so every YouTube read went to the paid Actor ($0.25 each; 141 in one
+// day). When the direct call is IP-blocked and the Apify residential proxy is
+// configured, ask ONCE more through it: a caption fetch is a few hundred KB,
+// i.e. a fraction of a cent of proxy traffic. The proxy URL goes to the helper
+// by environment, never argv, and is never logged.
+export function ipBlocked(message: string): boolean {
+  return /RequestBlocked|IpBlocked|Too Many Requests|429|not a bot/i.test(message)
+}
+
 async function youtubeTranscriptFree(rawUrl: string): Promise<Transcript> {
-  const { stdout } = await run(
-    'python3',
-    [join(import.meta.dirname, '..', 'youtube_transcript.py'), rawUrl],
-    30_000,
-  )
-  const t = JSON.parse(stdout) as Transcript
-  if (!t.text || !t.text.trim()) throw new Error('empty transcript')
-  return t
+  const script = join(import.meta.dirname, '..', 'youtube_transcript.py')
+  const parse = (stdout: string): Transcript => {
+    const t = JSON.parse(stdout) as Transcript
+    if (!t.text || !t.text.trim()) throw new Error('empty transcript')
+    return t
+  }
+  try {
+    return parse((await run('python3', [script, rawUrl], 30_000)).stdout)
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e)
+    if (!env.apifyProxyPassword || !ipBlocked(why)) throw e
+    const proxy = downloadArgsFor({ kind: 'residential_proxy', sessionId: stickySessionId(rawUrl) }, env.apifyProxyPassword)[1]
+    try {
+      const t = parse((await run('python3', [script, rawUrl], 45_000, { YT_TRANSCRIPT_PROXY: proxy })).stdout)
+      console.log(JSON.stringify({ event: 'youtube_captions_via_proxy', ok: true }))
+      return t
+    } catch (pe) {
+      console.error(JSON.stringify({ event: 'youtube_captions_via_proxy', ok: false, detail: redactProxy(pe instanceof Error ? pe.message : String(pe)).slice(0, 200) }))
+      // Keep the direct error's NO_CAPTIONS / blocked signal for the caller.
+      throw pe instanceof Error && /NO_CAPTIONS/.test(pe.message) ? pe : e
+    }
+  }
 }
 
 // Run an Apify transcript Actor synchronously and read its captions, mapping
