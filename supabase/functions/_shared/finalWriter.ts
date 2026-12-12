@@ -1635,30 +1635,9 @@ export function renderWidePlan(plan: BeatPlan): string {
 
 /** The plan, as the writer is told it. */
 export function renderBeatPlan(plan: BeatPlan): string {
+  // Every plan the writer sees is widened first (widenPlan), so the wide prompt is the only one (old non-wide prompt removed 12 Dec, C16).
   if (!plan.beats.length) return ''
-  if (plan.writerOrder) return renderWidePlan(plan)
-  const role: Record<PlanRole, string> = { lead: 'lead story', answer: 'her answer', support: 'supporting story', fact: 'her fact', opinion: 'her stated opinion', product: 'product fact', cta: 'call to action, as written' }
-  return [
-    'BEAT PLAN. This is the content of the script, built from her own words. Every beat above OPTIONAL is said; you choose the order the goal needs and make it sound like her, speaking.',
-    ...plan.beats.filter((b) => !b.optional).map((b) => `${b.n}. [${b.ref}] (${role[b.role]}${b.item ? `, item ${b.item}` : ''}) "${b.text}"`),
-    ...(plan.beats.some((b) => b.optional) ? ['OPTIONAL (also hers): ONE THREAD. Use the ones that serve the SAME point as the beats above (her rule, her steps, her lesson, a detail of the same story) to make the script long enough; leave the rest out, even if true.', ...plan.beats.filter((b) => b.optional).map((b) => `${b.n}. [${b.ref}] (${role[b.role]}, optional) "${b.text}"`)] : []),
-    ...(plan.shape === 'list' ? [`FORMAT (from the reference): a list. Beats marked "item k" are the list's items, said in this order, each as its own beat.`] : []),
-    ...(plan.hookPromise ? [`THE REFERENCE'S HOOK PROMISE: ${plan.hookPromise}. The first beat keeps that promise with her own line.`] : []),
-    ...(plan.pacing?.length ? [`PACING (the request asks to copy the reference's pacing): the reference moves like this, in order: ${plan.pacing.map((x, k) => `${k + 1}) ${x}`).join(' ')}. Follow its order of moves and its sentence length with her planned lines only; never say anything the reference says.`] : []),
-    'HOW TO WRITE IT:',
-    '- THE ONE HARD RULE: every fact (event, number, time, name, person, result, feeling, a claim about her, her customers or her product) is one planned beat of hers, said with the same meaning. Keep every number, name, time and feeling exactly as planned. Never add a new event, number, feeling, result, advice or product claim, and never join two events into one.',
-    ((pk) => pk
-      ? `- LINE 1 IS THE HOOK: one full spoken sentence of 6 to 14 words (a subject and a verb, never a fragment like "One week of peeling."): planned beat ${pk.n} ("${pk.text}") cut down to its sharpest words of hers (its number, result or reaction exactly as planned), said first. Then tell the story from its start, in plan order; when you reach beat ${pk.n}, say only what the hook did not. Never open on a setup or background line, a greeting, who she is, "In this video" or "Did you know".`
-      : '- LINE 1 IS THE HOOK: one full spoken sentence of 6 to 14 words (never a fragment): her most concrete planned line, cut to its sharpest words. Never a setup line, a greeting, "In this video" or "Did you know".')(hookBeat(plan)),
-    '- After the hook: every beat above OPTIONAL is said; a story is told in its own order; the rest in the order the goal below needs. Her answers that are only a time, a place or who was there are context: never a line of their own ("It was that winter.") and never joined into another sentence; say them only where her own planned sentence already does. Never join two planned beats into one sentence. Every line is a full spoken sentence (or two short ones); no fragments.',
-    '- CRAFT LINES: you may add short lines of your own that carry NO fact, to make it a video: a bridge ("Here\'s the part you don\'t see."), the turn ("So here\'s what changed after that."), one line to the viewer in the request\'s own words ("If your cheeks sting by lunch, this one\'s for you."), and the ending below. A craft line has no number, name, event, feeling or claim, says nothing about other people, and promises the viewer nothing. Each craft line is 6 to 14 words, speaks to the viewer or frames the story, and never says "I", "my", "we" or "our". At most one craft line for every two planned beats. Its `source_ids` is [] and its `layer_tag` is "style".',
-    '- Make it read as one person talking: plain connecting words between beats. Say each thing once. Remove her spoken filler ("mind you", "in my experience", "honestly", "kind of"); her signature word ("look") at most once.',
-    goalEnding(plan.goal ?? null, plan.beats.some((b) => b.role === 'cta')),
-    '- Set `source_ids` to the planned beat\'s ref, and `layer_tag` to "fact" (or "opinion" for her stated opinion).',
-    '- `hook_options`: 3 to 5 different openings, each a different angle (the moment, the result, the contrast), each ONE line of 12 words or fewer: a planned line of hers cut to its sharpest words (her number and result exactly as planned), or a craft line naming the viewer\'s problem in the request\'s words. Never start one with "I think", "In my experience", "Honestly", "So", "Look" or "Did you know". Never a product spec line.',
-    plan.beats.some((b) => b.role === 'cta') ? '- End on the planned call to action, word for word, after the goal\'s ending.' : '- There is no call to action on file: never invent an offer, a link or a "DM me".',
-    `LENGTH: the plan holds about ${plan.beats.some((b) => b.optional) ? plan.beats.filter((b) => !b.optional && b.role !== 'cta').reduce((n, b) => n + wc(b.text), 0) : plan.words} spoken words; say all of it, plus any optional lines of hers that serve the same point (her rule, her steps, her lesson). Never longer than ${plan.budget.max} words. Craft lines never pad, and never add a line to reach a length: a short true script is right.`,
-  ].join('\n')
+  return renderWidePlan(plan)
 }
 
 // ── 5b. THE FACT-FREE CRAFT LAYER, AND WHAT NEVER SHIPS ───────────────────

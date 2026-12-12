@@ -75,15 +75,14 @@ describe('the beat plan', () => {
     expect(w.plan.beats.at(-1)!.role).toBe('cta')
     expect(w.plan.beats.some((b) => b.role === 'product' && /^Calm Cream /.test(b.text))).toBe(true)
     expect(w.plan.beats.some((b) => /Melt Balm|90 g tin/.test(b.text))).toBe(false)
-    expect(renderBeatPlan(w.plan)).toContain('End on the planned call to action')
+    expect(renderBeatPlan(w.plan)).toContain('End on the call to action on file')
   })
   it('the plan stays inside the word budget and says how long to write', () => {
     for (const r of [4, 5, 6, 8, 10, 16, 18, 40]) {
       const q = panel.requests[r]!
       const w = world(q.creator, q.product ?? null, q.note)
       expect(w.plan.words, `request ${r}`).toBeLessThanOrEqual(BUDGET.max + 45)
-      expect(renderBeatPlan(w.plan)).toMatch(/LENGTH: the plan holds about \d+ spoken words/)
-      expect(renderBeatPlan(w.plan)).toMatch(/never add a line to reach a length/i)
+      expect(renderBeatPlan(w.plan)).toMatch(/LENGTH: about \d+-\d+ spoken words, never more than \d+/)
     }
   })
   it('no story on file, question skipped: product facts and the offer only', () => {
