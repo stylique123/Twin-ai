@@ -114,10 +114,19 @@ const ALLOWED: Record<string, { ops: string[]; sources: string[]; why: string }>
   },
   // 2026-12-11: the one-copy full-loop check seeds a fixture creator's answers
   // into a THROWAWAY database built inside the CI runner (never staging/prod).
-  'scripts/full-loop/coreLoop.mjs': {
+  // 2026-12-12: the seed moved to the suites' shared helper (one copy).
+  'scripts/full-loop/lib.mjs': {
     ops: ['insert'],
     sources: ['asked'],
     why: 'CI-only: seeds fixture answers into the throwaway full-loop database; never a real creator, never writer output.',
+  },
+  // 2026-12-12: the Create-edges suite stands in for a finished scan (her
+  // fixture lines as 'transcript') in the throwaway database, to check
+  // scan-questions builds only from her lines and writes nothing.
+  'scripts/full-loop/createEdges.mjs': {
+    ops: ['insert'],
+    sources: ['transcript'],
+    why: 'CI-only: fixture scan rows in the throwaway full-loop database; never a real creator, never writer output.',
   },
   'worker/src/knowledgeInsert.ts': {
     ops: ['rpc:merge_creator_knowledge', 'insert', 'update'],
