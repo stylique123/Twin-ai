@@ -158,7 +158,7 @@
     },
     "roleModels": {
       "readBy": [],
-      "unwiredReason": "Asked at onboarding, optional (owner, 11 Dec; Idol). Read by the Idol thread's worker job, which builds the role-model style profile (style only, never their words). Not yet merged."
+      "unwiredReason": "Asked at onboarding, optional (owner, 11 Dec; Idol). Read only by the worker: worker/src/learning/roleModels.ts syncs it into creator_role_models (0327) and builds each role model's playbook (structure and style only, never their words). The writer reads creator_role_models, not the brief."
     }
   }
 }
