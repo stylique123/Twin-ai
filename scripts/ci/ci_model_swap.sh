@@ -6,8 +6,15 @@
 # the runner's throwaway checkout, nothing else. Scoring keeps the real writer model.
 # CI_GEMINI_SWAP="from=to,from=to" (repo variable); "off" disables it.
 set -euo pipefail
-swap="${CI_GEMINI_SWAP:-}"
-if [ -z "$swap" ] || [ "$swap" = "off" ]; then echo "ci model swap: off"; exit 0; fi
+swap="${CI_GEMINI_SWAP:-auto}"
+if [ "$swap" = "off" ]; then echo "ci model swap: off"; exit 0; fi
+# auto (owner, 12 Dec: "rotate between these different models for all the tests"): each run takes the next pair from
+# the free models, by run number, so one model's 20 a day are not spent by every run.
+if [ "$swap" = "auto" ]; then
+  pool=(gemini-4-hydrogen gemini-3.5-flash-lite gemini-3.5-flash)
+  k=$(( ${GITHUB_RUN_NUMBER:-0} % ${#pool[@]} ))
+  swap="gemini-3.8-flash=${pool[$k]},gemini-3.7-flash=${pool[$(( (k + 1) % ${#pool[@]} ))]}"
+fi
 files=$(git ls-files 'supabase/functions/*.ts' 'worker/src/*.ts' 'worker/model_routing_v1.json' | grep -v -e '\.test\.ts$' -e '/__tests__/')
 IFS=',' read -ra pairs <<< "$swap"
 for p in "${pairs[@]}"; do
