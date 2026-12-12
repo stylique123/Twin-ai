@@ -23,6 +23,7 @@
 //   SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/ops/panelBlindPack.mjs <batch> --out=/private/dir [--trace]
 import { loadPanelFixture } from './panelFixture.mjs'
 import { productShotCheck, productShotCounts } from './productShotScore.mjs'
+import { sliceOfBody } from '../quality/sliceReport.mjs'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
@@ -122,8 +123,14 @@ export function buildBlindPack(rows, blueprints = {}, craft = () => null, rand =
     ids.add(id)
     return { id, sort: rand(4).readUInt32BE(0), r }
   }).sort((x, y) => x.sort - y.sort)
-  const blind = withId.map(({ id, r }) => [`## ${id}`, `**Creator:** ${r.scenario?.creator ?? ''} · **Goal:** ${r.scenario?.body?.goal ?? ''} · **Request:** ${r.scenario?.body?.reference_note ?? r.scenario?.body?.note ?? ''}`, r.script_text, '', `Hooks: ${(r.hooks ?? []).join(' · ')}`, ...shotLines(r), ''].join('\n')).join('\n')
-  const key = Object.fromEntries(withId.map(({ id, r }) => [id, { n: r.n, label: r.scenario?.label ?? null, creator: r.scenario?.creator ?? null, generation_id: r.generation_id ?? null, ...(r.batch ? { batch: r.batch } : {}) }]))
+  // The target length goes into the header: the grader's FLOW AND LENGTH part needs it (it read "?" before).
+  const blind = withId.map(({ id, r }) => [`## ${id}`, `**Creator:** ${r.scenario?.creator ?? ''} · **Goal:** ${r.scenario?.body?.goal ?? ''} · **Length:** ${r.scenario?.body?.target_seconds ?? '?'}${/^\d+$/.test(String(r.scenario?.body?.target_seconds ?? '')) ? 's' : ''} · **Request:** ${r.scenario?.body?.reference_note ?? r.scenario?.body?.note ?? ''}`, r.script_text, '', `Hooks: ${(r.hooks ?? []).join(' · ')}`, ...shotLines(r), ''].join('\n')).join('\n')
+  // SCORE EVERY SLICE (owner, 10 Dec): what each script was asked to be (goal, length, start, product),
+  // in the key only, so sliceReport.mjs can join it to the blind grades on the runner.
+  const key = Object.fromEntries(withId.map(({ id, r }) => [id, { n: r.n, label: r.scenario?.label ?? null, creator: r.scenario?.creator ?? null, generation_id: r.generation_id ?? null, slice: sliceOfBody(r.scenario?.body ?? {}, r.scenario?.creator ?? null), ...(r.batch ? { batch: r.batch } : {}) }]))
+  // Requests that never became a script, by slice (counts and choices only; no text).
+  // No creator here: the report never names who (the key does).
+  report.unwritten_slices = panel.filter((r) => outcomeOf(r)).map((r) => ({ slice: sliceOfBody(r.scenario?.body ?? {}, null), outcome: outcomeOf(r) }))
   // FULL FLOW (owner, 10 Dec): the questions each script asked and her answers, under the same blind id,
   // in a separate file so the blind scorer never reads them.
   const qaOf = (r) => (Array.isArray(r.scenario?.qa) ? r.scenario.qa : [])

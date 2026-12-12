@@ -79,6 +79,18 @@ jobs:
         env:
           LABEL: ${{ inputs.label }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # SCORE EVERY SLICE (owner, 10 Dec): the blind grades joined to what each script was
+      # asked to be (goal, length, start, product, creator) through key.json, ON THE RUNNER
+      # (the key is never uploaded). slices.md holds only slice names and averages.
+      - name: Score per goal, length, start and product
+        if: ${{ !contains(inputs.label, '+') }}
+        continue-on-error: true
+        run: |
+          [ -f "$RUNNER_TEMP/grade/grades.json" ] || { echo "::warning::no grades, no slice report"; exit 0; }
+          node scripts/quality/sliceReport.mjs --grades="$RUNNER_TEMP/grade/grades.json" --key="$RUNNER_TEMP/pack/key.json" --report="$RUNNER_TEMP/pack/report.json" --title="Score per slice: $LABEL" --out="$RUNNER_TEMP/upload/slices.md"
+          cat "$RUNNER_TEMP/upload/slices.md" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          LABEL: ${{ inputs.label }}
       - name: Upload blind.md and report.json (never key.json)
         uses: actions/upload-artifact@v4
         with:
