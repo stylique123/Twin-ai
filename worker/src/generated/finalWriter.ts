@@ -21,6 +21,7 @@ import {
 } from './factsOnly.js'
 import type { LedgerItem } from './inventionGate.js'
 import { normalizeNumbers } from './inventionGate.js'
+import { ANGLE_KINDS } from './ideaQuestions.js'
 
 /** The switch. Default off.
  *  'on'  = test/panel accounts only (trialOn: heartbeat, panel or canary).
@@ -3759,9 +3760,8 @@ export function flowStepOf(body: { flow_step?: unknown; angle?: unknown }): Flow
 }
 export type DirectionKind = 'feeling_story' | 'contrarian_claim' | 'result_first' | 'problem_question'
 export interface DirectionCard { kind: DirectionKind; label: string; gist: string; /** The line the script would open on: her own words. */ opening: string | null; /** Her items this direction would use. */ uses: Array<{ id: string; text: string }>; /** What is still missing for it, in plain words (empty: ready). */ needs: string[] }
-// B3 (clash map): ANGLE_KINDS becomes the single source once Sweep deletes the old angle path; editing
-// ideaQuestions now needs a staging run (its worker copy is outside the gate's mirror list).
-const DIRECTION_LABEL: Record<DirectionKind, string> = { feeling_story: 'Tell the moment', contrarian_claim: 'Bust a myth', result_first: 'Show it working', problem_question: 'Answer the question' }
+// B3 (clash map): ANGLE_KINDS is the single source of the direction card labels.
+const DIRECTION_LABEL: Record<DirectionKind, string> = { feeling_story: ANGLE_KINDS.feeling_story.short, contrarian_claim: ANGLE_KINDS.contrarian_claim.short, result_first: ANGLE_KINDS.result_first.short, problem_question: ANGLE_KINDS.problem_question.short }
 const firstSentenceOf = (t: string) => (String(t ?? '').replace(/\s+/g, ' ').trim().split(SENT)[0] ?? '').trim()
 // Slice 11 Dec: a stance, not a story that happens to say "never"/"always"; a change, not a bare price.
 const STANCE_LINE = /\b(?:i think|i believe|i don'?t think|i'?d rather|most (?:people|beginners|shops|small|of you)|nobody|everyone (?:says|thinks|tells)|the (?:only|real|best|worst|biggest)|(?:is|are) (?:overrated|a myth|wrong)|you don'?t need|stop (?:buying|doing|using)|matters? more|(?:should|shouldn'?t) (?:be|have|use|buy))\b/i
