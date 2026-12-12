@@ -74,7 +74,14 @@ describe('the edge wiring', () => {
   it('ONE FLOW: no WRITER_LOOP switch is read; the loop block is built for every account', () => {
     expect(EDGE).not.toContain("Deno.env.get('WRITER_LOOP')")
     expect(EDGE).not.toContain('writerLoopOn(')
-    expect(EDGE).toContain('const writerLoopBlock = (() => {')
+    expect(EDGE).toContain('const writerLoopFor = (lean: boolean): string => {')
+    expect(EDGE).toContain('const writerLoopBlock = writerLoopFor(fwOn && factsOnlyBlock !== \'\')')
+  })
+  it('one copy per input: with a beat plan, style/samples/pillars and the niche brain are not repeated', () => {
+    expect(EDGE).toContain("pillars: lean ? [] : pillars")
+    expect(EDGE).toContain("sampleLines: lean ? [] : sampleLines")
+    expect(EDGE).toContain('const referenceBlockFw = fwOn && brainBlock ? referenceBlock.split(brainBlock).join(\'\') : referenceBlock')
+    expect(EDGE).toContain('${positionBlock}${referenceBlockFw}${historyBlock')
   })
   it('the voice card is not repeated at the tail when the loop carries it (V4)', () => {
     expect(EDGE).toMatch(/\$\{writerLoopCarriesVoice \? '' : voiceCardBlock\}/)

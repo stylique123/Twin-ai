@@ -12820,7 +12820,10 @@ This is the video's position. Every field below must serve it. If the reference'
     // for this video, her pillars, her voice (card first, her note, her lines)
     // and the house structure, in one block straight after the hook rule — in
     // the first prompt AND the retry. Every account. Logs: counts only.
-    const writerLoopBlock = (() => {
+    // One copy per input (writer-inputs step 2): with a beat plan, her style note and
+    // samples reach the writer once (foStyle) and her pillars once (foBackground), so the
+    // loop block keeps only the voice card and the length profile.
+    const writerLoopFor = (lean: boolean): string => {
       try {
         const answers = answersForThisVideo((body as { mn_answers?: unknown }).mn_answers, body.readiness_answers, { uncapped: true })
         const pillars = pillarsFrom(brief, { uncapped: true })
@@ -12830,14 +12833,14 @@ This is the video's position. Every field below must serve it. If the reference'
           uncapped: true,
           // FINAL_WRITER: her answers are planned beats and her audience's themes are
           // in LAYER 3; the beat plan sets the order, so no house structure.
-          pillars, profile: loopProfileForSeconds(lengthTarget ?? body.target_seconds),
+          pillars: lean ? [] : pillars, profile: loopProfileForSeconds(lengthTarget ?? body.target_seconds),
           answers: [], painThemes: [], noStructure: true,
-          voice: { cardBlock: voiceCard ? voiceCardBrief(voiceCard) : null, styleNote: typeof pr.style_note === 'string' ? pr.style_note : null, sampleLines },
+          voice: { cardBlock: voiceCard ? voiceCardBrief(voiceCard) : null, styleNote: !lean && typeof pr.style_note === 'string' ? pr.style_note : null, sampleLines: lean ? [] : sampleLines },
         })
-        console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_loop', answers: answers.length, pillars: pillars.length, pains: loopPainThemes.length, voice_card: !!voiceCard, samples: sampleLines.length }))
+        console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_loop', lean, answers: answers.length, pillars: lean ? 0 : pillars.length, pains: loopPainThemes.length, voice_card: !!voiceCard, samples: lean ? 0 : sampleLines.length }))
         return block
       } catch { return '' }
-    })()
+    }
     const familyHookRule = familyHookRulePlain
     // ⚖️ REALISTIC PANEL MODE (plan v6.8 §34): test/panel accounts only (isHeartbeat covers both,
     // by identity). Real creators: the decision never applies, the block is empty and the brief
@@ -12943,6 +12946,12 @@ This is the video's position. Every field below must serve it. If the reference'
     // has no minimum beat count.
     const fwOn = !!fwPlan
     finalSchemaOn = fwOn && factsOnlySchemaOn
+    // One copy per input: with a beat plan, outside material reaches the writer only as
+    // her audience's words in the plan (audienceWordsFrom), so the niche brain block
+    // (notes, trends, Reddit, research) is left out of the reference block.
+    const writerLoopBlock = writerLoopFor(fwOn && factsOnlyBlock !== '')
+    const referenceBlockFw = fwOn && brainBlock ? referenceBlock.split(brainBlock).join('') : referenceBlock
+    if (fwOn) console.log(JSON.stringify({ event: 'feature_fired', feature: 'one_copy_inputs', brain_dropped: brainBlock.length, lean_loop: factsOnlyBlock !== '' }))
     const buildWriterBrief = (hookRule: string) => withRealisticContext(`${fenced('creator DNA (synthesized from scraped posts)', creatorDna)}
 
 ${directionGuidance}${softwareBlockTrial}
@@ -12953,7 +12962,7 @@ ${writerLoopBlock}` : ''}${factsOnlyBlock ? `
 
 ${factsOnlyBlock}` : ''}
 
-${positionBlock}${referenceBlock}${historyBlock ? `
+${positionBlock}${referenceBlockFw}${historyBlock ? `
 
 ${fenced("this creator's existing catalogue", historyBlock)}` : ''}
 ${claimsBlock}
