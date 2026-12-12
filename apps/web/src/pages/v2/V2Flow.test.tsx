@@ -148,7 +148,34 @@ describe('a video she liked', () => {
     ingest.mockResolvedValue({ jobId: 'j1', transcriptId: 't-1' })
     call.mockResolvedValueOnce(ok({ step: 'stop', reason: 'reference_unread', missing: ['a video we can read'], questions: [], refunded: false }))
     mount({ start: 'gallery', reference_url: 'https://youtube.com/shorts/abcDEF12345', goal: 'teach', target_seconds: 60 })
-    await screen.findByTestId('flow-error')
+    await screen.findByTestId('flow-refused')
     await waitFor(() => expect(call).toHaveBeenCalledTimes(1))
+  })
+
+  // ── The reference gate (owner, 12 Dec): refused, with no "use it anyway". ──
+  it('a video over 90 seconds is refused with its own screen and nothing is charged', async () => {
+    ingest.mockResolvedValue({ jobId: 'j2' })
+    job.mockResolvedValue({ id: 'j2', status: 'done', result: { refused: 'too_long', duration_sec: 134 }, error: null })
+    mount({ start: 'reference', reference_url: 'https://www.tiktok.com/@maya/video/7312345678901234567', goal: 'teach', target_seconds: 60 })
+    const box = await screen.findByTestId('reference-refused', {}, { timeout: 4000 })
+    expect(box.getAttribute('data-reason')).toBe('too_long')
+    expect(screen.getByTestId('reference-refused-chip').textContent).toBe('Over 90 seconds · 2:14')
+    expect(screen.queryByText(/use it anyway/i)).toBeNull()
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('a cached video that is not a talking head is refused before any job runs', async () => {
+    ingest.mockResolvedValue({ jobId: '', refused: 'not_talking_head' })
+    mount({ start: 'reference', reference_url: 'https://www.instagram.com/reel/C9qABCDEFG/', goal: 'teach', target_seconds: 60 })
+    const box = await screen.findByTestId('reference-refused')
+    expect(box.getAttribute('data-reason')).toBe('not_talking_head')
+    expect(job).not.toHaveBeenCalled()
+  })
+
+  it('a profile link is refused before anything is read', async () => {
+    mount({ start: 'reference', reference_url: 'https://www.tiktok.com/@maya', goal: 'teach', target_seconds: 60 })
+    const box = await screen.findByTestId('reference-refused')
+    expect(box.getAttribute('data-reason')).toBe('not_one_video')
+    expect(ingest).not.toHaveBeenCalled()
   })
 })

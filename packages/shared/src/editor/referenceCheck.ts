@@ -39,6 +39,7 @@
 // None of them is a judgement about whether it is a good video, and the reason
 // codes are named so a UI cannot accidentally imply one.
 
+import { REFERENCE_MAX_SEC, REFERENCE_MIN_WORDS, REFERENCE_MIN_WORDS_PER_MINUTE } from '../script/referenceGate'
 /** Every threshold, in one object, so a caller can show what was applied and a
  *  future measurement can move it without hunting through branches. */
 export interface ReferenceBounds {
@@ -56,8 +57,8 @@ export interface ReferenceBounds {
 /**
  * CHOSEN, NOT MEASURED — the same honest state the caption floors are in.
  *
- * 180s: three minutes is already long for a short-form reference, and the
- * failure §5 names is twelve.
+ * 90 s, 20 words and 30 wpm come from the reference gate (script/referenceGate.ts,
+ * owner 12 Dec: a reference may be no longer than Twin's longest video).
  * 6s: below this there is no structure to adapt.
  * 20 words / 30 wpm: ordinary conversational speech runs 120-160 wpm. 30 is far
  * enough below that only a video whose content ISN'T speech falls under it —
@@ -68,10 +69,10 @@ export interface ReferenceBounds {
  * Those are not symmetric, so the bounds sit where only the clear cases fail.
  */
 export const DEFAULT_REFERENCE_BOUNDS: ReferenceBounds = {
-  maxDurationSec: 180,
+  maxDurationSec: REFERENCE_MAX_SEC,
   minDurationSec: 6,
-  minWords: 20,
-  minWordsPerMinute: 30,
+  minWords: REFERENCE_MIN_WORDS,
+  minWordsPerMinute: REFERENCE_MIN_WORDS_PER_MINUTE,
 }
 
 export type ReferenceVerdict = 'usable' | 'unusable' | 'unknown'
@@ -192,102 +193,4 @@ export const REFERENCE_REASON_TEXT: Record<ReferenceReason, string> = {
  */
 export function mayUseReference(assessment: ReferenceAssessment): boolean {
   return assessment.verdict !== 'unusable'
-}
-
-// ── ONE RULE FOR "LOW SPEECH", ONE SENTENCE, ONE OVERRIDE ─────────────────
-//
-// ⚠️ ITEM 24: THE SAME TIKTOK, TWO ATTEMPTS, TWO DIFFERENT ANSWERS. Local
-// whisper on a music-led clip returns a handful of words on one run and nothing
-// on the next. A handful reached `assessReference` as `sparse_speech` ("we found
-// very little speech"); nothing threw `empty transcript`, the job FAILED, and
-// the screen said "it may be private, deleted, or from an account that blocks
-// us" — a different class, a false cause, and no way to go ahead. YouTube's
-// "no captions we can read" and Instagram's "no speech we can read" took that
-// same failed-job path. And "Use it anyway" existed only on the early visual
-// check, so whether it was offered depended on which poll saw which answer.
-//
-// ⚖️ SO THE CLASS IS DECIDED BY ONE PURE FUNCTION over what the job returned,
-// and every low-speech signal — zero words, too few words, too slow, or a
-// reader that said there was no speech/captions/transcript — is ONE class with
-// ONE sentence, and it is ALWAYS overridable. Length refusals are never
-// overridable: a twelve-minute video is the wrong shape however it is read.
-export type ReferenceReadClass =
-  | 'usable'
-  | 'low_speech'
-  | 'too_long'
-  | 'too_short'
-  /** The job itself failed for a reason that is not about speech. */
-  | 'unreadable'
-  /** Finished with no transcript and no reason. */
-  | 'empty'
-
-export const LOW_SPEECH_TEXT =
-  'We found little or no speech in this one, so there is not much script for us to follow. '
-  + 'You can use it anyway — Twin keeps its shape and writes the words from your own material — or pick another.'
-
-/** Every reader message that means "read fine, nothing (much) was said". */
-const NO_SPEECH_ERROR = /no speech|has no speech|no captions|no_captions|empty transcript|no_speech/i
-
-export function isNoSpeechReadError(error: string | null | undefined): boolean {
-  return typeof error === 'string' && NO_SPEECH_ERROR.test(error)
-}
-
-export interface ReferenceReadInput {
-  status: string | null | undefined
-  error?: string | null
-  transcriptId?: string | null
-  durationSec?: number | null
-  words?: number | null
-}
-
-export interface ReferenceReadVerdict {
-  cls: ReferenceReadClass
-  /** Null for `usable`, `unreadable` and `empty` — those keep their own copy. */
-  message: string | null
-  /** The one override rule: offered for low speech, and only for low speech. */
-  overrideAllowed: boolean
-}
-
-export function classifyReferenceRead(input: ReferenceReadInput): ReferenceReadVerdict {
-  const low: ReferenceReadVerdict = { cls: 'low_speech', message: LOW_SPEECH_TEXT, overrideAllowed: true }
-  // A reader that said "no speech" is low speech whatever the job status.
-  if (isNoSpeechReadError(input.error)) return low
-  if (input.status === 'failed') return { cls: 'unreadable', message: null, overrideAllowed: false }
-  if (input.status !== 'done') return { cls: 'unreadable', message: null, overrideAllowed: false }
-  if (!input.transcriptId) return { cls: 'empty', message: null, overrideAllowed: false }
-  const check = assessReference({ durationSec: input.durationSec ?? null, wordCount: input.words ?? null })
-  if (check.reason === 'no_speech' || check.reason === 'sparse_speech') return low
-  if (check.reason === 'too_long' || check.reason === 'too_short') {
-    return { cls: check.reason, message: REFERENCE_REASON_TEXT[check.reason], overrideAllowed: false }
-  }
-  return { cls: 'usable', message: null, overrideAllowed: false }
-}
-
-// ── LENGTH FIT, JUDGED PER FIDELITY OPTION (Maya #11–#12) ─────────────
-//
-// ⚖️ A DEGREE PROBLEM, SO A WARNING WITH AN OVERRIDE — NEVER A REFUSAL.
-// "Match its opening and hook" borrows the first seconds only, so a reference
-// of any length serves it. "Match its pacing" and "Stay close" map its beats
-// onto hers, and that breaks down when one is several times the other.
-export const LENGTH_FIT_RATIO = 2.5
-
-export function referenceLengthFit(
-  durationSec: number | null | undefined,
-  targetSec: number | null | undefined,
-  referenceUse: string | null | undefined,
-): string | null {
-  if (!realNumber(durationSec) || !realNumber(targetSec) || durationSec <= 0 || targetSec <= 0) return null
-  if (referenceUse !== 'pacing' && referenceUse !== 'stay_close') return null
-  const ratio = durationSec / targetSec
-  if (ratio <= LENGTH_FIT_RATIO && ratio >= 1 / LENGTH_FIT_RATIO) return null
-  const mins = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s)} seconds`)
-  const way = ratio > 1 ? 'longer' : 'shorter'
-  const opt = referenceUse === 'pacing' ? '“Match its pacing”' : '“Stay close throughout”'
-  return `This reference runs ${mins(durationSec)} — much ${way} than your ${mins(targetSec)} video, so ${opt} won't map well. `
-    + '“Match its opening and hook” works at any length. You can use it anyway, or go back and pick another.'
-}
-
-/** "Too long" only matters when the whole video is followed, not just its opening. */
-export function tooLongMatters(referenceUse: string | null | undefined): boolean {
-  return referenceUse !== 'structure'
 }

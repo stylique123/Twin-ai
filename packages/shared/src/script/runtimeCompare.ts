@@ -16,24 +16,20 @@
  * module, the Plan screen and the teleprompter quote three different lengths
  * for the same words.
  *
- * ⚖️ THE CEILING IS REUSED, NOT INVENTED. `DEFAULT_REFERENCE_BOUNDS.maxDurationSec`
- * (`editor/referenceCheck.ts`) is already the codebase's one committed
- * "short-form" length ceiling — 180s, chosen because "three minutes is
- * already long for a short-form reference". A generated script is exactly a
- * short-form video by the same product definition, so this reuses that
- * number rather than asserting a second, unreviewed one for the same shape
- * of question.
+ * ⚖️ 180 s, A WARNING CEILING FOR A FINISHED SCRIPT. It used to be read from
+ * the reference bound; since 12 Dec a reference must be ≤90 s
+ * (script/referenceGate.ts), so this keeps its own number (unchanged, and
+ * mirrored as RUNTIME_CEILING_SEC_INLINE in generate-blueprint).
  *
  * ⚖️ DISCLOSES, LIKE `scriptLength.ts`. A ceiling warning is a fact
  * ("this runs longer than short-form videos run"), not a block — the
  * creator may still choose to shoot it.
  */
 import { DEFAULT_WPM, type WpmPreset } from '../recordingScript'
-import { DEFAULT_REFERENCE_BOUNDS } from '../editor/referenceCheck'
 import { measureScriptLength, spokenTime, type SpokenBeat } from './scriptLength'
 
-/** Reused from the reference-eligibility bound, not a second opinion. */
-export const RUNTIME_CEILING_SEC = DEFAULT_REFERENCE_BOUNDS.maxDurationSec
+/** A finished script longer than this gets the "runs long" warning. */
+export const RUNTIME_CEILING_SEC = 180
 
 export interface RuntimeComparison {
   /** Seconds of speech in the FINAL script, at `wpm` — the one number this

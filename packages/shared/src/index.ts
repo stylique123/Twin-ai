@@ -137,6 +137,8 @@ export * from './scriptValidator'
 export * from './sessionEvents'
 export * from './questionRegistry'
 export * from './gate/talkingHeadFit'
+// Reference gate (12 Dec): ≤90 s, talking head, English; one refusal screen per reason.
+export * from './script/referenceGate'
 // ⚖️ THE ACCOUNT HALF'S MISSING READER. The worker writes four columns onto the
 // voice on every sample and apps/web imported `messageForOwnAccount` NOWHERE —
 // one half of one gate spoke to the creator and the other never had.

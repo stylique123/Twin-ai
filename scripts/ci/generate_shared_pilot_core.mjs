@@ -366,6 +366,10 @@ const SOURCES = [
   ['packages/shared/src/script/sceneSetup.ts', 'supabase/functions/_shared/sceneSetup.ts'],
   // Reference topic fallback (Mirror, PR 1519): edge passes it into finalGapStep.
   ['packages/shared/src/script/referenceShape.ts', 'supabase/functions/_shared/referenceShape.ts'],
+  // Reference gate (12 Dec): ingest-reference refuses a cached reference that is too long or not a talking head.
+  ['packages/shared/src/script/referenceGate.ts', 'supabase/functions/_shared/referenceGate.ts'],
+  // The worker's ingest refuses a reference with it (it has no runtime @twinai/shared).
+  ['packages/shared/src/script/referenceGate.ts', 'worker/src/generated/referenceGate.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */

@@ -187,7 +187,8 @@ describe('the named consumer exists now', () => {
       const around = GALLERY.slice(Math.max(0, stale - 400), stale + 200)
       expect(around, 'the old figure must be marked as superseded').toMatch(/USED TO SAY|NOW WRONG|stale/i)
     }
-    expect(GALLERY).toMatch(/Measured 2026-09-09/)
-    expect(GALLERY).toMatch(/18\.6%/)
+    // 12 Dec: the comment that carried the corrected share went with the old
+    // mixed list (the gallery now loads only gallery_for_me), so only the
+    // "no stale claim" half remains to check.
   })
 })
