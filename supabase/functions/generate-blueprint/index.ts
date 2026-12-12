@@ -89,7 +89,6 @@ import { dropInventedEvents } from '../_shared/noStoryEvents.ts'
 import { deadlineTimeout, optionalPassAllowed, failureReason } from '../_shared/writerDeadline.ts'
 import { asyncDeadlineTimeout, isDeferredStep, runHedged, ASYNC_WRITER_END_MS } from '../_shared/asyncPolish.ts'
 import { pickEligible, BEST_OF_N_GRACE_MS, type BestOfNFlagCtx, type CandidateCheck } from '../_shared/craftJudge.ts'
-import { degradedBlueprint } from '../_shared/writerTimeout.ts'
 import { isPanelAccount, gateModeLabel } from '../_shared/testAccount.ts'
 import { resolveCostMode, usablePainMap, buildRealisticContext, withRealisticContext, type PanelExtras, type RealisticContext } from '../_shared/realisticPanel.ts'
 // WRITER RAW (record only, test accounts; kill WRITER_RAW_RECORD=off) — see _shared/writerRaw.ts.
@@ -128,7 +127,6 @@ import { dropNovelSentences, findNovelDetails } from '../_shared/novelDetail.ts'
 import { blueprintCompliance } from '../_shared/blueprintCompliance.ts'
 import { restRepeatedLines } from '../_shared/lineRepeat.ts'
 import { budgetExtendDecision, budgetPromptLine } from '../_shared/scriptIntegrity.ts'
-import { assemblePlanB, planBScript, planBInputFromLedger, planBEligible } from '../_shared/planBAssembly.ts'
 import { moveCtaLast, completeSpine, missingProblemQuestion, problemAnswerItem, SPINE_PROBLEM_KEY } from '../_shared/spineComplete.ts'
 import { qualityLevers, type QualityLever } from '../_shared/qualityProfile.ts'
 import { QC_STORY_KEY, QC_PRODUCT_KEY, qcProfileForSeconds, qcAnswersToStore } from '../_shared/qualityController.ts'
@@ -5005,6 +5003,8 @@ function repairFor(strength: ClaimStrength, available: string | null): string {
 /** The repair call returns line rewrites, NOT a blueprint — so it needs its own
  *  schema. `required` keeps a rewrite from arriving without the index that says
  *  which beat it replaces. */
+// The writing call failed or ran out of time: the request stops, refunds and asks her to try again.
+const WRITER_UNAVAILABLE = 'writer_unavailable'
 const DRAFT_PICK_SCHEMA = {
   type: 'OBJECT',
   properties: { best: { type: 'STRING' }, why: { type: 'STRING' } },
@@ -13005,31 +13005,13 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         raw = await withDeadline(Math.max(1_000, FINAL_DELIVER_BY_MS - (Date.now() - reqStartedAt)), writerCall)
       } else raw = await writerCall
     } catch (writerErr) {
-      // ⚖️ A SLOW WRITER NEVER 500s (panel-current-9; trial + async polish;
-      // kill WRITER_TIMEOUT_FALLBACK=off). No writer result by the 125 s end:
-      // ship a degraded but valid blueprint, Plan B from her items when she
-      // has material, else the general version. Marked and counted.
-      // FINAL_WRITER: a failed or late writing call (both attempts of the ladder) never ends the request:
-      // the script is the plan's own lines, through the same check and finish below.
-      const fwPlanLines = fwOn && fwPlan ? scriptFromPlan(fwPlan) : null
-      let planBLines: Array<{ section: string; line: string; source_ids?: string[] }> = fwPlanLines ?? []
-      if (!fwPlanLines) try {
-        const tgt = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
-        const storyItem = storyFirstPick ?? (() => { const st = templateLedger.find((it) => it.origin === 'her_story' && it.first_party && it.text.trim()); return st ? { id: st.id, text: st.text } : null })()
-        const inB = planBInputFromLedger(templateLedger, storyItem, tgt, profileForSeconds(body.target_seconds, softwareTargetSec != null))
-        if (templateLedger.length && planBEligible(inB)) planBLines = planBScript(assemblePlanB(inB).lines, storyItem?.text ?? null).script
-      } catch { /* no Plan B: the general version */ }
-      const deg = degradedBlueprint({ planB: planBLines, subject: String((ownedEntity as { name?: unknown } | null)?.name ?? reference_note ?? ''), offer: typeof readyOffer === 'string' ? readyOffer : null })
-      if (fwPlanLines) {
-        deg.blueprint.script = fwPlanLines
-        deg.blueprint.shot_list = fwPlanLines.map((b, i) => ({ shot: i === 0 ? 'Opening line, straight to camera' : 'Straight to camera', spoken_text: b.line }))
-        fwFallback(/^deadline \d+ms$/.test(String((writerErr as Error)?.message ?? '')) ? 'time_guard' : 'writer_failed', { code: classifyModelFailure(writerErr).code, attempts_failed: writerLadder?.failed ?? 0, plan_beats: fwPlanLines.length })
-      }
-      raw = JSON.stringify(deg.blueprint)
-      console.warn(JSON.stringify({ event: 'writer_degraded', source: deg.record.source, lines: deg.record.lines, elapsed_ms: Date.now() - reqStartedAt, code: classifyModelFailure(writerErr).code }))
-      void admin.from('ops_events').insert({ kind: 'writer_degraded', severity: 'warn', user_id: user.id,
-        detail: { fn: 'generate-blueprint', run_id: scriptRunId, source: deg.record.source, lines: deg.record.lines, hedge_calls: writerLadder?.hedgeCalls ?? 0, elapsed_ms: Date.now() - reqStartedAt } })
-        .then(() => {}, () => {})
+      // ⚖️ A FAILED OR LATE WRITER IS A CLEAR STOP (owner rules: only a real write is charged; never a short
+      // or no-AI script). No plan-built or Plan B stand-in: the request ends in the catch below, which refunds
+      // and tells her the writer is unavailable and to try again.
+      const code = classifyModelFailure(writerErr).code
+      const late = /^deadline \d+ms$/.test(String((writerErr as Error)?.message ?? ''))
+      console.warn(JSON.stringify({ event: 'writer_failed_stop', reason: late ? 'time_guard' : 'writer_failed', code, attempts_failed: writerLadder?.failed ?? 0, elapsed_ms: Date.now() - reqStartedAt }))
+      throw new Error(`${WRITER_UNAVAILABLE}: ${late ? 'time_guard' : code}`)
     }
     writerReturned = true
     // RECORD ONLY: a capped copy of the writer's draft for the offline replay
@@ -18464,7 +18446,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // ⚖️ A DEFINITIVE ANSWER CARRIES A CODE, so the client shows it instead of
     // polling for a script that does not exist (see GENERATION_FAILED_CODE).
     // A provider refusal (bad key, quota, outage) gets its own honest sentence.
-    const providerDown = /Gemini (4\d\d|5\d\d)|API key|quota|RESOURCE_EXHAUSTED|UNAVAILABLE/i.test(failDetail)
+    const providerDown = failDetail.startsWith(WRITER_UNAVAILABLE) || /Gemini (4\d\d|5\d\d)|API key|quota|RESOURCE_EXHAUSTED|UNAVAILABLE/i.test(failDetail)
     const emptied = failDetail.startsWith(SCRIPT_EMPTIED)
     return json({
       error: providerDown
