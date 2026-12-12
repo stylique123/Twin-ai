@@ -68,8 +68,20 @@ export const MOVES_OF_DIRECTION: Readonly<Record<string, readonly string[]>> = {
   problem_question: ['question_answered', 'buyer_callout'],
 }
 
-/** The 4 moves to write hooks for: the picked direction's moves, then the playbook's top moves (share ≥ 8%), then the goal's defaults. */
-export function hookMovesFor(p: HookPlaybook | null | undefined, goal: string | null | undefined, n = 4, direction?: string | null): string[] {
+/**
+ * Persona thread, 11 Dec (choices only, never prompt text): how aware her viewers already are (the audience profile's
+ * `awareness`, Schwartz's levels) → the opens that fit them. Unaware viewers need a moment, not a pitch; problem-aware ones
+ * stop for their pain named; solution-aware ones for a different take; product-aware ones for their exact question.
+ */
+export const MOVES_OF_AWARENESS: Readonly<Record<string, readonly string[]>> = {
+  unaware: ['confession', 'cold_open'],
+  problem_aware: ['buyer_callout', 'question_answered'],
+  solution_aware: ['contrarian_order', 'insider_credential'],
+  product_aware: ['question_answered', 'someone_result'],
+}
+
+/** The 4 moves to write hooks for: the picked direction's moves, then her audience's awareness moves, then the playbook's top moves (share ≥ 8%), then the goal's defaults. */
+export function hookMovesFor(p: HookPlaybook | null | undefined, goal: string | null | undefined, n = 4, direction?: string | null, awareness?: string | null): string[] {
   const g = String(goal ?? '').toLowerCase()
   const fromPb = Number(p?.videos) >= 10
     ? (p?.playbook?.hook?.moves ?? []).filter((m) => HOOK_MOVE_HOW[m.id] && Number(m.share) >= 0.08).sort((a, b) => b.share - a.share).map((m) => m.id)
@@ -78,7 +90,8 @@ export function hookMovesFor(p: HookPlaybook | null | undefined, goal: string | 
   const dir = MOVES_OF_DIRECTION[String(direction ?? '')] ?? []
   // C13: a direction's move that this goal demotes (result-first for sell/leads) goes after its other move.
   const dirSorted = [...dir.filter((m) => !demoted.includes(m)), ...dir.filter((m) => demoted.includes(m))]
-  const all = [...dirSorted, ...fromPb.filter((m) => !demoted.includes(m)), ...(DEFAULT_MOVES[g] ?? DEFAULT_MOVES.personal_brand!), ...fromPb.filter((m) => demoted.includes(m))]
+  const aware = (MOVES_OF_AWARENESS[String(awareness ?? '')] ?? []).filter((m) => !demoted.includes(m))
+  const all = [...dirSorted, ...aware, ...fromPb.filter((m) => !demoted.includes(m)), ...(DEFAULT_MOVES[g] ?? DEFAULT_MOVES.personal_brand!), ...fromPb.filter((m) => demoted.includes(m))]
   const out: string[] = []
   for (const m0 of all) { const m = m0 === 'shared_list' ? 'counted_list' : m0; if (!out.includes(m) && out.length < n) out.push(m) }
   return out
@@ -238,7 +251,13 @@ export function endingTail(script: readonly string[], ctaSpoken: readonly string
   return t < script.length - 2 && /\?\s*$/.test(String(script[script.length - t - 1] ?? '')) ? t + 1 : t
 }
 
-export function endingWriterPrompt(i: { note: string; goal: string | null; plan: BeatPlan; script: readonly string[]; count?: number; tail?: number; ctaLine?: string | null }): string {
+/** Sell/leads only: the doubt that stops her buyers (her own answer first, else her niche's top objection). Fact-free, one line, optional. */
+export function doubtLine(goal: string | null | undefined, doubt: string | null | undefined): string | null {
+  const d = String(doubt ?? '').replace(/\s+/g, ' ').trim()
+  return /^(sell|leads)$/i.test(String(goal ?? '')) && d.length >= 8 && d.length <= 160 ? d : null
+}
+
+export function endingWriterPrompt(i: { note: string; goal: string | null; plan: BeatPlan; script: readonly string[]; count?: number; tail?: number; ctaLine?: string | null; doubt?: string | null }): string {
   const g = String(i.goal ?? '').toLowerCase()
   const cta = i.plan.beats.find((b) => b.role === 'cta')
   const tail = i.tail ?? Math.min(ENDING_TAIL, Math.max(0, i.script.length - 2))
@@ -255,6 +274,7 @@ export function endingWriterPrompt(i: { note: string; goal: string | null; plan:
     '- The payoff answers what the hook (line 1) opened. One clear point from what the script already tells; never a new topic, story or detail the script has not set up.',
     '- A line that states anything about her, her customers, her product, a number or an event is her planned line, same meaning, numbers exact (source = its ref). Otherwise it carries no fact at all (no number, name, event, result, claim, feeling, no I/my/we/our, nothing about other people) and speaks to the viewer (source []).',
     '- Never repeat a line that is already said earlier in the script. Full spoken sentences, plain words, nothing read like a caption.',
+    ...(doubtLine(i.goal, i.doubt) ? [`- ONE of your endings may name, just before the call to action, the doubt that stops her buyers, in a viewer's plain words ("If you're thinking it'll sting, fair."): "${doubtLine(i.goal, i.doubt)}". Answer it only with a line of her material; never promise, never add a fact. The other endings leave it out.`] : []),
   ].join('\n')
 }
 
@@ -350,6 +370,8 @@ export async function openAndClose<B extends Beatish>(i: {
   beats: readonly B[]; plan: BeatPlan; items: readonly WriterItem[]; ckOpts: PlanCheckOpts; note: string; goal: string | null
   playbook?: HookPlaybook | null; direction?: string | null; ctaSpoken: readonly string[]; call: JsonCall; seed: number
   hooks?: boolean; endings?: boolean; margin?: number
+  /** Persona thread: choices only (which opens to try, one optional doubt line); never extra prompt text about her audience. */
+  audience?: { awareness?: string | null; doubt?: string | null } | null
 }): Promise<{ beats: B[]; hookOptions: string[] | null; record: OpenCloseRecord }> {
   const beats = [...i.beats]
   const record: OpenCloseRecord = { hook: null, ending: null }
@@ -360,11 +382,11 @@ export async function openAndClose<B extends Beatish>(i: {
   try {
     const doHooks = i.hooks !== false
     const doEnds = i.endings !== false && lines.length >= 4
-    const moves = hookMovesFor(i.playbook ?? null, i.goal, 4, i.direction ?? null)
+    const moves = hookMovesFor(i.playbook ?? null, i.goal, 4, i.direction ?? null, i.audience?.awareness ?? null)
     const tail = endingTail(lines, i.ctaSpoken)
     const [hw, ew] = await Promise.all([
       doHooks ? i.call(HOOK_WRITER_SYSTEM, hookWriterPrompt({ note: i.note, goal: i.goal, plan: i.plan, moves, script: lines })).catch(() => null) : Promise.resolve(null),
-      doEnds ? i.call(ENDING_WRITER_SYSTEM, endingWriterPrompt({ note: i.note, goal: i.goal, plan: i.plan, script: lines, tail, ctaLine: i.ctaSpoken[0] ?? null })).catch(() => null) : Promise.resolve(null),
+      doEnds ? i.call(ENDING_WRITER_SYSTEM, endingWriterPrompt({ note: i.note, goal: i.goal, plan: i.plan, script: lines, tail, ctaLine: i.ctaSpoken[0] ?? null, doubt: i.audience?.doubt ?? null })).catch(() => null) : Promise.resolve(null),
     ])
     const hRaw = Array.isArray((hw as { hooks?: unknown } | null)?.hooks) ? (hw as { hooks: Array<{ text?: unknown; move?: unknown }> }).hooks : []
     const gated = doHooks ? gateHooks(hRaw, i.plan, i.items, i.ckOpts, lines) : []
