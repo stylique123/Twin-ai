@@ -158,7 +158,8 @@ import type { SellsKind, CreatorQuestion } from '@twinai/shared'
 import { loadProductEntities, sellsAnswerWithLibrary, type LibraryProductView } from '@twinai/shared'
 import { manualVoiceCardOn, sanitizeManualVoiceAnswers, MANUAL_VOICE_KEY } from '@twinai/shared'
 import { otherPlatforms } from '@twinai/shared'
-import { AUDIENCE_FACES, AUDIENCE_FACE_LABEL, cleanRoleModels } from '@twinai/shared'
+import { AUDIENCE_FACES, AUDIENCE_FACE_LABEL, cleanRoleModels, ROLE_MODEL_HINT, ROLE_MODEL_MAX } from '@twinai/shared'
+import { RoleModelField } from '../components/RoleModelField'
 import { StoryInterview } from '../components/StoryInterview'
 import { loadScanQuestions } from '../lib/scanQuestions'
 import { loadSellsFacet } from '../lib/ownSellsLoad'
@@ -1046,14 +1047,13 @@ function BuildingStep({
       </div>
       {/* IDOL (owner, 11 Dec): optional, last. Style only (pacing, hooks, energy), never their words. */}
       <div className={divider}>
-        <QHead n={2} title="Is there a creator you want to be like?" hint="Paste their @handle or profile link. Twin learns their style (pacing, hooks, energy), never their words. You can add up to 2." />
+        <QHead n={2} title="Is there a creator you want to be like?" hint={`${ROLE_MODEL_HINT} You can add up to ${ROLE_MODEL_MAX}.`} />
         {(draft.roleModels.length ? draft.roleModels : ['']).concat(roleModelSlots > Math.max(1, draft.roleModels.length) ? [''] : []).slice(0, 2).map((v, i) => (
-          <input key={i} className="ob-fld" type="text" aria-label={`Creator you want to be like ${i + 1}`} maxLength={80}
-            value={v} placeholder="@handle or profile link"
-            onChange={(e) => {
+          <RoleModelField key={i} n={i + 1} value={v}
+            onChange={(val) => {
               const next = [...draft.roleModels]
-              next[i] = e.target.value.slice(0, 80)
-              set({ roleModels: next.slice(0, 2) })
+              next[i] = val
+              set({ roleModels: next.slice(0, ROLE_MODEL_MAX) })
             }} />
         ))}
         {roleModelSlots < 2 && draft.roleModels.length < 2 && !!draft.roleModels[0]?.trim() && (
