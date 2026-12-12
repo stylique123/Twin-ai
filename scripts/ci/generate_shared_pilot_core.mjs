@@ -364,6 +364,9 @@ const SOURCES = [
   ['packages/shared/src/script/createFlowV1.ts', 'supabase/functions/_shared/createFlowV1.ts'],
   // Set up this scene: place, light, phone, wear, what changes (owner, 10 Dec).
   ['packages/shared/src/script/sceneSetup.ts', 'supabase/functions/_shared/sceneSetup.ts'],
+  // Role models (owner, 11 Dec): folded into her niche playbook; the worker reads them, the writer blends them.
+  ['packages/shared/src/script/roleModelMerge.ts', 'supabase/functions/_shared/roleModelMerge.ts'],
+  ['packages/shared/src/script/roleModelMerge.ts', 'worker/src/generated/roleModelMerge.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */

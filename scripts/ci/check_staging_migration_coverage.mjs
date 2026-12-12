@@ -72,6 +72,8 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0327_creator_role_models':
+    'Role models (owner 11 Dec): creator_role_models, written by the worker brain sweep (learning/roleModels.ts) and read by the writer and Settings. References brand_voices, which the editor matrix does not exercise; the editor never reads it. NOT yet applied (file only, owner applies by hand after 0323).',
   '0325_reddit_failed_runs_retry':
     'Learning loops L5 fix: niche_reddit_due() now makes a failed Reddit run (refused, aborted, HTTP error) due again after 12 hours; real empty answers keep 7 days. Function only; the editor matrix never runs the brain sweep; NOT yet applied (file only, owner applies by hand).',
   '0319_post_views_and_comments_due':

@@ -308,6 +308,11 @@ const EVENTS = {
     why: 'Outcomes of one deep-read tick. Durable per video in `corpus_deep_reads` (status, '
       + 'read_at, cost_usd), so progress and spend are a query.',
   },
+  role_model_read: {
+    kind: 'counter_ephemeral',
+    why: 'One role model read end to end. Durable per role model in `creator_role_models` (status, '
+      + 'videos_read, cost_usd, read_at); spend also in `learning_spend` (ref rm:<id>).',
+  },
   niche_playbooks: {
     kind: 'counter_ephemeral',
     why: 'How many playbooks one refresh wrote. Durable in `niche_playbooks` (videos, computed_at).',
@@ -954,6 +959,7 @@ const EVENTS = {
   final_writer_plan: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): whether a lead and a supporting story were chosen, how many other stories were shown as context, and where the request is in the flow. Counts only; the blueprint carries the per-line record.' },
   final_writer_check: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): the single check on the edge and in the worker; counts of lines cut, replaced by her own words, restored and added to length. The per-line table is on the blueprint.' },
   final_answer_not_saved: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): a non-answer to a question (the skip text, "just write it") was not saved as hers. Reason only, no text. Read from the edge logs during a proof run.' },
+  role_model_used: { kind: 'counter_ephemeral', why: 'Idol (owner, 11 Dec): her role models were folded into the picked niche playbook for one step (where, how many models, which fields blended or filled). No words. Durable source: creator_role_models (status ready, playbook); read from the edge logs for the prod check.' },
   questions_sharpened: { kind: 'counter_ephemeral', why: 'Ask thread (owner, 10 Dec): per questions step, how many picked questions were re-worded from her material vs kept, refusal reasons, ms and whether a playbook/pains were present. No text. The durable record of what was asked is question_asks.wording (the sharpened sentence is what is recorded there). Read from the edge logs for the prod check.' },
   scan_questions: { kind: 'counter_ephemeral', why: 'Ask thread (owner, 10 Dec): onboarding post-scan questions built from her posts: rows read, anchors, rewritten, shown, ms. No text. What she answers is durable in creator_knowledge (source asked, source_ref asked:scan_*) and creator_questions_put.' },
   final_flow_step: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (owner, 9 Dec): the free questions or directions step of the questions → directions → write flow, with counts only (questions, cards, ready cards). Nothing is written or spent on these steps. Read from the edge logs during a proof run.' },
