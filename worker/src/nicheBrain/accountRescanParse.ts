@@ -13,6 +13,8 @@ export function rescanJob(d: RescanDue): Record<string, unknown> {
     owner_id: d.owner_id,
     type: 'scrape_dna',
     status: 'queued',
+    // Background re-read: never ahead of a creator (0254 keeps an explicit priority).
+    priority: -10,
     max_attempts: 3,
     payload: {
       brand_voice_id: d.brand_voice_id, handle: d.handle, platform: d.platform, owner_id: d.owner_id,
