@@ -11,6 +11,17 @@ name: full-loop-check
 
 on:
   workflow_dispatch:
+  # Called ONLY by editor-real-take.yml (real footage through the editor). A
+  # called run is recorded under the CALLER's workflow name, so it can never
+  # count as full-loop-check evidence in the risky-path gate.
+  workflow_call:
+    inputs:
+      real_take_url:
+        type: string
+        default: ''
+      real_take_start:
+        type: string
+        default: '0'
   push:
     branches: ['claude/full-loop-*']
   # Runs on every PR that touches what the risky-path gate guards, so the gate
@@ -33,6 +44,7 @@ concurrency:
 
 jobs:
   full-loop:
+    if: ${{ !inputs.real_take_url }}
     runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
     timeout-minutes: 40
     steps:
@@ -133,7 +145,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [p12, p3, p4, p5, p6, p7, p8]
+        # A real-footage dispatch runs only the renderer group.
+        group: ${{ fromJSON(inputs.real_take_url && '["p8"]' || '["p12","p3","p4","p5","p6","p7","p8"]') }}
     env:
       EDITOR_SPEECH_MODEL_PATH: ${{ github.workspace }}/.pinned-model
       WORKER_GIT_SHA: ${{ github.sha }}
@@ -369,6 +382,17 @@ jobs:
         run: node scripts/staging-integration/phase${MATRIX_GROUP#p}.mjs
         env:
           MATRIX_GROUP: ${{ matrix.group }}
+          REAL_TAKE_URL: ${{ inputs.real_take_url }}
+          REAL_TAKE_START: ${{ inputs.real_take_start }}
+          REAL_TAKE_OUT: ${{ runner.temp }}/real-take
+      - name: Real-take output (video, frames, report)
+        if: always() && inputs.real_take_url != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-take
+          path: ${{ runner.temp }}/real-take
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Client write-grant guard (blocking; runs last so the phases still report)
         if: always()
         run: psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f scripts/ci/check_client_write_grants.sql
