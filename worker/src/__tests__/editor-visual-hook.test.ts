@@ -35,57 +35,53 @@ const cuesOf = (...lines: string[][]) => lines.map((toks, i) => ({
   emphasisWordIndices: [],
 })) as unknown as Parameters<typeof buildHookTitle>[0]
 
-describe('the title is the creator\'s own first surviving words', () => {
-  it('takes them in order, and BOTH budgets bind', () => {
-    // maxWords is 5, so the 6th word never enters. Then the 28-char budget
-    // bites too: five words here is 32 characters, so the last whole word is
-    // dropped and four survive. Written as one case because that interaction
-    // is the thing most likely to be got wrong later — a change that respects
-    // only the word cap passes a looser assertion and ships a title that
-    // overruns the frame.
-    const t = buildHookTitle(cuesOf(['Stop', 'scrolling', 'right', 'now', 'because', 'this'],
-      ['matters']), shipped(), 60000)
+describe('the title is the creator\'s own first whole sentence, or nothing', () => {
+  it('takes her first sentence when it fits both budgets', () => {
+    const t = buildHookTitle(cuesOf(['Stop', 'scrolling', 'right', 'now.'], ['This', 'matters']), shipped(), 60000)
     expect(t).not.toBeNull()
-    expect(t!.text).toBe('Stop scrolling right now')
+    expect(t!.text).toBe('Stop scrolling right now.')
     expect(t!.wordCount).toBe(4)
-    expect(t!.text.length).toBeLessThanOrEqual(shipped().titleHook.maxChars)
-    expect(t!.text).not.toContain('this')
+    expect(t!.text).not.toContain('This')
   })
 
   it('spans cues when the first is short', () => {
-    const t = buildHookTitle(cuesOf(['Stop'], ['scrolling', 'right'], ['now']), shipped(), 60000)
-    expect(t!.text).toBe('Stop scrolling right now')
+    const t = buildHookTitle(cuesOf(['Stop'], ['scrolling', 'right'], ['now!']), shipped(), 60000)
+    expect(t!.text).toBe('Stop scrolling right now!')
+  })
+
+  it('NEGATIVE: never a mid-sentence fragment (real take, 12 Dec)', () => {
+    // First N words of a long sentence read as a rendering fault on screen.
+    expect(buildHookTitle(cuesOf(['I\'ve', 'got', 'a', 'really', 'gruff', 'voice', 'today.']), shipped(), 60000)).toBeNull()
+    // No sentence end at all: no title.
+    expect(buildHookTitle(cuesOf(['Stop', 'scrolling', 'right', 'now', 'because', 'this'], ['matters']), shipped(), 60000)).toBeNull()
+  })
+
+  it('strips transcript quote marks and never carries the next sentence', () => {
+    const t = buildHookTitle(cuesOf(['I', 'gruff', 'voice', 'today?"', 'I', 'don\'t']), shipped(), 60000)
+    expect(t!.text).toBe('I gruff voice today?')
   })
 
   it('NEGATIVE: it reads CUES, so a word the cut removed can never appear', () => {
-    // The cues ARE the surviving material. This is the whole reason the
-    // derivation does not touch evidence.words: a title built from the raw
-    // transcript would happily show a word the hook trim just deleted.
-    const t = buildHookTitle(cuesOf(['these', 'words', 'survived']), shipped(), 60000)
-    expect(t!.text).toBe('these words survived')
+    const t = buildHookTitle(cuesOf(['these', 'words', 'survived.']), shipped(), 60000)
+    expect(t!.text).toBe('these words survived.')
     expect(t!.text).not.toContain('deleted')
   })
 
-  it('drops WHOLE words to fit the character budget, never mid-word', () => {
+  it('a sentence over the character budget is no title, never a cut-down one', () => {
     const p = shipped()
     p.titleHook = { ...p.titleHook, maxChars: 12 }
-    const t = buildHookTitle(cuesOf(['alpha', 'bravo', 'charlie', 'delta']), p, 60000)
-    expect(t!.text).toBe('alpha bravo')
-    expect(t!.text.length).toBeLessThanOrEqual(12)
-    // A mid-word cut would look like a rendering fault, not a design choice.
-    expect(t!.text.endsWith('char')).toBe(false)
+    expect(buildHookTitle(cuesOf(['alpha', 'bravo', 'charlie.']), p, 60000)).toBeNull()
   })
 
   it('refuses rather than showing a fragment', () => {
-    // A one-word title is not a hook. null is the honest answer.
-    expect(buildHookTitle(cuesOf(['Hi']), shipped(), 60000)).toBeNull()
+    expect(buildHookTitle(cuesOf(['Hi.']), shipped(), 60000)).toBeNull()
     expect(buildHookTitle(cuesOf(), shipped(), 60000)).toBeNull()
   })
 
   it('honours the enabled switch', () => {
     const p = shipped()
     p.titleHook = { ...p.titleHook, enabled: false }
-    expect(buildHookTitle(cuesOf(['more', 'than', 'enough', 'words']), p, 60000)).toBeNull()
+    expect(buildHookTitle(cuesOf(['more', 'than', 'enough.']), p, 60000)).toBeNull()
   })
 })
 
@@ -94,14 +90,14 @@ describe('the title cannot outlive the video', () => {
     // The output validator compares every span to the MEASURED duration with
     // zero tolerance, so a fixed 2000ms window on a 1200ms video is a failure
     // waiting to happen.
-    const t = buildHookTitle(cuesOf(['short', 'but', 'real']), shipped(), 1200)
+    const t = buildHookTitle(cuesOf(['short', 'but', 'real.']), shipped(), 1200)
     expect(t!.outputEndMs).toBeLessThanOrEqual(1200)
     expect(t!.outputEndMs).toBeGreaterThan(t!.outputStartMs)
   })
 
   it('uses the full window when there is room', () => {
     const p = shipped()
-    const t = buildHookTitle(cuesOf(['plenty', 'of', 'room']), p, 60000)
+    const t = buildHookTitle(cuesOf(['plenty', 'of', 'room.']), p, 60000)
     expect(t!.outputStartMs).toBe(p.titleHook.startMs)
     expect(t!.outputEndMs).toBe(p.titleHook.startMs + p.titleHook.durationMs)
   })

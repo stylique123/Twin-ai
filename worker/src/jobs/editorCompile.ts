@@ -1925,8 +1925,15 @@ export function buildHookTitle(
   const cfg = policy.titleHook
   if (!cfg?.enabled) return null
 
+  // THE TITLE IS HER FIRST WHOLE SENTENCE, OR NOTHING (real-take check, 12 Dec).
+  // Taking the first N words cut sentences mid-phrase on real speech ("I've got
+  // a really gruff", `I gruff voice today?" I`): a fragment in 96 px type over
+  // the same words in the captions reads as a fault, not a hook. So the words
+  // are collected only up to the first sentence end the transcript marks, and
+  // if that sentence does not fit both budgets there is no title at all.
   const words: string[] = []
-  for (const cue of cues) {
+  let ended = false
+  outer: for (const cue of cues) {
     for (const line of cue.lineTokens) {
       for (const tok of line) {
         // Collapse whitespace INSIDE a token. A transcript token is normally
@@ -1935,18 +1942,17 @@ export function buildHookTitle(
         // treating that as one word made `wordCount` disagree with the
         // validator's own recount — two sources of truth for the same fact,
         // which is exactly what the validator refuses.
-        const t = tok.replace(/\s+/g, ' ').trim()
-        if (t) words.push(t)
-        if (words.length >= cfg.maxWords) break
+        const raw = tok.replace(/\s+/g, ' ').trim()
+        // Quote marks around a word are transcript punctuation, not speech.
+        const t = raw.replace(/^["'\u201c\u201d\u2018\u2019(]+|["'\u201c\u201d\u2018\u2019)]+$/g, '')
+        if (!t) continue
+        words.push(t)
+        if (/[.!?]$/.test(t)) { ended = true; break outer }
+        if (words.length > cfg.maxWords) break outer
       }
-      if (words.length >= cfg.maxWords) break
     }
-    if (words.length >= cfg.maxWords) break
   }
-  // Trim to the character budget by DROPPING WHOLE WORDS from the end. Cutting
-  // mid-word would put a truncated fragment of the creator's own speech on
-  // screen, which looks like a rendering fault rather than a design choice.
-  while (words.length > 0 && words.join(' ').length > cfg.maxChars) words.pop()
+  if (!ended || words.length > cfg.maxWords || words.join(' ').length > cfg.maxChars) return null
   if (words.length < cfg.minWords) return null
 
   // The title cannot outlive the video. A short recording is exactly where a
