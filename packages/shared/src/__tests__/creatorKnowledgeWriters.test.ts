@@ -112,6 +112,13 @@ const ALLOWED: Record<string, { ops: string[]; sources: string[]; why: string }>
     sources: ['asked'],
     why: 'Seeds the fictional panel accounts\' made-up stories from a committed fixture; never a real creator, never writer output.',
   },
+  // 2026-12-11: the one-copy full-loop check seeds a fixture creator's answers
+  // into a THROWAWAY database built inside the CI runner (never staging/prod).
+  'scripts/full-loop/coreLoop.mjs': {
+    ops: ['insert'],
+    sources: ['asked'],
+    why: 'CI-only: seeds fixture answers into the throwaway full-loop database; never a real creator, never writer output.',
+  },
   'worker/src/knowledgeInsert.ts': {
     ops: ['rpc:merge_creator_knowledge', 'insert', 'update'],
     sources: ['caption', 'transcript'],
