@@ -16,7 +16,7 @@ import { runNicheQuestions } from './nicheQuestions.js'
 import {
   AUDIENCE_SCHEMA, AUDIENCE_SYSTEM, PANEL_SCHEMA, PANEL_SIZE, PANEL_SYSTEM,
   audiencePrompt, normalizeAudience, normalizePanel, scriptFromBlueprint, type Persona,
-  applyLineRewrites, SCRIPT_REWRITE_SCHEMA, PANEL_VERSION, ANSWER_REWRITE_SYSTEM, answerRewritePrompt,
+  applyLineRewrites, SCRIPT_REWRITE_SCHEMA, PANEL_VERSION, herAudienceLines, ANSWER_REWRITE_SYSTEM, answerRewritePrompt,
 } from './audienceParse.js'
 import { FAMILY_SHAPE } from '../generated/scriptFamily.js'
 import { createEmptyProbeGate } from '../idleBackoff.js'
@@ -71,13 +71,17 @@ export async function runPanelBuilder(log: Log): Promise<void> {
       : null
     const nicheLines = (Array.isArray(niche) ? niche : []).slice(0, 20)
       .map((n: { kind?: string; title?: string; body?: string }) => `${n.kind ?? 'note'}: ${n.title ?? ''}${n.body ? ` — ${String(n.body).slice(0, 120)}` : ''}`)
-    const prompt = `CREATOR DNA: ${JSON.stringify(dna).slice(0, 1200)}\n\nHER REAL POSTS (plays, likes, what the reader learned): ${JSON.stringify(evidence ?? {}).slice(0, 5000)}${nicheLines.length ? `\n\nNICHE EVIDENCE (real high-reach videos and viewer objections in her niche):\n${nicheLines.join('\n')}` : ''}`
+    // VIEWERS v2 (owner, 12 Dec): the panel is HER audience. What she said about who her videos are for
+    // (onboarding brief: audience, learners/buyers, what stops them, their pain and dream) leads the prompt.
+    const { data: bv } = await db.from('brand_voices').select('pre_script_brief').eq('id', v.voice_id).maybeSingle()
+    const herAudience = herAudienceLines((bv as { pre_script_brief?: unknown } | null)?.pre_script_brief)
+    const prompt = `${herAudience.length ? `HER OWN WORDS ABOUT HER AUDIENCE (build the panel from these people first):\n${herAudience.join('\n')}\n\n` : ''}CREATOR DNA: ${JSON.stringify(dna).slice(0, 1200)}\n\nHER REAL POSTS (plays, likes, what the reader learned): ${JSON.stringify(evidence ?? {}).slice(0, 5000)}${nicheLines.length ? `\n\nNICHE EVIDENCE (real high-reach videos and viewer objections in her niche):\n${nicheLines.join('\n')}` : ''}`
     const model = modelForTask('read')
     const personas = normalizePanel(await geminiJson(PANEL_SYSTEM, prompt, PANEL_SCHEMA, 45_000, 0, model))
     if (personas.length < 5) { log('info', 'panel_build', { event: 'panel_build', voice: v.voice_id, personas: personas.length, kept: false }); return }
     await db.from('audience_panels').upsert({
       voice_id: v.voice_id, owner_id: v.owner_id, personas, model, posts_seen: v.posts,
-      built_from: { v: PANEL_VERSION, posts: (evidence as { n?: number } | null)?.n ?? 0, dna: true, niche_notes: nicheLines.length }, built_at: new Date().toISOString(),
+      built_from: { v: PANEL_VERSION, her_audience: herAudience.length, posts: (evidence as { n?: number } | null)?.n ?? 0, dna: true, niche_notes: nicheLines.length }, built_at: new Date().toISOString(),
     }, { onConflict: 'voice_id' })
     log('info', 'panel_build', { event: 'panel_build', voice: v.voice_id, personas: personas.length, kept: true })
   } catch (err) {
