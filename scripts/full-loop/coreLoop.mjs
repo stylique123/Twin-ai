@@ -72,6 +72,11 @@ async function main() {
   console.log(`    questions asked: ${asked}`)
   const bp = r.json?.blueprint
   check('write returns a script', r.status === 200 && !!(r.json?.id) && !!bp, `${r.status} ${r.text.slice(0, 300)}`)
+  // The real writer must have written it. When the model is down the edge
+  // delivers a plan-built fallback (and charges for it), which would pass every
+  // check above: a green core loop has to mean the writer actually ran.
+  const degraded = chk('ops_events', await admin.from('ops_events').select('detail').eq('user_id', s.owner).eq('kind', 'writer_degraded'))
+  check('the real writer wrote it (no writer_degraded fallback)', degraded.length === 0, JSON.stringify(degraded[0]?.detail ?? {}))
   const c1 = await credits(s.owner)
   const sp = await spends(s.owner)
   check('the write charged exactly once', sp.length === 1, JSON.stringify(sp))
