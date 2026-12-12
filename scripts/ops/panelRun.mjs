@@ -147,7 +147,7 @@ export function panelScenarios(fixture, accountsDoc, limit = Infinity, filter = 
     if (r.product && !productId) throw new Error(`panel: creator ${r.creator} has no seeded product ${r.product}`)
     const mode = modeOf(r)
     if (mode === 'reference' && !r.reference?.fictional) throw new Error(`panel: ${r.id} is reference mode without a fictional stored reference`)
-    const body = { goal: r.goal, door: mode === 'reference' ? 'reference' : productId ? 'product' : 'idea', reference_note: r.note, target_seconds: PROFILE_SECONDS[r.profile] ?? [30, 60, 90][n % 3],
+    const body = { goal: r.goal, door: mode === 'reference' ? 'reference' : productId ? 'product' : 'idea', reference_note: r.note, target_seconds: PROFILE_SECONDS[r.profile] ?? [30, 45, 60][n % 3],
       ...(productId ? { selected_product_id: productId } : {}),
       // Reference mode: the made-up reference's example.com url plus the transcript row the run
       // stores for it (transcript_id is filled in at run time by storeFictionalReference).

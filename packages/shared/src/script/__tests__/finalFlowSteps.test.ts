@@ -79,33 +79,3 @@ describe('the edge: both steps free, the write charged once, her answers reused'
     expect(EDGE).toContain('directionCards({ note: String(foReq.note ?? \'\'), items: foItemsGap,')
   })
 })
-
-describe('direction cards open on the line that fits the card (slice 11 Dec)', () => {
-  it('offers "answer the question" for how and why requests too', () => {
-    const items = [item('a1', 'I proof the dough overnight in the fridge so it rises slowly.', 'her_answer')]
-    const how = directionCards({ note: 'how do I proof dough overnight', items, lead: null, all: true })
-    expect(how[0]!.kind).toBe('problem_question')
-    expect(how[0]!.opening).toBe('I proof the dough overnight in the fridge so it rises slowly.')
-    expect(directionCards({ note: 'my sourdough story', items, lead: null, all: true }).some((c) => c.kind === 'problem_question')).toBe(false)
-  })
-  it('"Show it working" opens on the change she saw, never on a bare price', () => {
-    const items = [
-      item('p1', '$14 for a 5 litre bag', 'product_fact'),
-      item('r1', 'Okay so this client had just a hallway and two dumbbells. Six weeks later she went from zero push-ups to ten.', 'her_answer'),
-    ]
-    const r = directionCards({ note: 'training at home', items, lead: null, all: true }).find((c) => c.kind === 'result_first')!
-    expect(r.opening).toBe('Six weeks later she went from zero push-ups to ten.')
-    expect(r.uses[0]!.id).toBe('r1')
-  })
-  it('the contrarian card opens on a stance, not on a story that says "never"', () => {
-    const items = [
-      item('e1', 'I asked an AI tool to summarize my newsletter and it quoted a sentence I never wrote.', 'her_story'),
-      item('e2', 'After my deadlift went wrong I spent a month with a broomstick.', 'her_story', { opinion: true }),
-      item('o1', 'Real talk. Most people trust the summary more than the source.', 'her_answer'),
-    ]
-    const c = directionCards({ note: 'ai summaries', items, lead: null, all: true }).find((x) => x.kind === 'contrarian_claim')!
-    expect(c.opening).toBe('Most people trust the summary more than the source.')
-    const none = directionCards({ note: 'ai summaries', items: items.slice(0, 2), lead: null, all: true }).find((x) => x.kind === 'contrarian_claim')!
-    expect(none.opening).toBeNull()
-  })
-})

@@ -256,8 +256,7 @@ describe('invented lines, per script: which line was kept without a source', () 
     for (const s of SHIPPED) expect(untraced(s.creator, s.product, s.note, [s.line]), `request ${s.n}: ${s.line}`).toEqual([])
   })
   it('no script of any fixture request keeps a line without a source, whatever the writing call adds', () => {
-    // 'Does this sound familiar to you?' is a fact-free craft line now (quality thread, 10 Dec); every line below carries a claim or speaks as her.
-    const ADDED = ['Here is the thing nobody tells you.', 'It changed everything for me.', 'Your mornings will feel lighter.', 'Trust me on this one.']
+    const ADDED = ['Does this sound familiar to you?', 'Here is the thing nobody tells you.', 'It changed everything for me.', 'Your mornings will feel lighter.', 'Trust me on this one.']
     for (const r of [...PANEL.requests, ...SETS.requests].slice(0, 137)) {
       const c = [...PANEL.creators, ...SETS.creators].find((x) => x.key === r.creator)!
       const res = simRequest(c, r, newState(), { answer: skipAnswerer, voice: (plan) => [...plan.beats.slice(0, 1).map((b) => ({ section: 'Hook', line: b.text, source_ids: [b.source] })), ...ADDED.map((line) => ({ section: 'Body', line })), ...plan.beats.slice(1).map((b) => ({ section: 'Body', line: b.text, source_ids: [b.source] }))] })

@@ -364,8 +364,6 @@ const SOURCES = [
   ['packages/shared/src/script/createFlowV1.ts', 'supabase/functions/_shared/createFlowV1.ts'],
   // Set up this scene: place, light, phone, wear, what changes (owner, 10 Dec).
   ['packages/shared/src/script/sceneSetup.ts', 'supabase/functions/_shared/sceneSetup.ts'],
-  // Reference topic fallback (Mirror, PR 1519): edge passes it into finalGapStep.
-  ['packages/shared/src/script/referenceShape.ts', 'supabase/functions/_shared/referenceShape.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */

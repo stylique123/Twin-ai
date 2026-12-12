@@ -191,7 +191,7 @@ function scenarios(products, brandId, brandName) {
   })
   // Lengths rotate the way creators pick them.
   // A pair shares its length, so the only difference is the trial.
-  return out.map((s, n) => ({ ...s, n, body: { ...s.body, target_seconds: [30, 60, 90][(s.pairKey ? Number(s.pairKey.slice(5)) : n) % 3] } }))
+  return out.map((s, n) => ({ ...s, n, body: { ...s.body, target_seconds: [30, 45, 60][(s.pairKey ? Number(s.pairKey.slice(5)) : n) % 3] } }))
 }
 
 // The writer allows 12 builds a minute per account: every call (including the

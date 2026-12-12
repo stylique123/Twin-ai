@@ -43,16 +43,15 @@ describe('1. the fact-free craft layer', () => {
     expect(factFree('This works every time.')).toBe(false)
     expect(factFree('Sales doubled after that.')).toBe(false)
   })
-  // Owner, 4 Dec (fix 10) removed the free craft lines; quality thread, 10 Dec: a FACT-FREE craft line (craftLineOk) is kept again.
-  // Every line that carries a fact, speaks as her, or names a person is still dropped.
-  it('the check drops every line with no planned beat that is not a fact-free craft line', () => {
+  // Owner, 4 Dec (fix 10): the "2 free craft lines" allowance is gone. A line with no planned beat behind it is dropped.
+  it('the check drops every line that has no planned beat: a transition, a viewer question, a new fact', () => {
     const w = world('clay-kiln', null, 'my first kiln load')
     const base = w.plan.beats.map((b) => beat(b.text, b.source))
     const r = checkAgainstPlan([...base.slice(0, 1), beat('Stay with me, this one is short.'), ...base.slice(1), beat('What would you do here?'), beat('It cost me 400 dollars that night.'), beat('My friend Dana laughed for a week.')], w.plan, w.items, w.ckOpts)
     const text = r.beats.map((b) => String(b.line)).join(' ')
-    expect(text).not.toMatch(/Stay with me|400|Dana/)
-    expect(text).toMatch(/What would you do here\?/)
-    expect(r.record.lines.filter((l) => l.kept && l.why === 'connecting').map((l) => l.line)).toEqual(['What would you do here?'])
+    expect(text).not.toMatch(/Stay with me|What would you do here|400|Dana/)
+    expect(CRAFT_LINES_MAX).toBe(0)
+    expect(r.record.lines.filter((l) => l.kept && (l.why === 'connecting' || l.why === 'viewer_question'))).toEqual([])
   })
   it('hooks are her own lines only: no viewer question, no free hook, no new number, name or claim', () => {
     const w = world('clay-kiln', null, 'why the bottom of a handmade mug is not glazed')
