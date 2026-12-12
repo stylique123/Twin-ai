@@ -447,46 +447,6 @@ export async function getJob(id: string): Promise<IngestJob | null> {
   return data as IngestJob
 }
 
-/** What the creator did when Twin warned them about a video.
- *
- *  ⚠️ BOTH CHOICES ARE RECORDED, NOT ONLY THE OVERRIDES. A log of overrides
- *  alone has no denominator — "40 people ignored the warning" is unreadable
- *  without knowing whether 45 saw it or 4,500. These rows are the only evidence
- *  that will ever say whether this gate is worth having.
- *
- *  ⚖️ AND IT NEVER FAILS THE BUILD. Losing a record costs us a measurement;
- *  throwing here would cost the creator the video they asked for. The write is
- *  best-effort and the caller does not branch on it.
- *
- *  ⚠️ THE ROW IS WHAT TWIN SAID, NOT WHAT TWIN WOULD SAY TODAY. `reason` is
- *  copied from the warning the creator actually saw, so if the rules change
- *  later these rows still explain the decision they were reacting to. */
-export async function recordTalkingHeadChoice(input: {
-  jobId: string | null
-  reason: 'ANIMATED' | 'NOBODY_ON_CAMERA' | 'NOBODY_TALKING_TO_CAMERA'
-  framesLookedAt: number | null
-  choice: 'used_anyway' | 'picked_another'
-}): Promise<void> {
-  try {
-    const client = getClient()
-    const { data: auth } = await client.auth.getUser()
-    const owner = auth?.user?.id
-    // ⚠️ NO OWNER, NO ROW. RLS would refuse it anyway; failing quietly here
-    // keeps an unauthenticated edge case from surfacing as an error a creator
-    // has to read.
-    if (!owner) return
-    await client.from('talking_head_overrides').insert({
-      owner_id: owner,
-      job_id: input.jobId,
-      reason: input.reason,
-      frames_looked_at: input.framesLookedAt,
-      choice: input.choice,
-    })
-  } catch {
-    /* a lost measurement must never cost the creator their video */
-  }
-}
-
 /** A field the planner could not settle, and the question that settles it. */
 export interface ReadinessQuestion { field: string; question: string; kind?: string; quick?: string[] }
 /** Nothing was charged; 1-3 answers unblock the build. */

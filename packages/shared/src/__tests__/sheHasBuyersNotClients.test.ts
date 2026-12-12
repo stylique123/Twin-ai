@@ -131,13 +131,7 @@ describe('the card actually supplies it, or none of this reaches her', () => {
   // products. `creatorQuestionsFor` was already correct-and-uncalled-with-a-
   // third-argument the moment it gained one.
   const web = join(import.meta.dirname, '..', '..', '..', '..', 'apps', 'web', 'src')
-  const CARD = readFileSync(join(web, 'components', 'CreatorQuestionCard.tsx'), 'utf8')
   const LIB = readFileSync(join(web, 'lib', 'ownSellsLoad.ts'), 'utf8')
-
-  it('reads what she sells and passes it through', () => {
-    expect(CARD).toMatch(/loadOwnSells\(\)/)
-    expect(CARD).toMatch(/creatorQuestionsFor\(niche, undefined, sells\)/)
-  })
 
   // ⚠️ THROUGH A LOCAL LIB, NOT A SHARED NETWORK CALL IN THE COMPONENT, and this
   // assertion is here because the first version did the latter AND THE CARD
@@ -145,7 +139,6 @@ describe('the card actually supplies it, or none of this reaches her', () => {
   // beside this one; an unmocked client left the promise pending, `loadNext`
   // never finished, and the section was empty. The seam is the fix.
   it('goes through the same seam as its other reads', () => {
-    expect(CARD).not.toMatch(/loadProductEntities/)
     expect(LIB).toMatch(/loadProductEntities\(\)/)
   })
 

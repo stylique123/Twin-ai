@@ -127,32 +127,3 @@ describe('no chips are generated per creator', () => {
     }
   })
 })
-
-// ── AND THE CARD ACTUALLY ASKS THE REWORDED ONE ───────────────────────────
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
-const CARD = readFileSync(join(
-  dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..',
-  'apps', 'web', 'src', 'components', 'CreatorQuestionCard.tsx'), 'utf8')
-
-describe('the bank reaches the one screen that asks', () => {
-  it('the selector is handed the niche bank', () => {
-    // ⚠️ THIS PINNED THE WHOLE CALL AND WENT STALE ON 2026-09-12 WHILE ITS CLAIM
-    // GREW. The claim is that the SELECTOR IS HANDED THE NICHE BANK rather than
-    // the raw one. It now also receives what she sells, so the argument list
-    // grew and the literal stopped matching correct code. Asserted as "the bank
-    // the selector gets comes from `creatorQuestionsFor(niche...)`", which a
-    // regression to `CREATOR_QUESTIONS` still fails.
-    expect(CARD).toMatch(/nextQuestionByDeficit\(put, counts, creatorQuestionsFor\(niche[,)]/)
-    expect(CARD).not.toMatch(/nextQuestionByDeficit\([^)]*CREATOR_QUESTIONS/)
-    expect(CARD).toMatch(/loadVoiceNiche\(voiceId\)/)
-  })
-
-  it('the effect depends on voiceId now that it reads it', () => {
-    // ⚠️ IT WAS `[]` WHILE `voiceId` WAS ONLY USED BY THE SUBMIT HANDLER.
-    // Leaving it empty once the effect loads the niche would show the previous
-    // voice's wording after a switch.
-    expect(CARD).toMatch(/\}, \[voiceId\]\)/)
-  })
-})

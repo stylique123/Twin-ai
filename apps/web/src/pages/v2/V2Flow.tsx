@@ -10,7 +10,7 @@ import { useLocation, useNavigate, Navigate } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import {
   buildRecordingScript, saveRecordingScript, ingestReference, getJob, judgeFit, warningForPickedVideo,
-  recordTalkingHeadChoice, classifyReferenceRead, REFERENCE_UNREAD_TEXT, isReadCapacityExhausted,
+  classifyReferenceRead, REFERENCE_UNREAD_TEXT, isReadCapacityExhausted,
   type FitWarning,
 } from '../../lib/api'
 import { platformFromUrl, ANSWER_INPUT_MAX } from '@twinai/shared'
@@ -152,7 +152,6 @@ export default function V2Flow() {
           const warning = warningForPickedVideo(decision)
           if (warning) {
             const useIt = await ask((resolve) => ({ kind: 'fit', warning, resolve }))
-            void recordTalkingHeadChoice({ jobId, reason: decision.reason as Parameters<typeof recordTalkingHeadChoice>[0]['reason'], framesLookedAt: early.framesLookedAt ?? null, choice: useIt ? 'used_anyway' : 'picked_another' })
             if (!useIt) { nav('/v2', { replace: true }); return 'stop' }
             setPhase({ kind: 'loading', label: 'Watching the video you liked' })
           }

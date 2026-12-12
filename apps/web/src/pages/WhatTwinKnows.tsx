@@ -22,8 +22,6 @@ interface Moment { name?: string; when?: string | null; angle?: string | null }
 interface Topic { text: string; times_seen: number; covered: boolean }
 interface OpenQuestion { id: string; kind: string; text: string; times_asked: number; likes: number; post_url: string | null }
 interface MyProduct { id: string; name: string | null }
-interface Mention { id: string; kind: string; title: string; outlet: string; url: string }
-interface Shift { id: string; summary: string; earlier_text: string; later_text: string; earlier_at: string; later_at: string }
 
 // ── YOUR TOPIC MAP (24-ideas #6): what she keeps coming back to, with how many
 // of her videos said it, and whether she has already made the video. Read from
@@ -118,8 +116,6 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
   const [loaded, setLoaded] = useState(false)
   const [topics, setTopics] = useState<Topic[]>([])
   const [asked, setAsked] = useState<OpenQuestion[]>([])
-  const [mentions, setMentions] = useState<Mention[]>([])
-  const [shifts, setShifts] = useState<Shift[]>([])
   const [lessons, setLessons] = useState<number | null>(null)
   const onLessons = useCallback((n: number) => setLessons(n), [])
   const { picks, pick, undo } = useHeldDecisions()
@@ -134,7 +130,7 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
         const b = nicheBucket(p.niche ?? '')
         if (!alive) return
         setBucket(b); setSubNiche(p.sub_niche ?? null)
-        const [own, shared, mom, know, qs, men, sh] = await Promise.all([
+        const [own, shared, mom, know, qs] = await Promise.all([
           supabase.from('brain_notes').select('id, kind, title, body, sub_niche, times_seen, total_views, owner_id, sources')
             .not('owner_id', 'is', null).order('total_views', { ascending: false }).limit(60),
           b ? supabase.from('brain_notes').select('id, kind, title, body, sub_niche, times_seen, total_views, owner_id')
@@ -148,10 +144,6 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
           // Nothing here reaches a script until she says it is real.
           supabase.from('comment_candidates').select('id, kind, text, times_asked, likes, post_url')
             .eq('status', 'found').order('times_asked', { ascending: false }).order('likes', { ascending: false }).limit(12),
-          supabase.from('creator_mentions').select('id, kind, title, outlet, url')
-            .eq('status', 'found').order('created_at', { ascending: false }).limit(6),
-          supabase.from('creator_shifts').select('id, summary, earlier_text, later_text, earlier_at, later_at')
-            .eq('status', 'found').order('created_at', { ascending: false }).limit(4),
         ])
         if (!alive) return
         // Private matter she marked off-limits is never listed as something to answer.
@@ -176,8 +168,6 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
           const { data: ps } = await supabase.from('product_entities').select('id, name').is('archived_at', null).limit(40)
           if (alive) setProducts(((ps ?? []) as MyProduct[]).filter((p) => p.name))
         }
-        setMentions((men.data ?? []) as Mention[])
-        setShifts((sh.data ?? []) as Shift[])
       } catch { /* an empty map is an honest answer */ }
       if (alive) setLoaded(true)
     })()
@@ -189,10 +179,6 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
     if (view === 'niche' && loaded) document.getElementById('around-you')?.scrollIntoView({ block: 'start' })
   }, [view, loaded])
 
-  // She decides whether each one is her. Only a "yes" ever reaches a script.
-  const decide = (id: string, isMe: boolean) =>
-    pick(`m:${id}`, isMe ? 'y' : 'n', () => { void supabase.rpc('decide_mention', { p_id: id, p_is_me: isMe }) })
-
   // She decides; only a "use it" is ever filed, with her answer and product if given.
   // "Answer it" opens her answer box under the question; "Skip" files a no.
   const decideComment = async (id: string, use: boolean) => {
@@ -202,11 +188,6 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
     await supabase.rpc('decide_comment', { p_id: id, p_use: use, p_product: d.product || null, p_answer: d.answer.trim() || null })
   }
   const skipComment = (id: string) => { setOpenQ(null); pick(`q:${id}`, 'n', () => { void supabase.rpc('decide_comment', { p_id: id, p_use: false, p_product: null, p_answer: null }) }) }
-
-  const decideShift = (id: string, isReal: boolean) =>
-    pick(`s:${id}`, isReal ? 'y' : 'n', () => { void supabase.rpc('decide_shift', { p_id: id, p_is_real: isReal }) })
-  const month = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
-  const story = (x: Shift) => `I used to think ${x.earlier_text.charAt(0).toLowerCase()}${x.earlier_text.slice(1).replace(/\.$/, '')}. Now: ${x.later_text}`
 
   const byKind = useMemo(() => {
     const g = (rows: Note[]) => Object.fromEntries(KINDS.map((k) => [k, rows.filter((r) => r.kind === k)]))
@@ -243,11 +224,9 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
     ['1', 'What Twin learned', 'twin-learned', lessons !== null],
     ['2', 'What you talk about', 'twin-topics', topics.length > 0],
     ['3', 'Asked, not answered', 'twin-asked', asked.length > 0],
-    ['4', 'Did your view change?', 'twin-views', shifts.length > 0],
-    ['5', 'Is this you?', 'twin-mentions', mentions.length > 0],
-    ['6', 'Your patterns', 'twin-patterns', minePats.length > 0],
-    ['7', 'Happening now', 'twin-now', moments.length > 0],
-    ['8', 'What works for others', 'twin-others', nichePats.length > 0],
+    ['4', 'Your patterns', 'twin-patterns', minePats.length > 0],
+    ['5', 'Happening now', 'twin-now', moments.length > 0],
+    ['6', 'What works for others', 'twin-others', nichePats.length > 0],
   ]
   const ready = loaded && lessons !== null
   const empty = ready && (lessons ?? 0) === 0 && index.slice(1).every((x) => !x[3])
@@ -345,7 +324,7 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
             </MyTwinSection>
           )}
 
-          {(asked.length > 0 || shifts.length > 0) && (
+          {asked.length > 0 && (
             <div className="grid items-start gap-[30px] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-7">
               {asked.length > 0 && (
                 <MyTwinSection id="twin-asked" n={3} tone="about" testId="open-questions" title="Asked under your posts, not answered yet" mobileTitle="Asked under your posts"
@@ -410,78 +389,11 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
                 </MyTwinSection>
               )}
 
-              {shifts.length > 0 && (
-                <MyTwinSection id="twin-views" n={4} tone="about" testId="changed-your-mind" title="Did your view change?" gap="md:gap-[14px]"
-                  sub="Your older videos vs your newer ones. Only a yes is used, as a story."
-                  mobileSub={['Older videos vs newer ones.', 'Only a yes is used, as a story.']}>
-                  {shifts.map((x) => {
-                    const key = `s:${x.id}`, p = picks[key]
-                    return (
-                      <div key={x.id} className={cn(CARD, 'flex flex-col gap-[10px] p-[14px] md:gap-3 md:px-[18px] md:py-4')}>
-                        <span className="text-[13px] leading-[1.45] text-label md:hidden"><b className="font-semibold text-stone-dim">{month(x.earlier_at)} ·</b> “{x.earlier_text}”</span>
-                        <span className="text-[14px] leading-[1.45] md:hidden"><b className="font-semibold text-amber">→ {month(x.later_at)} ·</b> “{x.later_text}”</span>
-                        <div className="hidden grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-[10px] md:grid">
-                          <span className="flex flex-col gap-1"><span className="text-[12px] text-stone-dim">{month(x.earlier_at)}</span><span className="text-[13.5px] leading-[1.45] text-sand-muted">“{x.earlier_text}”</span></span>
-                          <span className="mt-[18px] text-amber" aria-hidden="true">→</span>
-                          <span className="flex flex-col gap-1"><span className="text-[12px] text-stone-dim">{month(x.later_at)}</span><span className="text-[13.5px] leading-[1.45]">“{x.later_text}”</span></span>
-                        </div>
-                        {!p && (
-                          <span className="flex gap-2">
-                            <button type="button" onClick={() => decideShift(x.id, true)} className={cn(BTN_LIGHT, 'flex-[2] p-[9px] md:flex-none md:px-3 md:py-2')}>Yes, I changed my mind</button>
-                            <button type="button" onClick={() => decideShift(x.id, false)} className={cn(BTN_GHOST, 'flex-1 p-[9px] md:flex-none md:px-3 md:py-2')}>No</button>
-                          </span>
-                        )}
-                        {p === 'y' && (
-                          <span className="ob-pop text-[12.5px] leading-[1.45] text-teal-soft">
-                            ✓ Twin may tell it as<span className="md:hidden"> a story.</span><span className="hidden md:inline">: “{story(x)}”</span>{' '}
-                            <button type="button" onClick={() => undo(key)} className={cn(UNDO, 'text-label')}>Undo</button>
-                          </span>
-                        )}
-                        {p === 'n' && (
-                          <span className="ob-pop text-[12.5px] text-label">
-                            <span className="md:hidden">Not used.</span><span className="hidden md:inline">Got it. Not used.</span>{' '}
-                            <button type="button" onClick={() => undo(key)} className={cn(UNDO, 'text-sand-soft')}>Undo</button>
-                          </span>
-                        )}
-                      </div>
-                    )
-                  })}
-                </MyTwinSection>
-              )}
             </div>
           )}
 
-          {mentions.length > 0 && (
-            <MyTwinSection id="twin-mentions" n={5} tone="about" testId="found-you-elsewhere" title="Is this you?"
-              sub="Articles, podcasts and features about you that Twin found online."
-              mobileSub={['Found online.', 'A yes is kept as about you, never as your words.']}
-              uses="Only a yes is used, and it’s kept as something written about you, never as your own words.">
-              <RailGrid>
-                {mentions.map((m) => {
-                  const key = `m:${m.id}`, p = picks[key]
-                  return (
-                    <div key={m.id} className={cn(CARD, RAIL_ITEM, 'flex w-[270px] flex-col gap-[6px] p-[14px] md:gap-2 md:px-[18px] md:py-4')}>
-                      <span className="text-[12px] text-stone-dim md:hidden"><b className="uppercase tracking-[.06em] text-label">{m.kind}</b> · {m.outlet}</span>
-                      <span className="hidden text-[12px] font-bold uppercase tracking-[.06em] text-label md:block">{m.kind}</span>
-                      <span className="hidden text-[12.5px] text-sand-muted md:block">{m.outlet}</span>
-                      <a href={m.url} target="_blank" rel="noreferrer" className="flex-1 text-[14.5px] font-semibold leading-[1.4] text-cream no-underline md:text-[15px]">{m.title}</a>
-                      {!p && (
-                        <span className="mt-1 flex gap-[6px] md:gap-2">
-                          <button type="button" onClick={() => decide(m.id, true)} className={cn(BTN_LIGHT, 'flex-1 p-2 text-[12.5px] md:text-[13px]')}>Yes, that’s me</button>
-                          <button type="button" onClick={() => decide(m.id, false)} className={cn(BTN_GHOST, 'flex-1 p-2 text-[12.5px] md:text-[13px]')}>Not me</button>
-                        </span>
-                      )}
-                      {p === 'y' && <span className="ob-pop mt-1 text-[12.5px] text-teal-soft">✓ Kept as about you <button type="button" onClick={() => undo(key)} className={cn(UNDO, 'text-label')}>Undo</button></span>}
-                      {p === 'n' && <span className="ob-pop mt-1 text-[12.5px] text-label">Ignored<span className="hidden md:inline">, never used</span> <button type="button" onClick={() => undo(key)} className={cn(UNDO, 'text-sand-soft')}>Undo</button></span>}
-                    </div>
-                  )
-                })}
-              </RailGrid>
-            </MyTwinSection>
-          )}
-
           {minePats.length > 0 && (
-            <MyTwinSection id="twin-patterns" n={6} tone="about" title="Your patterns"
+            <MyTwinSection id="twin-patterns" n={4} tone="about" title="Your patterns"
               sub="What works in your own posts, quoted from your real captions."
               mobileSub={['What works in your own posts.', 'Twin builds on these first.']}
               uses="Twin builds on these first, before anything from other creators.">
@@ -524,7 +436,7 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
           )}
 
           {moments.length > 0 && (
-            <MyTwinSection id="twin-now" n={7} tone="around" title={`Happening now${place ? ` in ${place}` : ''}`} mobileTitle="Happening now"
+            <MyTwinSection id="twin-now" n={5} tone="around" title={`Happening now${place ? ` in ${place}` : ''}`} mobileTitle="Happening now"
               sub="Events, seasons and trends. Refreshed every morning for your niche."
               mobileSub={['Refreshed every morning.', 'Tap one to start a script.']}
               uses="An angle you can take. Tap one to start a script.">
@@ -543,7 +455,7 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
           )}
 
           {nichePats.length > 0 && (
-            <MyTwinSection id="twin-others" n={8} tone="around" title="What works for other creators in your niche" mobileTitle="What works for others"
+            <MyTwinSection id="twin-others" n={6} tone="around" title="What works for other creators in your niche" mobileTitle="What works for others"
               sub="The same six kinds of pattern, from other creators’ videos."
               mobileSub={['Same six kinds of pattern, from other creators.', 'Twin borrows the shape only, never their words or results.']}
               uses="Twin may borrow the shape: angle, opening style, argument order, objection, type of close. Never their wording, never their results as yours. Your own stories come first.">
