@@ -48,13 +48,12 @@ async function answerBeatAsk() {
 
 async function scanQuestions() {
   console.log('== scan-questions')
-  const s = await seedCreator({ tag: 'scanq' })
+  const s = await seedCreator({ tag: 'scanq', stories: false })
   const token = await signIn(s.email)
   const noUser = await fn('scan-questions', null, { voice_id: s.voiceId })
   check('a signed-out call is refused', noUser.status === 401, `${noUser.status}`)
 
-  // Before any scan: only her typed answers exist (source 'asked'), so there is
-  // nothing to build from and no model call is needed.
+  // Before any scan there is nothing of hers to build from, so no model call.
   const empty = await fn('scan-questions', token, { voice_id: s.voiceId })
   check('before a scan: no questions (the screen keeps the bank three)', empty.status === 200 && Array.isArray(empty.json?.questions) && empty.json.questions.length === 0, `${empty.status} ${empty.text.slice(0, 200)}`)
 

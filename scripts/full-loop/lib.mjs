@@ -28,7 +28,8 @@ export const finish = (suite) => {
 export const fixture = () => JSON.parse(readFileSync(new URL('../ops/fixtures/fictional-panel.json', import.meta.url), 'utf8')).creators[0]
 
 /** A real (non-test) creator: confirmed brand, ready voice, her stories, one confirmed product. */
-export async function seedCreator({ credits = 50, tag = 'loop' } = {}) {
+/** stories=false: no typed stories (e.g. before her scan lands). relationship: the product's tie to her. */
+export async function seedCreator({ credits = 50, tag = 'loop', stories = true, relationship = null } = {}) {
   const fx = fixture()
   const email = `${tag}+${Date.now()}-${randomUUID().slice(0, 8)}@loop.invalid`
   const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true, password: randomUUID() + randomUUID() })
@@ -38,14 +39,14 @@ export async function seedCreator({ credits = 50, tag = 'loop' } = {}) {
   chk('profile', await admin.from('profiles').update({ display_name: fx.display_name, credits, onboarded: true }).eq('id', owner))
   const brand = chk('brand', await admin.from('brands').insert({ owner_id: owner, name: fx.brand.name, description: fx.brand.description, confirmed: true, forbidden_claims: fx.brand.forbidden_claims ?? [] }).select('id').single())
   const voice = chk('voice', await admin.from('brand_voices').insert({ owner_id: owner, handle: fx.handle, platform: 'tiktok', label: fx.brand.name, profile: fx.voice, status: 'ready', is_default: true, ownership: 'own' }).select('id').single())
-  chk('knowledge', await admin.from('creator_knowledge').insert(fx.stories.map((s) => ({
+  if (stories) chk('knowledge', await admin.from('creator_knowledge').insert(fx.stories.map((s) => ({
     owner_id: owner, voice_id: voice.id, brand_id: brand.id, kind: s.kind, text: s.text,
     basis: 'stated', source: 'asked', confidence: 1, times_seen: 1, sensitive: false, fact_scope: 'account',
     creator_confirmed_at: ts, privacy_checked_at: ts, last_observed_at: ts,
   }))))
   const p = fx.products[0]
   const prod = chk('product', await admin.from('product_entities').insert({
-    owner_id: owner, voice_id: voice.id, brand_id: brand.id, name: p.name, type: p.type, relationship: p.relationship,
+    owner_id: owner, voice_id: voice.id, brand_id: brand.id, name: p.name, type: p.type, relationship: relationship ?? p.relationship,
     offer: p.offer, source: 'user_answer', user_confirmed: true, personal_use: 'CONFIRMED', showability: p.type === 'PHYSICAL_PRODUCT' ? 'ALWAYS' : 'SOMETIMES',
     availability: 'in_stock', knowledge: productKnowledge(fx.key, p, now), knowledge_extracted_at: ts,
   }).select('id').single())
