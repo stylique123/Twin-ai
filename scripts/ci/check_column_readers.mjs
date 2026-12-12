@@ -261,6 +261,30 @@ export const REGISTRY = {
       + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
       + 'DECIDE with the owner: keep as history or drop the table.',
   },
+  'creator_mentions.outlet': {
+    why: 'Kept data from the mentions sweep (worker nicheBrain/mentions, 0 mentions ever on prod) and its "Is this you?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_shifts.earlier_at': {
+    why: 'Kept data from the shifts sweep (worker nicheBrain/shifts) and its "Did your view change?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_shifts.earlier_id': {
+    why: 'Kept data from the shifts sweep (worker nicheBrain/shifts) and its "Did your view change?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_shifts.earlier_text': {
+    why: 'Kept data from the shifts sweep (worker nicheBrain/shifts) and its "Did your view change?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_shifts.later_id': {
+    why: 'Kept data from the shifts sweep (worker nicheBrain/shifts) and its "Did your view change?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'talking_head_overrides.frames_looked_at': {
+    why: 'Kept data from the talking-head override log written by the v2 reference picker, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
   'visual_pilot_labels.corrected_value': {
     why: 'Kept data from the retired visual pilot (pages and edge functions removed 10 Dec, '
       + 'clean-up PR 1, one flow). Tables are not dropped: dropping data is the owner\'s call. '

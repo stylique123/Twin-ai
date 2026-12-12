@@ -27,6 +27,16 @@ export const RISKY_PATTERNS = Object.freeze([
   /^worker\//,
   /^\.github\/workflows\/staging-[^/]*$/,
   /^scripts\/staging-integration\//,
+  /^\.github\/workflows\/full-loop-check\.yml$/,
+  /^scripts\/full-loop\//,
+])
+
+// A PR's full-loop-check runs THAT PR's copy of the check. So a PR that edits
+// the fast check itself cannot vouch for itself with it: only a
+// staging-integration run counts as evidence for these files.
+export const FAST_CHECK_FILES = Object.freeze([
+  /^\.github\/workflows\/full-loop-check\.yml$/,
+  /^scripts\/full-loop\//,
 ])
 
 // OWNER RULE, 10 Dec 2026: writer changes merge on CI green plus a prod check,
@@ -68,7 +78,9 @@ export function riskyFiles(files) {
 }
 
 export const HOW_TO =
-  'Run staging-integration on this head: Actions -> staging-integration -> "Run workflow", ' +
+  'Fast path: full-loop-check runs on this PR by itself (about 10 min, a throwaway copy ' +
+  'built from every migration, editor phases 1-8 included); when it is green at this head ' +
+  'the gate passes. Slow path, still accepted: run staging-integration on this head: Actions -> staging-integration -> "Run workflow", ' +
   'choose this PR\'s branch (the ci-bootstrap credential gate only answers on main and ' +
   'rebuild/editor-v2-* refs, so the branch must be one of those), or push to a ' +
   'rebuild/editor-v2-* branch. When it succeeds, this gate re-evaluates automatically ' +
@@ -83,21 +95,24 @@ export function decide({ files, runs, headSha }) {
   if (risky.length === 0) {
     return { conclusion: 'success', title: 'Not risky', summary: `No risky paths among ${files.length} changed file(s).`, risky }
   }
+  const editsFastCheck = files.some((f) => FAST_CHECK_FILES.some((re) => re.test(f)))
   const list = (Array.isArray(runs) ? runs : []).filter(
-    (r) => r && (!headSha || r.head_sha === headSha),
+    (r) => r && (!headSha || r.head_sha === headSha)
+      && !(editsFastCheck && r.name === 'full-loop-check'),
   )
   const ok = list.find((r) => r.status === 'completed' && r.conclusion === 'success')
   const head = `${risky.length} risky file(s): ${risky.slice(0, 20).join(', ')}${risky.length > 20 ? ', ...' : ''}`
   if (ok) {
-    return { conclusion: 'success', title: 'Risky, staging-integration passed at this head', summary: `${head}\nEvidence: ${ok.html_url || ok.id}`, risky }
+    const which = ok.name || 'staging-integration'
+    return { conclusion: 'success', title: `Risky, ${which} passed at this head`, summary: `${head}\nEvidence: ${ok.html_url || ok.id}`, risky }
   }
   const inflight = list.some((r) => r.status !== 'completed')
   const why = list.length === 0
-    ? 'No staging-integration run exists at this head.'
+    ? 'No full-loop-check or staging-integration run exists at this head.'
     : inflight
-      ? 'A staging-integration run at this head is still in progress (gate re-evaluates when it completes).'
-      : `staging-integration at this head concluded: ${[...new Set(list.map((r) => r.conclusion))].join(', ')}.`
-  return { conclusion: 'failure', title: 'Risky paths need staging-integration at this head', summary: `${head}\n${why}\n${HOW_TO}`, risky }
+      ? 'A full-loop-check or staging-integration run at this head is still in progress (gate re-evaluates when it completes).'
+      : `full-loop-check / staging-integration at this head concluded: ${[...new Set(list.map((r) => r.conclusion))].join(', ')}.`
+  return { conclusion: 'failure', title: 'Risky paths need a green full-loop-check or staging-integration at this head', summary: `${head}\n${why}\n${HOW_TO}`, risky }
 }
 
 function selftest() {
@@ -169,7 +184,13 @@ function selftest() {
   eq(decide({ files: ['worker/src/__tests__/a.test.ts', 'supabase/functions/generate-blueprint/index.ts'], runs: [], headSha: S }).conclusion, 'success', 'worker test files alone are not risky')
   eq(decide({ files: ['worker/src/__tests__/a.test.ts', 'worker/src/main.ts'], runs: [], headSha: S }).conclusion, 'failure', 'a worker test does not excuse worker code')
   eq(mirrorsIn(['worker/src/generated/finalWriter.ts', 'docs/a.md']).length, 1, 'mirrorsIn finds the mirror')
-  eq(decide({ files: R, runs: [], headSha: S }).summary.includes('Run staging-integration on this head'), true, 'how-to message')
+  eq(decide({ files: R, runs: [], headSha: S }).summary.includes('staging-integration on this head'), true, 'how-to message')
+  eq(decide({ files: R, runs: [], headSha: S }).summary.includes('full-loop-check'), true, 'how-to names the fast path')
+  const fast = { head_sha: S, status: 'completed', conclusion: 'success', id: 9, name: 'full-loop-check' }
+  eq(decide({ files: ['worker/src/main.ts'], runs: [fast], headSha: S }).conclusion, 'success', 'a green full-loop-check at head is evidence')
+  eq(decide({ files: ['worker/src/main.ts'], runs: [{ ...fast, head_sha: T }], headSha: S }).conclusion, 'failure', 'full-loop-check at another head is not')
+  eq(decide({ files: ['scripts/full-loop/up.sh'], runs: [fast], headSha: S }).conclusion, 'failure', 'a PR editing the fast check cannot vouch for itself with it')
+  eq(decide({ files: ['scripts/full-loop/up.sh'], runs: [fast, ok], headSha: S }).conclusion, 'success', 'staging-integration still counts for it')
   console.log(`risky_path_gate selftest: ${n} assertions OK`)
 }
 

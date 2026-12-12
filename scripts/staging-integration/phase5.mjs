@@ -346,8 +346,11 @@ async function main() {
   for (const p of CANCEL_POINTS) cancelAssets[p.key] = await mintReady(cA, uA.id, fix.speech)
   stopWorker(validator)
 
+  // Same scope as B4's after-count (both run users). With EVERY migration
+  // applied (one-copy full-loop check), each user has a signup credit event,
+  // so a uA-only baseline read 1 -> 2 with nothing charged.
   const { count: creditsBefore } = await admin.from('credit_events')
-    .select('id', { count: 'exact', head: true }).eq('user_id', uA.id)
+    .select('id', { count: 'exact', head: true }).in('user_id', [uA.id, uB.id])
 
   // =================================================================
   console.log('\n== S. real transcription of a real recording ==')

@@ -568,10 +568,13 @@ async function main() {
     const r = await fullFlow(cRace, g, randomUUID(), fix['slow.mp4'], 'video/mp4')
     startWorker()
     let claimed = null
-    for (let i = 0; i < 60 && !claimed; i++) {
+    // Poll tightly and kill the moment the claim shows: on a local copy
+    // (full-loop-check) storage is instant, and a 250 ms poll let the whole
+    // validation finish before the kill (T8 "completed before the kill").
+    for (let i = 0; i < 750 && !claimed; i++) {
       const [j] = await jobsFor(r.intent.assetId)
       if (j && j.status !== 'queued') claimed = j
-      else await sleep(250)
+      else await sleep(20)
     }
     check('T8 job was claimed', !!claimed, 'never left queued')
     killWorker('SIGKILL')

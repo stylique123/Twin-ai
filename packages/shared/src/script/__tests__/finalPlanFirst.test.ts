@@ -147,7 +147,7 @@ describe('3. reference before the plan: the plan follows the reference format', 
   })
   it('edge: the reference read is loaded before the plan is built', () => {
     const load = EDGE.indexOf('fwReference = referenceReadForPlan(')
-    const plan = EDGE.indexOf('const gs = finalGapStep(')
+    const plan = EDGE.indexOf('let gs = finalGapStep(')
     expect(load).toBeGreaterThan(0)
     expect(plan).toBeGreaterThan(load)
     expect(EDGE).toContain('buildBeatPlan(foItems, { format: fwFormat, reference: fwReference,')

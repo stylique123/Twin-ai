@@ -97,7 +97,7 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     for (const u of uses) expect(EDGE, u).toContain(u)
   })
   it('the edge question step is the shared finalGapStep, given every saved row and the question history as read', () => {
-    expect(EDGE).toContain('const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ')
+    expect(EDGE).toContain('let gs = finalGapStep(fwGapArgs = { qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ')
     expect(EDGE).toContain('.filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger,')
     // The edge no longer assembles the step itself.
     expect(EDGE).not.toContain('planFinal(')

@@ -108,11 +108,13 @@ import { panelFinalPass } from '../_shared/panelFinalPass.ts'
 import { setUrlSafeSplitting, sentenceMatch } from '../_shared/urlSafe.ts'
 import { factsOnlyKeepsRow, closedKeysFrom, chooseStory, assembleFromMaterial, THIN_MIN_WORDS, writerItems, styleItems, backgroundItems, renderFactsOnlyBlock, planAskFirst, finalCheck, fittingStoryIds, traceAndCut, layerCounts, traceHooks, polishFactsOnly, dropRepeatedOpening, openingOf, scriptThin, restingStoryIds, thinStopBody, type WriterItem, type FoQuestion } from '../_shared/factsOnly.ts'
 import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
+import { attachSceneSetups, type NicheSet } from '../_shared/sceneSetup.ts'
+import { referenceTopicNote, referenceLead } from '../_shared/referenceShape.ts'
 import { sharpenQuestions, playbookMoves, buyerLines as qBuyerLines } from '../_shared/questionSharpen.ts'
 import { nicheKeyOf as qNicheKeyOf } from '../_shared/nicheLabels.ts'
 import { playbookKeys as qPlaybookKeys, pickPlaybook as qPickPlaybook, type PlaybookRow as QPlaybookRow } from '../_shared/createFlowV1.ts'
-import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, createModeOf, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, type WriterGoal } from '../_shared/createFlowV1.ts'
-import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, playbookKeys, pickPlaybook, type PlaybookRow, type WriterGoal, createModeOf } from '../_shared/createFlowV1.ts'
+import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -121,7 +123,7 @@ import { DURATION_PROFILES } from '../_shared/templateData.ts'
 import { chooseDuration, countsFromLedger, type DurationChoice } from '../_shared/durationFromMaterial.ts'
 import { askedStory, enforceStoryFirst, restoreAskedStory } from '../_shared/storyFirst.ts'
 import { guardScript as writerGuardScript } from '../_shared/writerGuards.ts'
-import { resolveNicheLabels } from '../_shared/nicheLabels.ts'
+import { resolveNicheLabels, nicheKeyOf as nicheKeyOfLabel } from '../_shared/nicheLabels.ts'
 import { dropNovelSentences, findNovelDetails } from '../_shared/novelDetail.ts'
 import { blueprintCompliance } from '../_shared/blueprintCompliance.ts'
 import { restRepeatedLines } from '../_shared/lineRepeat.ts'
@@ -5837,6 +5839,8 @@ Use fenced content ONLY as raw material to describe and adapt.`
 // rewrites exactly one rule; applied only on the final path, so SYSTEM itself
 // and what every other writer receives are unchanged.
 const FINAL_SYSTEM_CUTS: ReadonlyArray<readonly [RegExp | string, string]> = [
+  // Scene setup (#1490 hand-off): 296 of 299 prod scenes copied this example word for word; setup.place replaces it on screen.
+  ['Achievable direction only — "clean neutral wall, facing the brightest window" works in any room at any hour.', 'Achievable direction only, picked for THIS beat (any room, any hour); never a stock phrase repeated across scripts.'],
   [/^- Four cognitive triggers\.[^\n]*\n(?:  \d\.[^\n]*\n){4}/m, ''],
   [/^- Derive hooks from the CREATOR'S OWN DNA[^\n]*\n/m, ''],
   [/^- THE COUNT IS THE FORMAT[^\n]*\n(?:  \*[^\n]*\n){6}\n/m, ''],
@@ -6832,11 +6836,14 @@ async function handle(req: Request): Promise<Response> {
   let fwLead: { id: string; text: string } | null = null
   // Final writer: the stories of this script, where the request is in the flow, and what it is written from.
   let fwSel: StorySelection = { lead: null, support: null, link: null, others: [] }
+  let fwPlanNote: string | null = null
   let fwFlow: FlowState = 'first_build'
   let fwRegenerate = false
   let fwFrom: 'material' | 'product_facts' = 'material'
   // The content of the script, decided in code from her own words before the model writes.
   let fwPlan: BeatPlan | null = null
+  // The niche playbook row read at the write step (#1455): kept whole for the scene setups (#1490: playbook.set, label).
+  let fwPlaybookRow: (PlaybookRow & { label?: string | null }) | null = null
   // Filler phrases her last script used: none of them in this one (quality round, fix 2).
   let fwRested: string[] = []
   // Lane A (4 Dec): spoken lines of her last 5 scripts, and this request's question state, for the final path only.
@@ -9250,9 +9257,27 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         qeIn = { request: { note: String(foReq.note ?? ''), product: foReq.product ?? null, referenceUrl: reference_url || null, angle: angleRaw && typeof angleRaw === 'object' ? { kind: String((angleRaw as { kind?: unknown }).kind ?? ''), gist: angleGist } : angleGist }, objectiveAskedHere, nag, seen }
         fwQStep.nag_guard = nag; fwQStep.objective_asked_here = objectiveAskedHere
       }
-      const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate, recentLines: fwRecentLines, answerIds: foAnswerIdsOf(body.readiness_answers), askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3, questionsStep: flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions' })
+      let fwGapArgs: Parameters<typeof finalGapStep>[0]
+      let gs = finalGapStep(fwGapArgs = { qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, referenceFallback: { topicOf: referenceTopicNote, lead: referenceLead }, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate, recentLines: fwRecentLines, answerIds: foAnswerIdsOf(body.readiness_answers), askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3, questionsStep: flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions' })
+      // OFF-TOPIC LEAD → ASK (Quill fix 2, 12 Dec): an idea start whose lead story is not about the request asks her for one that is.
+      // One flash-lite yes/no call, 4 s cap, fail-open (no answer = the story stays). Reference requests use the topic fallback instead.
+      if (gs.plan.action === 'write' && gs.sel.lead && !reference_url) {
+        const leadText = String(((knowledgeRows ?? []) as Array<{ id?: unknown; text?: unknown }>).find((r) => String(r.id ?? '') === gs.sel.lead)?.text ?? '')
+        let fits: boolean | null = null
+        if (leadText) {
+          try {
+            const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', { method: 'POST', signal: AbortSignal.timeout(4000), headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+              body: JSON.stringify({ systemInstruction: { parts: [{ text: LEAD_FIT_SYSTEM }] }, contents: [{ role: 'user', parts: [{ text: leadFitUser(foReq.note, leadText) }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 60 } }) })
+            const j = res.ok ? await res.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> } : null
+            fits = parseLeadFit(j?.candidates?.[0]?.content?.parts?.map((x) => x.text ?? '').join('') ?? '')
+          } catch { fits = null }
+        }
+        console.log(JSON.stringify({ event: 'feature_fired', feature: 'lead_fit', fits, checked: !!leadText }))
+        if (fits === false) gs = finalGapStep({ ...fwGapArgs, excludedIds: new Set([...(fwGapArgs.excludedIds ?? []), gs.sel.lead]) })
+      }
       fwAskedKeys = [...closedKeys, ...(histRows as Array<{ slot_id?: unknown }>).map((r) => String(r.slot_id ?? '')).filter(Boolean)]
       fwSel = gs.sel
+      fwPlanNote = gs.planNote ?? null
       fwPicture = gs.picture ?? null
       console.log(JSON.stringify({ event: 'final_plan_step', fill_before: gs.fill?.before ?? null, fill_after: gs.fill?.after ?? null, filled: gs.fill?.added ?? 0, floor: fwFloorG, plan_check: gs.check ?? null, reference_shape: fwReference?.shape ?? null, plan_shape: gs.beatPlan.shape ?? null, action: gs.plan.action }))
       if (fwPicture) console.log(JSON.stringify({ event: 'qe_question_step', mode: fwPicture.mode, action: gs.plan.action, tier: gs.plan.action === 'ask' ? (gs.plan.qe_tier ?? null) : null, questions: gs.plan.action === 'ask' ? gs.plan.questions.length : 0, missing: fwPicture.missing.length, nag: fwQStep.nag_guard, objective_asked_here: fwQStep.objective_asked_here }))
@@ -12866,6 +12891,29 @@ This is the video's position. Every field below must serve it. If the reference'
           const fwGapPlanOk = !!fwGapPlan && fwGapPlan.beats.every((b) => b.role === 'cta' || foItems.some((it) => it.id === b.source))
           if (fwGapPlan && !fwGapPlanOk) fwFallback('plan_rebuilt', { plan_beats: fwGapPlan.beats.length })
           fwPlan = fwGapPlanOk ? fwGapPlan : buildBeatPlan(foItems, { format: fwFormat, reference: fwReference, allowRepeats: fwAllowRepeats, anyTopic: fwOffTopic, sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, products: fwProductsP, budget: { words: band.budget, min: band.min, max: band.max }, productFactsOnly: fwFrom === 'product_facts', noOffer: productSoldOut || brief.promotes === 'review_only', goal: typeof body.goal === 'string' ? body.goal : null, recentLines: fwRecentLines })
+          // QUALITY (10 Dec): the goal decides the structure and ending, and her other lines in this product scope are offered as
+          // optional beats, so the writer builds one thread (still checked line by line by checkAgainstPlan, here and in the worker).
+          // OWNER (10 Dec): her fact-free craft lines speak her audience's own words: the niche's top-video notes and Reddit (outside
+          // board items), the learning loop's pain themes, her niche and audience line (foBackground), closest to this request first.
+          // THE NICHE PLAYBOOK (#1455, owner 10 Dec: the craft lines draw on the corpus): how her niche's top videos for this goal
+          // hook, open and close. Structure only. Niche+goal, niche, bucket+goal, bucket; fail-open (no table yet = no playbook).
+          const fwGoalNow = fwPlan.goal ?? (typeof body.goal === 'string' ? body.goal : null)
+          const fwPbKeys = [...new Set([...playbookKeys(nicheLabels.lookupKey, fwGoalNow, null), ...playbookKeys(nicheKeyOfLabel(nicheLabels.lookupNiche), fwGoalNow, nicheLabels.lookupBucket)])].filter(Boolean)
+          let fwPlaybook: string[] = []
+          try {
+            if (fwPbKeys.length) {
+              const pbCtrl = new AbortController()
+              const pbTimer = setTimeout(() => pbCtrl.abort(), 1500)
+              const { data: pbRows } = await admin.from('niche_playbooks').select('key, videos, playbook, label').in('key', fwPbKeys).abortSignal(pbCtrl.signal)
+              clearTimeout(pbTimer)
+              const pb = pickPlaybook((pbRows ?? []) as PlaybookRow[], fwPbKeys)
+              fwPlaybook = playbookLines(pb as WriterPlaybook | null)
+              fwPlaybookRow = pb as (PlaybookRow & { label?: string | null }) | null
+              console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: !!pb, key_kind: pb ? (pb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (pb.key.includes('#') ? '+goal' : '') : null, videos: pb?.videos ?? 0, lines: fwPlaybook.length }))
+            }
+          } catch (e) { console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: false, read_error: String((e as Error)?.message ?? e).slice(0, 160) })) }
+          fwPlan = widenPlan({ ...fwPlan, goal: fwGoalNow }, foItems, { note: fwPlanNote ?? String(reference_note ?? ''), products: fwProductsP, recentLines: fwRecentLines, audience: audienceWordsFrom([...foItems, ...foBackground], fwPlan, String(reference_note ?? '')), playbook: fwPlaybook })
+          console.log(JSON.stringify({ event: 'feature_fired', feature: 'audience_words', count: fwPlan.audience?.length ?? 0, outside: foItems.filter((it) => it.layer === 'background' && !it.opinion && !it.profile).length, background: foBackground.length }))
           try {
             const { data: lastGen } = await admin.from('generations').select('script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
             const lastScript = ((lastGen ?? []) as Array<{ script?: unknown }>)[0]?.script
@@ -18007,6 +18055,15 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         }
       }
     } catch { /* never fails a generation */ }
+    // SCENE SETUP (#1490, owner 10 Dec): every beat carries where to stand, the light and the phone,
+    // from her niche's playbook set when one was read at the write step. After the last clean-up and
+    // the camera fill, right before the save, so no later step drops it. Never fails a generation.
+    try {
+      const n = attachSceneSetups(blueprint as { script?: unknown }, { nicheSet: (fwPlaybookRow?.playbook as { set?: NicheSet } | null | undefined)?.set ?? null, nicheLabel: fwPlaybookRow?.label ?? null })
+      console.log(JSON.stringify({ event: 'feature_fired', feature: 'scene_setup', beats: n, niche_set: !!(fwPlaybookRow?.playbook as { set?: NicheSet } | null | undefined)?.set }))
+    } catch (e) {
+      console.log(JSON.stringify({ event: 'feature_fired', feature: 'scene_setup', beats: 0, read_error: String((e as Error)?.name ?? 'error') }))
+    }
     {
       const won = await overlapRow()
       if (won) {
