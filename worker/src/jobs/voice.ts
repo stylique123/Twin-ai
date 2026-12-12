@@ -113,6 +113,52 @@ export async function handleBuildVoice(job: Job): Promise<Record<string, unknown
   }
 }
 
+/** How many of her top videos are transcribed and read first, so their facts
+ *  land while she is still answering the during-scan questions. One concurrency
+ *  round: three videos cost the same wall time as one. */
+export const FIRST_WAVE = TRANSCRIBE_CONCURRENCY
+
+/** The first wave's knowledge, read and stored as soon as those videos are
+ *  transcribed. Same extractor, mining, row builder, dedupe and insert as the
+ *  full pass below; it only runs sooner and on fewer videos. Never throws.
+ *  `read` says whether the extractor answered, so the full pass knows whether
+ *  it may skip these videos or must read them again. */
+export async function storeEarlyKnowledge(
+  handle: string, platform: string, ownerId: string, voiceId: string, texts: string[], urls: string[],
+): Promise<{ stored: number; read: boolean }> {
+  try {
+    const fromAudio = await extractKnowledgeFromAudio(handle, platform, texts)
+    const mined = mineTranscripts(texts)
+    // An empty answer may be a failed call (the extractor logs and returns []),
+    // so the full pass reads these videos again rather than lose them.
+    if (!fromAudio.length) return { stored: 0, read: false }
+    const rows = knowledgeRowsFrom({
+      items: [
+        ...mined.map((l) => ({
+          kind: l.kind, text: l.text, basis: 'stated', times_seen: '1', confidence: '0.9',
+          source_video: l.source_video, evidence: l.evidence, __source: 'transcript' as const,
+        })),
+        ...fromAudio.map((r) => ({ ...r, __source: 'transcript' as const })),
+      ],
+      ownerId, voiceId, urls, texts, cap: KNOWLEDGE_ROWS_PER_SCAN, version: EXTRACTOR_VERSION,
+    })
+    const { data: seen } = await db.from('creator_knowledge').select('kind, text').eq('owner_id', ownerId).eq('voice_id', voiceId)
+    const have = new Set((seen ?? []).map((r) => `${r.kind}\u0000${String(r.text).trim().toLowerCase()}`))
+    const fresh = rows.filter((r) => !have.has(`${r.kind}\u0000${r.text.toLowerCase()}`))
+    if (!fresh.length) return { stored: 0, read: true }
+    const { error } = await insertKnowledge(db as never, fresh as never)
+    if (error) {
+      console.warn(JSON.stringify({ event: 'knowledge_insert_failed', pass: 'first_wave', rows: fresh.length, error: error.message }))
+      return { stored: 0, read: false }
+    }
+    console.log(JSON.stringify({ event: 'first_wave_knowledge_stored', voice: voiceId, videos: texts.length, rows: fresh.length }))
+    return { stored: fresh.length, read: true }
+  } catch (err) {
+    console.warn(JSON.stringify({ event: 'first_wave_knowledge_failed', error: (err instanceof Error ? err.message : String(err)).slice(0, 200) }))
+    return { stored: 0, read: false }
+  }
+}
+
 async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
   const p = job.payload as { brand_voice_id?: string; handle?: string; platform?: string; urls?: string[]; captions?: string[] }
   const voiceId = String(p.brand_voice_id ?? '')
@@ -317,7 +363,34 @@ async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
     }
   }
 
-  const settled = await mapWithConcurrency(urls, TRANSCRIBE_CONCURRENCY, transcribeOne)
+  // ⚠️ THE FIRST FEW LAND DURING THE SCAN (owner, 12 Dec). The after-scan
+  // questions (`scan-questions`) read whatever `creator_knowledge` holds when
+  // she reaches them, roughly 1–3 minutes after the scan starts. This job used
+  // to write knowledge only once EVERY video was transcribed, the voice was
+  // re-synthesised and three extraction passes had returned: measured on prod
+  // 9–12 Dec, a lone scan's first transcript row landed 115–451 s after the
+  // scan started (median ~195 s), so the questions were worded from captions.
+  //
+  // ⚖️ SO THE TOP VIDEOS GO FIRST AND ARE READ AT ONCE. `urls` is already in
+  // `selectVideosToTranscribe`'s order, so the first concurrency round is her
+  // top picks. Their knowledge is extracted and stored WHILE the rest are still
+  // transcribing — the same extractor, the same row builder, the same dedupe,
+  // just a batch boundary after the first wave. Nothing new runs beside it and
+  // nothing is retried: it is the same job doing its first batch sooner.
+  const firstUrls = urls.slice(0, FIRST_WAVE)
+  const firstSettled = await mapWithConcurrency(firstUrls, TRANSCRIBE_CONCURRENCY, transcribeOne)
+  const earlyTexts: string[] = []
+  const earlyUrls: string[] = []
+  firstSettled.forEach((t, i) => { if (t !== null) { earlyTexts.push(t); earlyUrls.push(firstUrls[i]) } })
+  const earlyOwner = job.owner_id ?? null
+  const knowledgeSince = new Date().toISOString()
+  // Never throws: a failed early pass just leaves its videos to the full pass.
+  const early: Promise<{ stored: number; read: boolean }> = earlyOwner && earlyTexts.length
+    ? storeEarlyKnowledge(handle, platform, earlyOwner, voiceId, earlyTexts, earlyUrls)
+    : Promise.resolve({ stored: 0, read: false })
+  const restSettled = await mapWithConcurrency(urls.slice(FIRST_WAVE), TRANSCRIBE_CONCURRENCY, transcribeOne)
+  const settled = [...firstSettled, ...restSettled]
+  const earlyResult = await early
   // ⚠️ M1 AUDIT 2026-10-07: at least 5 of 12 speaking videos had facts filed
   // under the wrong video. The prompt numbers SURVIVING transcripts, but the
   // row builder looked the number up in every attempted URL, so one failed
@@ -407,7 +480,7 @@ async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
   // ⚖️ ENRICHMENT, NOT A GATE. Every failure path here leaves the voice upgrade
   // untouched. A creator whose knowledge extraction breaks must still get their
   // voice; trading a working feature for a new one is not an upgrade.
-  let knowledgeStored = 0
+  let knowledgeStored = earlyResult.stored
   let cohortYield: Record<string, unknown> | null = null
   // ⚠️ STORED, NOT LOGGED, LIKE `cohort_yield` BESIDE IT. "Which of the seven
   // questions does this creator's speech never answer" is the number that says
@@ -441,8 +514,14 @@ async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
     // spent months removing. `hasProduct` is a STORED ENTITY, never an inference
     // from the transcript.
     const hasProduct = await ownerHasLiveProduct(ownerId)
+    // ⚖️ THE FIRST WAVE WAS ALREADY READ (see `storeEarlyKnowledge`), so the
+    // full pass reads only the videos after it. Reading them twice would pay
+    // for them twice and store each fact twice in different words.
+    const skip = earlyResult.read && ownerId === earlyOwner ? earlyTexts.length : 0
+    const restTexts = transcripts.slice(skip)
+    const restUrls = transcriptUrls.slice(skip)
     const [fromAudio, fromCaptions, fromTargeted] = await Promise.all([
-      extractKnowledgeFromAudio(handle, platform, transcripts),
+      extractKnowledgeFromAudio(handle, platform, restTexts),
       extractKnowledgeFromCaptions(handle, platform, captions),
       extractTargetedKnowledge(handle, platform, transcripts, questionsFor(hasProduct)),
     ])
@@ -460,7 +539,7 @@ async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
     // forgot. Both are a cue phrase and the clause after it, so a regex either
     // finds her sentence or finds nothing; a model asked the same question would
     // paraphrase and occasionally invent.
-    const mined = mineTranscripts(transcripts)
+    const mined = mineTranscripts(restTexts)
     if (mined.length) {
       console.log(JSON.stringify({
         event: 'transcript_lines_mined',
@@ -480,18 +559,22 @@ async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
         return acc
       }, {}),
     }
+    const rowsOf = (items: Parameters<typeof knowledgeRowsFrom>[0]['items'], u: string[], t: string[]) =>
+      knowledgeRowsFrom({ items, ownerId, voiceId, urls: u, texts: t, cap: KNOWLEDGE_ROWS_PER_SCAN, version: EXTRACTOR_VERSION })
     const raw = [
       // ⚖️ THE TARGETED ANSWERS GO FIRST, AND THE REASON IS THE WRITE CAP. A scan
       // may store `KNOWLEDGE_ROWS_PER_SCAN` rows and the slice is taken from the
       // front, so the seven answers a script was measured to need must not be the
       // ones a hundred caption rows push over the edge.
-      ...fromTargeted.map((r) => ({ ...r, __source: 'transcript' as const })),
+      ...rowsOf(fromTargeted.map((r) => ({ ...r, __source: 'transcript' as const })), transcriptUrls, transcripts),
       // ⚖️ MINED LINES ARE `stated` BY CONSTRUCTION AND CONFIDENT BY
       // CONSTRUCTION. She said the sentence — it is in the transcript, and the
       // evidence field carries it verbatim — so there is no model judgement to be
       // unsure about. `times_seen` is 1 because the dedupe above keeps the first
       // occurrence only; the merge increments it if a later scan finds it again.
-      ...mined.map((l) => ({
+      // Mined and audio items are numbered over the videos AFTER the first wave,
+      // so they are attributed against that list, never the whole one.
+      ...rowsOf([...mined.map((l) => ({
         kind: l.kind,
         text: l.text,
         basis: 'stated',
@@ -501,23 +584,16 @@ async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
         evidence: l.evidence,
         __source: 'transcript' as const,
       })),
-      ...fromAudio.map((r) => ({ ...r, __source: 'transcript' as const })),
-      ...fromCaptions.map((r) => ({ ...r, __source: 'caption' as const })),
+      ...fromAudio.map((r) => ({ ...r, __source: 'transcript' as const }))], restUrls, restTexts),
+      ...rowsOf(fromCaptions.map((r) => ({ ...r, __source: 'caption' as const })), transcriptUrls, transcripts),
     ]
     // ⚖️ ONE NORMALISATION, TWO JOBS. Every rule that turns a model's answer
     // into a storable row now lives in `knowledgeRows.ts`, because
     // `remine_knowledge` re-reads stored transcripts with a newer extractor and
     // a second copy of these rules is how the two paths start disagreeing about
     // what a claim is. The taxonomy filter and its loud drop went with it.
-    let rows = knowledgeRowsFrom({
-      items: raw,
-      ownerId,
-      voiceId,
-      urls: transcriptUrls,
-      texts: transcripts,
-      cap: KNOWLEDGE_ROWS_PER_SCAN,
-      version: EXTRACTOR_VERSION,
-    })
+    // The first wave's rows already count against the per-scan cap.
+    const rows = raw.slice(0, Math.max(0, KNOWLEDGE_ROWS_PER_SCAN - earlyResult.stored))
     if (rows.length) {
       // ⚠️ NOT AN UPSERT, AND THE REASON IS A BUG ALREADY FIXED ONCE HERE.
       // `saveMintedEntity` used `onConflict` against a PARTIAL index; Postgres
@@ -548,8 +624,9 @@ async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
         // creator who genuinely said nothing.
         if (kErr) console.warn(JSON.stringify({ event: 'knowledge_insert_failed', rows: fresh.length, error: kErr.message }))
         else {
-          knowledgeStored = fresh.length
-          cohortYield = await measureCohortYield(ownerId, urls, before, voiceId)
+          knowledgeStored += fresh.length
+          // From the first wave's write when there was one, so its rows count too.
+          cohortYield = await measureCohortYield(ownerId, urls, earlyResult.stored ? knowledgeSince : before, voiceId)
         }
       }
     }
@@ -581,6 +658,8 @@ async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
     routes,
     ...(firstFailureDetail ? { failure_sample: firstFailureDetail } : {}),
     knowledge_items: knowledgeStored,
+    // Rows written by the first wave, during the scan (see FIRST_WAVE).
+    early_knowledge: earlyResult.stored,
     // ⚠️ THE DENOMINATOR FOR THE ONE NUMBER THIS WHOLE PROBLEM TURNS ON. Yield
     // was reconstructed after the fact as "1.63 rows per transcript", which
     // divides by VIDEOS and hides the cap that decides how much text the

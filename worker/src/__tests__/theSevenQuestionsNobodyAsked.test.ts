@@ -199,7 +199,8 @@ describe('the pass runs, and it runs alongside the general one', () => {
     expect(JOB).toMatch(/extractTargetedKnowledge\(handle, platform, transcripts, questionsFor\(hasProduct\)\)/)
     // ⚠️ THE GENERAL PASS MUST STILL BE THERE. This is an addition; a replacement
     // would trade 455 substance rows for ten answers.
-    expect(JOB).toMatch(/extractKnowledgeFromAudio\(handle, platform, transcripts\)/)
+    // (12 Dec: the first wave's videos are read early, so the full pass reads the rest.)
+    expect(JOB).toMatch(/extractKnowledgeFromAudio\(handle, platform, restTexts\)/)
     expect(JOB).toMatch(/extractKnowledgeFromCaptions\(handle, platform, captions\)/)
   })
 

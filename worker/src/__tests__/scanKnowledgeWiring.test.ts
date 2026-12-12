@@ -76,6 +76,8 @@ describe('the reader this feeds, and the path that was doing all the work', () =
     // ⚖️ Caption items are clamped to `demonstrated` and resolve to COVERAGE.
     // Only speech produces `stated` positions, so this wiring supplements the
     // audio upgrade and must never be read as replacing it.
-    expect(VOICE).toMatch(/extractKnowledgeFromAudio\(handle, platform, transcripts\)/)
+    // The first wave is read on its own (texts) and the full pass reads the rest (restTexts).
+    expect(VOICE).toMatch(/extractKnowledgeFromAudio\(handle, platform, texts\)/)
+    expect(VOICE).toMatch(/extractKnowledgeFromAudio\(handle, platform, restTexts\)/)
   })
 })
