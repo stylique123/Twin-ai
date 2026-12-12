@@ -143,11 +143,11 @@ export function selectOutside(items: readonly OutsideItem[], topicTexts: readonl
   }
   const topic = new Set<string>()
   for (const t of topicTexts) for (const w of contentWords(t)) topic.add(w)
-  const kept = items.map((i) => scoreOutside(i, topic, now))
+  const keptByTopic = items.map((i) => scoreOutside(i, topic, now))
     .filter((s) => s.overlap > 0 && s.score >= minScore)
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
     .slice(0, cap)
-  return { kept, record: { offered: items.length, kept: kept.length, min_score: minScore } }
+  return { kept: keptByTopic, record: { offered: items.length, kept: keptByTopic.length, min_score: minScore } }
 }
 
 /** The five outside lists the edge reads, in their stored shapes (loosely typed). */
