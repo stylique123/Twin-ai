@@ -144,7 +144,8 @@ export function StoryInterview({
   // "already skipped" are keyed on, so a creator who answered `first_thing_asked`
   // must never meet it again wearing different wording.
   const questions = useMemo(() => {
-    if (fromScan && fromScan.length >= 2) return [...fromScan]
+    // ⚖️ AFTER THE SCAN ONLY HER OWN-POST QUESTIONS, ANY NUMBER FROM 1 TO 3 (owner, 12 Dec: no generic fallback).
+    if (fromScan) return [...fromScan]
     // ⚖️ TWO PASSES, AND THE ORDER IS THE POINT. `creatorQuestionsFor` words
     // by NICHE BUCKET and covers a different three ids; `openingQuestionsFor`
     // words THESE three by what she SELLS, which is the axis that actually
@@ -374,6 +375,12 @@ export function StoryInterview({
               <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[13px] font-extrabold text-sand-muted" aria-hidden="true">{i + 1}</span>
               <div className="flex min-w-0 flex-grow flex-col gap-[9px]">
                 <span className="flex flex-col gap-[3px]">
+                  {q.from && (
+                    <span className="mb-[3px] border-l-2 border-[rgba(101,229,216,0.45)] pl-[9px] text-[13px] leading-[1.45] text-sand-muted">
+                      <span className="mb-[2px] block text-[11px] font-bold tracking-[.1em] text-teal-soft">FROM YOUR POST</span>
+                      “{q.from.length > 140 ? `${q.from.slice(0, 140).replace(/\s+\S*$/, '')}…` : q.from}”
+                    </span>
+                  )}
                   <span className="text-[16.5px] font-semibold leading-[1.35]">{q.ask}</span>
                   <span className="text-[13px] leading-[1.45] text-label">{heard ? `Something different from that. ${q.hint}` : q.hint}</span>
                 </span>

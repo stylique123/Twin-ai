@@ -30,26 +30,26 @@ describe('selected is a fill, not an outline', () => {
   // ⚠️ THE REPORTED FAILURE: a thin low-contrast outline on a near-black
   // background. A creator could not tell what they had picked.
   it('the chosen chip inverts — solid fill, dark text', () => {
-    show('whoYouAre', { audienceSeg: 'founders' })
-    const chosen = screen.getByText('Founders / business owners').closest('button')!
+    show('whoYouAre', { audienceFace: 'buyers' })
+    const chosen = screen.getByText('People who buy from me').closest('button')!
     expect(chosen.className).toContain('bg-coral')
     expect(chosen.className).toContain('text-ink')
     expect(chosen.className).not.toContain('bg-coral/15')
   })
 
   it('and an unchosen chip does not', () => {
-    show('whoYouAre', { audienceSeg: 'founders' })
-    const other = screen.getByText('Other creators').closest('button')!
+    show('whoYouAre', { audienceFace: 'buyers' })
+    const other = screen.getByText('People learning to do it').closest('button')!
     expect(other.className).not.toContain('bg-coral')
   })
 
   // MUTATION GUARD: the state must be exposed to assistive tech too, not only
   // painted. A fill nobody can query is a fill a screen reader cannot report.
   it('reports the selection as pressed', () => {
-    show('whoYouAre', { audienceSeg: 'founders' })
-    expect(screen.getByText('Founders / business owners').closest('button')!
+    show('whoYouAre', { audienceFace: 'buyers' })
+    expect(screen.getByText('People who buy from me').closest('button')!
       .getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('Other creators').closest('button')!
+    expect(screen.getByText('People learning to do it').closest('button')!
       .getAttribute('aria-pressed')).toBe('false')
   })
 })
@@ -57,7 +57,7 @@ describe('selected is a fill, not an outline', () => {
 describe('the chip grid is fixed, and cells do not grow', () => {
   it('is two columns on a phone and three on a desktop', () => {
     show('whoYouAre')
-    const grid = screen.getByText('Other creators').closest('div')!
+    const grid = screen.getByText('People learning to do it').closest('div')!
     expect(grid.className).toContain('grid-cols-2')
     expect(grid.className).toContain('sm:grid-cols-3')
     // The wrapping flex row this replaced produced the ragged, reflowing edge.
@@ -66,7 +66,7 @@ describe('the chip grid is fixed, and cells do not grow', () => {
 
   it('every chip is the same height and at least a fingertip tall', () => {
     show('whoYouAre')
-    for (const label of ['Other creators', 'Founders / business owners']) {
+    for (const label of ['People learning to do it', 'People who buy from me']) {
       expect(screen.getByText(label).closest('button')!.className)
         .toContain('min-h-[44px]')
     }
@@ -76,7 +76,7 @@ describe('the chip grid is fixed, and cells do not grow', () => {
   // that made the whole grid jump when one value's wording grew.
   it('truncates a long label instead of reflowing the row', () => {
     show('whoYouAre')
-    expect(screen.getByText('Founders / business owners').className).toContain('truncate')
+    expect(screen.getByText('People who buy from me').className).toContain('truncate')
   })
 })
 
@@ -103,10 +103,10 @@ describe('the answers so far stay in view', () => {
 
   it('shows each answer given so far, so nobody scrolls back to check one', () => {
     render(<AnswerSummary draft={draftOf({
-      workKind: 'coach', audienceSeg: 'founders', audienceKnowledge: 'basics',
+      workKind: 'coach', audienceFace: 'buyers', audienceKnowledge: 'basics',
       contentGoals: ['followers'], commercialTies: ['unspecified'],
     })} />)
-    expect(screen.getByText('Founders / business owners')).toBeTruthy()
+    expect(screen.getByText('People who buy from me')).toBeTruthy()
     expect(screen.getByText('Reach more people')).toBeTruthy()
     // The commercial answer reads back as the yes/no, not as the raw tie.
     expect(screen.getByText('Yes')).toBeTruthy()

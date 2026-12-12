@@ -1,34 +1,75 @@
 import { describe, expect, it } from 'vitest'
-import { pickScanAnchors, scanQuestionId, scanQuestions, type ScanRow } from '../scanQuestions'
+import { scanCandidates, scanQuestionId, scanQuestions, keepScanPicks, type ScanRow } from '../scanQuestions'
+import { answerToKnowledge, safeSourceRef } from '../../creatorQuestions'
 
 const rows: ScanRow[] = [
   { id: '2c4b321f-f022-4968-aa5d-97b0a76b2ca1', kind: 'experience', text: 'I used to believe a cream had to tingle to work, until a toner left my chin peeling for a week.', source: 'transcript', times_seen: 2 },
   { id: '7ee19935-c708-4423-ab19-ee132d719713', kind: 'claim', text: 'We counted. Forty percent of our own support email was the same 12 questions.', source: 'transcript', times_seen: 1 },
   { id: 'aaaabbbb-c708-4423-ab19-ee132d719713', kind: 'opinion', text: 'Fragrance free on a label means nothing until you read the parfum line yourself.', source: 'transcript', times_seen: 3 },
   { id: 'ccccdddd-c708-4423-ab19-ee132d719713', kind: 'opinion', text: 'Too short.', source: 'caption' },
+  { id: 'eeeeffff-c708-4423-ab19-ee132d719713', kind: 'opinion', text: 'He tells viewers to like the video, subscribe to the channel and visit woodsyleather.com for more.', source: 'transcript', times_seen: 9 },
+  { id: '11112222-c708-4423-ab19-ee132d719713', kind: 'claim', text: 'A study done on more than 11,000 people showed that those who stay alone lose confidence.', source: 'transcript', times_seen: 9 },
 ]
+const pick = (line: number, slot: string, strength: number, question: string) => ({ line, slot, strength, question })
 
-describe('questions after the scan come from her own posts', () => {
-  it('one post per slot: a story, a result with a number, a view', () => {
-    const a = pickScanAnchors(rows)
-    expect(a.map((x) => [x.row.id.slice(0, 4), x.slot.piece])).toEqual([['2c4b', 'more'], ['7ee1', 'result'], ['aaaa', 'why']])
+describe('questions after the scan come from her own strong lines, never a bank', () => {
+  it('drops lines that can never lead a script: calls to action, studies, too short', () => {
+    const c = scanCandidates(rows).map((r) => r.id.slice(0, 4))
+    expect(c).toEqual(expect.arrayContaining(['2c4b', '7ee1', 'aaaa']))
+    expect(c).not.toContain('cccc')
+    expect(c).not.toContain('eeee')
+    expect(c).not.toContain('1111')
   })
-  it('stable ids, never asked twice', async () => {
-    const id = scanQuestionId(rows[0]!.id, 'more')
-    expect(id).toBe('scan_2c4b321ff022_more')
-    const r = await scanQuestions(rows, {}, async () => '{}', { alreadyAsked: [id] })
-    expect(r.log.anchors).toBe(2)
-  })
-  it('only rewritten, checked questions are shown; fewer than 2 means the screen keeps the bank', async () => {
-    const call = async () => JSON.stringify({ questions: [
-      { key: `mn:fo:piece:${rows[0]!.id}:more`, question: 'When that toner left your chin peeling for a week, what did you stop using first?' },
-      { key: `mn:fo:piece:${rows[1]!.id}:result`, question: 'Once you saw forty percent of support email was the same 12 questions, what did you change that week?' },
-      { key: `mn:fo:piece:${rows[2]!.id}:why`, question: 'Which brand lied to you in 2019?' },
+  it('keeps strong, checked picks; story and result answers attach to her line, a view answer stands alone', () => {
+    const cands = scanCandidates(rows)
+    const L = (p: string) => cands.findIndex((r) => r.id.startsWith(p)) + 1
+    const raw = JSON.stringify({ picks: [
+      pick(L('aaaa'), 'view', 4, 'You say "fragrance free on a label means nothing" — what moment made you sure of that?'),
+      pick(L('2c4b'), 'story', 5, 'That toner left your "chin peeling for a week" — what did you do next, and how did it end?'),
+      pick(L('7ee1'), 'result', 5, 'When "forty percent of our own support email" was the same questions, what did you do about it?'),
     ] })
-    const r = await scanQuestions(rows, { niche: 'fragrance-free skincare' }, call)
-    expect(r.questions.map((q) => q.id)).toEqual(['scan_2c4b321ff022_more', 'scan_7ee19935c708_result'])
-    expect(r.questions[0]).toMatchObject({ kind: 'experience', ask: expect.stringContaining('peeling') })
-    const one = await scanQuestions(rows, {}, async () => JSON.stringify({ questions: [{ key: `mn:fo:piece:${rows[0]!.id}:more`, question: 'When that toner left your chin peeling for a week, what did you stop using first?' }] }))
-    expect(one.questions).toEqual([])
+    const k = keepScanPicks(raw, cands, null, new Set())
+    expect(k.questions.map((q) => q.slot)).toEqual(['story', 'result', 'view'])
+    expect(k.questions[0]).toMatchObject({ id: 'scan_2c4b321ff022_result', ref: `mn:fo:piece:${rows[0]!.id}:result`, feeds: 'story', from: expect.stringContaining('peeling') })
+    expect(k.questions[1]!.ref).toBe(`mn:fo:piece:${rows[1]!.id}:lesson`)
+    expect(k.questions[2]!.ref).toBe('scan_aaaabbbbc708_why')
+  })
+  it('drops weak picks, wrong slots, new numbers and generic wording; one strong question is enough', () => {
+    const cands = scanCandidates(rows)
+    const L = (p: string) => cands.findIndex((r) => r.id.startsWith(p)) + 1
+    const raw = JSON.stringify({ picks: [
+      pick(L('2c4b'), 'story', 5, 'That toner left your "chin peeling for a week" — what did you do next, and how did it end?'),
+      pick(L('aaaa'), 'view', 3, 'You say "fragrance free on a label means nothing" — what made you sure?'),
+      pick(L('aaaa'), 'result', 5, 'You say "fragrance free on a label means nothing" — what result did you get?'),
+      pick(L('7ee1'), 'result', 5, 'When "forty percent of our own support email" repeated, did it take 3 weeks to fix?'),
+    ] })
+    const k = keepScanPicks(raw, cands, null, new Set())
+    expect(k.questions.map((q) => q.slot)).toEqual(['story'])
+    expect(k.reasons).toMatchObject({ weak: 1, slot_kind: 1, new_number: 1 })
+  })
+  it('stable ids, never asked twice; a failed model call means no questions, not the bank', async () => {
+    expect(scanQuestionId(rows[0]!.id, 'result')).toBe('scan_2c4b321ff022_result')
+    const r = await scanQuestions(rows, {}, async () => { throw new Error('down') })
+    expect(r.questions).toEqual([])
+    expect(r.log.failed).toBe(true)
+    const cands = scanCandidates(rows)
+    const L = cands.findIndex((x) => x.id.startsWith('2c4b')) + 1
+    const k = keepScanPicks(JSON.stringify({ picks: [pick(L, 'story', 5, 'That toner left your "chin peeling for a week" — what did you do next, and how did it end?')] }), cands, null, new Set(['scan_2c4b321ff022_result']))
+    expect(k.questions).toEqual([])
+  })
+  it('the answer is saved under her line\'s story-piece key, so the writer reads it with that story', () => {
+    const q = { id: 'scan_2c4b321ff022_result', ask: 'x?', kind: 'experience' as const, hint: '', sourceRef: `mn:fo:piece:${rows[0]!.id}:result` }
+    const r = answerToKnowledge(q, 'I stopped every acid for a month and my skin calmed down.')
+    expect(r.ok && r.row.source_ref).toBe(`asked:mn:fo:piece:${rows[0]!.id}:result`)
+    expect(safeSourceRef({ id: 'keeps_explaining', sourceRef: 'drop table' })).toBe('keeps_explaining')
+  })
+})
+
+describe('a question speaks to her, not about her', () => {
+  it('drops a question that quotes the third-person summary ("tipped him")', () => {
+    const r: ScanRow[] = [{ id: '33334444-c708-4423-ab19-ee132d719713', kind: 'claim', text: 'A customer tipped him $1,000 for being honest about a repair.', source: 'transcript', times_seen: 2 }]
+    const k = keepScanPicks(JSON.stringify({ picks: [pick(1, 'result', 5, 'When a customer "tipped him $1,000 for being honest", what repair was it?')] }), scanCandidates(r), null, new Set())
+    expect(k.questions).toEqual([])
+    expect(k.reasons).toMatchObject({ third_person: 1 })
   })
 })

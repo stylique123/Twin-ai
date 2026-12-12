@@ -67,6 +67,11 @@ export interface CreatorQuestion {
    *  account is small. Collapsing `undefined` and `false` is the bug this field
    *  exists to make impossible. */
   postBased?: boolean
+  /** After-scan questions only: the knowledge key the answer is saved under (`asked:<sourceRef>`). A story/result
+   *  question's key is the Create story-piece key of her line, so the writer reads the answer WITH that story. */
+  sourceRef?: string
+  /** After-scan questions only: her line the question is about, shown as "From your post". */
+  from?: string
 }
 
 /** ⚠️ THE SCHEMA CAPS KNOWLEDGE TEXT AT 240 CHARS. Enforced here too, and by
@@ -223,6 +228,12 @@ export interface AskedKnowledgeRow {
  *  ⚖️ IT RETURNS THE REASON RATHER THAN NULL. The caller has to tell the creator
  *  why their sentence was not kept, and "too long" and "too short" need different
  *  words. A bare null forces the UI to re-derive what this function already knew. */
+const SCAN_REF = /^(?:mn:fo:piece:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[a-z]+|scan_[a-z0-9]+_[a-z]+)$/i
+/** The key an answer is saved under: the question id, or an after-scan question's own story-piece key. */
+export function safeSourceRef(question: Pick<CreatorQuestion, 'id' | 'sourceRef'>): string {
+  return question.sourceRef && SCAN_REF.test(question.sourceRef) ? question.sourceRef : question.id
+}
+
 export function answerToKnowledge(
   question: CreatorQuestion,
   answer: string,
@@ -245,7 +256,7 @@ export function answerToKnowledge(
       source: ASKED_SOURCE,
       confidence: 0.9,
       times_seen: 1,
-      source_ref: `asked:${question.id}`,
+      source_ref: `asked:${safeSourceRef(question)}`,
     },
   }
 }
