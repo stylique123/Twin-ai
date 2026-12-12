@@ -31,8 +31,8 @@ describe('2.1 a real answer is not padded with stored numbers or other ideas', (
 })
 
 describe('2.2 one source for both documents', () => {
-  it('the viewers\' line rewrite re-derives the shot list from the script', () => {
-    expect(AUDIENCE).toMatch(/syncShotListSpokenText\(shots, script\)/)
+  it('her panel answers re-derive the shot list from the script (the viewers never rewrite it)', () => {
+    expect(AUDIENCE).toMatch(/syncShotListSpokenText\(bp\.shot_list as Array<Record<string, unknown>>, script\)/)
   })
 })
 

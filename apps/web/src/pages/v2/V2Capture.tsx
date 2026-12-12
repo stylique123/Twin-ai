@@ -13,7 +13,6 @@ import { loadTextSize, saveTextSize, TEXT_SIZES, SPEED_LABEL } from '../../lib/t
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   captureConstraints, fallbackConstraints, verifyCapture, DEFAULT_CAPTURE_INTENT,
-  preRollChecklist,
 } from '@twinai/shared'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Camera, ChevronLeft, FlipHorizontal, SwitchCamera, X } from 'lucide-react'
@@ -984,11 +983,6 @@ function Teleprompter({ genId, timeline, setTimeline, onBack }: {
       </span>
       <span className="flex flex-col gap-2 text-[13px] leading-[1.45]">
         {next?.setup && <SetupChanges key={next.scene_number} setup={next.setup} />}
-        {/* The pre-roll reminder comes first: the last thing read before the countdown. */}
-        {preRollChecklist(next?.movement ?? null) && (
-          <span><b className="font-semibold text-amber-soft">Set up first · </b><span className="text-sand-soft">{preRollChecklist(next?.movement ?? null)}</span></span>
-        )}
-        {!next?.setup && !preRollChecklist(next?.movement ?? null) && next?.background && <span><b className="font-semibold text-amber-soft">Set up first · </b><span className="text-sand-soft">{next.background}</span></span>}
         {nextSay && <span><b className="font-semibold text-coral-soft">While you talk · </b><span className="text-sand-soft">{nextSay}</span></span>}
         {next?.purpose && <span><b className="font-semibold text-teal-soft">Why it matters · </b><span className="text-sand-soft">{next.purpose}</span></span>}
       </span>

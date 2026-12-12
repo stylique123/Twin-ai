@@ -19,6 +19,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Link2, Lightbulb, Package, Compass, ChevronLeft } from 'lucide-react'
 import { AddProductDialog } from '../../components/CreateProductDialogs'
 import { LogoMark } from '../../components/Logo'
+import { useHideTabBar } from '../../components/tabBar'
 import { useAuth } from '../../context/AuthContext'
 import { listGenerations, loadProductEntities, loadBrands, BRAND_CHOICE_PREFIX } from '../../lib/api'
 import type { ProductEntityRecord } from '../../lib/api'
@@ -102,6 +103,8 @@ export default function V2Create() {
   const [dup, setDup] = useState<string | null>(null)
   const [ideas, setIdeas] = useState<CreatorIdea[]>([])
   const [ideaId, setIdeaId] = useState<string | null>(null)
+  // The goal step has its own sticky Continue: the phone tab bar must not cover it.
+  useHideTabBar(start !== null)
 
   useEffect(() => {
     let alive = true
@@ -336,7 +339,7 @@ export default function V2Create() {
           <p role="alert" className="m-0 text-[14px] text-amber-soft">You’ve used your free videos. <button type="button" onClick={() => nav('/billing')} className="border-0 bg-transparent p-0 font-[inherit] text-coral-soft underline">See plans</button></p>
         )}
 
-        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-white/10 bg-ink/95 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 md:static md:border-0 md:bg-transparent md:p-0">
+        <div className="fixed inset-x-0 bottom-0 z-[45] border-t border-white/10 bg-ink/95 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 md:static md:border-0 md:bg-transparent md:p-0">
           <div className="mx-auto flex max-w-[560px] flex-col gap-2">
             {missing.length > 0 && <span className="text-[13px] text-label" data-testid="still-needed">Still needed: {missing.join(', ')}.</span>}
             <button type="button" data-testid="create-continue" onClick={() => void go()} disabled={!ready || checking}
