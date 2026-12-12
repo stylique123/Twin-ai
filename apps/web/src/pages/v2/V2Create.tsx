@@ -254,7 +254,7 @@ export default function V2Create() {
         {start === 'idea' && ideas.length > 0 && (
           <section className="flex flex-col gap-2" aria-label="Ideas for you" data-testid="ideas">
             <span className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-eyebrow text-label">
-              <LogoMark size={16} /> Or start from one of your ideas
+              <LogoMark size={16} /> {ideas.some((i) => i.story_label) ? 'Or start from one of your stories' : 'Or start from one of your ideas'}
             </span>
             <div className="flex flex-col overflow-hidden rounded-[16px] border border-white/10 bg-row">
               {ideas.map((i, n) => (
@@ -263,6 +263,7 @@ export default function V2Create() {
                     className={cn(tap, 'flex min-w-0 flex-grow flex-col gap-[2px] border-0 bg-transparent py-3 pl-4 pr-1 text-left font-[inherit] text-cream')}>
                     <span className="break-words text-[15.5px] font-semibold leading-snug">{i.title}</span>
                     <span className="truncate text-[13px] text-sand">{i.why || i.premise}</span>
+                    {i.story_label && <span data-testid={`idea-story-${i.id}`} className="truncate text-[12.5px] font-semibold text-teal">Your story: {i.story_label}</span>}
                   </button>
                   <button type="button" data-testid={`idea-hide-${i.id}`} aria-label="Hide this idea" title="Hide this idea" onClick={() => hideIdea(i.id)}
                     className="grid h-11 w-11 shrink-0 place-items-center border-0 bg-transparent font-[inherit] text-[18px] text-label [touch-action:manipulation]">×</button>
