@@ -106,7 +106,9 @@ describe('it is mounted where a creator actually is', () => {
     expect(count).toBe(1)
   })
 
-  it('sits after the script editor and before the shot list', () => {
+  // The "Extra clips" shot list was removed (owner, 10 Dec: everything is filmed
+  // on the phone), so the next block after the card is the filming notes.
+  it('sits after the script editor and before the filming notes', () => {
     // ⚠️ THIS USED TO PASS ON AN EMPTY LIST. A `for` over zero matches asserts
     // nothing, so a rename that removed every mount would have left this green.
     const mounts = allIndexesOf(RESULT, '<TwinKnowledgeLink ')
@@ -115,11 +117,11 @@ describe('it is mounted where a creator actually is', () => {
       const before = RESULT.slice(0, cardIndex)
       const after = RESULT.slice(cardIndex)
       const lastScriptEditorOpen = before.lastIndexOf('<ScriptEditor')
-      const nextShotListHeading = after.indexOf('Extra clips')
+      const nextShotListHeading = after.indexOf('Filming and editing notes')
       expect(lastScriptEditorOpen).toBeGreaterThan(-1)
       expect(nextShotListHeading).toBeGreaterThan(-1)
       // Nothing else that opens a ScriptEditor or shot list sits closer.
-      expect(before.lastIndexOf('Extra clips')).toBeLessThan(lastScriptEditorOpen)
+      expect(before.lastIndexOf('Filming and editing notes')).toBeLessThan(lastScriptEditorOpen)
     }
   })
 })

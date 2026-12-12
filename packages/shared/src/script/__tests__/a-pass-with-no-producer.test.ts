@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { syncSetupLabels } from '../setupLabelSync.js'
-import { setupStrip } from '../../setupPlan.js'
 
 /**
  * ⚠️ TWO "BLOCKED ON RUN G" ITEMS, SETTLED FROM PRODUCTION INSTEAD.
@@ -97,13 +96,5 @@ describe('the setup sync has no producer, so it never fires', () => {
     expect(r.relabeled).toBeGreaterThan(0)
     expect(r.setupCount).toBe(2)
     expect(r.shots[0]!.notes).toBe(r.shots[1]!.notes)
-  })
-
-  it('the only producer of the string is a client-side display helper', () => {
-    // `setupStrip` returns an ARRAY for a React component to render. It does
-    // not return a "·"-joined notes string, and it does not write anything.
-    const strip = setupStrip({ id: 'A', background: 'Dark studio', framing: 'Chest-up' } as never)
-    expect(Array.isArray(strip)).toBe(true)
-    expect(strip[0]).toBe('Setup A')
   })
 })

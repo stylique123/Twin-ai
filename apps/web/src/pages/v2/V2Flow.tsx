@@ -56,7 +56,7 @@ export default function V2Flow() {
   const answersRef = useRef(answers)
   answersRef.current = answers
   const alive = useRef(true)
-  useEffect(() => () => { alive.current = false }, [])
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
   const handle = async (call: FlowCall, from: FlowStepName, onRetry: () => void, writeKeyUsed?: string) => {
     if (!alive.current) return
