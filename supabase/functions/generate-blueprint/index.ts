@@ -18799,6 +18799,9 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
               direction: angleK && typeof angleK === 'object' ? String((angleK as { kind?: unknown }).kind ?? '') || null : null,
               ctaSpoken: ctaB ? [...new Set([spokenCta(ctaB.text, fwFinOpts.productName), ctaB.text])] : [],
               seed: (bpo.script as unknown[]).length, call: openCloseCall(apiKey, Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.8-flash'),
+              // Persona thread: choices only. Her OWN onboarding answer (her voice row, never another creator's) is the doubt a sell/leads
+              // ending may name; the awareness-led hook order waits for the audience profile store (built only if the A/B wins).
+              audience: { doubt: typeof (brief as Record<string, unknown>).audienceBlocker === 'string' ? String((brief as Record<string, unknown>).audienceBlocker) : null },
             })
             bpo.script = oc.beats
             fwJudgedHooks = oc.hookOptions
