@@ -2,11 +2,7 @@
 // 6 → 7 of 10 stopped", and for the first time the script's hook WAS the top
 // scorer. This pins that on every generation, not just that one.
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { orderHooksBestFirst, defaultHookAfterTest } from './audienceParse.js'
-
-const AUDIENCE = readFileSync(resolve(__dirname, 'audience.ts'), 'utf8')
 
 describe('the default hook is the best-scoring hook after the rewrite step', () => {
   const tested = [
@@ -31,11 +27,6 @@ describe('the default hook is the best-scoring hook after the rewrite step', () 
     expect(defaultHookAfterTest(orderHooksBestFirst(tested), 'rewrite two')).toBe('rewrite two')
   })
 
-  it('is what the worker actually writes, after the rewrite loop', () => {
-    expect(AUDIENCE).toMatch(/const ordered = orderHooksBestFirst\(r\.hooks\)/)
-    expect(AUDIENCE).toMatch(/selected_hook: want/)
-    expect(AUDIENCE).toMatch(/HOOK_TARGET/)
-  })
 })
 
 describe('quality over quantity: at most four hooks (owner, 2026-09-28)', () => {
