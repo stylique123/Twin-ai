@@ -15,19 +15,11 @@ on:
   workflow_dispatch:
   push:
     branches: ['claude/full-loop-*', 'claude/ng-*']
-  # Runs on every PR that touches what the risky-path gate guards, so the gate
-  # can accept it in place of the ~70-min shared staging run.
+  # Runs on EVERY PR (owner goal 12 Dec: staging tests the whole creator loop,
+  # for everything). No paths filter: a screen-only or writer-only change can
+  # break the loop just as well, and the throwaway stack costs no shared slot.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - 'worker/**'
-      - 'supabase/**'
-      - 'scripts/full-loop/**'
-      - 'scripts/staging-integration/**'
-      - 'scripts/ci/**'
-      - '.github/workflows/full-loop-check.yml'
-      - '.github/workflows/staging-integration.yml'
-      - '.github/workflows/risky-path-gate.yml'
 
 concurrency:
   group: full-loop-check-${{ github.event.pull_request.number || github.ref }}
