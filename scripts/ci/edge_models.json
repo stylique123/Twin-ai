@@ -1,0 +1,14 @@
+{
+  "$why": [
+    "Edge functions (supabase/functions) cannot import worker/model_routing_v1.json,",
+    "so each keeps an env default model literal. check_model_routing rule 5",
+    "(11 Dec, clash map D2): an edge literal must be a task-class model in that",
+    "catalog, or be listed here with why it differs. Kept outside worker/ so a",
+    "change here needs no worker staging run. Every model below was confirmed",
+    "served by the Gemini models list on 11 Dec."
+  ],
+  "edgeModels": {
+    "gemini-3.7-flash": "FALLBACK only (GEMINI_FALLBACK_MODEL default) in _shared/dna.ts synthesizeVoice and generate-blueprint: a different model has its own daily quota, so onboarding and writing survive the main model's 429 or outage",
+    "gemini-2.5-flash-image": "IMAGE generation for generate-thumbnail (GEMINI_IMAGE_MODEL default); no text task class covers images"
+  }
+}
