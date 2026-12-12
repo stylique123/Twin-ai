@@ -19,6 +19,7 @@ import { blockSpokenPlaceholders, dedupeSpokenLines, dedupByStoryItem, holdSpoke
 import type { WriterRaw } from './writerRaw'
 import { spokenWords } from './lateGuards'
 import { placeholderTokens } from '../spokenPlaceholders'
+import { FALLBACK_TARGET_SEC } from './durationContract'
 
 export interface ReplayCase {
   batch: string
@@ -68,7 +69,7 @@ export function blockingFlags(c: ReplayCase, script: ReadonlyArray<{ line?: unkn
   const lines = script.map((b) => (typeof b?.line === 'string' ? b.line : '')).filter(Boolean)
   const text = lines.join(' ')
   const words = spokenWords(script)
-  const secs = Number(c.target_seconds ?? 45)
+  const secs = Number(c.target_seconds ?? FALLBACK_TARGET_SEC)
   if (lines.length < 3) f.push('too_few_beats')
   if (hooks.length === 0) f.push('no_hooks')
   if (new Set(hooks.map((h) => h.toLowerCase().slice(0, 30))).size < hooks.length) f.push('duplicate_hooks')
