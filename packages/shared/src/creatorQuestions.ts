@@ -323,7 +323,7 @@ export function askedProgress(alreadyPut: readonly string[], bank: readonly Crea
  * ⚖️ WHY THESE TWO AND NOT ANY OTHER PAIR: they are the kinds the store
  * measurably lacks. `figures` is 2 across 374 caption-derived items, and the
  * physio runs produced three complete scripts with ZERO first-person episodes
- * because the store was all opinions — `questionDeficit` exists for exactly
+ * because the store was all opinions — a deficit picker (since removed) existed for exactly
  * this. A method question and a number question are the two the deficit maths
  * reaches for on an empty store once the story three are accounted for.
  *
