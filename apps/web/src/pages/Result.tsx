@@ -15,6 +15,7 @@ import { UsingList } from '../components/UsingList'
 import { GeneralVersionBanner } from '../components/GeneralVersionBanner'
 import { generateBlueprint } from '../lib/api'
 import { recordScriptIntent } from '../lib/api'
+import { editReplacesTake as editReplacesTakeFor } from '../lib/oneVideo'
 import { getGeneration, updateGenerationChoice, setGenerationApproved, createReviewLink, signEditUrls, signTakeUrl, listPosts, getReadySourceAsset, getPendingSourceAsset, pollSourceAssetReady, getLatestEditProject, cancelEditProject, startEditorV2, newIdempotencyKey, EDIT_PROJECT_ACTIVE_STATUSES, editProducedVideo, editFinishedWithoutVideo, editCanStartAgain, getOutputBundle, resolveFinishedOutputsResult, loadCapabilities, approvalState, approvalBlockReason } from '../lib/api'
 import { explainFailure } from '../lib/api'
 import { creatorPick, defaultCapture, freeformEntry } from '../lib/api'
@@ -429,6 +430,8 @@ export default function Result() {
     return () => { live = false }
   }, [projectId, projectStatus, projectOutputAssetId, hasVideo, editOutputAttempt])
   const editOutput: EditorOutput | null = bundle?.state === 'ready' ? bundle.output : null
+  // The finished edit replaces the take on this page (one-video model).
+  const editReplacesTake = editReplacesTakeFor(editProject, editOutput)
   // getEditorOutput collapses every rejection (not-ready, no-video, sign-failed)
   // into null — the UI's question is just "can I play this yet". Here the
   // project is ALREADY `completed` with an asset, so a null that never
@@ -1443,7 +1446,9 @@ export default function Result() {
                   {/* MEDIA ROW — the recording, the AI edit and the finished video. */}
                   {(gen.edit_path || rawTakePath || editProject) && (
                     <div id="your-video" className="flex scroll-mt-24 flex-wrap items-start gap-4">
-              {rawTakePath && (
+              {/* ONE VIDEO (owner, 10 Dec): once the AI edit has a playable video it
+                  REPLACES the take here. The original stays stored, just not shown. */}
+              {rawTakePath && !editReplacesTake && (
                 <div className="w-full max-w-[280px] rounded-card border border-coral/25 bg-ink2/70 p-3 backdrop-blur-sm">
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-sm font-semibold text-cream"><span className="h-2 w-2 rounded-full bg-coral" /> Your recording</div>
@@ -1525,8 +1530,9 @@ export default function Result() {
                         'h-2 w-2 rounded-full',
                         editProject.status === 'failed' ? 'bg-coral' : editProject.status === 'cancelled' ? 'bg-stone' : 'bg-teal',
                       )} />
-                      Your AI edit
+                      {editReplacesTake ? 'Your video' : 'Your AI edit'}
                     </div>
+                    {editReplacesTake && <span data-testid="edited-by-twin" className="rounded-full bg-teal/15 px-2.5 py-1 text-[12px] font-semibold text-teal">Edited by Twin</span>}
                     {editOutput?.videoUrl && (
                       <button onClick={downloadEditVideo} className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-cream hover:bg-white/10">
                         <Download className="h-3.5 w-3.5" /> Download
@@ -1538,7 +1544,8 @@ export default function Result() {
                       </button>
                     )}
                   </div>
-                  <div className="flex aspect-[9/16] w-full items-center justify-center overflow-hidden rounded-2xl bg-black">
+                  <div className="relative flex aspect-[9/16] w-full items-center justify-center overflow-hidden rounded-2xl bg-black">
+                    {editReplacesTake && <span aria-hidden="true" className="pointer-events-none absolute left-2 top-2 z-[1] rounded-full bg-ink/75 px-2.5 py-1 text-[11.5px] font-semibold text-cream backdrop-blur-sm"><span className="text-teal">✦</span> Edited by Twin</span>}
                     {editProducedVideo(editProject) ? (
                       editOutput?.videoUrl ? (
                         <video src={editOutput.videoUrl} controls playsInline className="h-full w-full object-contain" poster={editOutput.coverUrl ?? undefined} />
