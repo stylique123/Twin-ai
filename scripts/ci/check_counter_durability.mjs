@@ -875,7 +875,6 @@ const EVENTS = {
   her_cta_picked: { kind: 'counter_ephemeral', why: 'Which of her CTAs (by job) a video got; the CTA itself ships in the script.' },
   board_traced: { kind: 'counter_ephemeral', why: 'How many lines of one script trace to audience, niche or world material; durable on generations.blueprint.board_trace.' },
   self_review: { kind: 'counter_ephemeral', why: 'How many weak lines the self-review rewrote in one script and why others were rejected; the result ships in generations.blueprint.script and its cost in blueprint.ai_usage.' },
-  drafts_picked: { kind: 'counter_ephemeral', why: 'Which of 2-3 drafts the picker kept (test account only); the picked script ships in generations.blueprint and the extra cost shows in blueprint.ai_usage.' },
   knowledge_route: { kind: 'counter_ephemeral', why: 'Which source the knowledge router picked for each role of one script; durable on generations.blueprint.knowledge_route.' },
   audience_waits_for_check: { kind: 'counter_ephemeral', why: 'Panel 13 (advisor): scripts the viewers skipped because their honesty check was still running (count only); they are taken on a later poll.' },
   reddit_scan_v2: { kind: 'counter_ephemeral', why: 'Plan v7.1 WP5: one batched pain-map scan (niches scanned, patterns kept); durable in public.audience_pain_map (counts, communities, links, dates; no post text, no usernames).' },
