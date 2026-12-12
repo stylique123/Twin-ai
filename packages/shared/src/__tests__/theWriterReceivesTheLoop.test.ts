@@ -124,8 +124,8 @@ describe('plan v7.1 WP6: her audience pain themes reach the writer, labelled out
   })
   it('the edge reads the pain map for her niche on the WRITER_LOOP stage', () => {
     expect(EDGE).toMatch(/const loopPainThemes: string\[\] = await[\s\S]{0,600}painItemsFromMap\(/)
-    // Second brain (12 Dec): the themes top up her audience's phrases, inside the same cap (hook/bridge only).
-    expect(EDGE).toContain("audiencePhrasesFrom([...scrubPrivate(reddit), ...loopPainThemes.map((text) => ({ kind: 'complaint', text, threads: 0 }))])")
+    // Second brain (12 Dec): the themes are audience candidates; one selector (audienceWordsFrom) keeps ≤ 2 for hook/bridge lines.
+    expect(EDGE).toContain("for (const t of loopPainThemes) boardMaterial.push({ kind: 'audience'")
   })
 })
 

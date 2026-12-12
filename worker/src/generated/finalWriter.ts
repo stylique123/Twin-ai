@@ -22,7 +22,6 @@ import {
 import type { LedgerItem } from './inventionGate.js'
 import { normalizeNumbers } from './inventionGate.js'
 import { ANGLE_KINDS } from './ideaQuestions.js'
-import { gapFillerViolations } from './herMemory.js'
 
 // ── 1. REQUEST STATE ───────────────────────────────────────────────────────
 export type FlowState = 'first_build' | 'answered' | 'skipped' | 'regenerate'
@@ -1533,18 +1532,22 @@ export function goalEnding(goal: string | null, hasCta: boolean): string {
  * and her planned lines; the closest few become the words her fact-free craft lines (the hook frame, the line to the viewer,
  * a bridge) may use. Never a fact about her: her facts still come word for word from her items only.
  */
+/** At most this many outside audience phrases reach one script, hook and bridge lines only (second brain, owner 12 Dec). */
+export const MAX_AUDIENCE_PHRASES = 2
 const AUDIENCE_ORIGINS = new Set(['background', 'outside_research', 'outside_moment', 'niche_note', 'audience_question', 'outside', 'audience', 'niche', 'world'])
 const AUDIENCE_PREFIX = /^(?:Her audience says \(outside research, never her experience\):|Her audience:|Her niche:|Her content pillar:|Reddit \w*:|Niche \w*:)\s*/i
-export function audienceWordsFrom(items: readonly WriterItem[], plan: BeatPlan, note: string, max = 6): string[] {
+export function audienceWordsFrom(items: readonly WriterItem[], plan: BeatPlan, note: string, max = 1 + MAX_AUDIENCE_PHRASES): string[] {
   const want = craftTopic([note, ...plan.beats.filter((b) => !b.optional).map((b) => b.text)])
   const seen = new Set<string>()
   // A question a TEST viewer asked (the old viewer panel filed them as niche objections, body 'asked by a test viewer') is not her audience.
   const rows = items.filter((it) => it.layer === 'background' && !it.opinion && !it.profile && AUDIENCE_ORIGINS.has(String(it.origin)) && !/asked by a test viewer/i.test(String(it.text ?? '')))
     .map((it, i) => ({ t: String(it.text ?? '').replace(AUDIENCE_PREFIX, '').replace(/\s+/g, ' ').trim(), i, aud: /^Her audience:/i.test(String(it.text ?? '')) }))
     .filter((r) => r.t.length >= 8 && r.t.length <= 240 && !seen.has(r.t.toLowerCase()) && (seen.add(r.t.toLowerCase()), true))
+    // An outside phrase is a short line in THEIR words: never first person (it would read as her claim), at most 14 words.
+    .filter((r) => r.aud || (r.t.split(/\s+/).length <= 14 && !/\b(?:I|my|me|we|our)\b/.test(r.t)))
     .map((r) => ({ ...r, s: tok(r.t).map(stemW).filter((w) => w.length > 2 && !COMMON.has(w) && want.has(w)).length }))
   const aud = rows.filter((r) => r.aud).slice(0, 1)
-  const rest = rows.filter((r) => !r.aud).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, Math.max(0, max - aud.length))
+  const rest = rows.filter((r) => !r.aud).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, Math.min(MAX_AUDIENCE_PHRASES, Math.max(0, max - aud.length)))
   return [...aud, ...rest].map((r) => r.t)
 }
 /** The words her audience's own lines add to a craft line's topic: never a word about other people, never a number or a quantity. */
@@ -3791,37 +3794,3 @@ export function directionCards(i: { note: string; items: readonly WriterItem[]; 
   return i.all ? out : out.slice(0, 3)
 }
 
-/**
- * GAP-FILLERS STAY IN HOOK AND BRIDGE LINES (second brain, owner 12 Dec; spec/second-brain-plan.md §4). Her audience's
- * phrases (Reddit, learning-loop pains) may shape the hook or a fact-free bridge line, at most MAX_AUDIENCE_PHRASES per
- * script. On the DELIVERED script: the first beat (or a beat marked hook) is the hook; a beat none of whose sentences
- * traces to her material is a bridge; anything else is her content. A sentence that carries an audience phrase where it
- * may not is cut (an emptied beat is dropped), never rewritten. Pure; the caller re-syncs the shot list.
- */
-export function cutGapFillerViolations<T extends { line?: unknown; section?: unknown }>(
-  beats: readonly T[],
-  traced: ReadonlyArray<{ beat: number; sentence: string; from: readonly unknown[] }>,
-  phrases: readonly string[],
-): { beats: T[]; cut: Array<{ beat: number; reason: 'gap_filler_outside_hook_bridge'; sentence: string }> } {
-  if (!phrases.length || !beats.length) return { beats: [...beats], cut: [] }
-  const role = (b: T, i: number): string => {
-    if (i === 0 || String(b.section ?? '').toLowerCase() === 'hook') return 'hook'
-    const mine = traced.filter((t) => t.beat === i)
-    return mine.length > 0 && mine.every((t) => t.from.length === 0) ? 'bridge' : String(b.section ?? 'body')
-  }
-  // Sentence by sentence, in order, so the cap counts uses across the whole script.
-  const rows: Array<{ beat: number; text: string; role: string }> = []
-  beats.forEach((b, i) => {
-    const line = typeof b.line === 'string' ? b.line : ''
-    for (const sentence of line.split(/(?<=[.!?])\s+/).filter((x) => x.trim())) rows.push({ beat: i, text: sentence, role: role(b, i) })
-  })
-  const bad = new Set(gapFillerViolations(rows, phrases))
-  if (!bad.size) return { beats: [...beats], cut: [] }
-  const cut = [...bad].map((k) => ({ beat: rows[k].beat, reason: 'gap_filler_outside_hook_bridge' as const, sentence: rows[k].text }))
-  const out = beats.map((b, i) => {
-    const drop = new Set(cut.filter((c) => c.beat === i).map((c) => c.sentence))
-    if (!drop.size || typeof b.line !== 'string') return b
-    return { ...b, line: rows.filter((r) => r.beat === i && !drop.has(r.text)).map((r) => r.text).join(' ').trim() }
-  }).filter((b) => !(typeof b.line === 'string' && !b.line.trim()))
-  return { beats: out, cut }
-}

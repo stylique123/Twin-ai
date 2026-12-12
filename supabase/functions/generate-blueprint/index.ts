@@ -28,7 +28,7 @@ import { validateScript, validateWhatWeCan, outcomeOf } from '../_shared/scriptV
 import { gateStories, recentSupplyCounts, lastSupplied, STORY_KINDS, STORY_REST_AFTER, oneStory, storyTwins } from '../_shared/storyRotation.ts'
 import { scrubPrivate, scrubLike, isPrivate, isHardLimit, guardScript, statedQuantities, rewriteIsSafe, privateParts } from '../_shared/privacyGuard.ts'
 import { traceLines, isInventedMethod, type LineSourceInput } from '../_shared/lineSources.ts'
-import { unpickedNames, namedIn, enforceScriptRules, isFollowAsk } from '../_shared/scriptRules.ts'
+import { unpickedNames, namedIn, enforceScriptRules } from '../_shared/scriptRules.ts'
 import { SHOWN_JOB_RULE, normalizeShownJob, auditShownScript, referenceShownKept } from '../_shared/shownJob.ts'
 import { scriptFamily, normalizeHookMoves, auditHookSet } from '../_shared/scriptFamily.ts'
 import { lessonsPromptBlock, orderLessons, brokenLessons } from '../_shared/creatorLessons.ts'
@@ -113,8 +113,8 @@ import { sharpenQuestions, playbookMoves, buyerLines as qBuyerLines } from '../_
 import { nicheKeyOf as qNicheKeyOf } from '../_shared/nicheLabels.ts'
 import { playbookKeys as qPlaybookKeys, pickPlaybook as qPickPlaybook, type PlaybookRow as QPlaybookRow } from '../_shared/createFlowV1.ts'
 import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, playbookKeys, pickPlaybook, type PlaybookRow, type WriterGoal, createModeOf } from '../_shared/createFlowV1.ts'
-import { readHerMemory, pickStories, audiencePhrasesFrom, MAX_AUDIENCE_PHRASES, type KnowledgeRow as MemoryKnowledgeRow } from '../_shared/herMemory.ts'
-import { cutGapFillerViolations, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { readHerMemory, pickStories, cutGapFillerViolations, type KnowledgeRow as MemoryKnowledgeRow } from '../_shared/herMemory.ts'
+import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -1939,72 +1939,55 @@ interface BrainNoteInline {
   times_seen: number; total_views: number | string; similarity: number
   mode?: string | null; goal?: string | null; bucket?: string | null
 }
-// 🎯 THE BRAIN WAS MODE-BLIND. Retrieval ranked on topic similarity alone, so an
-// entertain/views video got sell/leads closes and a sales video got pure
-// entertainment hooks. Notes carry the mode and goal of the video they came
-// from; rerank so the notes that match THIS video's job come first, and drop
-// sell-mode notes entirely when the video is not allowed to sell.
-const BRAIN_GOAL_MATCH: Record<string, readonly string[]> = {
-  sell: ['sales', 'leads'], leads: ['leads', 'sales'], authority: ['authority'],
-  educate: ['authority'], conversations: ['community'], personal_brand: ['community'],
-  followers: ['views'], entertain: ['views'],
-}
-const BRAIN_MODE_MATCH: Record<string, readonly string[]> = {
-  sell: ['sell'], leads: ['sell', 'educate'], authority: ['educate', 'teach'],
-  educate: ['educate', 'teach'], conversations: ['inspire', 'entertain'],
-  personal_brand: ['inspire'], followers: ['entertain', 'inspire'], entertain: ['entertain'],
-}
-// ⚠️ OTHER ACCOUNTS' VIDEOS WERE LEAKING IN (owner: "cross contaminating").
-// Measured on the coffee roaster: every shared note scored ~0.86 similarity —
-// gym shaker bottles, posture gadgets, a beauty brand's founder story — so the
-// 0.6 floor let all of it through, and her niche bucket ("business") is too
-// broad to fence it. A shared FACT note must name her subject (coffee,
-// roasting) or share her exact sub-niche; a shared SHAPE note (hook, angle,
-// close) needs only her bucket. Her own notes always pass.
-const LANE_FILLER = new Set(['business', 'businesses', 'small', 'journey', 'vlogs', 'vlog', 'specialty', 'micro', 'batch',
-  'content', 'creator', 'creators', 'videos', 'video', 'brand', 'brands', 'life', 'lifestyle', 'daily', 'with', 'from',
-  'about', 'tips', 'online', 'shop', 'store', 'products', 'product', 'owner', 'owners', 'local', 'home', 'based'])
-function laneStems(text: string): string[] {
-  return [...new Set(text.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4 && !LANE_FILLER.has(w)).map((w) => w.slice(0, 5)))]
-}
-function inHerLane(rows: readonly BrainNoteInline[], herBucket: string | null, herSub: string, herNiche: string): BrainNoteInline[] {
-  const sub = herSub.trim().toLowerCase()
-  const stems = laneStems(`${herSub} ${herNiche}`)
-  const mentions = (r: BrainNoteInline) => {
-    const words = laneStems(`${r.title} ${r.body ?? ''} ${r.sub_niche ?? ''}`)
-    return stems.some((s) => words.includes(s))
+
+function renderTrackRecordInline(r: TrackRecordInline | null): string {
+  if (!r) return ''
+  const cap = (v: unknown, n = 110) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+  const lines: string[] = []
+  const best = (r.best_posts ?? []).filter((p) => p && p.caption).slice(0, 4)
+  if (best.length) {
+    lines.push(`Her best posts (plays) — lean toward what these share:${r.median_plays ? ` (her median is ${Math.round(Number(r.median_plays))})` : ''}`)
+    for (const p of best) lines.push(`  - ${p.plays ?? '?'}: ${cap(p.caption)}`)
   }
-  return rows.filter((r) => {
-    if (!r) return false
-    // ⚠️ AUDIT 2026-09-30: a test viewer's question about a neighbour calling
-    // code enforcement was filed as HER objection and handed to the writer to
-    // "pre-empt". Private matter never reaches the prompt, hers or not; and a
-    // follow-ask close is never offered as one that works.
-    if (isPrivate(`${r.title} ${r.body ?? ''}`)) return false
-    if (r.kind === 'cta' && isFollowAsk(r.title)) return false
-    if (r.is_hers) return true
-    if (sub !== '' && (r.sub_niche ?? '').toLowerCase() === sub) return true
-    // Facts (topics, proof, objections) must be about HER subject.
-    if (mentions(r)) return true
-    // Shapes (hook, angle, close) carry no facts: her bucket is enough.
-    return (r.kind === 'hook' || r.kind === 'angle' || r.kind === 'cta') && herBucket !== null && r.bucket === herBucket
-  })
-}
-function rankBrainNotesForGoal(rows: readonly BrainNoteInline[], videoGoal: string | null | undefined): BrainNoteInline[] {
-  const g = String(videoGoal ?? '')
-  const commercial = g === 'sell' || g === 'leads'
-  const goals = BRAIN_GOAL_MATCH[g] ?? []
-  const modes = BRAIN_MODE_MATCH[g] ?? []
-  return rows
-    .filter((r) => r && (commercial || r.mode !== 'sell' || r.is_hers))
-    .map((r, i) => {
-      let score = Number(r.similarity) || 0
-      if (r.goal && goals.includes(r.goal)) score += 0.08
-      if (r.mode && modes.includes(r.mode)) score += 0.05
-      return { r, score, i }
-    })
-    .sort((a, b) => b.score - a.score || a.i - b.i)
-    .map((x) => x.r)
+  const weak = (r.weakest_posts ?? []).filter((p) => p && p.caption).slice(0, 3)
+  if (weak.length) {
+    lines.push('Her weakest posts — avoid repeating what these share:')
+    for (const p of weak) lines.push(`  - ${p.plays ?? '?'}: ${cap(p.caption)}`)
+  }
+  const done = (r.recent_scripts ?? []).filter((x) => x && x.premise).slice(0, 8)
+  if (done.length) {
+    lines.push('Scripts Twin already wrote her — DO NOT repeat these premises; find a fresh angle:')
+    for (const x of done) {
+      const fate = x.was_published ? `posted${x.views_7d != null ? `, ${x.views_7d} views in 7d` : ''}` : x.was_filmed ? 'filmed' : ''
+      lines.push(`  - ${cap(x.premise, 140)}${fate ? ` (${fate})` : ''}`)
+    }
+  }
+  const posted = (r.posted ?? []).filter((p) => p && p.caption).slice(0, 3)
+  if (posted.length) {
+    lines.push('Posted through Twin:')
+    for (const p of posted) lines.push(`  - ${cap(p.caption)}${p.views != null ? ` (${p.views} views)` : ''}`)
+  }
+  const edits = (r.edits ?? []).filter((e) => e && e.after_text).slice(0, 4)
+  if (edits.length) {
+    lines.push('Lines she rewrote in earlier Twin scripts — write the way her AFTER versions sound:')
+    for (const e of edits) lines.push(`  - "${cap(e.before_text, 120)}" → "${cap(e.after_text, 120)}"`)
+  }
+  const ls = (r.lessons ?? []).filter((l) => l && l.issue && Number(l.n) >= 2).slice(0, 4)
+  if (ls.length) {
+    lines.push('What her test viewers kept flagging in earlier Twin scripts — avoid these from the first draft:')
+    for (const l of ls) lines.push(`  - ${cap(String(l.issue).replace(/_/g, ' '), 40)} (${Number(l.n)} scripts)`)
+  }
+  const fb = (r.feedback ?? []).filter((f) => f && (f.change_note || (f.tags ?? []).length)).slice(0, 5)
+  if (fb.length) {
+    lines.push('What she said about earlier Twin scripts — act on it (her words outrank any niche pattern):')
+    for (const f of fb) {
+      const tags = (f.tags ?? []).slice(0, 5).join(', ')
+      lines.push(`  - ${f.stars ?? '?'}★${tags ? ` [${cap(tags, 120)}]` : ''}${f.change_note ? ` "${cap(f.change_note, 200)}"` : ''}`)
+    }
+  }
+  if (lines.length === 0) return ''
+  const body = lines.join('\n').split('<<<UNTRUSTED_DATA').join('').split('END_UNTRUSTED_DATA>>>').join('')
+  return `\n\nHER TRACK RECORD — her own results. Weigh them above any niche pattern: what already works for HER audience beats what works for others.\n<<<UNTRUSTED_DATA her track record\n${body}\nEND_UNTRUSTED_DATA>>>`
 }
 
 // ── NICHE BRAIN step 3: WHAT IS RISING IN HER LANE, AND HER OWN TRACK RECORD ──
@@ -2030,14 +2013,6 @@ interface NicheResearchItemInline { kind?: string; name?: string; when?: string 
 // Reddit threads of the last year (worker/src/nicheBrain/nicheReddit.ts, 0276).
 // The AUDIENCE's words, for her to answer in hers; never a fact about her.
 interface NicheRedditItemInline { kind?: string; text?: string; weight?: number; threads?: number }
-function renderNicheRedditInline(items: readonly NicheRedditItemInline[]): string {
-  const rows = (Array.isArray(items) ? items : []).filter((m) => m && typeof m.text === 'string').slice(0, 12)
-  if (rows.length === 0) return ''
-  const label: Record<string, string> = { question: 'they ask', complaint: 'they complain', buying: 'what should I buy', debate: 'they argue', phrase: 'their words' }
-  const lines = rows.map((m) => `  - [${label[String(m.kind)] ?? 'they say'}${m.threads && m.threads > 1 ? `, ${m.threads} threads` : ''}] ${String(m.text).slice(0, 220)}`)
-  const body = lines.join('\n').split('<<<UNTRUSTED_DATA').join('').split('END_UNTRUSTED_DATA>>>').join('')
-  return `\n\nWHAT HER AUDIENCE SAYS ON REDDIT — the loudest questions, complaints, buying asks and arguments in her sub-niche this year, loudest first. A hook that names one of these, or a middle that answers one in HER words, is what makes a viewer stop. Never quote a Redditor as if she said it, and never present a product they recommend as hers.\n<<<UNTRUSTED_DATA reddit\n${body}\nEND_UNTRUSTED_DATA>>>`
-}
 
 function nicheVocabulariesInline(
   cardsByNiche: ReadonlyMap<string, ReadonlyArray<{
@@ -9940,8 +9915,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // reached a line (measurement only; never a claim's backing).
     const boardMaterial: LineSourceInput[] = []
     gateBoard = boardMaterial as Array<{ id?: unknown; kind?: unknown; text?: unknown }>
-    let brainNoteIds: string[] = []
-    // Her audience's phrases the writer was offered (≤ MAX_AUDIENCE_PHRASES), checked on the delivered script.
+    // Her audience's phrases the plan kept (≤ MAX_AUDIENCE_PHRASES), checked on the delivered script.
     let gapPhrases: string[] = []
     // W12.1 (owner 13 Oct): why research, Reddit and moments read 0 on every
     // run. Each read's failure is recorded (message only, never data) and the
@@ -9954,49 +9928,9 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     {
       const ctrl = new AbortController()
       const brainTimer = setTimeout(() => ctrl.abort(), 2500)
-      const brainQuery = [subNiche, niche, typeof offer === 'string' && offer !== 'unspecified' ? offer : '', reference_note]
-        .map((v) => String(v ?? '').trim()).filter(Boolean).join(' | ').slice(0, 1500)
-      // ⚖️ THREE INDEPENDENT READS IN PARALLEL, EACH FAIL-OPEN: a failure or a
-      // timeout in one only drops that one section.
-      const notesP = (async (): Promise<BrainNoteInline[]> => {
-        if (!apiKey || !brainQuery) return []
-        const embRes = await fetch(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent',
-          {
-            method: 'POST', signal: ctrl.signal,
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-            body: JSON.stringify({
-              content: { parts: [{ text: brainQuery }] },
-              taskType: 'SEMANTIC_SIMILARITY', outputDimensionality: 768,
-            }),
-          },
-        )
-        const emb = embRes.ok
-          ? ((await embRes.json()) as { embedding?: { values?: number[] } })?.embedding?.values
-          : null
-        if (!Array.isArray(emb) || emb.length !== 768) return []
-        const { data } = await admin.rpc('brain_brief_scoped', { p_embedding: `[${emb.join(',')}]`, p_owner: ownerId, p_k: 48 })
-          .abortSignal(ctrl.signal)
-        const rows = Array.isArray(data) ? data as BrainNoteInline[] : []
-        const ids = rows.map((r) => r.id).filter((x): x is string => typeof x === 'string')
-        if (ids.length > 0) {
-          const { data: meta } = await admin.from('brain_notes').select('id, mode, goal, bucket').in('id', ids)
-            .abortSignal(ctrl.signal)
-          const byId = new Map((Array.isArray(meta) ? meta : []).map((m: { id: string; mode: string | null; goal: string | null; bucket: string | null }) => [m.id, m]))
-          for (const r of rows) {
-            const m = r.id ? byId.get(r.id) : undefined
-            if (m) { r.mode = m.mode; r.goal = m.goal; r.bucket = m.bucket }
-          }
-        }
-        return rankBrainNotesForGoal(inHerLane(rows, nicheBucketInline(niche), String(subNiche ?? ''), String(niche ?? '')), videoGoal)
-      })().catch((e) => { noteErr('notes')(e); return [] as BrainNoteInline[] })
-      const trendsP = (async (): Promise<BrainTrendInline[]> => {
-        const bucket = lookupBucket
-        if (bucket === null) return []
-        const { data } = await admin.rpc('brain_trends', { p_bucket: bucket, p_sub_niche: lookupSub || null })
-          .abortSignal(ctrl.signal)
-        return Array.isArray(data) ? data as BrainTrendInline[] : []
-      })().catch((e) => { noteErr('trends')(e); return [] as BrainTrendInline[] })
+      // ⚖️ TWO INDEPENDENT READS IN PARALLEL, EACH FAIL-OPEN (second brain, 12 Dec): her own track record (best and
+      // weakest posts, her line edits, her star feedback) and her niche's Reddit. Niche notes (and their embedding call),
+      // trends, moments and research no longer reach the writer, so they are not read.
       const recordP = (async (): Promise<TrackRecordInline | null> => {
         const [rec, edits, feedback, lessons] = await Promise.all([
           admin.rpc('creator_track_record', { p_owner: ownerId, p_voice: voice?.id ?? null }).abortSignal(ctrl.signal),
@@ -10013,23 +9947,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
           lessons: Array.isArray(lessons.data) ? lessons.data : [],
         }
       })().catch(() => null)
-      const momentsP = (async (): Promise<MomentInline[]> => {
-        const bucket = lookupBucket
-        if (bucket === null) return []
-        const since = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10)
-        const { data } = await admin.from('brain_moments').select('moments, day')
-          .eq('bucket', bucket).gte('day', since).order('day', { ascending: false }).limit(1)
-          .abortSignal(ctrl.signal)
-        const row = Array.isArray(data) ? data[0] : null
-        return row && Array.isArray(row.moments) ? row.moments as MomentInline[] : []
-      })().catch((e) => { noteErr('moments')(e); return [] as MomentInline[] })
-      const researchP = (async (): Promise<NicheResearchItemInline[]> => {
-        const key = lookupKey
-        if (!key) return []
-        const { data } = await admin.from('niche_research').select('items').eq('niche_key', key).maybeSingle()
-          .abortSignal(ctrl.signal)
-        return Array.isArray((data as { items?: unknown } | null)?.items) ? (data as { items: NicheResearchItemInline[] }).items : []
-      })().catch((e) => { noteErr('research')(e); return [] as NicheResearchItemInline[] })
       const redditP = (async (): Promise<NicheRedditItemInline[]> => {
         // ⚖️ OWNER 13 Oct: Reddit-derived items stay off for real creators until
         // counsel reviews the collection; only the trial account reads them.
@@ -10041,7 +9958,8 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         return Array.isArray((data as { items?: unknown } | null)?.items) ? (data as { items: NicheRedditItemInline[] }).items : []
       })().catch((e) => { noteErr('reddit')(e); return [] as NicheRedditItemInline[] })
       try {
-        const [notes0, trends0, record, moments0, research0, reddit0] = await Promise.all([notesP, trendsP, recordP, momentsP, researchP, redditP])
+        const [record, reddit0] = await Promise.all([recordP, redditP])
+        const notes0: BrainNoteInline[] = [], trends0: BrainTrendInline[] = [], moments0: MomentInline[] = [], research0: NicheResearchItemInline[] = []
         // ⚖️ OWNER A4 (trial first): only the 3-8 outside items relevant to THIS
         // request reach the writer. Selected before the board is built, so the
         // invention-gate ledger (built from gateBoard) is what the writer saw.
@@ -10074,19 +9992,13 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         routeAvail.research = research.length
         routeAvail.moment = moments.length + trends.length
         const clipM = (t: string) => (t.length > 70 ? `${t.slice(0, 67)}…` : t)
-        // ⚖️ ONE MEMORY BLOCK, NOT FIVE (second brain, owner 12 Dec; spec §4-8). The writer used to get niche notes,
-        // trends, moments, research, Reddit and her track record as separate blocks (brainBlock) plus the same items
-        // again as "board" material. Outside material is a GAP-FILLER only: at most MAX_AUDIENCE_PHRASES of her
-        // audience's own phrases (Reddit complaints and questions, picked by her memory reader), for hook and bridge
-        // lines, never a fact about her. Notes, research, trends and moments no longer reach the writer.
-        // Reddit first (ranked by threads); her niche's learning-loop pain themes top it up, inside the same cap.
-        const phrases = audiencePhrasesFrom([...scrubPrivate(reddit), ...loopPainThemes.map((text) => ({ kind: 'complaint', text, threads: 0 }))])
-        for (const t of phrases) boardMaterial.push({ kind: 'audience', label: `Reddit: ${clipM(t)}`, text: t })
-        gapPhrases = phrases
-        brainNoteIds = []
-        brainBlock = phrases.length
-          ? renderNicheRedditInline(phrases.map((text) => ({ kind: 'phrase', text }))).replace('WHAT HER AUDIENCE SAYS ON REDDIT — the loudest questions, complaints, buying asks and arguments in her sub-niche this year, loudest first. A hook that names one of these, or a middle that answers one in HER words, is what makes a viewer stop.', `HER AUDIENCE'S OWN WORDS (outside research, never her experience) — use at most ${MAX_AUDIENCE_PHRASES}, and only in the hook or a bridge line between her beats.`)
-          : ''
+        // ⚖️ HER RECORD + HER AUDIENCE, NOT FIVE OUTSIDE BLOCKS (second brain, owner 12 Dec; spec §4-8). Her own track
+        // record stays (it is hers). Outside material is a GAP-FILLER only: the Reddit items picked for this request, and
+        // her niche's learning-loop pain themes, are the candidates; ONE selector (audienceWordsFrom, at the plan) keeps
+        // at most MAX_AUDIENCE_PHRASES of them for hook and bridge lines, and the delivered script is checked against it.
+        for (const r of scrubPrivate(reddit)) if (typeof r?.text === 'string' && /^(?:complaint|question|phrase)$/.test(String(r.kind ?? ''))) boardMaterial.push({ kind: 'audience', label: `Reddit ${r.kind ?? ''}: ${clipM(r.text)}`, text: r.text })
+        for (const t of loopPainThemes) boardMaterial.push({ kind: 'audience', label: `Pain: ${clipM(t)}`, text: t })
+        brainBlock = renderTrackRecordInline(scrubPrivate(record))
         console.log(JSON.stringify({
           event: 'niche_brain', notes: brainNotesUsed, trends: trends.length,
           record: record !== null, moments: moments.length, research: research.length, reddit: reddit.length, rendered: brainBlock !== '',
@@ -12837,6 +12749,8 @@ This is the video's position. Every field below must serve it. If the reference'
             }
           } catch (e) { console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: false, read_error: String((e as Error)?.message ?? e).slice(0, 160) })) }
           fwPlan = widenPlan({ ...fwPlan, goal: fwGoalNow }, foItems, { note: fwPlanNote ?? String(reference_note ?? ''), products: fwProductsP, recentLines: fwRecentLines, audience: audienceWordsFrom([...foItems, ...foBackground], fwPlan, String(reference_note ?? '')), playbook: fwPlaybook })
+          // The outside phrases the plan kept (≤ MAX_AUDIENCE_PHRASES): the delivered script is checked against exactly these.
+          { const outsideTexts = new Set(boardMaterial.map((m) => String(m.text ?? '').replace(/\s+/g, ' ').trim().toLowerCase())); gapPhrases = (fwPlan.audience ?? []).filter((t) => outsideTexts.has(t.toLowerCase())) }
           console.log(JSON.stringify({ event: 'feature_fired', feature: 'audience_words', count: fwPlan.audience?.length ?? 0, outside: foItems.filter((it) => it.layer === 'background' && !it.opinion && !it.profile).length, background: foBackground.length }))
           try {
             const { data: lastGen } = await admin.from('generations').select('script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
@@ -12910,14 +12824,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // the generation row below has to be able to name the same run.
     const scriptRunId = crypto.randomUUID()
     runIdForFailure = scriptRunId
-    // ⚖️ THE SCRIPT LOOP'S LEDGER: which brain notes reached this script, so
-    // brain_learn() can credit them when it is filmed, posted and viewed.
-    // Fire-and-forget; a failed insert costs learning, never the script.
-    if (brainNoteIds.length > 0) {
-      void admin.from('brain_note_uses')
-        .insert(brainNoteIds.map((note_id) => ({ run_id: scriptRunId, note_id, owner_id: ownerId })))
-        .then(() => {}, () => {})
-    }
     writerMaterial = userPrompt
     // ⚖️ DRAFTS, THEN THE BEST ONE (owner 2026-10-04: "how a human creator
     // works"). Behind a gate while it is measured: only the test account may

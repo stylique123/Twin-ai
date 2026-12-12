@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  readHerMemory, pickStories, audiencePhrasesFrom, gapFillerViolations, storyPrompt,
-  MAX_AUDIENCE_PHRASES, LOW_STORY_RUNWAY, type KnowledgeRow,
+  readHerMemory, pickStories, gapFillerViolations, storyPrompt,
+  LOW_STORY_RUNWAY, type KnowledgeRow,
 } from '../herMemory'
 
 const NOW = new Date('2026-12-12T12:00:00Z')
@@ -58,18 +58,6 @@ describe('story passages fold into one story list', () => {
 })
 
 describe('gap-fillers: audience words, never her facts', () => {
-  const reddit = [
-    { kind: 'complaint', text: 'Handmade mugs cost too much for what they are', threads: 5 },
-    { kind: 'question', text: 'How do you know a mug is food safe?', threads: 3 },
-    { kind: 'question', text: 'I bought a mug and it cracked, what do I do?', threads: 9 },
-    { kind: 'buying', text: 'Which kiln brand is best', threads: 9 },
-    { kind: 'complaint', text: 'A very long complaint that goes on and on about prices and shipping and quality and more words', threads: 8 },
-  ]
-  it('keeps short complaint and question phrases with no first person, capped', () => {
-    const out = audiencePhrasesFrom(reddit)
-    expect(out).toEqual(['Handmade mugs cost too much for what they are', 'How do you know a mug is food safe?'])
-    expect(out.length).toBeLessThanOrEqual(MAX_AUDIENCE_PHRASES)
-  })
   it('flags an audience phrase outside hook and bridge lines', () => {
     const phrases = ['Handmade mugs cost too much for what they are']
     const lines = [
