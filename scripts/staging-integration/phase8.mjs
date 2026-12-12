@@ -742,6 +742,11 @@ async function realTakeMain() {
       await writeFile(join(REAL_TAKE_OUT, 'take.webm'), buf)
       for (const t of [0.5, 1.5, 10, 30]) {
         await ff(['-ss', String(t), '-i', out, '-frames:v', '1', '-vf', 'scale=360:-2', join(REAL_TAKE_OUT, `frame-${t}s.png`)]).catch(() => {})
+        // Small JPEGs in the log too, for readers that cannot fetch artifacts.
+        const jpg = join(dir, `f-${t}.jpg`)
+        await ff(['-ss', String(t), '-i', out, '-frames:v', '1', '-vf', 'scale=270:-2', '-q:v', '6', jpg]).catch(() => {})
+        const b64 = await readFile(jpg).then((b) => b.toString('base64')).catch(() => '')
+        if (b64) console.log(`REALFRAME ${t} ${b64}`)
       }
     }
     check('REAL1 the real take finished as a video', proj.status === 'completed' && !!vid, `${proj.status} ${proj.failure_code ?? ''}`)
