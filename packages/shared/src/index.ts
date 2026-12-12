@@ -288,7 +288,6 @@ export * from './script/goalFidelity'
 // resyncs those labels against each other so the same (description, framing)
 // pair always gets the same letter and two different ones never share one —
 // see `liveRunFixtures.test.ts` §7.
-export * from './script/setupLabelSync'
 // ⚠️ FIX 8 (bakery). A hook that names nothing shipped twice as the RECOMMENDED
 // option. Counted, not enforced — see the module banner for why the cause the
 // analysis filed ("signature phrases become hooks") is disproven.

@@ -153,7 +153,6 @@ import {
 import { syncRetentionMapToScript } from '../_shared/retentionMapSync.ts'
 import { syncWhyItWorksToScript } from '../_shared/whyItWorksSync.ts'
 import { hooksWithoutASubject } from '../_shared/hookSubject.ts'
-import { syncSetupLabels } from '../_shared/setupLabelSync.ts'
 import { evaluateSemanticRepetitionTrigger } from '../_shared/semanticRepetition.ts'
 import { placeFacts } from '../_shared/factPlacement.ts'
 import { serviceKeyFrom } from '../_shared/serviceKey.ts'
@@ -13199,13 +13198,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // absent from the final script (an extra beat a repair removed) and were
     // dropped instead of shipped stale.
     let retentionMapResync: { matched: number; dropped: number } | null = null
-    // ⚠️ FIX 7 (Wave 3). NULL MEANS THE GENERATION CARRIED NO SHOT LIST TO
-    // RELABEL — never zero. `relabeled` is how many shot-list rows had their
-    // `notes` setup label rewritten — either the comma-split location text
-    // was rejoined, the letter was reassigned to the deterministic
-    // first-appearance sequence, or both; `setupCount` is the number of
-    // distinct (background, framing) setups this shot list resolved to.
-    let setupLabelResync: { relabeled: number; setupCount: number } | null = null
     // ⚠️ THE STRIP ERASES ITS OWN EVIDENCE. Once the key is off the beat, the
     // stored blueprint looks exactly like one that never leaked — so unlike the
     // resyncs above, this count is NOT derivable from the rows it describes.
@@ -13956,16 +13948,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       // rather than assumed. `dropped` is beats the panel described that the
       // final script no longer has.
       // ⚠️ `retention_map_resync` IS NOT IN THIS LITERAL, and was until now. It is
-      // written onto `beatAudit` at its computation site, far below — the
-      // same placement `semantic_repetition` and `cta_fallbacks` use.
-      // MEASURED: read here, it was null in 30 of 30 stored rows, because
-      // this literal is built before the resync pass runs.
-      // ⚠️ FIX 7 (Wave 3). NULL means no shot list to relabel. `relabeled`
-      // rising with a flat script is the same shape shot_list_resync takes:
-      // the repair is running, and this is what makes that falsifiable
-      // rather than assumed. `setupCount` is the number of distinct setups
-      // this shot list resolved to.
-      // ⚠️ `setup_label_resync` IS NOT IN THIS LITERAL, and was until now. It is
       // written onto `beatAudit` at its computation site, far below — the
       // same placement `semantic_repetition` and `cta_fallbacks` use.
       // MEASURED: read here, it was null in 30 of 30 stored rows, because
@@ -15870,38 +15852,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       }
     } catch { /* never fail a generation on a reconciliation pass */ }
 
-    // ── A SETUP LETTER MUST NEVER REPEAT BY ACCIDENT ──────────────────────────
-    //
-    // ⚠️ FIX 7 (Wave 3). Same defect shape as the shot-list resync just above,
-    // in the SAME `notes` field: the model writes "Setup <letter> ·
-    // description · framing" once, in the same response as `shot_list`, and
-    // nothing downstream ever reconciles it. `liveRunFixtures.test.ts` §7
-    // documents runs A-D shipping a comma-split location description (a
-    // clause's own internal comma torn into an extra "·" segment) and a
-    // letter sequence that neither starts at A nor avoids repeats.
-    //
-    // ⚖️ RUNS RIGHT AFTER THE SHOT-LIST RESYNC, over the same array, for the
-    // same reason Fix 5 runs after Fix 4: this is the first point the shot
-    // list is final and the last point before it ships.
-    //
-    // ⚖️ RUNS UNCONDITIONALLY. A shot list with no "Setup X" tokens at all
-    // relabels zero rows and costs nothing.
-    try {
-      const shots = (blueprint as { shot_list?: unknown })?.shot_list
-      if (Array.isArray(shots) && shots.length > 0) {
-        const synced = syncSetupLabels(shots as Array<{ notes?: unknown }>)
-        ;(blueprint as { shot_list?: unknown }).shot_list = synced.shots
-        setupLabelResync = { relabeled: synced.relabeled, setupCount: synced.setupCount }
-        if (synced.relabeled > 0) {
-          console.warn(JSON.stringify({
-            event: 'setup_label_resync',
-            relabeled: synced.relabeled,
-            setupCount: synced.setupCount,
-            of: shots.length,
-          }))
-        }
-      }
-    } catch { /* never fail a generation on a reconciliation pass */ }
 
     // ── THE COACHING PANEL MUST DESCRIBE THE SCRIPT THAT ACTUALLY SHIPS ──────
     //
@@ -16053,7 +16003,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         if (g.raw > 0) beatAudit.grain = g
       } catch { /* measurement only */ }
       beatAudit.retention_map_resync = retentionMapResync
-      beatAudit.setup_label_resync = setupLabelResync
       beatAudit.action_posing_hygiene = actionPosingHygiene
       // ⚖️ BOTH HALVES OF THE SAME FACT. `substance_budget` says how many
       // beats were affordable; this says whether the reference contributed to
