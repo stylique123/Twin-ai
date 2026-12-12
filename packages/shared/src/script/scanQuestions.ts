@@ -67,7 +67,7 @@ const PLAN: Record<ScanSlot, { piece: string; kind: ScanQuestion['kind']; feeds:
   // A story she lived: the turn and how it ended (the payoff a script needs).
   story: { piece: 'result', kind: 'experience', feeds: 'story', hint: 'What happened, in the order it happened. A sentence or two is plenty.', attach: true },
   // A result with a number: what she actually did to get it (the proof behind the number).
-  result: { piece: 'lesson', kind: 'experience', feeds: 'proof', hint: 'What you did, step by step, and how long it took.', attach: true },
+  result: { piece: 'lesson', kind: 'experience', feeds: 'proof', hint: 'The real detail behind that number. A sentence or two is plenty.', attach: true },
   // A belief she argues: the moment that made her sure (a story of its own that can open a script).
   view: { piece: 'why', kind: 'experience', feeds: 'hook', hint: 'The moment or person that made you sure of this.', attach: false },
 }
@@ -87,7 +87,7 @@ export function scanPickPrompt(cands: readonly ScanRow[], niche: string | null):
   lines.push('- view: a belief she argues that goes against what most people think. Ask what moment or person made her sure of it.')
   lines.push('Never pick: tips or how-to steps, product or tool specs and features, news, statistics, quotes or stories of famous people or other creators, calls to action, jokes or trivia, anything that is not her own experience or her own belief.')
   lines.push('strength 1-5 = how strongly a script could open on this line with her answer (5 = vivid, specific, surprising, clearly hers). Give 3 or lower if unsure it is hers.')
-  lines.push('question: 10 to 26 words, plain spoken English, one question mark. Quote 3 to 8 of her exact words from the line in double quotes, then ask for the one missing piece. Do not ask what the line already says. Never "tell more", never "in your niche".')
+  lines.push('question: 10 to 26 words, plain spoken English, one question mark. Quote 3 to 8 of her exact words from the line in double quotes (never a quote containing he, him, his, she or her; speak to her as "you"), then ask for the one missing piece. Do not ask what the line already says. Never "tell more", never "in your niche".')
   lines.push('Return [] if no line is strong.')
   const schema = { type: 'OBJECT', properties: { picks: { type: 'ARRAY', items: { type: 'OBJECT', properties: { line: { type: 'INTEGER' }, slot: { type: 'STRING', enum: ['story', 'result', 'view'] }, strength: { type: 'INTEGER' }, question: { type: 'STRING' } }, required: ['line', 'slot', 'strength', 'question'] } } }, required: ['picks'] }
   return { system, prompt: lines.join('\n'), schema }
@@ -118,6 +118,7 @@ export function keepScanPicks(raw: string, cands: readonly ScanRow[], niche: str
     const text = String(p.question ?? '').replace(/\s+/g, ' ').trim()
     const q: SharpenQuestion = { key: `mn:fo:piece:${row.id}:${plan.piece}`, kind: plan.kind, question: `In your post "${row.text.slice(0, 60)}…", what happened?` }
     const ctx: SharpenCtx = { note: '', niche, stories: [{ id: row.id, text: row.text }] }
+    if (/["“][^"”]*\b(?:he|him|his|she|her|hers)\b[^"”]*["”]/i.test(text)) { no('third_person'); continue }
     const c = checkSharpened(text, q, [{ label: 'Her post', text: row.text }], ctx)
     if (!c.ok) { no(c.reason); continue }
     slots.add(slot); rowsUsed.add(row.id)

@@ -64,3 +64,12 @@ describe('questions after the scan come from her own strong lines, never a bank'
     expect(safeSourceRef({ id: 'keeps_explaining', sourceRef: 'drop table' })).toBe('keeps_explaining')
   })
 })
+
+describe('a question speaks to her, not about her', () => {
+  it('drops a question that quotes the third-person summary ("tipped him")', () => {
+    const r: ScanRow[] = [{ id: '33334444-c708-4423-ab19-ee132d719713', kind: 'claim', text: 'A customer tipped him $1,000 for being honest about a repair.', source: 'transcript', times_seen: 2 }]
+    const k = keepScanPicks(JSON.stringify({ picks: [pick(1, 'result', 5, 'When a customer "tipped him $1,000 for being honest", what repair was it?')] }), scanCandidates(r), null, new Set())
+    expect(k.questions).toEqual([])
+    expect(k.reasons).toMatchObject({ third_person: 1 })
+  })
+})
