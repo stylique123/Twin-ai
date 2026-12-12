@@ -126,7 +126,10 @@ jobs:
           set -a; . /tmp/local.env; set +a
           mkdir -p /tmp/pw /tmp/pw-shots && (cd /tmp/pw && npm init -y >/dev/null && npm i --no-save --no-audit --no-fund playwright@1.49.1 >/dev/null)
           (cd /tmp/pw && npx playwright install --with-deps chromium >/dev/null)
-          (cd apps/web && VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_ANON_KEY="$ANON_KEY" nohup npx vite --host 127.0.0.1 --port 5173 --strictPort > /tmp/vite.log 2>&1 &)
+          # A PRODUCTION build, as creators get it (the dev server's StrictMode
+          # double-mount is not what ships).
+          (cd apps/web && VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_ANON_KEY="$ANON_KEY" npx vite build > /tmp/vite-build.log 2>&1) || { tail -40 /tmp/vite-build.log; exit 1; }
+          (cd apps/web && nohup npx vite preview --host 127.0.0.1 --port 5173 --strictPort > /tmp/vite.log 2>&1 &)
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:5173/ >/dev/null && break; sleep 2; done
           WEB_URL=http://127.0.0.1:5173 PW_MODULE=/tmp/pw/package.json \
           SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
