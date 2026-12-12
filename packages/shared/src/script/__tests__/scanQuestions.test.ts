@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { scanCandidates, scanQuestionId, scanQuestions, keepScanPicks, type ScanRow } from '../scanQuestions'
+import { pieceFor, scanCandidates, scanQuestionId, scanQuestions, keepScanPicks, type ScanRow } from '../scanQuestions'
 import { answerToKnowledge, safeSourceRef } from '../../creatorQuestions'
 
 const rows: ScanRow[] = [
@@ -79,3 +79,20 @@ describe('a question speaks to her, not about her', () => {
     expect(k.reasons).toMatchObject({ third_person: 1 })
   })
 })
+
+describe('never re-ask what her post already says (real creators, 12 Dec)', () => {
+  it('asks the first piece the line does not tell', () => {
+    expect(pieceFor('story', 'attempted to split a board with an axe and bad grain')).toBe('result')
+    expect(pieceFor('story', 'attempted to split a board with an axe, resulting in the split running off toward a knot')).toBe('lesson')
+    expect(pieceFor('result', 'automated quote to cash, dropping days outstanding from over 70 to 3')).toBe('lesson')
+    expect(pieceFor('view', 'believes most luxury skincare is overpriced')).toBe('why')
+  })
+  it('a line that already tells every piece is not asked about', () => {
+    const t = 'Last summer a client and I felt panicked when sales went from 40 to 3, which led to a rebuild, and I learned to price higher'
+    expect(pieceFor('story', t)).toBeNull()
+    const r: ScanRow[] = [{ id: '77778888-c708-4423-ab19-ee132d719713', kind: 'story', text: t, source: 'transcript', times_seen: 2 }]
+    const k = keepScanPicks(JSON.stringify({ picks: [pick(1, 'story', 5, 'When sales "went from 40 to 3", what did you change first?')] }), scanCandidates(r), null, new Set())
+    expect(k.questions).toEqual([])
+  })
+})
+

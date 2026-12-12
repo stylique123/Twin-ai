@@ -18,6 +18,7 @@
 // so the writer reads it together with that story (finalGapStep's savedByStory/storyOf) instead of as a loose row.
 
 import { checkSharpened, type SharpenCtx, type SharpenQuestion } from './questionSharpen.ts'
+import { knownPieces } from './factsOnly.ts'
 
 export interface ScanRow { id: string; kind: string; text: string; source?: string | null; times_seen?: number | null }
 
@@ -78,16 +79,39 @@ const PLAN: Record<ScanSlot, { piece: string; kind: ScanQuestion['kind']; feeds:
 
 export const MIN_STRENGTH = 4
 
+// NEVER RE-ASK WHAT HER POST ALREADY SAYS (real creators, 12 Dec: 6 of 12 asked how a story ended when the video told it).
+// The extractor now keeps a story's outcome and number in the line (Mine, option B), so the piece asked is the first one
+// the line does not already hold. A line that already tells every piece is not asked about at all.
+const ROW_RESULT_TOLD = /\b(?:result(?:ed|ing)? in|led to|ended (?:up|with)|turned out|went from|dropp(?:ed|ing)|grew|reached|so now|now (?:he|she|they|i)|ever since|since then|which (?:is how|meant|got|made))\b|\bfrom \S+ (?:\S+ )?to \S*\d/i
+const ASK_ORDER: Partial<Record<ScanSlot, readonly string[]>> = { story: ['result', 'lesson', 'feeling', 'who', 'when'], result: ['lesson', 'feeling', 'when'] }
+const PIECE_WORDS: Record<string, string> = { result: 'how it ended', lesson: 'what you did or learned from it', feeling: 'how it felt in that moment', who: 'who was there', when: 'when it happened', why: 'the moment or person that made you sure' }
+export function rowTold(text: string): Set<string> {
+  const k = new Set<string>(knownPieces(text))
+  if (ROW_RESULT_TOLD.test(text)) k.add('result'); else if (!/\b(?:learn|lesson|realis|realiz)/i.test(text)) k.delete('result')
+  return k
+}
+/** The piece to ask for this line in this slot: the first the line does not already tell (null: it tells them all). */
+export function pieceFor(slot: ScanSlot, text: string): string | null {
+  const order = ASK_ORDER[slot]
+  if (!order) return PLAN[slot]?.piece ?? null
+  const told = rowTold(text)
+  return order.find((p) => !told.has(p)) ?? null
+}
+
 export function scanPickPrompt(cands: readonly ScanRow[], niche: string | null): { system: string; prompt: string; schema: unknown } {
   const system = 'You are a short-video producer reading lines pulled from a creator\'s own posts. You pick the few lines a script could LEAD with because they are HER OWN first-hand material, then ask her for the one piece the post leaves out. You never state a fact she did not give: no new numbers, names, places or events.'
   const lines: string[] = []
   if (niche) lines.push(`Her niche: ${niche}.`)
   lines.push('Lines from her posts (third person "he/she/they" means the creator):')
-  cands.forEach((r, i) => lines.push(`L${i + 1} [${r.kind}] ${r.text.replace(/\s+/g, ' ').slice(0, 260)}`))
+  cands.forEach((r, i) => {
+    const st = pieceFor('story', r.text), rs = pieceFor('result', r.text)
+    const ask = [st ? `as story ask ${PIECE_WORDS[st]}` : 'not a story question (it already tells it all)', /\d/.test(r.text) ? (rs ? `as result ask ${PIECE_WORDS[rs]}` : 'not a result question') : null].filter(Boolean).join('; ')
+    lines.push(`L${i + 1} [${r.kind}] ${r.text.replace(/\s+/g, ' ').slice(0, 260)} {${ask}}`)
+  })
   lines.push('')
   lines.push('Pick up to 3 lines, at most one per slot:')
-  lines.push('- story: something she (or her client/customer) actually lived, with a situation and a turn. Ask what happened at the turn and how it ended.')
-  lines.push('- result: a real result she or her client got, with a number (money, time, clients, weight, views...). Ask what exactly she did to get it.')
+  lines.push('- story: something she (or her client/customer) actually lived, with a situation and a turn. Ask exactly what the {as story ask ...} note on that line says, nothing the line already tells.')
+  lines.push('- result: a real result she or her client got, with a number (money, time, clients, weight, views...). Ask exactly what the {as result ask ...} note on that line says.')
   lines.push('- view: a belief she argues that goes against what most people think. Ask what moment or person made her sure of it.')
   lines.push('Never pick: tips or how-to steps, product or tool specs and features, news, statistics, quotes or stories of famous people or other creators, calls to action, jokes or trivia, anything that is not her own experience or her own belief.')
   lines.push('strength 1-5 = how strongly a script could open on this line with her answer (5 = vivid, specific, surprising, clearly hers). Give 3 or lower if unsure it is hers.')
@@ -116,7 +140,10 @@ export function keepScanPicks(raw: string, cands: readonly ScanRow[], niche: str
     if (slot === 'result' && !/\d/.test(row.text)) { no('no_number'); continue }
     if (Number(p.strength) < MIN_STRENGTH) { no('weak'); continue }
     if (slots.has(slot) || rowsUsed.has(row.id)) { no('duplicate'); continue }
-    const plan = PLAN[slot]
+    const base = PLAN[slot]
+    const piece = pieceFor(slot, row.text)
+    if (!piece) { no('already_told'); continue }
+    const plan = { ...base, piece }
     const id = scanQuestionId(row.id, plan.piece)
     if (alreadyAsked.has(id)) { no('asked'); continue }
     const text = String(p.question ?? '').replace(/\s+/g, ' ').trim()
