@@ -1,5 +1,6 @@
-// ⚠️ DERIVED FROM `packages/shared/src/referenceContentProfile.ts`.
-// See referenceExtraction.ts for why. Parity is enforced by test.
+// GENERATED FROM packages/shared/src/referenceContentProfile.ts — DO NOT EDIT.
+// Run: node scripts/ci/generate_shared_pilot_core.mjs
+// Edit the source instead. CI regenerates this file and fails on a diff.
 // WHAT TWIN LEARNED FROM WHAT THE REFERENCE *SAID*.
 //
 // ⚠️ THIS IS THE PASS-1 ARTIFACT, AND IT IS DELIBERATELY FROZEN BEFORE THE BATCH
@@ -33,24 +34,10 @@
 // promotes. That distinction is the difference between a recommendation and a
 // niche label, and no amount of topic extraction produces it.
 
-import type { Assessed } from './assessedTypes.js'
-import { unchecked } from './assessedTypes.js'
-
-/** ⚠️ THE CTA VOCABULARY, COPIED FROM `packages/shared/src/cta.ts` RATHER THAN
- *  IMPORTED, for the same reason as everything else in this file. The parity
- *  test compares it against that module, not against a second opinion. */
-export const CTA_MECHANISMS = [
-  'follow', 'comment', 'share', 'save', 'link', 'book', 'buy',
-] as const
-export type CtaMechanism = (typeof CTA_MECHANISMS)[number]
-
-/** ⚠️ AND THE RELATIONSHIP VOCABULARY, COPIED FROM `profileAssembler.ts`. It is
- *  the CREATOR's own list, reused for the reference so the gallery compares like
- *  with like; the parity test holds this copy to that module. */
-export const CANONICAL_RELATIONSHIPS = [
-  'OWN_PRODUCT', 'OWN_SERVICE', 'AFFILIATE', 'SPONSOR', 'REVIEW_ONLY', 'NONE',
-] as const
-export type CanonicalRelationship = (typeof CANONICAL_RELATIONSHIPS)[number]
+import type { Assessed } from './assessed.js'
+import type { CtaMechanism } from './cta.js'
+import type { CanonicalRelationship } from './profileAssembler.js'
+import { unchecked } from './assessed.js'
 
 // ── WHO IT IS FOR ─────────────────────────────────────────────────────────
 

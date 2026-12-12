@@ -9,7 +9,7 @@
 // something".
 //
 // ⚠️ UNIFORM SPACING IS THE FALLBACK, NOT THE PLAN. `frameSampleTargets` in
-// referenceProfileTypes.ts already answers "where should the visual pass look?"
+// generated/referenceContentProfile.ts already answers "where should the visual pass look?"
 // from the content pass's beats — the hook, the rehook, the payoff — and it is
 // the reader that justifies storing `Beat.startSec` at all. Sampling five
 // arbitrary percentages when those timestamps exist would strand that field and

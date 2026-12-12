@@ -10,7 +10,7 @@
 //
 // ⚖️ THE ARITHMETIC MIRRORS `relativePerformance` IN @twinai/shared, which the
 // worker cannot import and deliberately does not depend on — the same reason
-// `earlyLookRules.ts` and `visualExtractionRules.ts` exist. The floor and the
+// `earlyLookRules.ts` and `generated/visualExtraction.ts` exist. The floor and the
 // median rule are restated below with the reasoning that set them.
 //
 // ⚠️ EVERY VALUE IS THREE-STATE AND ZERO IS "UNREAD". yt-dlp omits `view_count`

@@ -1,14 +1,6 @@
-// ⚠️ DERIVED FROM `packages/shared/src/visualExtraction.ts` AND THE VISUAL TYPES
-// IN `packages/shared/src/referenceProfile.ts`. The worker has NO runtime
-// dependency on @twinai/shared (the Docker build copies worker/ alone), so the
-// rules that decide whether a visual claim is believable had to be copied — the
-// same arrangement `referenceExtraction.ts` already lives under.
-//
-// ⚖️ PARITY IS ENFORCED BY TEST, character for character. If you are fixing a
-// rule, fix the shared file and re-derive this one; a fix applied only here
-// fails `referenceExtractionParity.test.ts`, which is the point. A copy without
-// a parity check is how the rule quietly stops matching the rule the tests cover.
-
+// GENERATED FROM packages/shared/src/visualExtraction.ts — DO NOT EDIT.
+// Run: node scripts/ci/generate_shared_pilot_core.mjs
+// Edit the source instead. CI regenerates this file and fails on a diff.
 // WHAT TWIN SAW, READ WITH THE SAME SUSPICION AS WHAT TWIN HEARD.
 //
 // ⚠️ THE VISUAL PASS IS EASIER TO FAKE THAN THE CONTENT PASS, WHICH IS WHY THIS
@@ -41,158 +33,11 @@
 // transcript-derived inference belongs to the content pass, which is built to
 // weigh it.
 
-/** ⚠️ `other_unsupported` IS A REAL MEMBER AND NOT A FALLBACK. A cinematic
- *  multi-camera piece is not a mode Twin can help somebody recreate, and saying
- *  so is more useful than filing it under the nearest supported thing. */
-export const PRODUCTION_MODES = [
-  'talking_head', 'walk_and_talk', 'pov_skit', 'review_comparison',
-  'product_led', 'screen_software', 'podcast_interview', 'other_unsupported',
-] as const
-export type ProductionMode = (typeof PRODUCTION_MODES)[number]
-
-
-/**
- * Everything Twin learned from LOOKING at the reference.
- *
- * ⚖️ THIS IS THE PASS-2 TARGET AND IT IS ENTIRELY UNASSESSED TODAY. It ships now,
- * empty, because the content pass needs somewhere to NOT put its findings — a
- * transcript that says "let me show you" is not a screen recording observed, and
- * without a separate home for the visual claim there is nowhere to draw that
- * line.
- */
-/**
- * ⚠️ EVIDENCE IS PART OF THE FIELD, NOT METADATA BESIDE IT. An earlier draft put
- * the frame citation next to the claim, which is exactly how a claim gets read
- * without its proof: one destructuring, one `?? ` and the observation is loose
- * in the codebase with nothing attached. Making the value unreachable except
- * through the object that carries its frames means downstream code CANNOT
- * accidentally use a visual claim it has not been shown the basis for.
- */
-export type FrameCitation = readonly [number] | readonly [number, number]
-
-export interface VisualObservation<T> {
-  value: T
-  evidence: { frames: FrameCitation }
-}
-
-/**
- * ⚠️ WHAT A SINGLE STILL CAN AND CANNOT ESTABLISH. Without this, a model can cite
- * "frame 3" for "the creator walks toward the camera" — a claim no one frame can
- * support — and the citation check passes while the claim is fiction.
- *
- * ⚖️ `temporal` AND `transition` IMPOSE THE SAME ARITY TODAY, and the labels are
- * kept apart anyway because the CLAIMS differ and the checks will diverge the
- * moment frames carry timestamps: a transition needs two samples close enough
- * together for motion between them to be observable, and "changes location" does
- * not. Collapsing them now would mean re-deriving that distinction later from
- * field names, which is how a rule gets rebuilt wrong.
- */
-export const CLAIM_CLASSES = ['static', 'temporal', 'transition'] as const
-export type ClaimClass = (typeof CLAIM_CLASSES)[number]
-
-/**
- * What the frames pass can answer.
- *
- * ⚠️ EVERY FIELD IS `VisualObservation<T> | null`, AND null MEANS NO KNOWLEDGE.
- * Not false, not "fine", not a default. A parser failure, a missing field and a
- * claim whose evidence did not support it all land here identically, because
- * they are the same fact downstream: we do not know.
- *
- * ⚖️ "NOTHING REQUIRED" IS A SUCCESSFUL ASSESSMENT, and it is the common case. A
- * `requirements.secondPerson` of `{ value: false, evidence: … }` is a real
- * finding that lets the gallery say a video IS recreatable — which is the only
- * reason this pass earns its cost.
- */
-export interface ReferenceVisualProfile {
-  primaryMode: VisualObservation<ProductionMode> | null
-  people: {
-    /** More than one person on camera is the single biggest recreation blocker
-     *  for a solo creator, so it is its own field rather than folded into a
-     *  score that can average it away. */
-    count: VisualObservation<'one' | 'multiple'> | null
-  }
-  setting: {
-    changes: VisualObservation<boolean> | null
-    complexity: VisualObservation<'simple' | 'moderate' | 'complex'> | null
-  }
-  performance: {
-    talkingHead: VisualObservation<boolean> | null
-    walking: VisualObservation<boolean> | null
-    acting: VisualObservation<boolean> | null
-    productInteraction: VisualObservation<boolean> | null
-    screenInteraction: VisualObservation<boolean> | null
-  }
-  camera: {
-    framingChanges: VisualObservation<boolean> | null
-    /** How close the framing is. Recorded ALONGSIDE performance.talkingHead,
-     *  which stays deliberately loose about distance. */
-    shotType: VisualObservation<'close' | 'medium' | 'wide'> | null
-    positionChanges: VisualObservation<boolean> | null
-  }
-  requirements: {
-    physicalProduct: VisualObservation<boolean> | null
-    secondPerson: VisualObservation<boolean> | null
-    multipleLocations: VisualObservation<boolean> | null
-    unusualProps: VisualObservation<boolean> | null
-  }
-  // ── FOUR COUNTERS, BECAUSE "COMPLETED" AND "INFORMATIVE" ARE NOT THE SAME ──
-  //
-  // ⚠️ ONE `framesSampled: boolean` CONFLATED ALL OF THESE, and the conflation is
-  // the bug: a pass that ran on four frames and could read nothing looks exactly
-  // like a pass that ran well, and both look like a pass that never happened.
-  /** The pass executed. Says nothing about what it learned. */
-  visualPassRan: boolean
-  /** How many frames the model was actually shown. `0` with `visualPassRan` true
-   *  is a contradiction this type permits and `extractVisualProfile` never
-   *  produces — no frames means the response is discarded. */
-  framesSampled: number
-  /** Fields that came back with a value AND evidence that supports it. */
-  fieldsObserved: number
-  /** Fields the response could not answer usably. Worth asking again. */
-  fieldsUnreadable: number
-  /** ⚖️ ASKED, AND THE FRAMES GENUINELY CANNOT SAY. Field paths the model
-   *  explicitly reported as undeterminable. Separated from `fieldsUnreadable`
-   *  because re-running these costs a call to reach the same nothing, and
-   *  without the distinction the batch pays forever for questions already
-   *  settled. */
-  indeterminate: readonly string[]
-}
-
-export function emptyVisualProfile(): ReferenceVisualProfile {
-  return {
-    primaryMode: null,
-    people: { count: null },
-    setting: { changes: null, complexity: null },
-    performance: {
-      talkingHead: null,
-      walking: null,
-      acting: null,
-      productInteraction: null,
-      screenInteraction: null,
-    },
-    camera: { framingChanges: null, positionChanges: null, shotType: null },
-    requirements: {
-      physicalProduct: null,
-      secondPerson: null,
-      multipleLocations: null,
-      unusualProps: null,
-    },
-    visualPassRan: false,
-    framesSampled: 0,
-    fieldsObserved: 0,
-    fieldsUnreadable: 0,
-    indeterminate: [],
-  }
-}
-
-// ⚠️ THE SENTINEL AND THE REJECTION SHAPE COME FROM THE WORKER'S OWN COPY OF THE
-// EXTRACTION RULES, NOT FROM A THIRD TRANSCRIPTION HERE. A first draft of this
-// file re-declared `NOT_DETERMINED = 'not_determined'`; the real value is
-// 'NOT_DETERMINED', and the difference is not cosmetic — the sentinel is what a
-// model returns to say "the frames cannot answer this". A mismatched copy would
-// have filed every honest refusal as a malformed answer, turning the schema's
-// most useful response into a rejection statistic. Importing is what makes that
-// class of error impossible rather than merely tested for.
+import {
+  PRODUCTION_MODES, emptyVisualProfile,
+  type ProductionMode, type ReferenceVisualProfile,
+  type FrameCitation, type VisualObservation, type ClaimClass,
+} from './referenceProfile.js'
 import { NOT_DETERMINED, type Rejection } from './referenceExtraction.js'
 
 export interface VisualExtractionResult {

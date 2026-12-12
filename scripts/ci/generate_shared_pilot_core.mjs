@@ -368,6 +368,31 @@ const SOURCES = [
   ['packages/shared/src/knowledgeDedupe.ts', 'worker/src/generated/knowledgeDedupe.ts'],
   ['packages/shared/src/productExtraction.ts', 'worker/src/generated/productExtraction.ts'],
   ['packages/shared/src/productFreshness.ts', 'worker/src/generated/productFreshness.ts'],
+  // The reference/visual extraction rules and everything they import (replaces referenceProfileTypes, referenceExtraction, visualExtractionRules hand copies).
+  ['packages/shared/src/referenceExtraction.ts', 'worker/src/generated/referenceExtraction.ts'],
+  ['packages/shared/src/visualExtraction.ts', 'worker/src/generated/visualExtraction.ts'],
+  ['packages/shared/src/cta.ts', 'worker/src/generated/cta.ts'],
+  ['packages/shared/src/profileAssembler.ts', 'worker/src/generated/profileAssembler.ts'],
+  ['packages/shared/src/referenceContentProfile.ts', 'worker/src/generated/referenceContentProfile.ts'],
+  ['packages/shared/src/referenceProfile.ts', 'worker/src/generated/referenceProfile.ts'],
+  ['packages/shared/src/containerResolution.ts', 'worker/src/generated/containerResolution.ts'],
+  ['packages/shared/src/preScriptBrief.ts', 'worker/src/generated/preScriptBrief.ts'],
+  ['packages/shared/src/videoIntent.ts', 'worker/src/generated/videoIntent.ts'],
+  ['packages/shared/src/authority.ts', 'worker/src/generated/authority.ts'],
+  ['packages/shared/src/creatorProfileQuestions.ts', 'worker/src/generated/creatorProfileQuestions.ts'],
+  ['packages/shared/src/desiredFormatModes.ts', 'worker/src/generated/desiredFormatModes.ts'],
+  ['packages/shared/src/productEvidence.ts', 'worker/src/generated/productEvidence.ts'],
+  ['packages/shared/src/knowledgeResolver.ts', 'worker/src/generated/knowledgeResolver.ts'],
+  ['packages/shared/src/dnaProvenance.ts', 'worker/src/generated/dnaProvenance.ts'],
+  ['packages/shared/src/goalFromCta.ts', 'worker/src/generated/goalFromCta.ts'],
+  ['packages/shared/src/claimStrength.ts', 'worker/src/generated/claimStrength.ts'],
+  ['packages/shared/src/containerTemplates.ts', 'worker/src/generated/containerTemplates.ts'],
+  ['packages/shared/src/creatorKnowledge.ts', 'worker/src/generated/creatorKnowledge.ts'],
+  ['packages/shared/src/slotFill.ts', 'worker/src/generated/slotFill.ts'],
+  ['packages/shared/src/productEntity.ts', 'worker/src/generated/productEntity.ts'],
+  ['packages/shared/src/productStories.ts', 'worker/src/generated/productStories.ts'],
+  ['packages/shared/src/communityMap.ts', 'worker/src/generated/communityMap.ts'],
+  ['packages/shared/src/shotGrammar.ts', 'worker/src/generated/shotGrammar.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */
@@ -398,6 +423,8 @@ const render = (from, src0, to = '') => {
       // A planner/ source imports its parent's modules as `../x.js`; the worker copies are flat siblings.
       .replace(/from\s+'\.\.\/([A-Za-z0-9_-]+)\.js'/g, (m, name) => (/\/(?:templates|planner|hooks)\//.test(from) ? `from './${name}.js'` : m))
       .replace(/(from\s+'\.\/[A-Za-z0-9_-]+)'/g, "$1.js'")
+      // Inline type imports (`import('./x').T`) need the extension too.
+      .replace(/import\('(\.\/[A-Za-z0-9_-]+)'\)/g, "import('$1.js')")
   }
   return `// GENERATED FROM ${from} — DO NOT EDIT.\n`
   + `// Run: node scripts/ci/generate_shared_pilot_core.mjs\n`
