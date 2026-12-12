@@ -71,6 +71,10 @@ const MIG = join(REPO, 'supabase', 'migrations')
 // ⚠️ EVERY ENTRY IS A DECISION SOMEBODY MADE, WITH A DATE. An unregistered
 // unread column fails the build; a registered one is a debt that was named.
 export const REGISTRY = {
+  'fact_purpose_votes.generation_key': {
+    why: 'The table had 0 rows ever and its only writer (generate-blueprint, on_by_her_ids) was removed 2026-12-12 as dead code (no screen sends it). '
+      + 'The table is not dropped: a drop is a migration and needs a staging slot.',
+  },
   'visual_pilot_claims.canonical_values': {
     why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
       + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
