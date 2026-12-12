@@ -1,8 +1,7 @@
+// GENERATED FROM packages/shared/src/knowledgeDedupe.ts — DO NOT EDIT.
+// Run: node scripts/ci/generate_shared_pilot_core.mjs
+// Edit the source instead. CI regenerates this file and fails on a diff.
 // THE SAME BELIEF, RE-WORDED BY THE EXTRACTOR, STORED TWICE.
-//
-// ⚠️ A COPY OF `packages/shared/src/knowledgeDedupe.ts`. The worker has no
-// runtime dependency on the shared package; `knowledgeDedupeParity.test.ts`
-// fails if the two drift.
 //
 // ── THE DEFECT, AND WHY 0123 SAID IT WOULD REMAIN ─────────────────────────
 //
@@ -64,12 +63,10 @@
 
 /** The kinds a script can be built out of.
  *
- *  ⚠️ MUST EQUAL `SUBSTANCE_KINDS` in `packages/shared/src/knowledgeSelection.ts`.
- *  The worker has no runtime dependency on the shared package, so this is a copy
- *  and `knowledgeDedupeParity.test.ts` is what keeps it one. */
-export const SUBSTANCE_KINDS: ReadonlySet<string> = new Set([
-  'claim', 'experience', 'framework', 'opinion', 'fact', 'example',
-])
+ *  ⚠️ MUST STAY EQUAL TO `SUBSTANCE_KINDS` in `knowledgeSelection.ts`. It is
+ *  re-exported rather than redefined for exactly that reason. */
+export { SUBSTANCE_KINDS } from './knowledgeSelection.js'
+import { SUBSTANCE_KINDS } from './knowledgeSelection.js'
 
 /** Overlap at which two texts of the same kind are one fact.
  *

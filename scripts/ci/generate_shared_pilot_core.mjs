@@ -267,16 +267,12 @@ const SOURCES = [
   ['packages/shared/src/script/usingBlock.ts', 'supabase/functions/_shared/usingBlock.ts'],
   ['packages/shared/src/script/usingBlock.ts', 'worker/src/generated/usingBlock.ts'],
   ['packages/shared/src/script/beatCamera.ts', 'worker/src/generated/beatCamera.ts'],
-  ['packages/shared/src/script/itemFormat.ts', 'worker/src/generated/itemFormat.ts'],
   ['packages/shared/src/script/storyRotation.ts', 'worker/src/generated/storyRotation.ts'],
-  ['packages/shared/src/script/novelDetail.ts', 'worker/src/generated/novelDetail.ts'],
-  ['packages/shared/src/script/beatCleanup.ts', 'worker/src/generated/beatCleanup.ts'],
   ['packages/shared/src/script/passages.ts', 'worker/src/generated/passages.ts'],
   // Plan v7.1 WP4: the story classifier, run by the re-mine when STORY_CLASSIFY=on.
   ['packages/shared/src/script/storyClassify.ts', 'worker/src/generated/storyClassify.ts'],
   ['packages/shared/src/script/privacyGuard.ts', 'worker/src/generated/privacyGuard.ts'],
   // The test-viewer rewrite is held to the same unpicked-product / follow-ask rules (audit 2026-10-01 S1).
-  ['packages/shared/src/script/scriptRules.ts', 'worker/src/generated/scriptRules.ts'],
   ['packages/shared/src/script/scriptFamily.ts', 'worker/src/generated/scriptFamily.ts'],
   ['packages/shared/src/script/ideaQuestions.ts', 'worker/src/generated/ideaQuestions.ts'],
   ['packages/shared/src/script/factPurpose.ts', 'worker/src/generated/factPurpose.ts'],
@@ -366,6 +362,12 @@ const SOURCES = [
   ['packages/shared/src/script/sceneSetup.ts', 'supabase/functions/_shared/sceneSetup.ts'],
   // Reference topic fallback (Mirror, PR 1519): edge passes it into finalGapStep.
   ['packages/shared/src/script/referenceShape.ts', 'supabase/functions/_shared/referenceShape.ts'],
+  // Worker hand copies replaced by generated ones (deep audit N1/D2/N2, 13 Dec): one source, no parity tests.
+  ['packages/shared/src/transcriptSelection.ts', 'worker/src/generated/transcriptSelection.ts'],
+  ['packages/shared/src/knowledgeSelection.ts', 'worker/src/generated/knowledgeSelection.ts'],
+  ['packages/shared/src/knowledgeDedupe.ts', 'worker/src/generated/knowledgeDedupe.ts'],
+  ['packages/shared/src/productExtraction.ts', 'worker/src/generated/productExtraction.ts'],
+  ['packages/shared/src/productFreshness.ts', 'worker/src/generated/productFreshness.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */
