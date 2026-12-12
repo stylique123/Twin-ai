@@ -128,6 +128,7 @@ import { guardScript as writerGuardScript, applyHookPick } from '../_shared/writ
 import { hookShape } from '../_shared/hookShapes.ts'
 import { resolveNicheLabels, nicheKeyOf as nicheKeyOfLabel } from '../_shared/nicheLabels.ts'
 import { openAndClose, type JsonCall } from '../_shared/hookCraft.ts'
+import { nichePlaybookKeys, readNichePlaybook, type NichePlaybook, type PlaybookClient, type PlaybookStep } from '../_shared/playbookRead.ts'
 import { dropNovelSentences, findNovelDetails } from '../_shared/novelDetail.ts'
 import { blueprintCompliance } from '../_shared/blueprintCompliance.ts'
 import { restRepeatedLines } from '../_shared/lineRepeat.ts'
@@ -2373,19 +2374,6 @@ function openCloseCall(apiKey: string, model: string): JsonCall {
   }
 }
 /** The niche playbook keys, best first: niche#goal, niche, bucket#goal, bucket (her raw labels; never prompted or logged). */
-function nichePlaybookKeys(labels: { lookupKey: string; lookupNiche: string; lookupBucket: string | null }, goal: string | null): string[] {
-  return [...new Set([...playbookKeys(labels.lookupKey, goal, null), ...playbookKeys(nicheKeyOfLabel(labels.lookupNiche), goal, labels.lookupBucket)])].filter(Boolean)
-}
-/** One read of niche_playbooks (#1455) for the directions and write steps: 1.5 s cap, the best key that has a row of 10+ videos. */
-async function readNichePlaybook(admin: ReturnType<typeof createClient>, keys: readonly string[]): Promise<(PlaybookRow & { label?: string | null }) | null> {
-  if (!keys.length) return null
-  const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), 1500)
-  try {
-    const { data } = await admin.from('niche_playbooks').select('key, videos, playbook, label').in('key', [...keys]).abortSignal(ctrl.signal)
-    return pickPlaybook((data ?? []) as PlaybookRow[], keys) as (PlaybookRow & { label?: string | null }) | null
-  } finally { clearTimeout(timer) }
-}
 function nicheBucketInline(niche: unknown): string | null {
   const t = typeof niche === 'string' ? niche.trim() : ''
   if (t === '') return null
@@ -8798,6 +8786,10 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     rawDna: (profile?.dna ?? null) as { niche?: unknown; sub_niche?: unknown } | null,
     bucketOf: nicheBucketInline, isSensitive: (t) => isPrivate(t),
   })
+  // THE ONE PLAYBOOK READER (owner, 12 Dec): questions, directions and the plan read her niche playbook only through this,
+  // with the same keys and pick. A later layer (Idol's role models) plugs in once, as `wrap` here.
+  const herPlaybook = (goal: string | null | undefined, step: PlaybookStep): Promise<NichePlaybook | null> =>
+    readNichePlaybook(admin as unknown as PlaybookClient, nichePlaybookKeys(nicheLabels, goal), { step })
   // ── THE VOICE CARD (owner: the generic AI voice is a bug) ─────────────────
   // Counted off her own `samples` only (after the privacy scrub above). Behind
   // the trial AND a kill-switch: `VOICE_CARD_ENABLED` unset = fictional
@@ -9701,7 +9693,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       // (structure and choice only; every card is still her own words). Same keys and read as the write step; fail-open: no row,
       // no table or a slow read (1.5 s) leaves her own order.
       let dirPb: PlaybookRow | null = null
-      try { dirPb = await readNichePlaybook(admin, nichePlaybookKeys(nicheLabels, typeof body.goal === 'string' ? body.goal : null)) } catch { dirPb = null }
+      dirPb = await herPlaybook(typeof body.goal === 'string' ? body.goal : null, 'directions')
       const directions = v1Directions(allCards, dirPb, { answerFirst: yesNoRequest(String(foReq.note ?? '')) })
       console.log(JSON.stringify({ event: 'final_flow_step', step: 'directions', cards: directions.length, ready: directions.filter((c) => !c.needs.length).length, action: d.action, playbook: dirPb ? (dirPb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (dirPb.key.includes('#') ? '+goal' : '') : null, playbook_videos: dirPb?.videos ?? 0 }))
       return json({ flow_step: 'directions', directions, final_writer: true, ...v1GoalOut })
@@ -13555,7 +13547,7 @@ This is the video's position. Every field below must serve it. If the reference'
           let fwPlaybook: string[] = []
           try {
             if (fwPbKeys.length) {
-              const pb = await readNichePlaybook(admin, fwPbKeys)
+              const pb = await herPlaybook(fwGoalNow, 'plan')
               fwPlaybook = playbookLines(pb as WriterPlaybook | null)
               fwPlaybookRow = pb as (PlaybookRow & { label?: string | null }) | null
               console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: !!pb, key_kind: pb ? (pb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (pb.key.includes('#') ? '+goal' : '') : null, videos: pb?.videos ?? 0, lines: fwPlaybook.length }))
