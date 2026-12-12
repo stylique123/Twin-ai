@@ -10,6 +10,7 @@ import { BrandSwitcher } from './BrandSwitcher'
 import { BrandReminder } from './BrandReminder'
 import { NotificationBell } from './NotificationBell'
 import { useAuth } from '../context/AuthContext'
+import { TabBarContext } from './tabBar'
 import { videosFromCredits } from '../lib/brand'
 import { loadProductEntities, planFor, productsNeedingAttention, rowIsCreatorSupplied, type ProductEntityRecord } from '@twinai/shared'
 import type { BrandVoice } from '../lib/types'
@@ -137,6 +138,9 @@ export function AppShell({ children, mobileChrome = true }: { children: React.Re
   const { profile, signOut } = useAuth()
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
+  // A focused step with its own sticky button hides the tab bar (see tabBar.ts).
+  const [tabBarHidden, setTabBarHidden] = useState(false)
+  const tabBar = mobileChrome && !tabBarHidden
   // Engagement depth: log a page_view per route, and open every page at the top.
   useEffect(() => {
     void logEvent('page_view', { path: pathname })
@@ -296,9 +300,9 @@ export function AppShell({ children, mobileChrome = true }: { children: React.Re
             </header>
           </div>
         )}
-        <main className={cn('min-w-0 flex-1', mobileChrome && 'pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-0')}>
+        <main className={cn('min-w-0 flex-1', tabBar && 'pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-0')}>
           <BrandReminder />
-          {children}
+          <TabBarContext.Provider value={setTabBarHidden}>{children}</TabBarContext.Provider>
         </main>
 
         {/* <768: the More sheet (secondary destinations + sign out). Opened from
@@ -327,7 +331,7 @@ export function AppShell({ children, mobileChrome = true }: { children: React.Re
         <ShellMenuBridge onOpen={() => setOpen(true)} />
 
         {/* <768: the MHome tab bar. */}
-        {mobileChrome && (
+        {tabBar && (
           <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex items-start border-t border-white/[0.07] bg-[rgba(11,11,14,0.94)] px-2 pb-[max(26px,env(safe-area-inset-bottom))] pt-[10px] backdrop-blur-[14px] md:hidden">
             {TABS.map((t) => {
               const on = isActive(t.to)
