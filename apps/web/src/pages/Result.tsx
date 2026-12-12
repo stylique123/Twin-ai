@@ -35,9 +35,10 @@ import { CoverButton } from '../components/CoverDialog'
 import { readTakePointer, clearTakePointer, type SavedTake } from '../lib/savedTake'
 import WouldYouPostThis from '../components/WouldYouPostThis'
 import IPostedIt from '../components/IPostedIt'
+import { planPlaces } from '../lib/scenePlaces'
 import { DidYouFilmIt } from '../components/DidYouFilmIt'
 import type { Blueprint, EditProject, EditProjectStatus, EditorOutput, FinishedOutput, OutputBundle, RecordingScript } from '../lib/types'
-import { cameFromAReference, notBilledNotice, shootingNoteAt, hookVarietyNote, isSilentBeat, lengthSentence, measureScriptLength, readVisualHook, shotLabel, stockPhraseNote, stockPhrasesIn , advisoryNote, type AdvisoryFinding, parallelTriadsIn, parallelTriadNote, craftContractNotes, sentenceUniformityNote, compareRuntime, spokenTime, readBeatPlan, planSetups,
+import { cameFromAReference, notBilledNotice, shootingNoteAt, hookVarietyNote, isSilentBeat, lengthSentence, measureScriptLength, readVisualHook, shotLabel, stockPhraseNote, stockPhrasesIn , advisoryNote, type AdvisoryFinding, parallelTriadsIn, parallelTriadNote, craftContractNotes, sentenceUniformityNote, compareRuntime, spokenTime, readBeatPlan,
   // ⚠️ MERGED INTO THE EXISTING BLOCK, NOT ADDED AS A SECOND ONE. Six wiring
   // tests match the FIRST `@twinai/shared` import in this file to prove a card
   // reads a shared helper; a new import above them answered for all six at
@@ -997,8 +998,8 @@ export default function Result() {
   const filmed = !!(rawTakePath || gen.take_path || gen.edit_path || editProject || finished)
   const step = stepPick ?? (filmed ? 3 : 0)
   const goStep = (i: number) => { if (i === 3 && !filmed) return; setStepPick(i); setSceneOpen(-1) }
-  const plan = liveScript ? planSetups(liveScript.scenes) : null
-  const places = plan?.setups ?? []
+  const plan = liveScript ? planPlaces(liveScript.scenes) : null
+  const places = plan?.places ?? []
   const PLACE_COLOURS = ['#FFB347', '#65E5D8', '#FF8FA4', '#B7AE9F']
   const placeColour = (setupId: string | null | undefined) => {
     const i = places.findIndex((p) => p.id === setupId)
@@ -1336,8 +1337,8 @@ export default function Result() {
                               <span className="hidden h-5 w-5 items-center justify-center rounded-full text-[12px] font-black text-ink md:flex" style={{ background: c }}>{i + 1}</span>
                               PLACE {i + 1}
                             </span>
-                            <b className="text-[15px] md:text-[16px]">{p.background || p.framing}</b>
-                            {p.background && p.framing && <span className="text-[12.5px] leading-[1.45] text-label md:text-[13.5px] md:text-sand-muted">{p.framing}<span className="md:hidden"> {which}.</span></span>}
+                            <b className="text-[15px] md:text-[16px]">{p.where || p.phone}</b>
+                            {p.where && p.phone && <span className="text-[12.5px] leading-[1.45] text-label md:text-[13.5px] md:text-sand-muted">{p.phone}<span className="md:hidden"> {which}.</span></span>}
                             <span className="hidden text-[12.5px] text-stone-dim md:block">{which}</span>
                           </div>
                         )
@@ -1361,7 +1362,7 @@ export default function Result() {
                             <button type="button" onClick={() => setSceneOpen(open ? -1 : i)} aria-expanded={open}
                               className="flex min-h-11 w-full touch-manipulation items-center gap-[10px] border-0 bg-transparent px-0 py-[10px] text-left font-[inherit] text-cream md:gap-3 md:px-[14px] md:py-3">
                               <span className="hidden w-[22px] shrink-0 text-[12.5px] font-bold text-stone-dim md:block">{x.scene_number}</span>
-                              <span className="h-[7px] w-[7px] shrink-0 rounded-[9px] md:h-2 md:w-2" style={{ background: placeColour(plan?.setupIdOf[x.scene_number]) }} />
+                              <span className="h-[7px] w-[7px] shrink-0 rounded-[9px] md:h-2 md:w-2" style={{ background: placeColour(plan?.placeOf[x.scene_number]) }} />
                               <span className="flex-grow text-[14px] font-semibold md:hidden">{x.scene_number} · {x.purpose || `Scene ${x.scene_number}`}</span>
                               <span className="hidden w-[140px] shrink-0 overflow-hidden text-ellipsis whitespace-nowrap text-[14px] font-semibold md:block">{x.purpose || `Scene ${x.scene_number}`}</span>
                               <span className="hidden min-w-0 flex-grow overflow-hidden text-ellipsis whitespace-nowrap text-[13.5px] text-label md:block">{line}</span>
