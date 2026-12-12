@@ -257,7 +257,9 @@ async function main() {
   const key1 = randomUUID()
   {
     const results = await Promise.all(Array.from({ length: 5 }, () => startEdit(cOwner, genA, srcA, key1)))
-    check('G1 all 5 concurrent starts succeed', results.every((r) => r.status === 200), results.map((r) => r.status).join(','))
+    // A status alone is not a diagnosis: print what each failed caller got back.
+    check('G1 all 5 concurrent starts succeed', results.every((r) => r.status === 200),
+      results.map((r) => (r.status === 200 ? '200' : `${r.status} ${JSON.stringify(r.body).slice(0, 300)}`)).join(' | '))
     const ids = new Set(results.map((r) => r.body.projectId))
     check('G1 every caller got the SAME project', ids.size === 1, [...ids].join(','))
     const again = await startEdit(cOwner, genA, srcA, key1) // sequential repeat

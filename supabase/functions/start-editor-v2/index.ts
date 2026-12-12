@@ -164,7 +164,13 @@ Deno.serve(async (req: Request) => {
   if (startErr?.message?.includes('idempotency_conflict')) {
     return json({ error: 'That request key was already used for a different edit.', code: 'idempotency_key_conflict' }, 409)
   }
-  if (startErr || !proj) return json({ error: 'Could not start the edit — try again.' }, 500)
+  if (startErr || !proj) {
+    // Log the database's reason (code + message only; no ids, no user data),
+    // so a 500 here is never a silent one.
+    console.error('start-editor-v2: editor_start_project failed',
+      JSON.stringify({ code: startErr?.code ?? null, message: startErr?.message ?? 'no row returned' }))
+    return json({ error: 'Could not start the edit — try again.' }, 500)
+  }
 
   return json({
     projectId: (proj as { id: string }).id,
