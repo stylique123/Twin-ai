@@ -61,7 +61,7 @@ describe('finishing is something the creator does', () => {
     const sets = SRC.match(/setFinished\(true\)/g) ?? []
     expect(sets.length).toBe(2)
     expect(SRC).toMatch(/const skipEverything = \(\) => \{ setFinished\(true\) \}/)
-    expect(SRC).toMatch(/const next = \(\) => \{ if \(tab \+ 1 >= 3\) setFinished\(true\)/)
+    expect(SRC).toMatch(/const next = \(\) => \{ if \(tab \+ 1 >= TABS\.length\) setFinished\(true\)/)
   })
 
   it('the three Reading steps are fixed, so nothing can shrink out from under them', () => {

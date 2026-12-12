@@ -228,7 +228,7 @@ export interface AskedKnowledgeRow {
  *  ⚖️ IT RETURNS THE REASON RATHER THAN NULL. The caller has to tell the creator
  *  why their sentence was not kept, and "too long" and "too short" need different
  *  words. A bare null forces the UI to re-derive what this function already knew. */
-const SCAN_REF = /^(?:mn:fo:piece:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[a-z]+|scan_[a-z0-9]+_[a-z]+)$/i
+const SCAN_REF = /^(?:mn:fo:piece:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[a-z]+|scan_[a-z0-9]+_[a-z]+|mn:fo:story:[a-z0-9-]{1,80})$/i
 /** The key an answer is saved under: the question id, or an after-scan question's own story-piece key. */
 export function safeSourceRef(question: Pick<CreatorQuestion, 'id' | 'sourceRef'>): string {
   return question.sourceRef && SCAN_REF.test(question.sourceRef) ? question.sourceRef : question.id

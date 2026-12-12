@@ -62,6 +62,7 @@ describe('questions after the scan come from her own strong lines, never a bank'
     const r = answerToKnowledge(q, 'I stopped every acid for a month and my skin calmed down.')
     expect(r.ok && r.row.source_ref).toBe(`asked:mn:fo:piece:${rows[0]!.id}:result`)
     expect(safeSourceRef({ id: 'keeps_explaining', sourceRef: 'drop table' })).toBe('keeps_explaining')
+    expect(safeSourceRef({ id: 'onboarding_moment', sourceRef: 'mn:fo:story:first-moment' })).toBe('mn:fo:story:first-moment')
   })
 })
 

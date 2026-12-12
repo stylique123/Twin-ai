@@ -162,6 +162,7 @@ import { AUDIENCE_FACES, AUDIENCE_FACE_LABEL, cleanRoleModels, ROLE_MODEL_HINT, 
 import { RoleModelField } from '../components/RoleModelField'
 import { StoryInterview } from '../components/StoryInterview'
 import { prefetchScanQuestions } from '../lib/scanQuestions'
+import { answerQuestion } from '../lib/creatorAnswers'
 import { loadSellsFacet } from '../lib/ownSellsLoad'
 import { clearStoryDraft } from '../lib/storyDraft'
 import { loadVoiceStageBand } from '../lib/voiceNicheLoad'
@@ -744,6 +745,11 @@ function PlatformIcon({ p }: { p: Platform }) {
 // question is worse than a missing one — it teaches somebody the set is not
 // serious, which is how the one that mattered gets skipped too.
 
+// ONE MOMENT (owner, 12 Dec): asked while the scan runs. Saved as her own story (asked:mn:fo:story:first-moment), which the
+// writer treats like a story she told, so it can lead a script from her first Create.
+const ONBOARDING_MOMENT: CreatorQuestion = { id: 'onboarding_moment', ask: 'What’s one moment from your work you still tell people about?', kind: 'experience', hint: 'What happened, and how did it end? One or two sentences.', sourceRef: 'mn:fo:story:first-moment' }
+const MOMENT_TAB = 2
+
 function BuildingStep({
   draft,
   onReady,
@@ -822,7 +828,7 @@ function BuildingStep({
   const [tab, setTab] = useState(0)
   // Build the after-scan questions while she is on the LAST during-scan step: late enough that her first
   // transcript facts have landed (~2-3 min after the scan starts), early enough that the next screen does not wait.
-  useEffect(() => { if (readyProfile && draft.voiceId && (tab >= 2 || questionsDone)) void prefetchScanQuestions(draft.voiceId) }, [readyProfile, draft.voiceId, tab, questionsDone])
+  useEffect(() => { if (readyProfile && draft.voiceId && (tab >= 3 || questionsDone)) void prefetchScanQuestions(draft.voiceId) }, [readyProfile, draft.voiceId, tab, questionsDone])
   const wide = useWide()
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -933,17 +939,28 @@ function BuildingStep({
   const answered = [
     draft.workKind != null || draft.commercialTies.length > 0,
     draft.audienceFace != null || draft.audienceSeg != null || !!draft.audience.trim(),
+    !!draft.storyMoment.trim(),
     draft.audienceKnowledge != null || draft.roleModels.some((x) => x.trim()),
   ]
   const TABS = [
     { short: 'About you', q: 'First, a little about you' },
     { short: 'Your audience', q: 'Who’s watching your videos?' },
+    { short: 'One moment', q: 'One moment only you know' },
     { short: 'More about them', q: 'A little more about them' },
   ]
   // Skip all on any step finishes the questions and the depth question both;
   // nothing is written for an unanswered question.
+  // ONE MOMENT (owner, 12 Dec): saved as HER story the moment she leaves the step, so her first Create can lead with it.
+  const momentSaved = useRef('')
+  const saveMoment = () => {
+    const v = draft.storyMoment.trim()
+    if (!v || v === momentSaved.current) return
+    momentSaved.current = v
+    void answerQuestion(ONBOARDING_MOMENT, v, draft.voiceId ?? null).then((r) => { if (!r.ok) console.warn('storyMoment save failed', r.reason) })
+  }
+  useEffect(() => { if (tab !== MOMENT_TAB || finished) saveMoment() }, [tab, finished]) // eslint-disable-line react-hooks/exhaustive-deps -- saveMoment reads the latest draft
   const skipEverything = () => { setFinished(true) }
-  const next = () => { if (tab + 1 >= 3) setFinished(true); else setTab(tab + 1) }
+  const next = () => { if (tab + 1 >= TABS.length) setFinished(true); else setTab(tab + 1) }
   const asking = !(questionsDone && depthDone)
 
   // Honest progress (owner decision): the scan reports only building / ready /
@@ -1040,6 +1057,16 @@ function BuildingStep({
     </div>
   )
   // Owner, 11 Dec (approved plan): how much they know, then the optional role model (Idol), on their own screen.
+  const moment = (
+    <div className="ob-pop flex flex-col gap-3">
+      <span className="text-[12px] font-bold tracking-[.12em] text-label">OPTIONAL</span>
+      <QHead n={1} title={ONBOARDING_MOMENT.ask} hint={ONBOARDING_MOMENT.hint} />
+      <textarea className="ob-fld min-h-[96px] resize-none" aria-label="One moment from your work" maxLength={600}
+        value={draft.storyMoment} placeholder="What happened, in your words"
+        onChange={(e) => set({ storyMoment: e.target.value.slice(0, 600) })} />
+      <p className="m-0 text-[13px] leading-[1.45] text-label">Twin can open a video with this. Only you know it.</p>
+    </div>
+  )
   const knowledge = (
     <div className="ob-pop flex flex-col gap-5">
       <div className="flex flex-col gap-3">
@@ -1114,7 +1141,8 @@ function BuildingStep({
           <h2 key={tab} className={`ob-pop m-0 mt-[2px] font-bold leading-[1.2] tracking-[-0.02em] ${wide ? 'text-[26px]' : 'text-[22px]'}`}>{TABS[tab].q}</h2>
           {tab === 0 && about}
           {tab === 1 && audience}
-          {tab === 2 && knowledge}
+          {tab === 2 && moment}
+          {tab === 3 && knowledge}
           {footer}
           {/* OWNER, 11 DEC (approved plan): the "Only you know" depth question is gone from the wait screen. The questions
               built from her own posts, right after the scan, ask the same thing with her real material. */}
@@ -1235,6 +1263,15 @@ function StoryStep({
 
   const wide = useWide()
   const worded = draft.profile?.sub_niche || draft.profile?.niche || ''
+  // THIS IS YOU (owner, 12 Dec): the scanned topic, confirmed in one tap (or said her way), instead of a typed "what you do".
+  const [youDone, setYouDone] = useState(!(draft.profile?.niche || draft.profile?.sub_niche))
+  const [youEdit, setYouEdit] = useState(false)
+  const [youText, setYouText] = useState(worded)
+  const saveYou = () => {
+    const v = youText.trim().slice(0, 120)
+    if (v && v !== worded && draft.voiceId && draft.profile) void saveVoiceProfile(draft.voiceId, { ...draft.profile, niche: v, sub_niche: v }).catch((e) => console.warn('niche save failed', e))
+    setYouDone(true)
+  }
   // OWNER, 11 DEC (approved plan, Persona §4 Q3): for a seller, one of the three after-scan questions is what stops
   // her audience from buying or starting, with the pain the scan found as a tap-to-use answer. Saved to her brief.
   const askBlocker = sellsAnswerOf(draft.commercialTies) === 'yes' && !draft.audienceBlocker.trim()
@@ -1251,7 +1288,7 @@ function StoryStep({
   }
   const scanQs = fromScan && askBlocker ? fromScan.slice(0, 2) : fromScan
   // ⚖️ NOTHING STRONG IN HER POSTS = NO STEP (owner, 12 Dec: never a generic fallback). Create asks about her stories later.
-  const noneToAsk = blockerDone && fromScan !== undefined && !(scanQs && scanQs.length)
+  const noneToAsk = youDone && blockerDone && fromScan !== undefined && !(scanQs && scanQs.length)
   const skipped = useRef(false)
   useEffect(() => { if (noneToAsk && !skipped.current) { skipped.current = true; onDone() } }, [noneToAsk, onDone])
   return (
@@ -1266,7 +1303,35 @@ function StoryStep({
           {worded && <> Worded for <b className="text-cream">{worded}</b>, from your scan.</>}
         </p>
       </div>
-      {!blockerDone ? (
+      {!youDone ? (
+        <div className="ob-pop flex flex-col gap-4">
+          <span className="text-[12px] font-bold tracking-[.12em] text-teal-soft">FROM YOUR VIDEOS</span>
+          <h2 className={`m-0 font-bold leading-[1.2] ${wide ? 'text-[24px]' : 'text-[21px]'}`}>This is you</h2>
+          {youEdit ? (
+            <>
+              <input className="ob-fld" type="text" aria-label="What your videos are about, your way" maxLength={120} autoFocus
+                value={youText} placeholder="Say it your way" onChange={(e) => setYouText(e.target.value.slice(0, 120))} />
+              <div className="flex items-center gap-[10px]">
+                <button type="button" onClick={() => { setYouText(worded); setYouEdit(false) }} className="btn-outline">Cancel</button>
+                <span className="flex-grow" />
+                <button type="button" disabled={!youText.trim()} onClick={saveYou} className="btn-light !px-6">Save</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="rounded-[14px] border border-white/[0.09] bg-[#17171D] px-4 py-4">
+                <b className="block text-[20px] leading-[1.25] text-cream">{draft.profile?.niche || worded}</b>
+                {draft.profile?.sub_niche && draft.profile.sub_niche !== draft.profile.niche && <span className="mt-1 block text-[14.5px] text-sand-muted">{draft.profile.sub_niche}</span>}
+              </div>
+              <div className="flex items-center gap-[10px]">
+                <button type="button" onClick={() => setYouEdit(true)} className="btn-outline">Change</button>
+                <span className="flex-grow" />
+                <button type="button" onClick={() => setYouDone(true)} className="ob-gbtn cursor-pointer rounded-[13px] border-0 px-[22px] py-[12px] text-[15px] font-bold text-ink">Yes, that’s me</button>
+              </div>
+            </>
+          )}
+        </div>
+      ) : !blockerDone ? (
         <div className="ob-pop flex flex-col gap-4">
           <span className="text-[12px] font-bold tracking-[.12em] text-amber">FROM YOUR POSTS</span>
           <h2 className={`m-0 font-bold leading-[1.2] ${wide ? 'text-[24px]' : 'text-[21px]'}`}>What stops them from buying or starting?</h2>
