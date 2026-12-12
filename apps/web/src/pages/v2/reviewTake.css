@@ -112,7 +112,7 @@
 }
 .rev-go:disabled { opacity: .35; cursor: default; }
 .rev-hint { text-align: center; font-size: 12.5px; color: var(--rev-dim); }
-.rev-pair { display: flex; gap: 8px; }
+.rev-pair { display: flex; flex-wrap: wrap; gap: 8px; }
 .rev-btn-g {
   flex: 1; min-height: 44px; padding: 13px 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12);
   background: transparent; color: var(--rev-soft); font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap;

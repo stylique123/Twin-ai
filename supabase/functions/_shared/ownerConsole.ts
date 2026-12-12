@@ -23,9 +23,11 @@
 // exists, never whether the evidence is good: not whether a claim is supported,
 // not whether a cut sounds bad, not why a creator stopped.
 
-/** The five things the owner can actually be asked to do. Order is the order. */
+/** The things the owner can actually be asked to do. Order is the order.
+ *  The visual pilot and watched-session cards were removed 2026-12-10 with
+ *  their pages (clean-up, one flow). */
 export const CARDS = Object.freeze([
-  'production_schema', 'visual_pilot', 'recordings', 'watched_session', 'key_rotation',
+  'production_schema', 'recordings', 'key_rotation',
 ])
 
 /**
@@ -89,49 +91,6 @@ export function schemaCard({ hasZoomCount, hasWatchedSessions }) {
   }
 }
 
-/**
- * The visual pilot. ⚠️ "no run" and "a run that failed to collect" are
- * different states and must not collapse: one needs a click, the other needs
- * looking at.
- */
-export function pilotCard(run, { canStart, claims = null, collectionDone = false }) {
-  if (!canStart) {
-    return { card: 'visual_pilot', state: 'blocked', ownerAction: null,
-      detail: 'pilot-start is not deployed or its tables are missing.' }
-  }
-  if (!run) {
-    return { card: 'visual_pilot', state: 'action_needed',
-      ownerAction: 'Open /internal/review/visual/start and press Start',
-      detail: 'No pilot has been run. Starting one costs the quoted downloads and nothing else.' }
-  }
-  if (run.status === 'locked') {
-    return { card: 'visual_pilot', state: 'done', ownerAction: null,
-      detail: 'Labels are final and the report was computed on the server.' }
-  }
-  if (run.status === 'ready_for_label') {
-    return { card: 'visual_pilot', state: 'action_needed',
-      ownerAction: 'Label the claims, then Finish & Lock',
-      detail: 'Collection finished. This is the judgment nothing else can supply.',
-      href: `/internal/review/visual/${run.id}` }
-  }
-  // ⚠️ A RUN THAT FINISHED COLLECTING BUT HAS NO PACKET IS STUCK, NOT WORKING.
-  // This is not hypothetical: a real pilot collected all eight references,
-  // produced real evidence for every one, and sat at `enqueued` with zero
-  // claims because nothing on the button path ever built the packet. Reporting
-  // that as "still collecting" would have left the owner waiting on a thing
-  // that was never going to happen.
-  if (collectionDone && claims === 0) {
-    return { card: 'visual_pilot', state: 'blocked', ownerAction: null,
-      detail: 'Twin finished watching the videos but has not produced anything to label yet. '
-        + 'The evidence is safe — do not start another pilot.',
-      href: `/internal/review/visual/${run.id}` }
-  }
-  // frozen / enqueued / collecting
-  return { card: 'visual_pilot', state: 'working', ownerAction: null,
-    detail: `Twin is still collecting (${run.status}). Nothing for you to do until it is ready.`,
-    href: `/internal/review/visual/${run.id}` }
-}
-
 /** How many genuine product-origin renders exist, and how far off two is. */
 export const RECORDINGS_NEEDED = 2
 
@@ -150,24 +109,6 @@ export function recordingsCard(eligibleCount) {
     // about the product with a question about a file.
     detail: `${n} of ${RECORDINGS_NEEDED}. Uploads do not count — only videos recorded through the teleprompter.`,
   }
-}
-
-export function watchedSessionCard(session, { tablesExist }) {
-  if (!tablesExist) {
-    return { card: 'watched_session', state: 'blocked', ownerAction: null,
-      detail: 'Waiting on 0165. The endpoint is deployed but its tables do not exist yet.' }
-  }
-  if (!session) {
-    return { card: 'watched_session', state: 'action_needed',
-      ownerAction: 'Start a watched session and observe one real creator',
-      detail: 'Twin records what happened. Only you can record why.' }
-  }
-  if (session.status === 'locked') {
-    return { card: 'watched_session', state: 'done', ownerAction: null, detail: 'Observation recorded and locked.' }
-  }
-  return { card: 'watched_session', state: 'action_needed',
-    ownerAction: 'Finish the session you started, in the creator\'s own words',
-    detail: `In progress (${session.status}).` }
 }
 
 /**

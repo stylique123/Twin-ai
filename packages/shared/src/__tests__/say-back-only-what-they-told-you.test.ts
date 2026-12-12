@@ -1,10 +1,10 @@
-import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { recognitionLines, RECOGNITION_CITATION, MAX_RECOGNITION_LINES } from '../recognition'
-import { AUDIENCE_SEGMENTS, AUDIENCE_KNOWLEDGE } from '../creatorProfileQuestions'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { AUDIENCE_KNOWLEDGE, AUDIENCE_SEGMENTS } from '../creatorProfileQuestions'
 import { BRIEF_GOALS } from '../preScriptBrief'
+import { MAX_RECOGNITION_LINES, RECOGNITION_CITATION, recognitionLines } from '../recognition'
 
 /**
  * ⚠️ 0 STATED, 34 GUESSED. Twin holds real answers from signup and never shows
@@ -19,7 +19,6 @@ import { BRIEF_GOALS } from '../preScriptBrief'
  */
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
-const BUILDING = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
 
 describe('say back only what they told you', () => {
   it('an empty profile says nothing at all', () => {
@@ -81,20 +80,9 @@ describe('say back only what they told you', () => {
     expect(recognitionLines({ audience: 'martians' as never })).toEqual([])
   })
 
-  it('the build screen says it, and cites it from the module', () => {
-    expect(BUILDING).toContain('recognitionLines(readProfileAnswers(')
-    expect(BUILDING).toContain('{RECOGNITION_CITATION}')
-    // ⚖️ NOT DURING THE RESCUE LOOP: that screen is about whether their script
-    // survived a dropped connection, and nothing else belongs on it.
-    expect(BUILDING).toContain('{!rescuing && statedLines.length > 0 && (')
-    // ⚠️ A FAILED READ MUST LEAVE THE LIST EMPTY, never fall through to a guess.
-    expect(BUILDING).toContain('catch { /* silence, never a guess */ }')
-  })
-
   it('one reader stands behind the claim, on both screens', () => {
     const SETTINGS = readFileSync(join(REPO, 'apps/web/src/pages/Settings.tsx'), 'utf8')
     expect(SETTINGS).toContain('readProfileAnswers(profile?.id')
-    expect(BUILDING).toContain('readProfileAnswers(profile?.id')
     expect(RECOGNITION_CITATION).toBe('You told me this at signup')
   })
 })

@@ -33,7 +33,8 @@ describe('the list really does shrink under the creator', () => {
     // protects was never in doubt: THE LIST SHRINKS AS ANSWERS ARRIVE, so an
     // index into it can outrun it. That is what is asserted.
     const cta = ['comment CORE and I will send it over']
-    const before = profileQuestionsFor({ workKind: 'saas', recurringCtas: cta } as never)
+    // (10 Dec: the screen-recording question is gone, so a physical product is what still earns `capabilities`.)
+    const before = profileQuestionsFor({ workKind: 'creator', commercialTies: ['own_product'], ownProductKind: 'physical', recurringCtas: cta } as never)
     const after = profileQuestionsFor({
       workKind: 'creator', commercialTies: ['none'], recurringCtas: cta,
     } as never)

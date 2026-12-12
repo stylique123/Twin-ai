@@ -26,7 +26,7 @@
 
 import { createClient } from 'jsr:@supabase/supabase-js@2.112.2'
 import {
-  schemaCard, pilotCard, recordingsCard, watchedSessionCard, rotationCard, funnelCard,
+  schemaCard, recordingsCard, rotationCard, funnelCard,
   refusalCard, nextAction,
 } from '../_shared/ownerConsole.ts'
 import { serviceKeyFrom } from '../_shared/serviceKey.ts'
@@ -90,15 +90,7 @@ Deno.serve(async (req: Request) => {
   const hasWatchedSessions = await tableExists(admin, 'watched_sessions')
   const hasPilotTables = await tableExists(admin, 'visual_pilot_runs')
 
-  // ── the pilot ────────────────────────────────────────────────────────────
-  // ⚠️ THE MOST RECENT RUN, not "an active one": a locked pilot is the answer
-  // to "what should I do about #58" just as much as a collecting one is.
-  const { data: runs } = hasPilotTables
-    ? await admin.from('visual_pilot_runs').select('id, status, created_at')
-      .order('created_at', { ascending: false }).limit(1)
-    : { data: null }
-  const run = runs?.[0] ?? null
-
+  // The pilot card is gone (2026-12-10, one flow); a locked run still gates rotation.
   const { data: lockedRuns } = hasPilotTables
     ? await admin.from('visual_pilot_runs').select('id').eq('status', 'locked').limit(1)
     : { data: null }
@@ -120,36 +112,6 @@ Deno.serve(async (req: Request) => {
       .in('source_asset_id', teleprompterAssets)
       .eq('status', 'completed').not('output_asset_id', 'is', null)
     : { count: 0 }
-
-  // ── the watched session ──────────────────────────────────────────────────
-  const { data: sessions } = hasWatchedSessions === true
-    ? await admin.from('watched_sessions').select('id, status, created_at')
-      .order('created_at', { ascending: false }).limit(1)
-    : { data: null }
-
-  // ⚠️ THE PACKET IS WHAT MAKES A RUN LABELLABLE, and it lives in a different
-  // table from the progress. A pilot that finished collecting with zero claims
-  // is stuck, not working — which is exactly the state a real run reached
-  // tonight, and "still collecting" would have been a lie about it.
-  const { count: claimCount } = run && hasPilotTables
-    ? await admin.from('visual_pilot_claims').select('id', { count: 'exact', head: true }).eq('pilot_run_id', run.id)
-    : { count: null }
-  // Collection is done when every frozen reference has reached a terminal state.
-  const { data: refRows } = run && hasPilotTables
-    ? await admin.from('visual_pilot_references').select('url, terminal_state').eq('pilot_run_id', run.id)
-    : { data: null }
-  const { data: refProfiles } = refRows?.length
-    ? await admin.from('reference_content_profiles')
-      .select('url, visual_profile, visual_failure_code, frames_sampled')
-      .in('url', refRows.map((r: { url: string }) => r.url))
-    : { data: null }
-  // ⚖️ READ FROM THE PROFILES, NOT FROM terminal_state. terminal_state is
-  // written BY the collect step, so using it here would report "not finished"
-  // for exactly the runs where collect never ran — the ones this card exists
-  // to surface.
-  const collectionDone = !!refRows?.length && refRows.every((r: { url: string }) =>
-    (refProfiles ?? []).some((p: { url: string; visual_profile: unknown; visual_failure_code: unknown; frames_sampled: unknown }) =>
-      p.url === r.url && (p.visual_profile != null || p.visual_failure_code != null || p.frames_sampled != null)))
 
   // ── WHERE A CREATOR STOPS ────────────────────────────────────────────────
   //
@@ -232,9 +194,7 @@ Deno.serve(async (req: Request) => {
 
   const cards = [
     schemaCard({ hasZoomCount, hasWatchedSessions }),
-    pilotCard(run, { canStart: hasPilotTables === true, claims: claimCount, collectionDone }),
     recordingsCard(eligibleCount ?? 0),
-    watchedSessionCard(sessions?.[0] ?? null, { tablesExist: hasWatchedSessions === true }),
     // ⚠️ `resolved` IS NOT DERIVABLE FROM THIS DATABASE. Rotation is proven by
     // the OLD key being refused, which no query here can test, so this reports
     // "due" and never "done" — SECURITY.md remains the record.

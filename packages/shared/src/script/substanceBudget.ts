@@ -70,13 +70,6 @@ export function beatsFor(target: TargetSeconds): number { return SHAPE[target].l
  *  worse in exactly the direction it is already wrong. */
 export const DEFAULT_TARGET_SECONDS: TargetSeconds = 60
 
-/** Narrow an unknown to a real choice, or null. ⚠️ NULL, NOT A DEFAULT: a
- *  caller that never asked must not be recorded as having chosen 60. */
-export function asTarget(v: unknown): TargetSeconds | null {
-  const n = typeof v === 'number' ? v : Number(v)
-  return (TARGET_SECONDS as readonly number[]).includes(n) ? (n as TargetSeconds) : null
-}
-
 /**
  * ⚖️ WHICH OF A REFERENCE'S BEATS ARE *POINTS*. `hook` and `cta` are excluded
  * because every script gets both regardless of how much there is to say —

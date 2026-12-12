@@ -71,6 +71,224 @@ const MIG = join(REPO, 'supabase', 'migrations')
 // ⚠️ EVERY ENTRY IS A DECISION SOMEBODY MADE, WITH A DATE. An unregistered
 // unread column fails the build; a registered one is a debt that was named.
 export const REGISTRY = {
+  'fact_purpose_votes.generation_key': {
+    why: 'The table had 0 rows ever and its only writer (generate-blueprint, on_by_her_ids) was removed 2026-12-12 as dead code (no screen sends it). '
+      + 'The table is not dropped: a drop is a migration and needs a staging slot.',
+  },
+  'visual_pilot_claims.canonical_values': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_claims.cited_frames': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_claims.claim_path': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_claims.claim_value': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_references.failure_stage': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_references.terminal_state': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_references.turned_out_to_have_speech': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_runs.expected_max_downloads': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_runs.frozen_size': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_runs.requested_size': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_runs.sample_digest': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'visual_pilot_runs.selection_version': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'watched_sessions.finished_at': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'watched_sessions.observer_user_id': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'watched_sessions.subject_user_id': {
+    why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
+      + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_replications.schema_digest': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_replications.system_digest': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_replications.transcript_sha256': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_replications.vocab_digest': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.error_a': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.error_b': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.fields_accepted_a': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.fields_accepted_b': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.profile_a': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.profile_b': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.rejections_a': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.rejections_b': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.thinking_budget_a': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.thinking_budget_b': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'extraction_parity_trials.transcript_sha256': {
+    why: 'Kept data from the retired model-trial jobs extraction_parity / extraction_replication (code removed 2026-12-10, '
+      + 'clean-up: 0 runs since Sep, nothing enqueued them). The table is not dropped: dropping data is the owner\'s call.',
+  },
+  'release_flags.killed_at': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'release_flags.killed_reason': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'release_flags.rollout_pct': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.error_code': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.live_invented': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.live_latency_ms': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.live_output': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.live_postable': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.registry_version': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.shadow_cost_usd': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.shadow_invented': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.shadow_latency_ms': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.shadow_output': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'shadow_runs.shadow_postable': {
+    why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
+      + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
+      + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_mentions.outlet': {
+    why: 'Kept data from the mentions sweep (worker nicheBrain/mentions, 0 mentions ever on prod) and its "Is this you?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_shifts.earlier_at': {
+    why: 'Kept data from the shifts sweep (worker nicheBrain/shifts) and its "Did your view change?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_shifts.earlier_id': {
+    why: 'Kept data from the shifts sweep (worker nicheBrain/shifts) and its "Did your view change?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_shifts.earlier_text': {
+    why: 'Kept data from the shifts sweep (worker nicheBrain/shifts) and its "Did your view change?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_shifts.later_id': {
+    why: 'Kept data from the shifts sweep (worker nicheBrain/shifts) and its "Did your view change?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'talking_head_overrides.frames_looked_at': {
+    why: 'Kept data from the talking-head override log written by the v2 reference picker, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
   'visual_pilot_labels.corrected_value': {
     why: 'Kept data from the retired visual pilot (pages and edge functions removed 10 Dec, '
       + 'clean-up PR 1, one flow). Tables are not dropped: dropping data is the owner\'s call. '

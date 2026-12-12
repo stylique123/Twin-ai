@@ -22,6 +22,7 @@
 //                Counts and line text only; no keys.
 //   SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/ops/panelBlindPack.mjs <batch> --out=/private/dir [--trace]
 import { loadPanelFixture } from './panelFixture.mjs'
+import { productShotCheck, productShotCounts } from './productShotScore.mjs'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
@@ -66,6 +67,15 @@ export function questionCounts(rows) {
   return out
 }
 
+/** The scenes as she would film them, and the code check, for the blind scorer. */
+function shotLines(r) {
+  const beats = (Array.isArray(r._bp?.script) ? r._bp.script : []).filter((b) => typeof b?.line === 'string' && b.line.trim())
+  if (!beats.length || !r._shots) return []
+  const c = r._shots
+  return ['', 'Scenes:', ...beats.map((b, k) => `${k + 1}. [${String(b.camera ?? '?').toUpperCase()}] ${String(b.action_posing ?? '').trim() || '(no direction)'}`),
+    `Product shown and filmable (code check): ${c.ok ? 'yes' : 'no'}${c.why.length ? ` (${c.why.join('; ')})` : ''}`]
+}
+
 export function buildBlindPack(rows, blueprints = {}, craft = () => null, rand = (n) => randomBytes(n)) {
   const panel = rows.filter((r) => r.scenario?.group === 'panel')
   const report = { rows: panel.length, scripts: 0, asked: 0, true_stops: 0, optional_questions: panel.filter((r) => r.scenario?.optional_question).length, failures: [], invented_lines: 0, scripts_with_invented: 0, invented_unknown: 0, craft_prescore_mean: null, craft_prescored: 0, check_status: {}, final_pass: {}, headline: null }
@@ -86,8 +96,12 @@ export function buildBlindPack(rows, blueprints = {}, craft = () => null, rand =
     for (const [k, v] of Object.entries(bp.panel_final_pass ?? {})) if (typeof v === 'number') report.final_pass[k] = (report.final_pass[k] ?? 0) + v
     const c = craft(linesOf(r.script_text))
     if (Number.isFinite(c)) crafts.push(c)
+    // Owner 10 Dec: "product shown and filmable", counted in code.
+    r._shots = productShotCheck(bp, !!r.scenario?.body?.selected_product_id)
+    r._bp = bp
     scored.push(r)
   }
+  report.product_shots = productShotCounts(scored.map((r) => r._shots))
   report.craft_prescored = crafts.length
   // Panel 14: questions asked, by source (readiness = known defect, counted apart).
   report.questions = questionCounts(panel)
@@ -108,9 +122,28 @@ export function buildBlindPack(rows, blueprints = {}, craft = () => null, rand =
     ids.add(id)
     return { id, sort: rand(4).readUInt32BE(0), r }
   }).sort((x, y) => x.sort - y.sort)
-  const blind = withId.map(({ id, r }) => [`## ${id}`, `**Creator:** ${r.scenario?.creator ?? ''} · **Goal:** ${r.scenario?.body?.goal ?? ''} · **Request:** ${r.scenario?.body?.reference_note ?? r.scenario?.body?.note ?? ''}`, r.script_text, '', `Hooks: ${(r.hooks ?? []).join(' · ')}`, ''].join('\n')).join('\n')
+  const blind = withId.map(({ id, r }) => [`## ${id}`, `**Creator:** ${r.scenario?.creator ?? ''} · **Goal:** ${r.scenario?.body?.goal ?? ''} · **Request:** ${r.scenario?.body?.reference_note ?? r.scenario?.body?.note ?? ''}`, r.script_text, '', `Hooks: ${(r.hooks ?? []).join(' · ')}`, ...shotLines(r), ''].join('\n')).join('\n')
   const key = Object.fromEntries(withId.map(({ id, r }) => [id, { n: r.n, label: r.scenario?.label ?? null, creator: r.scenario?.creator ?? null, generation_id: r.generation_id ?? null, ...(r.batch ? { batch: r.batch } : {}) }]))
-  return { blind: `# Panel — blind scripts (${withId.length})\n\n${blind}`, key, report }
+  // FULL FLOW (owner, 10 Dec): the questions each script asked and her answers, under the same blind id,
+  // in a separate file so the blind scorer never reads them.
+  const qaOf = (r) => (Array.isArray(r.scenario?.qa) ? r.scenario.qa : [])
+  const qaRows = panel.map((r) => qaOf(r))
+  report.qa = {
+    rows_with_questions: qaRows.filter((q) => q.length).length,
+    rows_1_to_3: qaRows.filter((q) => q.length >= 1 && q.length <= 3).length,
+    questions: qaRows.reduce((n, q) => n + q.length, 0),
+    answered: qaRows.reduce((n, q) => n + q.filter((x) => !x.skipped).length, 0),
+    skipped: qaRows.reduce((n, q) => n + q.filter((x) => x.skipped).length, 0),
+    used_in_script: qaRows.reduce((n, q) => n + q.filter((x) => x.used_in_script).length, 0),
+  }
+  const idOf = new Map(withId.map(({ id, r }) => [r, id]))
+  const qaMd = panel.filter((r) => qaOf(r).length).map((r) => [
+    `## ${idOf.get(r) ?? `(not written) ${r.scenario?.creator ?? ''} · ${outcomeOf(r)}`}`,
+    `**Goal:** ${r.scenario?.body?.goal ?? ''} · **Request:** ${r.scenario?.body?.reference_note ?? r.scenario?.body?.note ?? ''}`,
+    ...qaOf(r).map((x, k) => `${k + 1}. Q: ${x.question}\n   A: ${x.skipped ? '(skipped)' : x.answer}\n   In the script: ${x.used_in_script ? 'yes' : 'no'}`),
+    '',
+  ].join('\n')).join('\n')
+  return { blind: `# Panel — blind scripts (${withId.length})\n\n${blind}`, key, report, qa: `# Panel — questions and answers (${report.qa.questions})\n\n${qaMd}` }
 }
 
 const normLine = (t) => String(t ?? '').toLowerCase().replace(/[^a-z0-9$ ]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -320,6 +353,7 @@ async function main() {
   mkdirSync(out, { recursive: true })
   writeFileSync(join(out, 'blind.md'), pack.blind)
   writeFileSync(join(out, 'report.json'), JSON.stringify(pack.report, null, 1))
+  writeFileSync(join(out, 'qa.md'), pack.qa)
   writeFileSync(join(out, 'key.json'), JSON.stringify(pack.key, null, 1))
   if (process.argv.includes('--trace')) {
     // Read-only: who owns each script, and what her account stores (counts by source and kind).

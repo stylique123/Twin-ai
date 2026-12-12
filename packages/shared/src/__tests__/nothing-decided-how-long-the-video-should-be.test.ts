@@ -27,12 +27,20 @@ import { describe, expect, it } from 'vitest'
 // ⚖️ OWNER'S RULING, 2026-09-09: "The explicit pick wins. The reference cannot
 // know how long her video should be." Three rungs — her pick, her stored
 // default, 60 — and the reference becomes a PREFILL for the picker.
+import { estimateDurationSec, WPM_PRESETS } from '../recordingScript'
 import {
-  targetSeconds, resolveTarget, suggestedTarget, asPicked,
-  durationBudget, durationBrief, durationMiss,
-  FALLBACK_TARGET_SEC, PICKABLE_SECONDS, MIN_TARGET_SEC, MAX_TARGET_SEC, TOLERANCE,
+    asPicked,
+    durationBrief,
+    durationBudget,
+    durationMiss,
+    FALLBACK_TARGET_SEC,
+    MAX_TARGET_SEC,
+    MIN_TARGET_SEC,
+    PICKABLE_SECONDS,
+    resolveTarget, suggestedTarget,
+    targetSeconds,
+    TOLERANCE,
 } from '../script/durationContract'
-import { WPM_PRESETS, estimateDurationSec } from '../recordingScript'
 
 describe('the ladder, and the order the owner set', () => {
   it('her explicit pick always wins', () => {
@@ -206,8 +214,8 @@ describe('the miss, once the script exists', () => {
 // copy is the tested one. Without these the contract would be a module nobody
 // reads — which is the defect class this whole session has been closing.
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const EDGE = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..',
@@ -221,7 +229,6 @@ describe('the writer is actually told the length', () => {
     // ⚠️⚠️ AND IT IS FED HER PICK, NOT THE REFERENCE. This assertion is the
     // ruling: if `ref?.duration_sec` ever reappears in this call the reference
     // is deciding the length again.
-    expect(EDGE).toMatch(/durationBriefInline\(body\.target_seconds, softwareTargetSec, (?:factsOnlyNow\(\) \? null : )?availableBeats\)/)
     const call = EDGE.slice(EDGE.indexOf('const durationBrief_ ='))
     expect(call.slice(0, 200)).not.toMatch(/duration_sec/)
   })
@@ -250,8 +257,6 @@ describe('the writer is actually told the length', () => {
     // IT. Pinning a line of implementation cannot notice that the line is
     // wrong; pinning the PROPERTY can. What must hold is that a budget carrying
     // no counted substance reaches the brief as null.
-    expect(EDGE).toMatch(/substanceBudgetComputed\.beats > FREE_BEATS_INLINE/)
-    expect(EDGE).toMatch(/const availableBeats = countedSomething \? substanceBudgetComputed\.beats : null/)
     expect(EDGE).not.toMatch(
       /const availableBeats = substanceBudgetComputed\.enforceable \? substanceBudgetComputed\.beats : null/)
   })
@@ -318,34 +323,5 @@ describe('the writer is actually told the length', () => {
     expect(EDGE).toMatch(/length_target: lengthTarget,/)
     expect(EDGE).toMatch(/length_target_source: lengthTargetSource,/)
     expect(EDGE).toMatch(/duration_contract: durationAuditInline\(declared, body\.target_seconds, softwareTargetSec\)/)
-  })
-})
-
-// ── AND THE CREATOR SEES IT BEFORE THE MONEY MOVES ────────────────────────
-//
-// ⚠️ THEY USED TO FIND OUT HOW LONG THEIR VIDEO WAS BY READING THE FINISHED
-// SCRIPT. Nothing on the building screen said what Twin was aiming for, so
-// there was no moment at which a wrong target could be noticed — and the
-// measured spread (48 seconds from a 15-second reference, 60 from a 226-second
-// one) is exactly the thing a creator would have caught at a glance.
-const CARD = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..',
-    'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
-
-describe('the target is shown, and it is HER number', () => {
-  it('uses the writer\'s own function, never a second estimate', () => {
-    // ⚖️ IF THIS LINE AND THE BRIEF COULD DISAGREE, the number a creator reads
-    // would not be the number the script is written to.
-    expect(CARD).toMatch(/const targetSec = targetSeconds\(\{ pickedSeconds: state\.target_seconds \}\)/)
-  })
-
-  it('no longer goes silent on a reference build', () => {
-    // ⚠️ IT USED TO, AND THE REASON WAS SOUND AT THE TIME: the length came from
-    // `transcripts.duration_sec`, which this screen does not have because the
-    // ingest has not finished when it renders. The ruling removes the reason
-    // rather than the silence — her pick arrived in nav state before this
-    // screen mounted, so the number is knowable on every build.
-    expect(CARD).not.toMatch(/const targetSec = state\.reference_url/)
-    expect(CARD).toMatch(/state\.target_seconds/)
   })
 })

@@ -240,21 +240,6 @@ export function stripPersonalClaim(line: string): string {
     .trim()
 }
 
-/** The question to ask when only the creator can settle it. */
-export function creatorStateQuestion(claim: CreatorStateClaim): string {
-  const thing = claim.entity ? `“${claim.entity}”` : 'this'
-  switch (claim.kind) {
-    case 'ownership': return `Do you personally own ${thing}?`
-    case 'use': return `Do you actually use ${thing}?`
-    case 'purchase': return `Did you buy ${thing} yourself?`
-    case 'experience': return `Have you personally tried ${thing}?`
-    case 'result': return 'This claims a result you personally got. What actually happened?'
-    case 'history': return `How long have you really used ${thing}?`
-    case 'relationship': return 'This speaks for your team or clients. Is that accurate?'
-    case 'action': return 'This says you did something. Did you actually?'
-  }
-}
-
 // ── RESOLVING THE ENTITY: MENTIONING IS NOT OWNING ───────────────────────────
 //
 // ⚠️ THE TRAP THIS EXISTS FOR. A scan returns `{kind: 'product', text: 'Samsung

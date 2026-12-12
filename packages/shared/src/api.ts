@@ -6,7 +6,8 @@ import {
   type CapabilityFlags, type ResolvedCapabilities,
 } from './editor/capabilities'
 import type { BrandVoice, CreatorDNA, Generation, Platform, Profile, VoiceProfile } from './types'
-import { sanitizeBriefForWrite, readStoredBrief, type BriefAnswers } from './preScriptBrief'
+import { sanitizeBriefForWrite, readStoredBrief, cleanRoleModels, type BriefAnswers } from './preScriptBrief'
+import type { RoleModelRead } from './roleModels'
 import type { ProductEvidence } from './productEvidence'
 import type { HookChoice } from './hookChoice'
 import {
@@ -183,11 +184,21 @@ export interface CaseStudy {
 // Admin (superadmin): activate a paid plan for a user by email — used to confirm a
 // crypto payment and unlock the plan + its credit allowance. Resolves the user via
 // the admin `users` search, then calls grant_plan with the plan's full credits.
+// Security audit #12: the `users` search is a partial (ilike %q%) match, so taking its
+// first row could activate a paid plan on the WRONG account ("a@x.com" also matches
+// "ba@x.com"). Only an exact, case-insensitive email match may be activated.
+export function exactEmailMatch<T extends { email: string | null }>(users: T[], email: string): T | null {
+  const want = email.trim().toLowerCase()
+  if (!want) return null
+  const hits = users.filter((u) => (u.email ?? '').trim().toLowerCase() === want)
+  return hits.length === 1 ? hits[0]! : null
+}
+
 export async function adminActivatePlan(email: string, plan: string): Promise<{ ok: boolean; error?: string }> {
-  const list = await supabase.functions.invoke('admin', { body: { action: 'users', q: email, limit: 1 } })
+  const list = await supabase.functions.invoke('admin', { body: { action: 'users', q: email.trim(), limit: 50 } })
   if (list.error) return { ok: false, error: 'Lookup failed — admin access required.' }
-  const u = ((list.data?.users ?? []) as { id: string; email: string }[])[0]
-  if (!u) return { ok: false, error: 'No user with that email.' }
+  const u = exactEmailMatch((list.data?.users ?? []) as { id: string; email: string }[], email)
+  if (!u) return { ok: false, error: 'No user with exactly that email.' }
   const credits = planFor(plan).credits
   const g = await supabase.functions.invoke('admin', { body: { action: 'grant_plan', user_id: u.id, plan, credits } })
   if (g.error) return { ok: false, error: 'Activation failed — superadmin required.' }
@@ -217,14 +228,6 @@ export async function getProfileStrict(): Promise<Profile> {
   if (error) throw error
   if (!data) throw new Error('Your account profile is not ready yet')
   return data as Profile
-}
-
-export async function getProfile(): Promise<Profile | null> {
-  try {
-    return await getProfileStrict()
-  } catch {
-    return null
-  }
 }
 
 // Record that this account has seen the first-run product tour (column-granted
@@ -442,46 +445,6 @@ export async function getJob(id: string): Promise<IngestJob | null> {
     .maybeSingle()
   if (error || !data) return null
   return data as IngestJob
-}
-
-/** What the creator did when Twin warned them about a video.
- *
- *  ⚠️ BOTH CHOICES ARE RECORDED, NOT ONLY THE OVERRIDES. A log of overrides
- *  alone has no denominator — "40 people ignored the warning" is unreadable
- *  without knowing whether 45 saw it or 4,500. These rows are the only evidence
- *  that will ever say whether this gate is worth having.
- *
- *  ⚖️ AND IT NEVER FAILS THE BUILD. Losing a record costs us a measurement;
- *  throwing here would cost the creator the video they asked for. The write is
- *  best-effort and the caller does not branch on it.
- *
- *  ⚠️ THE ROW IS WHAT TWIN SAID, NOT WHAT TWIN WOULD SAY TODAY. `reason` is
- *  copied from the warning the creator actually saw, so if the rules change
- *  later these rows still explain the decision they were reacting to. */
-export async function recordTalkingHeadChoice(input: {
-  jobId: string | null
-  reason: 'ANIMATED' | 'NOBODY_ON_CAMERA' | 'NOBODY_TALKING_TO_CAMERA'
-  framesLookedAt: number | null
-  choice: 'used_anyway' | 'picked_another'
-}): Promise<void> {
-  try {
-    const client = getClient()
-    const { data: auth } = await client.auth.getUser()
-    const owner = auth?.user?.id
-    // ⚠️ NO OWNER, NO ROW. RLS would refuse it anyway; failing quietly here
-    // keeps an unauthenticated edge case from surfacing as an error a creator
-    // has to read.
-    if (!owner) return
-    await client.from('talking_head_overrides').insert({
-      owner_id: owner,
-      job_id: input.jobId,
-      reason: input.reason,
-      frames_looked_at: input.framesLookedAt,
-      choice: input.choice,
-    })
-  } catch {
-    /* a lost measurement must never cost the creator their video */
-  }
 }
 
 /** A field the planner could not settle, and the question that settles it. */
@@ -856,55 +819,6 @@ export async function deleteGeneration(id: string): Promise<DeleteGenerationResu
   // P0002 = no_data_found, which the RPC raises for both "no such row" and
   // "not yours".
   if (code === 'P0002') return { ok: false, reason: 'not_found' }
-  return { ok: false, reason: 'failed' }
-}
-
-export type BrandTruthResult =
-  | { ok: true; id: string; sha256: string; reused: boolean }
-  /** The function is not deployed here yet. Reported rather than swallowed:
-   *  a caller that treated this as "no snapshot" would go on to build a plan
-   *  with no lineage, which is the state C3 exists to end. */
-  | { ok: false; reason: 'unavailable' }
-  | { ok: false; reason: 'not_found' }
-  | { ok: false; reason: 'failed' }
-
-/**
- * Issue (or reuse) the brand-truth snapshot a creative-transfer plan pins.
- *
- * C3. `creativeTransferPlan.ts` refuses a plan whose `brandTruthSnapshotId` and
- * `brandTruthSha256` the SERVER did not issue — and until now nothing issued
- * one, so those mismatch checks had never been able to fire and the lineage
- * they enforce was decorative.
- *
- * ── WHY THIS IS A THIN CALL AND NOT A PROJECTION ──────────────────────────
- *
- * It sends a SELECTOR and nothing else. 0095 grants `brand_truth_snapshots` to
- * service_role alone and states the reason: "a client that could insert one
- * could assert its own brand truth, which is authority level 1." A projection
- * computed here and posted would be that insert wearing a hat, so the edge
- * function reads `profiles.dna` and the `brand_voices` row itself and projects
- * from what is actually stored.
- *
- * Calling it twice with an unchanged brand returns the SAME id — 0095's unique
- * index on (owner_id, snapshot_sha256) makes that a property of the data rather
- * than of the caller's discipline.
- */
-export async function ensureBrandTruthSnapshot(brandVoiceId?: string): Promise<BrandTruthResult> {
-  const { data, error } = await supabase.functions.invoke('brand-truth', {
-    body: brandVoiceId ? { brand_voice_id: brandVoiceId } : {},
-  })
-  if (!error && data && typeof (data as { id?: string }).id === 'string') {
-    const d = data as { id: string; sha256: string; reused?: boolean }
-    return { ok: true, id: d.id, sha256: d.sha256, reused: d.reused === true }
-  }
-  const status = (error as { context?: Response } | null)?.context?.status
-  // 404 from the function is "no such brand voice", which it answers
-  // identically to "not yours" so nobody can probe which ids exist.
-  if (status === 404) return { ok: false, reason: 'not_found' }
-  // A function that was never deployed answers 404 at the GATEWAY too, which is
-  // indistinguishable here — so `not_found` is the honest report for both, and
-  // `unavailable` is reserved for the transport failing outright.
-  if (error && status === undefined) return { ok: false, reason: 'unavailable' }
   return { ok: false, reason: 'failed' }
 }
 
@@ -1664,6 +1578,45 @@ export async function loadPreScriptBrief(brandVoiceId: string): Promise<BriefAns
     .maybeSingle()
   if (error) throw error
   return readStoredBrief(data?.pre_script_brief)
+}
+
+/** Replace her role models ("creators you want to be like"). Unlike
+ *  savePreScriptBrief (a merge, which cannot remove a key), this writes the whole
+ *  list: an empty list DELETES the key, never stores [] (Idol spec). Returns what
+ *  was saved after cleanRoleModels (trim, dedupe, max 2). */
+export async function saveRoleModels(brandVoiceId: string, list: readonly string[]): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('brand_voices')
+    .select('pre_script_brief')
+    .eq('id', brandVoiceId)
+    .single()
+  if (error) throw error
+  const next: Record<string, unknown> = { ...sanitizeBriefForWrite(readStoredBrief(data?.pre_script_brief)) }
+  const clean = cleanRoleModels([...list])
+  if (clean.length) next.roleModels = clean
+  else delete next.roleModels
+  const { error: writeError } = await supabase
+    .from('brand_voices')
+    .update({ pre_script_brief: next })
+    .eq('id', brandVoiceId)
+  if (writeError) throw writeError
+  return clean
+}
+
+/** How far the worker got with each role model (creator_role_models, mig 0327).
+ *  Fails open: if the table is not there yet, or the read fails, returns [] and
+ *  every saved name shows as "Reading…". Never their captions or words. */
+export async function loadRoleModelReads(brandVoiceId: string): Promise<RoleModelRead[]> {
+  try {
+    const { data, error } = await supabase
+      .from('creator_role_models')
+      .select('raw, handle, status, match, summary')
+      .eq('brand_voice_id', brandVoiceId)
+    if (error || !Array.isArray(data)) return []
+    return data as RoleModelRead[]
+  } catch {
+    return []
+  }
 }
 
 export async function saveCapabilityDefaults(
@@ -3216,7 +3169,7 @@ export async function saveMintedEntity(
 export type OwnerCardState = 'done' | 'action_needed' | 'working' | 'blocked' | 'waiting' | 'unknown'
 
 export interface OwnerCard {
-  card: 'production_schema' | 'visual_pilot' | 'recordings' | 'watched_session' | 'key_rotation'
+  card: 'production_schema' | 'recordings' | 'key_rotation'
   state: OwnerCardState
   /** Null whenever there is nothing for a person to do — never a filler task. */
   ownerAction: string | null

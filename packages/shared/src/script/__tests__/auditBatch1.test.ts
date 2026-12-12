@@ -6,7 +6,6 @@ import { rewriteIsSafe } from '../privacyGuard.js'
 
 const read = (p: string) => readFileSync(new URL(`../../../../../${p}`, import.meta.url), 'utf8')
 const AUDIENCE = read('worker/src/nicheBrain/audience.ts')
-const BUILDING = read('apps/web/src/pages/v2/V2Building.tsx')
 const RESULT = read('apps/web/src/pages/Result.tsx')
 const EDGE = read('supabase/functions/generate-blueprint/index.ts')
 
@@ -21,19 +20,10 @@ describe('#1 a test-viewer rewrite may only say what the checked script said', (
     expect(rewriteIsSafe('These cups score above eighty.', { allowedText, excludedTexts })).toBe(false)
     expect(rewriteIsSafe('I roast in two-pound batches.', { allowedText, excludedTexts })).toBe(false)
   })
-  it('is applied to new hooks and rewritten lines before anything is written back', () => {
-    expect(AUDIENCE).toMatch(/const fresh = drafted\.filter\(safe\)/)
-    expect(AUDIENCE).toMatch(/drafted\.changed\.filter\(\(i\) => !safe\(drafted\.lines\[i\]\)\)/)
-    expect(AUDIENCE.indexOf('rewriteIsSafe(t,')).toBeLessThan(AUDIENCE.indexOf(".update({ blueprint: next })"))
-  })
-})
-
-describe('#2 the facts the plan card showed are the facts sent', () => {
-  it('captures the list at the tap, before the plan is cleared', () => {
-    const tap = BUILDING.indexOf('idsAtWrite.current = usedKnowledgeIds')
-    expect(tap).toBeGreaterThan(0)
-    expect(tap).toBeLessThan(BUILDING.indexOf('setPlan(null)', tap))
-    expect(BUILDING).toMatch(/use_knowledge_ids: ids[\s\S]{0,40}\(usedKnowledgeIds \?\? idsAtWrite\.current\)/)
+  it('the viewers never write lines; her own panel answers are held to rewriteIsSafe', () => {
+    // 12 Dec: the viewers' free rewrite (6.62 -> 5.22) and the revise loop (flat) are both gone.
+    expect(AUDIENCE).not.toMatch(/const fresh = drafted\.filter\(safe\)/)
+    expect(AUDIENCE).toMatch(/rewriteIsSafe\(drafted\.lines\[i\], \{ allowedText, excludedTexts: privateFacts \}\)/)
   })
 })
 
@@ -45,9 +35,9 @@ describe('confirmed working, must not regress', () => {
   it('a short runtime is disclosed rather than padded', () => {
     expect(RESULT).toMatch(/shortfall-line/)
   })
-  it('the recommended hook is the top-scored hook', () => {
-    expect(AUDIENCE).toMatch(/orderHooksBestFirst\(r\.hooks\)/)
-    expect(AUDIENCE).toMatch(/defaultHookAfterTest\(ordered/)
+  it('the viewers never swap the opening for a tested hook', () => {
+    // Swapping line 1 for the top-scored hook retold line 2 in 34 of 34 scripts.
+    expect(AUDIENCE).not.toMatch(/openingWithHook|defaultHookAfterTest\(ordered/)
   })
   it('"why it works" shows the real test number', () => {
     expect(RESULT).toMatch(/whyItWorksFromTest\(/)

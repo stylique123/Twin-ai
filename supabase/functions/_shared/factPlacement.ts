@@ -1,3 +1,7 @@
+// GENERATED FROM packages/shared/src/factPlacement.ts — DO NOT EDIT.
+// Run: node scripts/ci/generate_shared_pilot_core.mjs
+// Edit the source instead. CI regenerates this file and fails on a diff.
+// @ts-nocheck
 // WHERE A FACT READ OFF A PAGE ACTUALLY BELONGS.
 //
 // ⚠️ REPORTED 2026-09-22 FROM THE SCREEN, and measured on the row behind it.

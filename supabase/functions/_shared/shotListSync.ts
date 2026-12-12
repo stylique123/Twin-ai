@@ -154,6 +154,14 @@ export function collapseDoubledNumbers(line: string): string {
     Number(n) >= 20 && UNIT_WORDS[Number(n.slice(-1))] === w.toLowerCase() ? n : m)
 }
 
+/** The framing says the beat's camera once, and never the other one (live38-6: "Back camera · Medium close up,
+ *  front camera" on a front-camera beat, after the product-shot fix moved it to the front after an earlier resync). */
+export function framingFor(cam: 'front' | 'back', framing: unknown): string {
+  const base = String(framing ?? '').replace(/^\s*(?:back|front) camera\s*(?:·\s*)?/i, '')
+    .replace(/[,;]?\s*\b(?:on |with )?(?:the )?(?:front|back|selfie|rear) camera\b/gi, '').replace(/\s{2,}/g, ' ').replace(/^[,;·\s]+|[,;·\s]+$/g, '').trim()
+  return cam === 'back' ? `Back camera${base ? ` · ${base}` : ''}` : base
+}
+
 /** Each spoken shot takes its beat's action and camera (matched on the spoken
  *  line, which the resync has just made identical to the beat's). Moved here
  *  from the edge so the worker's invention re-check re-syncs the same way. */
@@ -168,7 +176,7 @@ export function carryBeatActions(shots: Array<Record<string, unknown>>, script: 
     return {
       ...sh,
       camera: cam,
-      framing: cam === 'back' ? `Back camera${typeof sh.framing === 'string' && sh.framing ? ` · ${sh.framing}` : ''}` : sh.framing,
+      framing: framingFor(cam, sh.framing),
       notes: act || sh.notes,
     }
   })

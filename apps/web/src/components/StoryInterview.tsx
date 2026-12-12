@@ -71,6 +71,7 @@ export function StoryInterview({
   helper = 'Answer what you can — skip the rest, and everything here stays editable later.',
   look = 'default',
   onBack,
+  fromScan = null,
 }: {
   voiceId: string | null
   /** ⚠️ CALLED ONLY WHEN ALL THREE ARE RESOLVED (answered or skipped). The
@@ -129,6 +130,9 @@ export function StoryInterview({
   look?: 'default' | 'reading' | 'stories'
   /** Reading look only: the step's Back button. */
   onBack?: () => void
+  /** AFTER THE SCAN (owner, 10 Dec night): questions worded from her own posts (`scan-questions`). When present
+   *  (2 or more), they replace the bank three on this screen; same write path, same never-ask-twice ids. */
+  fromScan?: readonly CreatorQuestion[] | null
 }) {
   // ⚠️ THE BANK WAS READ RAW HERE AND THE NICHE-AWARE BUILDER WAS NEVER CALLED.
   // `creatorQuestionsFor` has existed and been correct; `CreatorQuestionCard`
@@ -140,6 +144,7 @@ export function StoryInterview({
   // "already skipped" are keyed on, so a creator who answered `first_thing_asked`
   // must never meet it again wearing different wording.
   const questions = useMemo(() => {
+    if (fromScan && fromScan.length >= 2) return [...fromScan]
     // ⚖️ TWO PASSES, AND THE ORDER IS THE POINT. `creatorQuestionsFor` words
     // by NICHE BUCKET and covers a different three ids; `openingQuestionsFor`
     // words THESE three by what she SELLS, which is the axis that actually
@@ -169,7 +174,7 @@ export function StoryInterview({
     // ⚠️ ANCHORED LAST. The niche rewrite decides WHICH words; this decides whose
     // work they name, and it must see the final wording to find the placeholder.
     return anchorAllToSubNiche(set, subNiche)
-  }, [niche, sells, stageBand, subNiche, questionIds])
+  }, [niche, sells, stageBand, subNiche, questionIds, fromScan])
 
   // ⚠️⚠️ SEEDED FROM THE DRAFT, BECAUSE THERE WAS NO SAVE UNTIL "Continue".
   // Measured 2026-09-09: of eleven creators who reached these three questions,

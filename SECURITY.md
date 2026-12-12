@@ -54,6 +54,9 @@ Before a phase is marked done, it must clear this checklist (recorded in the PR)
    touch money/quotas/roles are service-role-only RPCs.
 3. **Secrets** — no new secret reaches the client bundle; provider errors are not
    echoed to users.
+   Enforced by `scripts/ci/check_no_secrets.mjs` (PR checks job `secret-scan`: every
+   tracked file plus every commit in the PR) and the `.githooks/pre-commit` hook
+   (`npm run hooks:install`). The repository is public: a key in any commit is leaked.
 4. **Abuse/cost** — every new paid/external call (scrape, model, render, publish)
    is behind `check_rate_limit` and, where relevant, a plan quota.
 5. **Input bounds** — all user-controlled inputs that reach a model/URL/shell are

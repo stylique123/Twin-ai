@@ -76,11 +76,12 @@ describe('template skeleton', () => {
     console.log(`template block chars: before=${before} after=${after}`)
     expect(after).toBeLessThanOrEqual(before * 0.5)
   })
-  it('the edge uses the skeleton, records the mode, and copies are generated', () => {
+  // The final writer never set a template plan, so the edge's skeleton prompt was
+  // dead and is removed (10 Dec). The shared copy stays generated.
+  it('the edge no longer renders a skeleton; copies are generated', () => {
     expect(TEMPLATE_SKELETON_MODE).toBe('skeleton')
     const src = readFileSync(new URL('../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
-    expect(src).toMatch(/templatePlan \? `\\n\\n\$\{renderTemplateSkeleton\(/)
-    expect(src).toContain('mode: TEMPLATE_SKELETON_MODE')
+    expect(src).not.toContain('renderTemplateSkeleton(')
     const a = readFileSync(new URL('../templates/templateSkeleton.ts', import.meta.url), 'utf8')
     const b = readFileSync(new URL('../../../../../supabase/functions/_shared/templateSkeleton.ts', import.meta.url), 'utf8')
     expect(b.split('\n').slice(4).join('\n').replace(/from '\.\/(\w+)\.ts'/g, "from './$1.js'"))

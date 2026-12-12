@@ -8,8 +8,6 @@ import { handleEditorV2 } from './editorV2.js'
 import { handlePurgeMedia } from './purgeMedia.js'
 import { handleExtractProduct } from './extractProduct.js'
 import { handleAssessReference } from './assessReference.js'
-import { handleExtractionParity } from './extractionParity.js'
-import { extractionReplication } from './extractionReplication.js'
 import { handleSampleOwnAccount } from './sampleOwnAccount.js'
 import { handleRemineKnowledge } from './remineKnowledge.js'
 import { handleInventionRecheck } from './inventionRecheck.js'
@@ -52,8 +50,6 @@ export const handlers: Record<string, JobHandler> = {
   // the only thing that makes already-read text worth re-reading. See
   // `remineKnowledge.ts`.
   remine_knowledge: handleRemineKnowledge,
-  extraction_parity: handleExtractionParity,
-  extraction_replication: extractionReplication,
   // Deletes the BYTES behind a removed media_asset. Enqueued by a database
   // trigger, not by application code, so every route to deletion is covered.
   purge_media: handlePurgeMedia,

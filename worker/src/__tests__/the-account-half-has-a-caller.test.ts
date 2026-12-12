@@ -193,6 +193,6 @@ describe('the chain is actually connected', () => {
   // spectacle rather than the creator.
   it('reuses the representative selection rather than re-picking', () => {
     const at = scan.indexOf("type: 'sample_own_account'")
-    expect(scan.slice(at, at + 300)).toMatch(/payload: \{ brand_voice_id: voiceId, urls \}/)
+    expect(scan.slice(at, at + 420)).toMatch(/payload: \{ brand_voice_id: voiceId, urls(, \.\.\.\(isBackgroundJob\(job\) \? \{ background: true \} : \{\}\))? \}/)
   })
 })

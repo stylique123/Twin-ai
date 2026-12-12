@@ -24,23 +24,12 @@ const HIT = "relative after:absolute after:-inset-x-2 after:-inset-y-[14px] afte
 
 export function LearnedFromYou({ onLoaded }: { onLoaded?: (shown: number) => void } = {}) {
   const [rows, setRows] = useState<Lesson[] | null>(null)
-  // Lessons she had to correct AGAIN on a later script (0266): the writer had
-  // the rule and did not follow it. Shown on the lesson, not buried.
-  const [misses, setMisses] = useState<Record<string, number>>({})
-
   useEffect(() => {
     let alive = true
     void supabase.from('creator_lessons')
       .select('id, kind, text, phrase, source, weight, heard, times_used, active')
       .order('weight', { ascending: false }).limit(60)
       .then(({ data }) => { if (alive) setRows((data ?? []) as Lesson[]) }, () => { if (alive) setRows([]) })
-    void supabase.from('lesson_misses').select('lesson_id').limit(500)
-      .then(({ data }) => {
-        if (!alive) return
-        const m: Record<string, number> = {}
-        for (const r of (data ?? []) as Array<{ lesson_id: string }>) m[r.lesson_id] = (m[r.lesson_id] ?? 0) + 1
-        setMisses(m)
-      }, () => {})
     return () => { alive = false }
   }, [])
 
@@ -78,11 +67,6 @@ export function LearnedFromYou({ onLoaded }: { onLoaded?: (shown: number) => voi
             {items.map((l) => (
               <div key={l.id} className="flex flex-col gap-[5px] border-t border-white/[0.05] pt-[10px] md:gap-[6px] md:pt-3">
                 <span className={cn('text-[14px] leading-[1.45] transition-opacity duration-200 md:text-[14.5px] md:leading-[1.5]', !l.active && 'line-through opacity-[0.42]')}>{l.shown}</span>
-                {(misses[l.id] ?? 0) > 0 && (
-                  <span className="block text-[12px] text-coral" data-testid="lesson-missed">
-                    You had to correct this again {misses[l.id] === 1 ? 'once' : `${misses[l.id]} times`} after Twin learned it, so it now counts for more in every script, and the miss is flagged for review.
-                  </span>
-                )}
                 <span className="flex items-start gap-[10px] text-[12px] leading-[1.4] text-stone-dim md:items-center md:leading-normal">
                   <span className="flex-1">
                     From {FROM[l.source] ?? 'you'}{l.heard > 1 ? ` · heard ${l.heard}×` : ''}{l.times_used > 0 ? ` · used in ${l.times_used} script${l.times_used === 1 ? '' : 's'}` : ''}

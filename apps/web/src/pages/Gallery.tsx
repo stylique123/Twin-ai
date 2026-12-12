@@ -781,7 +781,7 @@ export default function Gallery() {
       url: c.url, niche: c.niche, creator: c.creator,
       niche_relation: factsById.get(c.id)?.nicheRelation ?? 'unknown',
     })
-    navigate(`/app?ref=${encodeURIComponent(c.url)}`)
+    navigate(`/app?ref=${encodeURIComponent(c.url)}&from=gallery`)
   }
 
   // The board's card shows a title and a handle. Only real values: the

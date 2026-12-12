@@ -1,0 +1,5 @@
+#!/bin/sh
+# Blocks a commit that adds a live-looking credential. Install once per clone:
+#   git config core.hooksPath .githooks
+# (or: npm run hooks:install). CI runs the same scan on every PR.
+exec node scripts/ci/check_no_secrets.mjs --staged

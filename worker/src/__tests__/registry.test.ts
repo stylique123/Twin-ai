@@ -31,18 +31,6 @@ describe('worker job registry has no old editor', () => {
       // its structure requires. Enqueued by scripts/assess-references.mjs — and
       // `transcribe` below is the cautionary tale for why that matters: it was
       // registered, claimed, and enqueued by nothing at all.
-      // extraction_parity asks TWO models the same extraction question about one
-      // transcript and stores both answers. It exists because model_routing_v1
-      // recorded that the routing looks inverted — the Director on flash, the
-      // schema-constrained extractor on pro — and said the next move was an
-      // eval rather than an edit. It changes no routing: both models are named
-      // per call.
-      // extraction_replication re-asks ONE model the question a single parity
-      // trial already asked, on that trial's own cached transcript. It appends
-      // to its own insert-only table and never touches extraction_parity_trials
-      // — so investigating a timeout cannot overwrite the row that recorded it.
-      // It refuses a trial with no arm-A timeout, which is what stops it
-      // becoming a general "rerun anything" button later.
       // remine_knowledge re-reads the creator's OWN STORED transcripts with the
       // current extractor, for the voices whose knowledge an older one produced.
       // It is here rather than folded into build_voice because build_voice runs
@@ -53,7 +41,7 @@ describe('worker job registry has no old editor', () => {
       // new prompt is the only thing that makes already-read text worth paying
       // to read again.
       'assess_reference', 'build_voice', 'editor_v2', 'extract_product',
-      'extraction_parity', 'extraction_replication', 'ingest',
+      'ingest',
       // sample_own_account looks at a SAMPLE of the creator's OWN videos and
       // records how many are them talking to camera. It is registered here
       // rather than folded into scrape_dna because six downloads plus six model

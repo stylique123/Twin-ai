@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, render, screen, fireEvent, within } from '@testing-library/react'
+vi.mock('@twinai/shared', async (orig) => ({
+  ...(await orig<typeof import('@twinai/shared')>()),
+  setGenerationFilmed: async () => {},
+  loadGenerationOutcome: async () => null,
+}))
 import { ReviewTake, isStalled, type ReviewTakeProps } from './ReviewTake'
 
 afterEach(() => cleanup())
@@ -79,5 +84,15 @@ describe('ReviewTake', () => {
     expect(p.onTurnIntoVideo).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Record again' }))
     expect(p.onReRecord).toHaveBeenCalledTimes(1)
+  })
+
+  it('saved, with a script: "I posted it myself" sits next to Record again', () => {
+    make({ saveState: 'saved', saveStage: null, savePct: 1, generationId: 'g-1' })
+    expect(screen.getByTestId('i-posted-it').textContent).toContain('I posted it myself')
+  })
+
+  it('not saved yet: no posted button', () => {
+    make({ saveState: 'saving', saveStage: null, savePct: 0.4, generationId: 'g-1' })
+    expect(screen.queryByTestId('i-posted-it')).toBeNull()
   })
 })

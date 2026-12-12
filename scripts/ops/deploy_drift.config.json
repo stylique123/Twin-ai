@@ -1,0 +1,38 @@
+{
+  "_what": "Settings for scripts/ops/deploy_drift.mjs. Edit this file (in a PR) when a migration is held on purpose or applied.",
+  "grace_minutes": 30,
+  "web_url": "https://www.twinai.studio/version.json",
+  "web_paths": [
+    "apps/web",
+    "packages/shared",
+    "package.json",
+    "package-lock.json",
+    "vercel.json"
+  ],
+  "worker_paths": [
+    "worker"
+  ],
+  "edge_paths": [
+    "supabase/functions"
+  ],
+  "migration_baseline": "0308",
+  "_migration_baseline": "Files numbered ABOVE this must be proven applied (ledger row, schema probe or a check below). Older files are judged by the schema probe only, because the old ledger is incomplete.",
+  "held_migrations": {
+    "0296_consent_records_and_data_deletion.sql": "Held on purpose until counsel signs off the privacy notice (owner, 10 Dec).",
+    "0308_drop_tmp_visual_baseline_pro.sql": "Held on purpose: dropping a table needs the owner (clean-up rule: never drop tables without the owner)."
+  },
+  "accepted_bodies": {
+    "enqueue_own_post_visual_analysis/1": {
+      "norm_sha256": "168c9388ee176f7c357609f6ed2f9354f3bdbd0d529d43f1d73721eaf2c3428a",
+      "why": "Prod body differs from 0209 only in the order of two variable declarations (checked 10 Dec). Same behaviour."
+    },
+    "editor_snapshot_normalize/1": {
+      "norm_sha256": "3dbaf4af53a6387dd816263660cdb013e18f9101f27f697da61167d9a6a3603f",
+      "why": "Prod builds the same whitespace class with chr() instead of \\u escapes (0091); same characters, checked 10 Dec."
+    }
+  },
+  "checks": {
+    "0308_drop_tmp_visual_baseline_pro.sql": "select to_regclass('public.tmp_visual_baseline_pro') is null",
+    "0292_check_line_source.sql": "select coalesce((select pg_get_constraintdef(c.oid) like '%check_line%' from pg_constraint c where c.conname = 'creator_knowledge_source_check' and c.conrelid = 'public.creator_knowledge'::regclass), false)"
+  }
+}

@@ -23,7 +23,6 @@ import { describe, expect, it } from 'vitest'
 
 const REPO = join(import.meta.dirname, '..', '..', '..', '..')
 const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-const WEB = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
 const gate = EDGE.slice(EDGE.indexOf('READINESS: CAN WE WRITE'), EDGE.indexOf("admin.rpc('spend_credits'"))
 
 describe('a question the card could not answer', () => {
@@ -51,12 +50,5 @@ describe('a question the card could not answer', () => {
   it('finds a picked product whose voice is null', () => {
     expect(EDGE).not.toMatch(/\.eq\('voice_id', voice\?\.id \?\? null\)/)
     expect(EDGE).toMatch(/voice_id\.is\.null/)
-  })
-
-  it('the card answers the relationship itself instead of linking away', () => {
-    const start = WEB.indexOf("q.field === 'relationship'")
-    const branch = WEB.slice(start, WEB.indexOf(') : (', start))
-    expect(branch).not.toMatch(/nav\('\/products'\)/)
-    expect(branch).toContain("'OWN_PRODUCT'")
   })
 })

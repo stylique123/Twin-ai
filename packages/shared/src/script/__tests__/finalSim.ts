@@ -9,6 +9,7 @@ import { writerItems, polishFactsOnly, type WriterItem, type FoQuestion } from '
 import { buildLedger } from '../inventionGate'
 import { STORY_KINDS, STORY_REST_AFTER } from '../storyRotation'
 import {
+  craftLineOk, craftTopic,
   finalGapStep, scriptFromPlan, checkAgainstPlan, finishScript, refillFromPlan, buildHooks, hookReport, finalScriptThin, metaInstruction,
   instructionLeak, namedProducts, productTagger, brokenSentence, sceneOnly, subjectAndVerb, spokenClause, nearDuplicate, saysBeat, hookOk, answerFitsRequest, requestNeed,
   FINAL_MAX_QUESTIONS, GENERIC_QUESTION, type BeatPlan, type GapStepResult,
@@ -215,7 +216,8 @@ export function defectsOf(res: SimResult, c: SimCreator, r: SimRequest): Record<
       else if (!hers && !subjectAndVerb(s)) d.fragment!.push(s)
       // A time of hers joined to its story sentence ("…, an evening last autumn.") is said from two of her planned lines.
       const pb = res.plan?.beats ?? []
-      if (!hers && !pb.some((b) => saysBeat(b.text, s) >= 0.99) && !pb.some((a) => pb.some((b) => a !== b && saysBeat(`${a.text} ${b.text}`, s) >= 0.99))) d.no_source!.push(s)
+      // A fact-free craft line (quality thread, 10 Dec) has no source by design; craftLineOk is what holds it.
+      if (!hers && !craftLineOk(s, craftTopic([r.note, ...pb.map((b) => b.text)])) && !pb.some((b) => saysBeat(b.text, s) >= 0.99) && !pb.some((a) => pb.some((b) => a !== b && saysBeat(`${a.text} ${b.text}`, s) >= 0.99))) d.no_source!.push(s)
       if (all.some((x) => nearDuplicate(x, s))) d.repeated_fact!.push(s)
       all.push(s)
     }

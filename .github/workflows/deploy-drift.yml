@@ -1,0 +1,172 @@
+# IS PRODUCTION RUNNING WHAT MAIN SAYS? (deploy drift)
+#
+# ⚠️ MERGED IS NOT DEPLOYED. Merged code has missed the website, the edge
+# functions, the worker and the database before, each time with main looking
+# green. This compares all four with main and goes RED when any is behind,
+# opening (or updating) one GitHub issue, "Deploy drift", so it cannot sit quiet.
+#
+# READ-ONLY. It reads: the live site's /version.json, the deployed function list
+# (Supabase CLI), the commit baked into the running worker container (over SSH,
+# printing only that one value), and production's schema + migration ledger
+# (two SELECT queries through the Supabase Management API, sent as read-only).
+# It deploys nothing, applies nothing, and changes no data.
+#
+# WHEN: after each deploy workflow finishes on main, every hour, or by hand.
+# A change merged less than `grace_minutes` ago (scripts/ops/deploy_drift.config.json)
+# is "pending", not a failure, so a deploy still running is not an alarm.
+#
+# Logic + selftest: scripts/ops/deploy_drift.mjs. Held migrations and other
+# settings: scripts/ops/deploy_drift.config.json.
+name: deploy-drift
+
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_run:
+    workflows: ['deploy-production', 'Deploy edge functions', 'Deploy worker']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: deploy-drift
+  cancel-in-progress: true
+
+env:
+  PROJECT_REF: jmdecibuytznsonrasxw
+  VPS_HOST: ${{ secrets.VPS_HOST }}
+  VPS_USER: ${{ secrets.VPS_USER }}
+
+jobs:
+  drift:
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.109.1
+
+      - name: Logic selftest
+        run: node scripts/ops/deploy_drift.mjs --selftest
+
+      # Each read below writes one file into drift/. A read that fails leaves
+      # its file missing, and the check then reports that part as UNKNOWN (red),
+      # never as fine.
+      - name: Website — which commit is live
+        run: |
+          mkdir -p drift
+          url="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("scripts/ops/deploy_drift.config.json","utf8")).web_url)')"
+          curl -sS -f --max-time 20 -H 'Cache-Control: no-cache' "${url}?t=$(date +%s)" -o drift/web.json \
+            || echo "::warning::could not read ${url}"
+          cat drift/web.json 2>/dev/null || true
+
+      - name: Edge functions — what is deployed
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase functions list --project-ref "$PROJECT_REF" -o json > drift/edge.json 2>/dev/null \
+            || { echo "::warning::could not list deployed functions"; rm -f drift/edge.json; }
+
+      - name: Database — schema and ledger (read-only queries)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -uo pipefail
+          query() {  # $1 = SQL file, $2 = output file
+            node -e 'process.stdout.write(JSON.stringify({query:require("fs").readFileSync(process.argv[1],"utf8"),read_only:true}))' "$1" > /tmp/body.json
+            code="$(curl -sS -o "$2" -w '%{http_code}' --max-time 60 -X POST \
+              -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" -H 'Content-Type: application/json' \
+              --data @/tmp/body.json "https://api.supabase.com/v1/projects/${PROJECT_REF}/database/query")"
+            if [ "${code}" != "201" ] && [ "${code}" != "200" ]; then
+              echo "::warning::database query returned ${code}: $(head -c 300 "$2")"
+              rm -f "$2"
+            fi
+          }
+          node scripts/ops/deploy_drift.mjs --sql-probe > /tmp/probe.sql
+          node scripts/ops/deploy_drift.mjs --sql-extra > /tmp/extra.sql
+          query /tmp/probe.sql drift/db_probe.json
+          query /tmp/extra.sql drift/db_extra.json
+          ls -la drift/
+
+      # Prints ONE value from the box: the WORKER_GIT_SHA the running container
+      # was built with. The env is filtered on the server, so no other variable
+      # (and no secret) ever reaches this log.
+      - name: Worker — which commit is running
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          if [ -z "${VPS_SSH_KEY}" ] || [ -z "${VPS_KNOWN_HOSTS}" ] || [ -z "${VPS_HOST}" ] || [ -z "${VPS_USER}" ]; then
+            echo "::warning::VPS secrets missing; worker reported as unknown"; exit 0
+          fi
+          mkdir -p ~/.ssh; chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_drift; chmod 600 ~/.ssh/id_drift
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts_vps; chmod 600 ~/.ssh/known_hosts_vps
+          ssh -i ~/.ssh/id_drift -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts_vps" \
+            -o ConnectTimeout=20 "$VPS_USER@$VPS_HOST" 'bash -se' > drift/worker.txt <<'REMOTE' || echo "::warning::could not read the worker commit"
+          set -u
+          if [ "$(docker inspect twinai-worker --format '{{.State.Running}}' 2>/dev/null)" = "true" ]; then
+            docker inspect twinai-worker --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^WORKER_GIT_SHA=\([0-9a-f]\{40\}\)$/\1/p' | head -1
+          else
+            echo "not-running"
+          fi
+          REMOTE
+          rm -f ~/.ssh/id_drift
+          echo "worker commit: $(cat drift/worker.txt 2>/dev/null)"
+
+      - name: Compare with main
+        id: check
+        run: |
+          set +e
+          node scripts/ops/deploy_drift.mjs --check --dir drift --out drift/report.md --json drift/report.json
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          cat drift/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      # ONE issue, titled "Deploy drift". Created when drift appears (that
+      # notifies), its body kept current every run, a comment added only when
+      # WHAT is behind changes (so hourly runs do not spam), closed when clean.
+      - name: Alert (GitHub issue)
+        if: always() && steps.check.outputs.exit != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          verdict="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("drift/report.json","utf8")).verdict)')"
+          fp="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("drift/report.json","utf8")).fingerprint)')"
+          num="$(gh api "repos/$REPO/issues?state=open&labels=deploy-drift&per_page=1" --jq '.[0].number // empty')"
+          { echo "Production is behind main. This issue is kept up to date by the deploy-drift check and closes itself when everything is live."; echo; cat drift/report.md; echo; echo "Last checked: $(date -u +'%Y-%m-%d %H:%M UTC') ([run]($RUN_URL))"; echo; echo "<!-- drift-fingerprint: $fp -->"; } > /tmp/body.md
+          if [ "$verdict" = "fail" ]; then
+            if [ -z "$num" ]; then
+              gh api "repos/$REPO/labels" -f name=deploy-drift -f color=d73a4a -f description='Production is behind main' >/dev/null 2>&1 || true
+              gh api "repos/$REPO/issues" -f title='Deploy drift: production is behind main' -F body=@/tmp/body.md -f 'labels[]=deploy-drift' --jq '.html_url'
+            else
+              old="$(gh api "repos/$REPO/issues/$num" --jq '.body' | sed -n 's/.*drift-fingerprint: \([0-9a-f]*\).*/\1/p')"
+              gh api -X PATCH "repos/$REPO/issues/$num" -F body=@/tmp/body.md >/dev/null
+              if [ "$old" != "$fp" ]; then
+                gh api "repos/$REPO/issues/$num/comments" -f body="What is behind changed. See the updated list above. ([run]($RUN_URL))" >/dev/null
+              fi
+              echo "updated issue #$num"
+            fi
+          elif [ -n "$num" ] && [ "$verdict" = "ok" ]; then
+            gh api "repos/$REPO/issues/$num/comments" -f body="Everything is live again. Closing. ([run]($RUN_URL))" >/dev/null
+            gh api -X PATCH "repos/$REPO/issues/$num" -f state=closed >/dev/null
+            echo "closed issue #$num"
+          fi
+
+      - name: Red when anything is behind
+        if: steps.check.outputs.exit != '0'
+        run: |
+          echo "::error::Production is behind main. See the job summary and the 'Deploy drift' issue."
+          exit 1

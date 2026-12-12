@@ -1,5 +1,7 @@
 # Release flags and shadow mode
 
+> **Retired 2026-12-10.** One flow for everyone (#1460): every component is served new, so shadow runs, the release monitor and the golden set were deleted (clean-up). The `release_flags` and `shadow_runs` tables are kept until the owner decides. This page is history.
+
 Owner rule: the live script flow for real creators is production. Every new
 component stays behind a flag that is OFF for real creators until it passes
 its release gate. This PR adds the plumbing only. **Nothing is enabled for

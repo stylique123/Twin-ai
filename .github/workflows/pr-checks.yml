@@ -100,7 +100,7 @@ jobs:
       # Needs @supabase/supabase-js (imported by the panel scripts), so it runs
       # here after `npm ci`, not in `no-legacy-editor`.
       - name: Fictional panel self-test
-        run: node scripts/ops/panel.selftest.mjs && node scripts/ops/panelBlindPack.selftest.mjs && node scripts/ops/panelFixtures.selftest.mjs && node scripts/ops/panelAnswers.selftest.mjs && node scripts/ops/voiceBlindTest.selftest.mjs
+        run: node scripts/ops/panel.selftest.mjs && node scripts/ops/panelBlindPack.selftest.mjs && node scripts/ops/panelFixtures.selftest.mjs && node scripts/ops/panelAnswers.selftest.mjs && node scripts/ops/voiceBlindTest.selftest.mjs && node scripts/quality/blindGrade.selftest.mjs
       - name: Fictional panel removal self-test
         run: node scripts/ops/removeFictionalPanel.selftest.mjs
       - name: No dead-zone read inside an immediately-run callback
@@ -113,6 +113,35 @@ jobs:
       # root devDependency because it is what `supabase functions deploy` runs.
       - name: Build web
         run: npm run web:build
+
+  # THE CREATE FLOW AT PHONE SIZE (owner, 10 Dec: "phone-first, 360px+").
+  # Builds the real Create screens with fixed fictional answers in place of the
+  # account and the server (apps/web/phone-check), opens them at 360x740 and
+  # walks Start, Goal, Questions, Directions: nothing may scroll sideways and
+  # every button must be thumb-size. Screenshots are fictional data only.
+  phone-create:
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - name: Install Playwright (Chromium)
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Build the phone harness
+        working-directory: apps/web
+        run: npx vite build --config phone-check/vite.config.ts
+      - name: Create flow at 360px
+        run: node scripts/e2e/phone-create.spec.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: phone-create-screens
+          path: phone-check-shots/
+          retention-days: 7
 
   worker:
     runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
@@ -346,6 +375,28 @@ jobs:
   # use new names, not resurrect these. NOTE: the generic word "timeline" is NOT
   # forbidden — the recording Scene Timeline and future internal planning code use
   # it legitimately; behavior is reviewed separately.
+  # The repository is public, so a key that lands in ANY commit of a PR branch is
+  # leaked, even if a later commit removes it. This scans every commit in the PR
+  # and every tracked file. Findings print file:line and rule, never the value.
+  secret-scan:
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: No live credentials in the tree or in this PR's commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          node scripts/ci/check_no_secrets.mjs --selftest
+          node scripts/ci/check_no_secrets.mjs
+          if [ -n "$BASE" ] && [ -n "$HEAD" ]; then
+            node scripts/ci/check_no_secrets.mjs --commits "$BASE..$HEAD"
+          fi
+
   no-legacy-editor:
     runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
     steps:
@@ -548,11 +599,6 @@ jobs:
         run: |
           node scripts/ci/check_storage_bucket_limits.mjs --selftest
           node scripts/ci/check_storage_bucket_limits.mjs
-      # The pilot's draw decides what the labelling session sees, so a draw
-      # nobody can re-run is a sample nobody can argue with. The selftest needs
-      # no credentials, which is the only reason it can run here at all.
-      - name: Frame-pilot cohort selection (deterministic, one per creator, both bands)
-        run: node scripts/frame-pilot-cohort.mjs --selftest
       # A gate failure asks one question: re-run, or investigate? A staging run
       # died with "PROBE ERROR: Error: Gateway Timeout" and nothing else -- a
       # platform 504 during setup, before any assertion, on a diff that could
@@ -581,12 +627,6 @@ jobs:
       # while still losing frames per zoom.
       - name: Zoom sweep logic (the defect is a slope, not a tolerance)
         run: node scripts/staging-integration/zoomSweep.selftest.mjs
-      # The packet decides which claims a human is ever asked about and when the
-      # accuracy number may be looked at. Both are logic, both are pure, and
-      # both are wrong silently -- a claim path nobody asks about scores the
-      # same as one that passed. The selftest needs no credentials.
-      - name: Label packet (four answers, locked before counted, no field unasked)
-        run: node scripts/label-packet.mjs --selftest
       # The pilot's deciding logic: the frozen sample, the three terminal states,
       # attrition over what was SELECTED, and the #69 brief. Includes the rate
       # that printed 500% when the runner was driven end to end -- a numerator
@@ -612,31 +652,18 @@ jobs:
       # This asserts the property that actually matters: the slope.
       - name: Zoom-delta correlation (the defect is a slope, not a tolerance)
         run: node scripts/ci/check_zoom_delta_correlation.selftest.mjs
-      - name: Pilot core (frozen sample, terminal states, rates that cannot exceed 100%)
-        run: node scripts/pilot-core.selftest.mjs
       # #57's trigger. The properties worth guarding are the EXCLUSIONS: staging
       # rows and uploads are not product recordings, an unrendered attempt is
       # not a video anybody watched, and a control that lands on a real cut is
       # scored against the baseline it exists to provide.
       - name: Cut review (which renders count, and where the controls go)
         run: node scripts/cut-review.selftest.mjs
-      # Every refusal in the start action is proven to fire. The dangerous
-      # failure is not a wrong message — it is a refusal that silently does not
-      # refuse, leaving an action that looks crippled and is not.
-      - name: Pilot start (the action cannot express the dangerous request)
-        run: node scripts/pilot-start.selftest.mjs
       # ⚠️ THE DANGEROUS FAILURE OF A STATUS PAGE IS A CARD THAT LOOKS SETTLED.
       # A probe that could not run must never render as "fine", a blocked card
       # must never be offered as the next thing to do, and rotation must never
       # read as done because a key is absent from a shell.
       - name: Owner console (a card that cannot be checked is not a card that passed)
         run: node scripts/owner-console.selftest.mjs
-      # D1's state machine. The two transitions worth guarding are "watched
-      # without consent" and "locked without asking why" — a session locked
-      # with no observation reads later as "we learned nothing", which is
-      # indistinguishable from "we never asked".
-      - name: Watched session (consent before watching, a reason before locking)
-        run: node scripts/watched-session.selftest.mjs
       # ⚠️ THE GENERATOR SAID "CI REGENERATES THIS FILE AND FAILS ON A DIFF" AND
       # CI DID NOT. --check existed and nothing invoked it, so all the Deno
       # copies could drift from their sources silently — exactly the failure the
@@ -645,65 +672,17 @@ jobs:
       # after the original was fixed, and its selftest passed against stale code.
       - name: Generated Deno copies are not stale
         run: node scripts/ci/generate_shared_pilot_core.mjs --check
-      # The 332 decision rule, committed BEFORE any label exists. A verdict rule
-      # invented after reading a support rate is not a decision procedure, it is
-      # a justification — the trap #72 nearly fell into.
-      - name: Pilot decision (pre-registered 332 rule, thresholds stated not buried)
-        run: node scripts/pilot-decision.selftest.mjs
-      # The control plane. A pilot frozen in one container's .twinai-pilot
-      # directory redrew itself on the next machine and nobody could tell which
-      # eight references a label belonged to. These cases assert the move:
-      # create, then load by id, and never touch the cohort table again.
-      - name: Pilot db (the frozen sample survives the machine it was drawn on)
-        run: node scripts/pilot-db.selftest.mjs
-      # The stored packet. FAILED and UNREADABLE references contribute zero
-      # review claims, and the stored count multiplies out against the
-      # references reported ready -- the invariant a stub once contradicted in
-      # printed output that nobody asserted on.
-      - name: Pilot collect (the packet is stored once, and it multiplies out)
-        run: node scripts/pilot-collect.selftest.mjs
-      # The command the owner actually runs. The defect it guards is a MOVE:
-      # invoke on one machine, resume on another, and get a different eight
-      # references with nobody noticing. Identity comes from the database.
-      - name: Pilot remote (identity by id, the worker does the media work)
-        run: node scripts/pilot-remote.selftest.mjs
-      # The observer packet decides what counts as a blocker, what it may
-      # prefill, and what it must leave blank. A prefilled cause is a cause the
-      # observer accepts, so "prefill contains no cause" is a real assertion.
-      - name: D1 observer (facts prefilled, cause never inferred, blind spots named)
-        run: node scripts/d1-observer.mjs --selftest
       # The staging matrix applies a HAND-MAINTAINED migration list, and it has
       # fallen behind three times. Every time, the symptom was a harness timeout
       # with nothing in the diff mentioning a migration — the gate went green on
       # a schema that could not exercise the change it was gating.
-      # The edge copy of the brand-truth projection must BE the shared one. A
-      # drifted copy hashes the same brand two ways, so `brand_truth_snapshots`
-      # silently stops reusing its row and every plan pins whichever copy
-      # produced its digest. Nothing errors; the lineage stops meaning one thing.
-      - name: Brand-truth parity (the edge copy is the shared projection, exactly)
+      # ⚖️ ONE WAY TO THE EDGE (clean-up, 10 Dec). brandTruth, containerTemplates,
+      # testAccount, speechPolish, scriptValidator, claimStrength, knowledgeResolver
+      # and factPlacement are now made by generate_shared_pilot_core.mjs, whose
+      # --check step fails on any drift. Only writerInput stays hand-kept (a
+      # deliberate subset), so it keeps its region parity check below.
+      - name: Edge copy parity and pins (writerInput subset, impersonation pin)
         run: |
-          node scripts/ci/check_brand_truth_parity.mjs --selftest
-          node scripts/ci/check_brand_truth_parity.mjs
-          # The container templates decide what a script is ASKED to contain,
-          # and drift here is silent: the writer is handed a stale shape, which
-          # reads perfectly well and is a different video from the one the
-          # reference was assessed as.
-          node scripts/ci/check_container_templates_parity.mjs --selftest
-          node scripts/ci/check_container_templates_parity.mjs
-          # Which accounts are test accounts, and when the gate only measures.
-          node scripts/ci/check_test_account_parity.mjs
-          # The speakability thresholds are DERIVED — 22 words is half again the
-          # top of the spoken band, chosen so it catches the 25-word essay
-          # sentence the file is named after. An edge copy that drifts looser
-          # keeps reporting a healthier script than we shipped.
-          node scripts/ci/check_speech_polish_parity.mjs --selftest
-          node scripts/ci/check_speech_polish_parity.mjs
-          # The validator decides whether a shipped script is RECORDED as sound.
-          # An edge copy where `not_run` had quietly become `pass` would report a
-          # coverage production never had, while every shared test kept proving
-          # the honest version.
-          node scripts/ci/check_script_validator_parity.mjs --selftest
-          node scripts/ci/check_script_validator_parity.mjs
           # The substance rules decide whether a beat is GROUNDED, and the cost
           # of hand-copying them is measured rather than theoretical: a stale
           # copy of the first-person detector once saw 2 history beats where
@@ -819,6 +798,13 @@ jobs:
         run: |
           node scripts/ci/check_symbol_readers.mjs --selftest
           node scripts/ci/check_symbol_readers.mjs
+      # ONE WAY PER JOB (owner, 10 Dec): a removed path may not come back, and
+      # the known duplication (inline copies, writer switches, dead trialOn
+      # branches, hand-kept _shared copies) may only go down.
+      - name: One way per job (no removed path back, no second copy)
+        run: |
+          node scripts/ci/check_one_way.mjs --selftest
+          node scripts/ci/check_one_way.mjs
       # PLAN PART 0: a feature in the wiring ledger that is unplugged from its
       # caller, loses its flag argument or stops emitting its event fails here.
       - name: Wiring ledger (a feature nobody calls is not built)
@@ -1119,6 +1105,14 @@ jobs:
       # a database as in sync precisely about the file nobody checked.
       - name: migration-presence (parser selftest against the real migrations tree)
         run: node scripts/db-tests/migration-presence/probe.mjs --selftest
+      # deploy-drift (.github/workflows/deploy-drift.yml) compares production with
+      # main hourly. Its judging logic is offline; this keeps it honest on PRs.
+      - name: deploy-drift (offline selftest of the live-vs-main judge)
+        run: node scripts/ops/deploy_drift.mjs --selftest
+      - name: apply-prod-migrations (offline selftest of plan, dry-run and apply SQL)
+        run: node scripts/ops/apply_migrations.mjs --selftest
+      - name: Loop health logic selftest
+        run: node scripts/ops/loop_health.mjs --selftest
 
   # Phase-7 Gate 0 MANDATORY real-token evidence: run the provider countTokens on
   # the EXACT maximum-legal Director envelope and FAIL CLOSED if GEMINI_API_KEY is

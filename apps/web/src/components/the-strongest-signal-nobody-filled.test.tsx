@@ -29,7 +29,6 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..
 
 
 const read = (p: string) => readFileSync(resolve(REPO, p), 'utf8')
-const CARD = read('apps/web/src/components/OwnAccountFitCard.tsx')
 const SETTINGS = read('apps/web/src/pages/Settings.tsx')
 const EDGE = read('supabase/functions/generate-blueprint/index.ts')
 
@@ -42,26 +41,6 @@ describe('the writer really does read it — the claim this rests on', () => {
   it('and it is bounded, because it is pasted by a person', () => {
     const at = EDGE.indexOf('const voiceSamples = ')
     expect(EDGE.slice(at, at + 240)).toMatch(/\.slice\(0, 3000\)/)
-  })
-})
-
-describe('the offer appears where the problem is named', () => {
-  it('the card links at the box, not the page', () => {
-    expect(CARD).toMatch(/to="\/settings#how-you-write"/)
-    expect(CARD).not.toMatch(/to="\/settings"/)
-  })
-
-  it('⚠️ ONLY when the platform is one we cannot read', () => {
-    // A creator whose videos we CAN read does not need to retype her posts;
-    // offering it to her is busywork dressed as help.
-    expect(CARD).toMatch(/m\.kind === 'none' && unreadablePlatform/)
-  })
-
-  it('and it asks the shared rule rather than string-matching instagram', () => {
-    // That list is a confession meant to shrink; a local compare would drift
-    // from it the day it does.
-    expect(CARD).toMatch(/platformIsUnreadable\(counts\.platform\)/)
-    expect(CARD).not.toMatch(/=== 'instagram'/)
   })
 })
 

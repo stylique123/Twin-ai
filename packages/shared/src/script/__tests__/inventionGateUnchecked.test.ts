@@ -57,14 +57,14 @@ describe('check status', () => {
 describe('wiring: an unchecked gate enqueues a durable re-check', () => {
   const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..')
   const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-  it('under trialOn the edge never judges inline: it marks the blueprint unchecked (reason queued) and sets the job', () => {
+  it('the edge never judges inline: it marks the blueprint unchecked (reason queued) and sets the job', () => {
     expect(EDGE).not.toContain('runInventionGate(')
     expect(EDGE).not.toContain('callOnce(apiKey!, INVENTION_JUDGE_SYSTEM')
     const at = EDGE.indexOf("inventionUncheckedRecord(null, 'queued', 0)")
     expect(at).toBeGreaterThan(0)
-    const block = EDGE.slice(EDGE.lastIndexOf('if (trialOn && blueprint', at), EDGE.indexOf("traceBeats('shipped'", at))
+    const block = EDGE.slice(EDGE.lastIndexOf('if (blueprint && typeof blueprint', at), EDGE.indexOf("traceBeats('shipped'", at))
     expect(block).toMatch(/bpg\.check_status = 'unchecked'/)
-    expect(block).toMatch(/inventionRecheck = \{ reason: 'queued', ledger: \{ answers: gateAnswers, outside: gateOutside, offer: gateOffer, target_product_id: gateTarget, \.\.\.\(gateMeasure \? \{ measure_only: true \} : \{\}\), \.\.\.\(trialOn \? \{ rule_review: true, hold_asks: true \} : \{\}\), \.\.\.\(trialOn && checkLineOn\(Deno\.env\.get\('CHECK_LINE_KILL'\)\) \? \{ check_lines: true \} : \{\}\), \.\.\.\(trialOn && Deno\.env\.get\('REPAIR_CAL_KILL'\) !== '1' \? \{ repair_calibrated: true \} : \{\}\), \.\.\.panel7GateExtras\(\) \} \}/)
+    expect(block).toContain("inventionRecheck = { reason: 'queued', ledger: { answers: gateAnswers, outside: gateOutside, offer: gateOffer, target_product_id: gateTarget, rule_review: true, hold_asks: true, check_lines: true, repair_calibrated: true, ...panel7GateExtras() } }")
     expect(block).toContain("event: 'invention_gate_queued'")
   })
   it('enqueues an invention_recheck jobs row keyed on the saved generation id, right after the save', () => {

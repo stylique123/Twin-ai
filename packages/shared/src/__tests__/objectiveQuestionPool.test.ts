@@ -171,6 +171,6 @@ describe('the server stores the answer under its id and feeds it to the writer',
     expect(inline.freshObjectiveAnswerLine('q', 'a', true)).toMatch(/IF IT IS ABOUT THIS VIDEO/)
     expect(line).not.toMatch(/IF IT IS ABOUT THIS VIDEO/)
     // and the typed-facts reader actually uses it when an objective answer exists
-    expect(EDGE).toMatch(/if \(typedProductFacts !== '' && objectiveAnswer\) \{\n\s+claimLines\.push\(freshObjectiveAnswerLine\(objectiveAnswer\.question, typedProductFacts(, trialOn)?\)\)/)
+    expect(EDGE).toMatch(/if \(typedProductFacts !== '' && objectiveAnswer\) \{\n\s+claimLines\.push\(freshObjectiveAnswerLine\(objectiveAnswer\.question, typedProductFacts(, trialOn|, true)?\)\)/)
   })
 })

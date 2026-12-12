@@ -414,8 +414,9 @@ Record what these videos are about, what products they name, and what subjects a
   try {
     const out = (await geminiJson(CAPTION_SYSTEM, prompt, knowledgeSchema, 40_000)) as { items?: RawKnowledgeItem[] }
     return Array.isArray(out?.items) ? clampCaptionBasis(out.items) : []
-  } catch {
-    // Enrichment, never a gate — same rule as the audio extractor above.
+  } catch (err) {
+    // Enrichment, never a gate — same rule as the audio extractor above. But never silent (11 Dec).
+    logExtractFailed('captions', err)
     return []
   }
 }
@@ -626,7 +627,8 @@ Answer the numbered questions from these transcripts. Skip any question these tr
       by_question: byQuestion,
     }))
     return items
-  } catch {
+  } catch (err) {
+    logExtractFailed('targeted', err)
     return []
   }
 }
@@ -696,7 +698,8 @@ Record what this creator knows, believes, has done, and has already covered.`
     // second, different rule at this seam is how two answers to one question
     // start disagreeing.
     return items
-  } catch {
+  } catch (err) {
+    logExtractFailed('audio', err)
     // ⚖️ Knowledge is an ENRICHMENT of the voice build, never a gate on it. A
     // creator whose extraction failed must still get their voice; failing the
     // whole job here would trade a working feature for a new one.
@@ -705,4 +708,11 @@ Record what this creator knows, believes, has done, and has already covered.`
     // discard work that succeeded because work that followed it did not.
     return items
   }
+}
+
+/** A failed extraction pass still returns [] (enrichment never gates a scan), but it is LOGGED (owner, 11 Dec:
+ *  since Oct a Gemini 429 here made a scan with zero knowledge look like a success). */
+function logExtractFailed(pass: 'audio' | 'captions' | 'targeted', err: unknown): void {
+  const msg = err instanceof Error ? err.message : String(err)
+  console.warn(JSON.stringify({ event: 'knowledge_extract_failed', pass, quota: /\b429\b|RESOURCE_EXHAUSTED|quota/i.test(msg), error: msg.slice(0, 200) }))
 }

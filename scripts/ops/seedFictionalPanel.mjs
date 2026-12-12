@@ -17,8 +17,9 @@
 // Owner conditions: emails are on the reserved `.invalid` TLD (never
 // deliverable; --domain must also end in .invalid), email_confirm is set so no
 // mail is sent, an account found under the OLD example.com address is migrated
-// in place (no mail) rather than duplicated, and credits are always ZERO (the
-// edge treats panel accounts as unbillable).
+// in place (no mail) rather than duplicated. ONE PATH (10 Dec): panel accounts
+// are billed exactly like a creator, so each (re)seed sets PANEL_CREDITS test
+// credits (never bought, no checkout: billing/referral still refuse panel accounts).
 //
 // Run (owner, after the PR is merged):
 //   SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/ops/seedFictionalPanel.mjs [--domain=panel.invalid]
@@ -34,8 +35,8 @@ export const PANEL_DOMAIN = 'panel.invalid'
 /** The domain the panel was first seeded on; such accounts are migrated, not duplicated. */
 export const LEGACY_PANEL_DOMAIN = 'example.com'
 export const PANEL_ROWS_LABEL = 'fictional-panel-accounts'
-/** Panel accounts never hold credits (generation is unbillable for them anyway). */
-export const PANEL_CREDITS = 0
+/** Test credits each panel account holds after a (re)seed: enough for a full live-38 round at 10 per script. */
+export const PANEL_CREDITS = 1000
 
 /** A seeding domain: only the reserved, never-deliverable `.invalid` TLD (RFC 2606). */
 export function panelDomain(v) {
@@ -154,7 +155,7 @@ async function main() {
   if (!URL_ || !SERVICE) throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required')
   const admin = createClient(URL_, SERVICE, { auth: { persistSession: false } })
   const fixture = loadPanelFixture()
-  if (process.argv.some((a) => a.startsWith('--credits=') && Number(a.split('=')[1]) !== 0)) throw new Error('panel accounts hold zero credits; --credits is not accepted')
+  if (process.argv.some((a) => a.startsWith('--credits='))) throw new Error(`panel accounts hold ${PANEL_CREDITS} test credits; --credits is not accepted`)
   const opts = { credits: PANEL_CREDITS, domain: panelDomain(arg('domain', PANEL_DOMAIN)), now: Date.now() }
   const accounts = []
   const results = []

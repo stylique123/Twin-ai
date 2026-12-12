@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const calls = vi.hoisted(() => ({ from: [] as string[], gemini: 0, apify: 0, upserts: 0 }))
+const calls = vi.hoisted(() => ({ from: [] as string[], gemini: 0, apify: 0, upserts: 0, rpc: [] as string[], rpcRow: null as null | Record<string, unknown> }))
 
 vi.mock('../db.js', () => {
   const chain = (table: string) => {
@@ -19,7 +19,12 @@ vi.mock('../db.js', () => {
     }
     return q
   }
-  return { db: { from: (t: string) => { calls.from.push(t); return chain(t) } } }
+  // 0312 niche_reddit_due: missing (pre-migration) unless a test sets rpcRow.
+  const rpc = async (name: string) => {
+    calls.rpc.push(name)
+    return calls.rpcRow ? { data: [calls.rpcRow], error: null } : { data: null, error: { message: 'function niche_reddit_due does not exist' } }
+  }
+  return { db: { from: (t: string) => { calls.from.push(t); return chain(t) }, rpc } }
 })
 vi.mock('../env.js', () => ({ env: { apifyToken: 'fake-token', apifyRedditActor: 'fake-actor' } }))
 vi.mock('../gemini.js', () => ({ geminiJson: async () => { calls.gemini++; return { subreddits: [] } } }))
@@ -27,7 +32,7 @@ vi.mock('../modelRouting.js', () => ({ modelForTask: () => 'fake-model' }))
 vi.mock('../media.js', () => ({ apifyDataset: async () => { calls.apify++; return [] } }))
 
 const prev = process.env.NICHE_REDDIT_ENABLED
-beforeEach(() => { calls.from = []; calls.gemini = 0; calls.apify = 0; calls.upserts = 0; vi.resetModules() })
+beforeEach(() => { calls.from = []; calls.gemini = 0; calls.apify = 0; calls.upserts = 0; calls.rpc = []; calls.rpcRow = null; vi.resetModules() })
 afterEach(() => { if (prev === undefined) delete process.env.NICHE_REDDIT_ENABLED; else process.env.NICHE_REDDIT_ENABLED = prev })
 
 async function runWith(flag: string | undefined) {
@@ -53,6 +58,14 @@ describe('NICHE_REDDIT_ENABLED disconnect', () => {
     expect(on.apify).toBe(1)
     expect(on.upserts).toBe(1)
     expect(on.logs).toContain('niche_reddit')
+  })
+  it('on, after 0312: the active niche comes from niche_reddit_due, not the whole niche list', async () => {
+    calls.rpcRow = { niche_key: 'home pottery', sub_niche: 'home pottery', niche: 'crafts' }
+    const on = await runWith('true')
+    expect(calls.rpc).toEqual(['niche_reddit_due'])
+    expect(on.from).not.toContain('niche_research')
+    expect(on.apify).toBe(1)
+    expect(on.upserts).toBe(1)
   })
   it('the sweep still calls it', () => {
     const sweep = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'nicheBrain', 'sweep.ts'), 'utf8')

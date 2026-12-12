@@ -13,10 +13,9 @@
 //
 // ── THE ALLOWED DIFFERENCES ───────────────────────────────────────────────
 //
-// `claimStrength` imports nothing: byte-for-byte below its marker.
-// `knowledgeResolver` imports five modules — two resolve in `_shared`, three are
-// type-only and inlined above its marker. Below the marker, character for
-// character.
+// `claimStrength` and `knowledgeResolver` are no longer checked here: since
+// 10 Dec generate_shared_pilot_core.mjs generates them, and its --check fails
+// on any drift. Only the hand-kept `writerInput` region remains.
 // `writerInput` is compared between TWO markers rather than to end of file,
 // because its tail — `WriterInput`, `audienceRules`, `buildWriterInput` — is
 // built on `StyleProfile`, which `generate-blueprint` cannot produce and does
@@ -34,18 +33,6 @@ import { join } from 'node:path'
 const REPO = join(fileURLToPath(import.meta.url), '..', '..', '..')
 
 const PAIRS = [
-  {
-    name: 'claimStrength',
-    source: join(REPO, 'packages', 'shared', 'src', 'claimStrength.ts'),
-    copy: join(REPO, 'supabase', 'functions', '_shared', 'claimStrength.ts'),
-    marker: 'export const CLAIM_STRENGTHS = [',
-  },
-  {
-    name: 'knowledgeResolver',
-    source: join(REPO, 'packages', 'shared', 'src', 'knowledgeResolver.ts'),
-    copy: join(REPO, 'supabase', 'functions', '_shared', 'knowledgeResolver.ts'),
-    marker: 'export const EVIDENCE_LEVELS = [',
-  },
   {
     name: 'writerInput',
     source: join(REPO, 'packages', 'shared', 'src', 'writerInput.ts'),

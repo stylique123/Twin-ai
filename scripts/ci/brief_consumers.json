@@ -147,6 +147,18 @@
     "background": {
       "readBy": [],
       "unwiredReason": "Asked in onboarding (plan v3.10 Part 16) for the question engine (plan 4.3), which will read it to skip profile questions she has answered. Not yet built."
+    },
+    "audienceFace": {
+      "readBy": [],
+      "unwiredReason": "Asked at onboarding (owner, 11 Dec; Persona §4 Q1). Read by the Persona thread's panel builder (worker, audience_panels.audience_profile, migration 0322) to pick the persona face; the writer reads it through audience_profile, not the brief. Not yet merged."
+    },
+    "audienceBlocker": {
+      "readBy": [],
+      "unwiredReason": "Asked at onboarding when she sells (owner, 11 Dec; Persona §4 Q3). Read by the Persona thread's panel builder into audience_profile objections (her words outrank niche lines); feeds the writer's objection line through audience_profile. Not yet merged."
+    },
+    "roleModels": {
+      "readBy": [],
+      "unwiredReason": "Asked at onboarding, optional (owner, 11 Dec; Idol). Read by the Idol thread's worker job, which builds the role-model style profile (style only, never their words). Not yet merged."
     }
   }
 }

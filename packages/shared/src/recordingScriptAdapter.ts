@@ -140,6 +140,19 @@ export function performedShots(blueprint: Blueprint): NonNullable<Blueprint['sho
   return (blueprint.shot_list ?? []).filter((s) => s?.shot_type !== 'cover_frame')
 }
 
+const SETUPS = new WeakMap<object, Map<object, SceneSetup>>()
+/** Beat → its set-up, built once per blueprint. */
+function setupsFor(blueprint: Blueprint): Map<object, SceneSetup> {
+  const hit = SETUPS.get(blueprint as object)
+  if (hit) return hit
+  const beats = (Array.isArray(blueprint.script) ? blueprint.script : []) as Array<Record<string, unknown>>
+  const built = buildSceneSetups(beats)
+  const m = new Map<object, SceneSetup>()
+  beats.forEach((b, i) => { if (b && typeof b === 'object') m.set(b, readSceneSetup(b.setup) ?? built[i]) })
+  SETUPS.set(blueprint as object, m)
+  return m
+}
+
 function framingFor(
   i: number,
   blueprint: Blueprint,
@@ -148,7 +161,7 @@ function framingFor(
     location?: string; broll_request?: string; editor_intent?: string; wardrobe?: string
     line?: string; shown_job?: string
   },
-): { camera_framing: string; background: string; movement: string; shows: string | null } {
+): { camera_framing: string; background: string; movement: string; shows: string | null; setup: SceneSetup | null } {
   // ⚠️ COFFEE REPORT 1.3: direction differed between the teleprompter and the
   // shot list on three of four scenes. Position is not a pairing — a silent
   // cutaway row shifts every index after it — so the shot that QUOTES this
@@ -172,10 +185,14 @@ function framingFor(
   // The beat's declared job (owner spec 2026-10-01): what the camera does, and
   // its default shot when the shot list did not name one.
   const job = isShownJob(seg?.shown_job) ? seg.shown_job : null
+  // SET UP THIS SCENE (sceneSetup.ts): the stored one, or, for a script made
+  // before it existed, the same rules built here, so every scene has one.
+  const setup = seg ? setupsFor(blueprint).get(seg as object) ?? null : null
   return {
+    setup,
     shows: job ? SHOWN_JOB_LABEL[job] : null,
     camera_framing: shot?.framing?.trim() || (job ? SHOWN_JOB_SHOT[job] : '') || 'Chest-up shot',
-    background: stand || 'Clean, well-lit background',
+    background: setup?.place || stand || 'Clean, well-lit background',
     // Movement/expression comes from the beat's action_posing (gestures + face), not a
     // fixed default, so the card actually guides how to perform the scene.
     movement: seg?.action_posing?.trim() || 'Look at camera, natural energy',
@@ -187,6 +204,7 @@ import { ctaMechanismIn, isTemplateCta } from './cta'
 import { blueprintCountIssues, type MechanismIssue } from './referenceMechanism'
 import { placeToStand, readShotDirection, stripPalette } from './shotDirection'
 import { isShownJob, SHOWN_JOB_LABEL, SHOWN_JOB_SHOT } from './script/shownJob'
+import { buildSceneSetups, readSceneSetup, type SceneSetup } from './script/sceneSetup'
 
 export interface BuildRecordingScriptInput {
   generationId: string

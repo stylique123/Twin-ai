@@ -99,3 +99,35 @@ assert.equal(cmp.report.true_stops, 1)
 assert.equal(cmp.report.optional_questions, 1)
 assert.equal(cmp.report.scripts, 1)
 console.log('panelBlindPack selftest: ok')
+
+// Owner 10 Dec: "product shown and filmable", counted in code from the blueprint.
+{
+  const { productShotCheck } = await import('./productShotScore.mjs')
+  const good = { script: [{ line: 'a', camera: 'front', action_posing: 'Lean in toward the lens.' }, { line: 'b', camera: 'back', action_posing: 'Flip to the back camera. Close to the lens, open the jar.' }] }
+  assert.deepEqual(productShotCheck(good, true), { product: true, shown: true, filmable: true, ok: true, why: [] })
+  const selfieOnBack = { script: [{ line: 'a', camera: 'back', action_posing: 'Hold the tin steady at chest height.' }] }
+  assert.equal(productShotCheck(selfieOnBack, true).filmable, false)
+  const neverShown = { script: [{ line: 'a', camera: 'front', action_posing: 'Nod once.' }] }
+  assert.deepEqual(productShotCheck(neverShown, true).why, ['product never shown'])
+  assert.equal(productShotCheck(neverShown, false).ok, true)
+  assert.equal(productShotCheck({ ...neverShown, product_shots: { kind: 'talk_only' } }, true).ok, true)
+  assert.equal(productShotCheck({ script: [{ line: 'a', camera: 'back', action_posing: 'Insert b-roll of the shop.' }] }, false).ok, false)
+  const pk = buildBlindPack([row(1, { scenario: { ...row(1).scenario, body: { ...row(1).scenario.body, selected_product_id: 'p1' } } })], { [row(1).generation_id]: good }, () => null, rand)
+  assert.deepEqual(pk.report.product_shots, { scripts: 1, ok: 1, filmable: 1, product_scripts: 1, product_shown: 1 })
+  assert.match(pk.blind, /Product shown and filmable \(code check\): yes/)
+  assert.match(pk.blind, /2\. \[BACK\] Flip to the back camera/)
+}
+console.log('product shot score selftest ok')
+
+// FULL FLOW (owner, 10 Dec): questions and answers go in qa.md under the same blind id, never in blind.md.
+{
+  const qa = [{ question: 'What happened that day?', field: 'f', answer: 'The kiln cracked.', skipped: false, used_in_script: true }]
+  const pk = buildBlindPack([row(1, { scenario: { ...row(1).scenario, qa } }), row(2, { status: 409, code: 'NEEDS_STORY', script_text: null, scenario: { ...row(2).scenario, qa } })], {}, () => null, rand)
+  assert.doesNotMatch(pk.blind, /What happened that day/)
+  const id = pk.blind.match(/## (S-[0-9A-F]+)/)[1]
+  assert.match(pk.qa, new RegExp(`## ${id}`))
+  assert.match(pk.qa, /\(not written\) clay-kiln · asked/)
+  assert.match(pk.qa, /A: The kiln cracked\.\n   In the script: yes/)
+  assert.deepEqual(pk.report.qa, { rows_with_questions: 2, rows_1_to_3: 2, questions: 2, answered: 2, skipped: 0, used_in_script: 2 })
+}
+console.log('panelBlindPack qa selftest ok')

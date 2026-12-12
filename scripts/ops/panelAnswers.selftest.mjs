@@ -163,12 +163,19 @@ console.log('panel14 answers selftest: ok')
   assert.ok(merged.creators.some((c) => c.key === 'quiet-loom'))
   // A base creator is never replaced by the sets file.
   assert.equal(mergePanelSets(fixture, { creators: [{ key: 'mayas-coffee', stories: [] }], requests: [] }).creators.length, fixture.creators.length)
-  // Her answer is the one written for THIS request and THIS question; anything else is a skip (never a guess by kind).
+  // Her answer is the one written for THIS request and THIS question. FULL FLOW (owner, 10 Dec): with none
+  // written, she still answers from her OWN material (a story of hers), never a skip and never invented.
   const thinC = merged.creators.find((c) => c.key === merged.sets.thin[0])
   const [note, mine] = Object.entries(thinC.sim_answers).find(([, v]) => typeof v.request === 'string')
   assert.equal(simAnswer({ field: 'mn:fo:request:x', kind: 'opinion', question: '?' }, thinC, { note }), mine.request)
   assert.equal(answerByKind({ field: 'mn:fo:request:x', kind: 'opinion', question: '?' }, thinC, { note }), mine.request)
-  assert.equal(answerByKind({ field: 'mn:fo:story:x', kind: 'story', question: '?' }, thinC, { note: 'a note with no answers on file' }), null)
+  {
+    const a = answerByKind({ field: 'mn:fo:story:x', kind: 'story', question: '?' }, thinC, { note: 'a note with no answers on file' })
+    const hers = [...thinC.stories.map((s) => s.text), ...(thinC.piece_answers ?? []).flatMap((r) => Object.values(r).filter((v) => typeof v === 'string'))]
+    assert.ok(hers.includes(a), 'answered from her own material')
+    // Never the same answer twice in one request.
+    assert.notEqual(answerByKind({ field: 'mn:fo:story:y', kind: 'story', question: '?' }, thinC, { note: 'a note with no answers on file' }, [a]), a)
+  }
   // How a request ended: a script, a question waiting, or nothing (the gate is 0).
   const script = finalOutcome({ status: 200, json: {} }, { final_note: { short: true, under_bar: true, missing: ['x'] }, facts_only: { fallbacks: [{ reason: 'time_guard' }], from_plan: true, hooks: { options: 6, strong: 4 } } }, ['a line'])
   assert.deepEqual([script.result, script.short, script.missing, script.fallbacks, script.hooks.strong], ['script', true, 1, ['time_guard'], 4])
@@ -188,3 +195,52 @@ assert.equal(panelSkipPath(29, panelFilterFromEnv({}, 'panel,panel-no-skip:30'))
 assert.equal(panelSkipPath(94, panelFilterFromEnv({}, 'panel,panel-no-skip:30')), true)
 assert.equal(panelSkipPath(94, panelFilterFromEnv({}, 'panel,panel-no-skip')), false)
 assert.deepEqual(panelFilterFromEnv({}, 'panel,panel-range:30+63').noSkip, undefined)
+
+// FULL FLOW (owner, 10 Dec): every question gets an answer from her own material; the record says what reached the script.
+{
+  const { fullFlowAnswer, qaRecord } = await import('./panelRun.mjs')
+  const c = fixture.creators.find((x) => x.answers?.profile && (x.stories ?? []).length)
+  const who = fullFlowAnswer({ field: 'mn:who_for', question: 'Who is this video for?' }, c, null, [])
+  assert.equal(who, c.answers.profile, 'who-for gets her audience')
+  for (const q of [{ field: 'x:1', question: 'What happened?' }, { field: 'x:2', question: 'What did it cost you?' }, { field: 'x:3', question: 'Anything else?' }]) {
+    const a = fullFlowAnswer(q, c, null, [])
+    assert.ok(a && a !== PANEL_SKIP_ANSWER, `answered: ${q.question}`)
+  }
+  const first = fullFlowAnswer({ field: 'x:1', question: 'What happened?' }, c, null, [])
+  assert.notEqual(fullFlowAnswer({ field: 'x:2', question: 'What happened?' }, c, null, [first]), first, 'never repeats')
+  // Readiness questions with no written answer are answered from her material too.
+  const fa = fixtureAnswers([{ field: 'unknown_field_xyz', question: 'What happened?' }], {}, {}, c, null)
+  assert.notEqual(fa.readiness_answers.unknown_field_xyz, PANEL_SKIP_ANSWER)
+  const rec = qaRecord([{ question: 'Q1?', field: 'a', answer: 'I fired the kiln at dawn and the glaze cracked badly' }, { question: 'Q2?', field: 'b', answer: PANEL_SKIP_ANSWER }], ['I fired the kiln at dawn.', 'The glaze cracked badly.'])
+  assert.deepEqual(rec.map((r) => [r.skipped, r.used_in_script]), [[false, true], [true, false]])
+  assert.equal(rec[1].answer, null)
+}
+console.log('panel answers selftest (full flow): ok')
+{
+  const { pickDirection, panelFullFlowOn, panelFilterFromEnv: pf } = await import('./panelRun.mjs')
+  assert.deepEqual(pickDirection([{ kind: 'a', gist: 'g1', needs: ['x'] }, { kind: 'b', gist: 'g2', needs: [] }]), { kind: 'b', gist: 'g2' })
+  assert.deepEqual(pickDirection([{ kind: 'a', gist: 'g1', needs: ['x'] }]), { kind: 'a', gist: 'g1' })
+  assert.equal(pickDirection([]), null)
+  assert.equal(panelFullFlowOn(pf({}, 'panel')), true, 'full flow is the default')
+  assert.equal(panelFullFlowOn(pf({}, 'panel,panel-old-flow')), false)
+}
+console.log('panel answers selftest (real-user steps): ok')
+{
+  const { v1Body } = await import('./panelRun.mjs')
+  assert.deepEqual(v1Body({ goal: 'educate' }, { door: 'idea', target_seconds: 45 }, 1), { start: 'idea', goal: 'teach', target_seconds: 60 })
+  assert.deepEqual(v1Body({ goal: 'leads' }, { door: 'reference', target_seconds: 90 }, 2), { start: 'reference', goal: 'teach', target_seconds: 'same' })
+  assert.deepEqual(v1Body({ goal: 'sell' }, { door: 'product', selected_product_id: 'p', target_seconds: 30 }, 3), { start: 'product', goal: 'sell', target_seconds: 30 })
+  assert.equal(v1Body({ goal: 'personal_brand' }, { door: 'idea', target_seconds: 60 }, 9).goal, 'decide')
+}
+console.log('panel answers selftest (v1 request shape): ok')
+{
+  const { storyPiece, fullFlowAnswer: ffa } = await import('./panelRun.mjs')
+  const c = { stories: [{ text: 'In March I opened the shop with my sister. We sold forty mugs the first weekend. I felt sick with nerves the whole time.' }, { text: 'Another story where I felt proud of a mural.' }], piece_answers: [{ story: 'Another story', fictional: true, feeling: 'Proud, mostly.' }] }
+  const q = (piece) => ({ field: `mn:fo:piece:s9:${piece}`, question: 'In your story "In March I opened the shop…", what happened?' })
+  assert.equal(storyPiece(q('feeling'), c), 'I felt sick with nerves the whole time.')
+  assert.equal(storyPiece(q('when'), c), 'In March I opened the shop with my sister.')
+  assert.equal(storyPiece(q('number'), c), 'We sold forty mugs the first weekend.')
+  assert.equal(storyPiece(q('lesson'), c), null, 'that story says no lesson: no answer from another story')
+  assert.notEqual(ffa(q('feeling'), c, null, []), 'Proud, mostly.', 'never another story\'s piece')
+}
+console.log('panel answers selftest (story pieces): ok')

@@ -45,7 +45,16 @@ jobs:
           case "$LABEL" in *[!A-Za-z0-9._+-]*|'') echo "::error::label must be letters, digits, . _ - (+ joins batches)"; exit 1;; esac
           node scripts/ops/panelBlindPack.mjs "$LABEL" --out="$RUNNER_TEMP/pack" ${{ inputs.trace && '--trace' || '' }}
           mkdir -p "$RUNNER_TEMP/upload"
-          cp "$RUNNER_TEMP/pack/blind.md" "$RUNNER_TEMP/pack/report.json" "$RUNNER_TEMP/upload/"
+          cp "$RUNNER_TEMP/pack/blind.md" "$RUNNER_TEMP/pack/report.json" "$RUNNER_TEMP/pack/qa.md" "$RUNNER_TEMP/upload/"
+          # READABLE WITHOUT A ZIP (owner, 10 Dec): the blind pack (no answer key) goes into the
+          # job summary and the log, so the owner and the writer session can read it without
+          # downloading the artifact. key.json (the answer key) is never printed.
+          { echo "## Blind pack: $LABEL"; echo; cat "$RUNNER_TEMP/pack/blind.md"; echo; echo '```json'; cat "$RUNNER_TEMP/pack/report.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::group::blind.md"; cat "$RUNNER_TEMP/pack/blind.md"; echo "::endgroup::"
+          echo "::group::report.json"; cat "$RUNNER_TEMP/pack/report.json"; echo "::endgroup::"
+          # FULL FLOW (owner, 10 Dec): the questions and her answers, by the same blind id, apart from blind.md.
+          { echo "## Questions and answers: $LABEL"; echo; cat "$RUNNER_TEMP/pack/qa.md"; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::group::qa.md"; cat "$RUNNER_TEMP/pack/qa.md"; echo "::endgroup::"
           # MIXED PACK (owner, 18 Nov): the owner asked for the key to be KEPT as a
           # separate file. Only for a mixed pack (label with +), its own artifact,
           # never inside the blind pack's artifact.
@@ -54,6 +63,22 @@ jobs:
           LABEL: ${{ inputs.label }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      # THE ONE BLIND GRADER (quality thread, 10 Dec): every script in blind.md (no key)
+      # graded 3 times with one fixed rubric on gemini-2.5-pro, averaged; the score per
+      # goal goes into the job summary and grades.json into the blind artifact.
+      # Method and calibration: /mnt/project-files/live38/grading-method.md.
+      - name: Blind grade (one rubric, one model)
+        if: ${{ !contains(inputs.label, '+') }}
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/grade"
+          node scripts/quality/blindGrade.mjs "$RUNNER_TEMP/pack/blind.md" --out="$RUNNER_TEMP/grade" --samples=3 > "$RUNNER_TEMP/grade/summary.md" || { echo "::warning::blind grade failed"; exit 0; }
+          cp "$RUNNER_TEMP/grade/grades.json" "$RUNNER_TEMP/upload/"
+          { echo "## Blind grade: $LABEL"; echo; cat "$RUNNER_TEMP/grade/summary.md"; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/grade/summary.md"
+        env:
+          LABEL: ${{ inputs.label }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - name: Upload blind.md and report.json (never key.json)
         uses: actions/upload-artifact@v4
         with:

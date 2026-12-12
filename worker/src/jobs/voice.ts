@@ -10,6 +10,7 @@ import { synthesizeVoiceFromAudio, extractKnowledgeFromAudio, extractKnowledgeFr
 import { questionsFor } from '../targetedQuestions.js'
 import { mineTranscripts } from '../transcriptMining.js'
 import { ownerHasLiveProduct } from '../ownerProducts.js'
+import { quotaRequeueRow } from '../quotaRequeue.js'
 
 // ⚖️ THE SAME NORMALISATION `transcribe.ts` USES, and it must stay the same: the
 // key is what lets one video pasted by several people hit one cached row, so two
@@ -97,7 +98,22 @@ export async function measureCohortYield(
   }
 }
 
+/** build_voice, put back in the queue once Google's daily Gemini quota resets
+ *  when that is what killed it (quotaRequeue.ts). The failure is still thrown. */
 export async function handleBuildVoice(job: Job): Promise<Record<string, unknown>> {
+  try {
+    return await buildVoiceOnce(job)
+  } catch (err) {
+    const row = quotaRequeueRow(job as never, err)
+    if (row) {
+      const { error } = await db.from('jobs').insert(row)
+      console.warn(JSON.stringify({ event: 'quota_requeued', type: job.type, run_after: row.run_after, ok: !error }))
+    }
+    throw err
+  }
+}
+
+async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
   const p = job.payload as { brand_voice_id?: string; handle?: string; platform?: string; urls?: string[]; captions?: string[] }
   const voiceId = String(p.brand_voice_id ?? '')
   const handle = String(p.handle ?? '')

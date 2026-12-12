@@ -149,7 +149,14 @@ const editPlanCount = async (pid) => {
   if (typeof count !== 'number') return 'unreadable: no count returned'
   return count
 }
-async function waitSettled(id, timeoutMs = 240_000, label = '') {
+// A settled run can need: one lease expiry before a re-claim (WORKER_VISIBILITY_SECS=90
+// below) + the whole Director call (the worker's EDITOR_DIRECTOR_TIMEOUT_MS, 180 s by
+// default since #1509) + the stages around it. The old flat 240 s was shorter than
+// re-claim + Director, so a slow-but-legal Director call failed p7-crash2 (11 Dec,
+// run 48718068075). Derive the wait from the same timeout the worker uses.
+const DIRECTOR_MS = Number(process.env.EDITOR_DIRECTOR_TIMEOUT_MS ?? '180000')
+const SETTLE_MS = 90_000 + DIRECTOR_MS + 90_000
+async function waitSettled(id, timeoutMs = SETTLE_MS, label = '') {
   const start = Date.now()
   for (;;) {
     const p = await getProject(id)
@@ -179,7 +186,7 @@ function startWorker(name, extraEnv = {}) {
 }
 function stopWorker(w, sig = 'SIGTERM') { if (w) { try { w.kill(sig) } catch { } workers.delete(w) } }
 function stopAll() { for (const w of [...workers]) stopWorker(w, 'SIGKILL') }
-async function runToSettled(name, projectId, extraEnv = {}, timeoutMs = 240_000) {
+async function runToSettled(name, projectId, extraEnv = {}, timeoutMs = SETTLE_MS) {
   const w = startWorker(name, extraEnv)
   try { return await waitSettled(projectId, timeoutMs, name) } finally { stopWorker(w) }
 }

@@ -10,8 +10,8 @@
 // that flag), the trial is on, and the invention gate runs in REPAIR mode (owner, 16 Oct)
 // unless GATE_REPAIR_TRIAL='false' or the request asks for measure.
 //
-// Mirrored byte-for-byte at supabase/functions/_shared/testAccount.ts
-// (scripts/ci/check_test_account_parity.mjs).
+// Generated into supabase/functions/_shared/testAccount.ts
+// (scripts/ci/generate_shared_pilot_core.mjs; --check fails on drift).
 
 export const PANEL_ACCOUNT_TAG = 'fictional_panel'
 

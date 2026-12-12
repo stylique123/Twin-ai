@@ -264,13 +264,22 @@ export function checkTitlePromise(title: unknown, hook: unknown): TitlePromiseCh
 }
 
 export const TITLE_MAX_WORDS = 10
+/** Words a cut title may not end on. */
+const TITLE_DANGLING = /^(?:a|an|the|my|our|your|his|her|their|its|this|that|these|those|of|in|on|at|to|for|with|from|by|into|onto|about|and|or|but|so|as|than|then|if|when|while|because|i|we|you|it|is|was|were|are|be|been|had|have|has|just|very|really)$/i
 
 /** The deterministic rewrite: the hook's first sentence, trimmed, capped, capitalised. Null when unusable. */
 export function titleFromHook(hook: unknown): string | null {
   const first = (String(hook ?? '').trim().match(/^[^.!?]+[.!?]?/)?.[0] ?? '').trim()
   const words = first.replace(/[.!]+$/, '').split(/\s+/).filter(Boolean)
   if (words.length < 2) return null
-  const capped = words.slice(0, TITLE_MAX_WORDS).join(' ').replace(/[,;:—-]+$/, '')
+  // A long hook is cut at a word that can END a title, never mid-phrase (live38-6: "I made the first jar of the
+  // moisturizer in my"): trailing small words (in, my, the, of, and…) and dangling punctuation are dropped.
+  let kept = words.slice(0, TITLE_MAX_WORDS)
+  if (words.length > TITLE_MAX_WORDS) {
+    while (kept.length && TITLE_DANGLING.test(kept[kept.length - 1]!.replace(/[,;:—-]+$/, ''))) kept = kept.slice(0, -1)
+    if (kept.length < 4) return null
+  }
+  const capped = kept.join(' ').replace(/[,;:—-]+$/, '')
   const out = capped.charAt(0).toUpperCase() + capped.slice(1)
   return checkTitlePromise(out, hook).match ? out : null
 }

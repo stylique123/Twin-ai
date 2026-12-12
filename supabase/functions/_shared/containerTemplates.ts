@@ -1,27 +1,7 @@
-// GENERATED — DO NOT EDIT.
-// Derived from packages/shared/src/containerTemplates.ts by
-// scripts/ci/check_container_templates_parity.mjs, which fails on any drift.
-//
-// ⚠️ THE EDGE BUNDLER CANNOT REACH `packages/shared`. It resolves imports from
-// the function directory, so a relative path out of `supabase/functions` does
-// not deploy — this tree already solves that three times (`_shared/dna.ts`,
-// `_shared/outputLinks.ts`, `_shared/brandTruth.ts`). This is the fourth, and
-// it is checked by machine rather than by memory.
-//
-// ⚖️ THE ONLY DIFFERENCE FROM THE SOURCE IS THE TYPE IMPORT. The shared file
-// imports three string unions from `referenceContentProfile`; this copy inlines
-// them, because importing types across that boundary is what makes the file
-// undeployable. The parity check knows about exactly this substitution and
-// compares everything else character for character.
-
-type BeatRole = 'hook' | 'setup' | 'item' | 'turn' | 'evidence' | 'rehook' | 'payoff' | 'cta'
-type ContainerType =
-  | 'numbered_list' | 'mistakes' | 'confession' | 'before_after' | 'unpopular_opinion'
-  | 'tutorial' | 'reaction' | 'comparison' | 'story' | 'myth_busting'
-  | 'problem_solution' | 'prediction' | 'framework' | 'recommendation' | 'other'
-type ContentSlotKind =
-  | 'product' | 'tool_or_software' | 'personal_experience' | 'claim' | 'example' | 'current_fact'
-
+// GENERATED FROM packages/shared/src/containerTemplates.ts — DO NOT EDIT.
+// Run: node scripts/ci/generate_shared_pilot_core.mjs
+// Edit the source instead. CI regenerates this file and fails on a diff.
+// @ts-nocheck
 // THE SHAPE, WITH ITS HOLES NAMED.
 //
 // ⚠️ `CONTAINER_TYPES` NAMES FIFTEEN SHAPES AND DESCRIBES NONE OF THEM. The

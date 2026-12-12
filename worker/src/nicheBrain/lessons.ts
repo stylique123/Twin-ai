@@ -39,7 +39,7 @@ async function file(owner: string, l: CreatorLesson, sourceId: string): Promise<
   // ⚠️ OWNER 2026-10-01: SHE CORRECTED THIS ONCE ALREADY. A rating that carries
   // a lesson she already had — active before the rated script was written —
   // means the writer had the rule and broke it. That is an alarm, not a count:
-  // recorded (lesson_misses), shown in red on the lesson, logged as an incident.
+  // recorded (lesson_misses) and logged as an incident.
   if (twin && (l.source === 'rating' || l.source === 'rating_tag')) {
     const { data: missed } = await db.rpc('record_lesson_miss', { p_owner: owner, p_text: twin, p_generation: sourceId, p_source: l.source })
     if (missed === true) console.error(JSON.stringify({ event: 'lesson_not_applied', owner, generation: sourceId, lesson: twin.slice(0, 120) }))

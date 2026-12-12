@@ -151,7 +151,7 @@ describe('4. every number and ordinal in a script is in its source line', () => 
   })
   it('the final path never renumbers: edge and worker pass keepOrdinals', () => {
     expect(EDGE.match(/polishFactsOnly\(ck2?\.beats as Array<Record<string, unknown> & \{ line\?: unknown \}>, \{ keepOrdinals: true \}\)/g)).toHaveLength(2)
-    expect(EDGE).toContain('polishFactsOnly(fc.beats as Array<Record<string, unknown> & { line?: unknown }>, { keepOrdinals: finalNow() })')
+    expect(EDGE).toContain('polishFactsOnly(fc.beats as Array<Record<string, unknown> & { line?: unknown }>, { keepOrdinals: true })')
     expect(WORKER.match(/, \{ keepOrdinals: true \}\)\.beats, plan, finOpts\)/g)).toHaveLength(2)
   })
   it('across every fixture request: every number and ordinal of every spoken sentence is in the planned line it says', () => {
@@ -180,7 +180,8 @@ describe('5. a creator with no material is asked before a short script', () => {
   it('only the skip path asks nothing, and the harness can keep a request off it', () => {
     expect(SKIPPED.find((x) => x.n === 30)!.res.asked.every((q) => !q.answered)).toBe(true)
     expect(HARNESS).toContain("export const panelSkipPath = (n, filter = {}) => n % 5 === 4 && filter.noSkip !== 'all' && !(Array.isArray(filter.noSkip) && filter.noSkip.includes(n + 1))")
-    expect(HARNESS).toContain('const skipPath = panelSkipPath(sc.request_n ?? sc.n, filter)')
+    // FULL FLOW (owner, 10 Dec): the skip path is off in the default full-flow run; `panel-old-flow` brings it back.
+    expect(HARNESS).toContain('const skipPath = !fullFlow && panelSkipPath(sc.request_n ?? sc.n, filter)')
   })
 })
 

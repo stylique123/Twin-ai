@@ -11,10 +11,10 @@
 // coming for them and waiting would only stall a creator who needs to act".
 // `INSUFFICIENT_CREDITS` returned a sentence and a 402 and nothing else, so it
 // could not be told apart from a dead request and was treated as one.
-import { readFileSync, existsSync } from 'node:fs'
+import { OUT_OF_REMIXES_CODE } from '@twinai/shared'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { OUT_OF_REMIXES_CODE } from '@twinai/shared'
 
 /**
  * ⚠️ THE PATH MUST NOT ASSUME WHICH DIRECTORY VITEST WAS STARTED FROM. CI runs
@@ -32,27 +32,8 @@ const read = (p: string) => {
   expect(found.length, `expected exactly one of ${candidates.join(' | ')}`).toBe(1)
   return readFileSync(found[0], 'utf8')
 }
-const SCREEN = read('apps/web/src/pages/v2/V2Building.tsx')
 const API = read('packages/shared/src/api.ts')
 const EDGE = read('supabase/functions/generate-blueprint/index.ts')
-
-/**
- * Code only — a comment naming a symbol is not a branch.
- *
- * ⚠⚠ AND THIS CAUGHT ME. The first version dropped lines STARTING with `//`,
- * `*` or `/*`, which is the repo's stated rule — but a multi-line JSX comment
- * (`{/* … *\/}`) has continuation lines that begin with ordinary prose, and one
- * of mine contains the words "buy now" while EXPLAINING why the screen must not
- * say them. The assertion matched the comment protecting the rule. That is the
- * exact trap this codebase has recorded twice; it is now handled by removing
- * comment BLOCKS before the line filter rather than by loosening the assertion.
- */
-const CODE = SCREEN
-  .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
-  .replace(/\/\*[\s\S]*?\*\//g, '')
-  .split('\n')
-  .filter((l) => !l.trim().startsWith('//'))
-  .join('\n')
 
 describe('the refusal is recognised without reading the sentence', () => {
   it('the server really does answer 402 for this', () => {
@@ -76,58 +57,8 @@ describe('the refusal is recognised without reading the sentence', () => {
   })
 })
 
-describe('it is handled ABOVE the rescue, like every other decision', () => {
-  it('the branch exists', () => {
-    expect(CODE).toMatch(/code === OUT_OF_REMIXES_CODE/)
-  })
-
-  it('⚠️ and it returns BEFORE setRescuing — the whole defect in one ordering', () => {
-    const branch = CODE.indexOf('code === OUT_OF_REMIXES_CODE')
-    const rescue = CODE.indexOf('setRescuing(true)')
-    expect(branch).toBeGreaterThan(-1)
-    expect(rescue).toBeGreaterThan(-1)
-    expect(branch).toBeLessThan(rescue)
-    // It must actually return, not fall through to the poll.
-    expect(CODE.slice(branch, rescue)).toMatch(/return/)
-  })
-
-  it('it sits with the other coded refusals, not off on its own', () => {
-    for (const other of ['READINESS_INCOMPLETE_CODE', 'SELL_WITHOUT_TARGET_CODE']) {
-      expect(CODE.indexOf(other)).toBeLessThan(CODE.indexOf('setRescuing(true)'))
-    }
-  })
-})
-
-describe('what she is told is true, and actionable', () => {
-  it('the screen renders the case at all', () => {
-    expect(CODE).toMatch(/\) : outOfRemixes \? \(/)
-    expect(CODE).toMatch(/You are out of remixes/)
-  })
-
-  it('⚖️ it shows the SERVER’s sentence, not a second one written here', () => {
-    // The function is the only place that knows which earning routes are live.
-    expect(CODE).toMatch(/\{outOfRemixes\}/)
-  })
-
-  it('it says no remix was used, because none was', () => {
-    expect(CODE).toMatch(/No remix was used for this one/)
-  })
-
-  it('⚠️ and it does NOT promise a purchase completes', () => {
-    // Measured 2026-09-13: zero profiles on a paid plan, zero billing webhooks
-    // ever fired. "Buy now" is a claim this screen cannot support.
-    expect(CODE).toMatch(/See your plan/)
-    expect(CODE).not.toMatch(/Buy (now|more remixes)/i)
-  })
-
-  it('and the route it offers is the one that holds checkout', () => {
-    expect(CODE).toMatch(/nav\('\/settings\?tab=plan'\)/)
-  })
-})
-
 describe('the code constant is shared, not retyped', () => {
   it('it is exported once and imported by the screen', () => {
     expect(OUT_OF_REMIXES_CODE).toBe('OUT_OF_REMIXES')
-    expect(SCREEN).toMatch(/import \{[^}]*OUT_OF_REMIXES_CODE[^}]*\} from '\.\.\/\.\.\/lib\/api'/)
   })
 })

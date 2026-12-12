@@ -67,6 +67,7 @@ export * from './formatOutcomes'
 export * from './capture'
 export * from './preflight'
 export * from './preScriptBrief'
+export * from './roleModels'
 export * from './inAppPath'
 export * from './beatPlan'
 export * from './productEvidence'
@@ -84,7 +85,6 @@ export * from './spokenPlaceholders'
 export * from './shotDirection'
 // Which setup each scene is filmed in — the recorder's sticky strip and the
 // scene cards both read this rather than re-comparing background strings.
-export * from './setupPlan'
 // Figures spoken about a product must trace to a stored product fact.
 export * from './productClaimCheck'
 export * from './comparativeClaim'
@@ -93,7 +93,6 @@ export * from './disclosureCheck'
 // ⚠️ A SCRIPT MAY NOT TELL A CREATOR WHAT THE LAW ALLOWS. Idea-Mode run I2 wrote
 // two invented cottage-food licence limits into a Florida baker's script.
 export * from './regulatoryClaim'
-export * from './ownPerformance'
 // Only a named thing with real commercial evidence may be suggested as a product.
 export * from './productSuggestionConfidence'
 // The six onboarding questions asked while the scan runs, and what they change.
@@ -117,12 +116,12 @@ export * from './galleryPolicy'
 // The parity eval's decision layer. Exported here rather than kept beside the
 // script so it CALLS the real `eligibility` above instead of re-listing which
 // fields matter — a second copy of that judgement would drift in silence.
-export * from './extractionParityDecisions'
 export * from './compatibilityGate'
 export * from './editor/index'
 export * from './referenceExtraction'
 export * from './visualExtraction'
 export * from './pilotSample'
+export * from './pilot/knownLimitations'
 export * from './recordingFunnel'
 export * from './referenceLibraryHealth'
 export * from './galleryRemixOffer'
@@ -137,11 +136,6 @@ export * from './speechPolish'
 export * from './scriptValidator'
 export * from './sessionEvents'
 export * from './questionRegistry'
-export * from './pilot/claimSentence'
-export * from './pilot/claimNote'
-export * from './pilot/cutOrder'
-export * from './pilot/knownLimitations'
-export * from './pilot/fieldMeaningUpgrades'
 export * from './gate/talkingHeadFit'
 // ⚖️ THE ACCOUNT HALF'S MISSING READER. The worker writes four columns onto the
 // voice on every sample and apps/web imported `messageForOwnAccount` NOWHERE —
@@ -165,7 +159,6 @@ export * from './screenCaptureConversion'
 export * from './communityMap'
 export * from './communityChecks'
 export * from './communityCapture'
-export * from './pilot/backlogRuns'
 export * from './productQuestions'
 export * from './productLifecycle'
 export * from './productStories'
@@ -180,6 +173,7 @@ export * from './briefToProfileAnswers'
 // through their generated Deno copies and by their own tests, and are exported
 // here so a future reader does not write a third copy of a rule that exists.
 export * from './script/beatAsk'
+export * from './script/sceneSetup'
 export * from './script/craftBeats'
 export * from './script/beatBudgets'
 export * from './script/beatWriterMap'
@@ -354,7 +348,6 @@ export * from './commercialConsistency'
 // written. Every gap is derived from a predicate the WRITER uses —
 // carriesFigure, isFirstPerson, wasSpoken, SUBSTANCE_KINDS — never a parallel
 // re-implementation, so the screen cannot promise what the script will lack.
-export * from './videoPlan'
 
 export * from './cameFromAReference'
 
@@ -378,6 +371,7 @@ export * from './handleShape'
 export * from './productSplit'
 export * from './outcomeClaim'
 export * from './socialStats'
+export * from './postCalendar'
 export * from './script/ideaQuestions'
 export * from './script/factPurpose'
 export { SENSITIVE } from './script/storyRotation'

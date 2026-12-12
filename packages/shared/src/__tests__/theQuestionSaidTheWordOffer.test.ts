@@ -11,9 +11,7 @@
 //
 // ⚖️ THIS IS THE REPO'S RECURRING SHAPE, ONE MORE TIME: a field built
 // correctly and fed by nothing. The fix is not new wording; it is an input.
-import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
 import { assessReadiness, claimsQuestionFor } from '../generationReadiness'
 
 /** A build that sells, with nothing named — the state every production caller
@@ -83,40 +81,5 @@ describe('the wording a creator reads', () => {
 
   it('asks for the concrete things she actually has', () => {
     expect(claimsQuestionFor('Candle Kit')).toMatch(/a price, a number, what is included/)
-  })
-})
-
-describe('the caller actually supplies the name', () => {
-  // ⚠️ THE HALF THAT WAS MISSING FOR MONTHS. `claimsQuestionFor` was right and
-  // uncalled-with-anything; asserting only the pure function would have passed
-  // against the broken system. This reads the caller.
-  const src = readFileSync(
-    join(import.meta.dirname, '..', '..', '..', '..',
-      'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
-
-  // ⚠️ STALE ANCHOR ONE COMMIT LATER, AND MINE. This pinned the whole
-  // expression; the product the creator PICKED was then added ahead of the
-  // library heuristic, so the chain grew a term and my own literal failed
-  // against better code. The claim — the caller supplies a name from something
-  // that actually knows one — is unchanged.
-  it('passes offerNameForWording into assessReadiness', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    // No client readiness call: the question wording is the server's now.
-    expect(src).not.toMatch(/offerNameForWording:/)
-    expect(src).not.toMatch(/\boffer:\s*libraryOfferName\(/)
-  })
-
-  it('resolves it from Product Library, not from pre_script_brief alone', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    expect(src).not.toMatch(/function libraryOfferName\(/)
-  })
-
-  // ⚖️ AND NOT INTO `offer`. A rename that pointed the new resolver at the old
-  // field would restore the exact defect the negative controls above forbid,
-  // while every other check in this file still passed.
-  it('never passes a library name as the offer itself', () => {
-    expect(src).not.toMatch(/\boffer:\s*libraryOfferName\(/)
   })
 })

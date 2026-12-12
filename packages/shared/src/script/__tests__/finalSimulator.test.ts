@@ -256,7 +256,8 @@ describe('invented lines, per script: which line was kept without a source', () 
     for (const s of SHIPPED) expect(untraced(s.creator, s.product, s.note, [s.line]), `request ${s.n}: ${s.line}`).toEqual([])
   })
   it('no script of any fixture request keeps a line without a source, whatever the writing call adds', () => {
-    const ADDED = ['Does this sound familiar to you?', 'Here is the thing nobody tells you.', 'It changed everything for me.', 'Your mornings will feel lighter.', 'Trust me on this one.']
+    // 'Does this sound familiar to you?' is a fact-free craft line now (quality thread, 10 Dec); every line below carries a claim or speaks as her.
+    const ADDED = ['Here is the thing nobody tells you.', 'It changed everything for me.', 'Your mornings will feel lighter.', 'Trust me on this one.']
     for (const r of [...PANEL.requests, ...SETS.requests].slice(0, 137)) {
       const c = [...PANEL.creators, ...SETS.creators].find((x) => x.key === r.creator)!
       const res = simRequest(c, r, newState(), { answer: skipAnswerer, voice: (plan) => [...plan.beats.slice(0, 1).map((b) => ({ section: 'Hook', line: b.text, source_ids: [b.source] })), ...ADDED.map((line) => ({ section: 'Body', line })), ...plan.beats.slice(1).map((b) => ({ section: 'Body', line: b.text, source_ids: [b.source] }))] })
@@ -294,7 +295,7 @@ describe('Phase 2 on the edge: plan once, ask up to 3, never a dead end', () => 
   it('the plan counted at the question step is the plan that is written', () => {
     expect(EDGE).toContain('fwGapPlan = gs.beatPlan')
     expect(EDGE).toContain('fwPlan = fwGapPlanOk ? fwGapPlan : buildBeatPlan(foItems, { format: fwFormat, reference: fwReference, allowRepeats: fwAllowRepeats, anyTopic: fwOffTopic, sel: fwSel,')
-    expect(EDGE).toContain("askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3 })")
+    expect(EDGE).toContain("askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3, questionsStep: flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions' })")
   })
   it('a request is asked up to 3 questions over its rounds, and the count travels with the question', () => {
     expect(EDGE).toContain("fwAskedHere = Math.min(9, Math.max(foAnsHere.length, Number((body as { fo_asked?: unknown }).fo_asked) || 0))")
@@ -302,7 +303,7 @@ describe('Phase 2 on the edge: plan once, ask up to 3, never a dead end', () => 
     expect(EDGE).not.toContain('finalThinStopAsks')
   })
   it('a script under the bar is never delivered short on the final path (owner, 10 Dec rule 3): it asks, or stops refunded with what is missing', () => {
-    expect(EDGE).toContain('if ((thin.thin || (finalNow() && !!fwThinQ)) && !isShadowRun && (!finalNow() || !!fwThinQ || thin.words === 0 || thin.thin)) {')
+    expect(EDGE).toContain('if ((thin.thin || (!!fwThinQ)) && (!!fwThinQ || thin.words === 0 || thin.thin)) {')
     expect(EDGE).toContain('bpo.final_note = { short: true, under_bar: thin.thin, missing: fwMissing,')
     expect(EDGE).toContain("event: 'final_short', where: 'after_check'")
   })
@@ -311,11 +312,11 @@ describe('Phase 2 on the edge: plan once, ask up to 3, never a dead end', () => 
     expect(EDGE).toContain("fwFallback('empty_after_check'")
     expect(EDGE).toContain("fwFallback('check_failed'")
   })
-  it('the writing call is not waited for past 110 s, and a failed call falls back to the plan-built script', () => {
+  it('the writing call is not waited for past 110 s, and a failed or late call is a clear stop (no plan-built script)', () => {
     expect(EDGE).toContain('const FINAL_DELIVER_BY_MS = 110_000')
     expect(EDGE).toContain('raw = await withDeadline(Math.max(1_000, FINAL_DELIVER_BY_MS - (Date.now() - reqStartedAt)), writerCall)')
-    expect(EDGE).toContain("const fwPlanLines = fwOn && fwPlan ? scriptFromPlan(fwPlan) : null")
-    expect(EDGE).toContain("'time_guard' : 'writer_failed'")
+    expect(EDGE).not.toContain("const fwPlanLines = fwOn && fwPlan ? scriptFromPlan(fwPlan) : null")
+    expect(EDGE).toContain("reason: late ? 'time_guard' : 'writer_failed'")
   })
   it('every fallback is logged with its reason and carried on the blueprint', () => {
     expect(EDGE).toContain("console.log(JSON.stringify({ event: 'final_fallback', reason, elapsed_ms: Date.now() - reqStartedAt, ...extra }))")

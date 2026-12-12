@@ -101,62 +101,6 @@ export function pillarsFrom(brief: unknown, opts: { uncapped?: boolean } = {}): 
 
 export interface VoiceForWriter { styleNote?: string | null; sampleLines?: readonly string[] | null; cardBlock?: string | null }
 
-/**
- * The stage switch. 'all' → everyone; 'off' → nobody; a number 1–99 (the ramp:
- * 5, 25, 50) → trial accounts plus that share of real creators, by a stable
- * per-user bucket so a creator keeps her arm as the share grows; anything else
- * → trial only.
- */
-export function writerLoopOn(stage: string | null | undefined, trialOn: boolean, userId?: string | null): boolean {
-  const s = String(stage ?? '').trim().toLowerCase()
-  if (s === 'off' || s === 'false' || s === '0') return false
-  if (s === 'all' || s === '100') return true
-  const pct = /^\d{1,2}$/.test(s) ? Number(s) : 0
-  if (trialOn) return true
-  return pct > 0 && !!userId && loopBucket(userId) < pct
-}
-
-/**
- * The invention gate for this request (advisor review of #1350): served by its
- * own release stage, AND for every creator in the WRITER_LOOP share, so no
- * creator gets the new writer without the honesty gate. Its kill switch wins.
- */
-export function inventionGateOn(servedByRelease: boolean, killed: boolean, flag: string | undefined | null, userId: string | null | undefined): boolean {
-  if (killed) return false
-  return servedByRelease || writerLoopOn(flag, false, userId)
-}
-
-/**
- * The late cleanup and honesty checks (leftover cleanup, invented causes, no
- * story → no narrated event, novel details): trial accounts, AND every creator
- * in the WRITER_LOOP share (advisor review of #1351: they were trial-only, so a
- * real creator in the share got the new writer without them).
- */
-export function lateChecksOn(trialOn: boolean, flag: string | undefined | null, userId: string | null | undefined): boolean {
-  return trialOn || writerLoopOn(flag, false, userId)
-}
-
-/**
- * WRITER_LOOP_ACCOUNTS (panel 13, owner 5 Nov): a comma list of user ids that
- * get the whole stack ('all') on the REAL path, whatever the share says.
- * Default empty: nobody is added. Every other user gets the flag unchanged.
- */
-export function loopFlagFor(flag: string | undefined | null, accountsRaw: string | undefined | null, userId: string | null | undefined): string | undefined {
-  // The kill switch still wins: 'off' / 'false' / '0' stops listed accounts too.
-  const f = String(flag ?? '').trim().toLowerCase()
-  if (f === 'off' || f === 'false' || f === '0') return flag ?? undefined
-  const id = String(userId ?? '').trim().toLowerCase()
-  const listed = !!id && String(accountsRaw ?? '').split(',').map((x) => x.trim().toLowerCase()).includes(id)
-  return listed ? 'all' : (flag ?? undefined)
-}
-
-/** Stable 0–99 bucket (FNV-1a over 'writer_loop:' + user id). */
-export function loopBucket(userId: string): number {
-  let h = 0x811c9dc5
-  for (const ch of `writer_loop:${userId}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0 }
-  return h % 100
-}
-
 const fence = (label: string, body: string) => `<<<${label}\n${body}\n>>>`
 
 /**

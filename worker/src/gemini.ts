@@ -21,6 +21,18 @@ export { obj, arr, str, num, bool, oneOf }
 // a creator's post thumbnail, for reading their real brand palette from pixels.
 export interface InlineImage { mimeType: string; data: string }
 
+/** Tokens one call used, as Google reported them (usageMetadata). For callers
+ *  that keep a spend ledger; absent fields read as 0. */
+export interface GeminiUsage { input: number; output: number; thoughts: number }
+export type OnUsage = (u: GeminiUsage) => void
+
+/** Read usageMetadata leniently: a missing or odd field is 0, never a throw. */
+export function readUsage(data: unknown): GeminiUsage {
+  const u = (data as { usageMetadata?: Record<string, unknown> } | null)?.usageMetadata ?? {}
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
+  return { input: n(u.promptTokenCount), output: n(u.candidatesTokenCount), thoughts: n(u.thoughtsTokenCount) }
+}
+
 export async function geminiJson(
   system: string,
   prompt: string,
@@ -31,6 +43,8 @@ export async function geminiJson(
   images: InlineImage[] = [],
   /** Sampling temperature. Default 0.4; the invention re-check passes 0 to match the edge judge. */
   temperature = 0.4,
+  /** Optional: told the tokens this call used (learning-loop spend ledger). */
+  onUsage?: OnUsage,
 ): Promise<unknown> {
   if (!env.geminiKey) throw new Error('GEMINI_API_KEY not configured')
   // Per-call model wins, else the TASK CLASS decides (§2.4).
@@ -108,6 +122,7 @@ export async function geminiJson(
     const data = (await res.json()) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[]
     }
+    if (onUsage) { try { onUsage(readUsage(data)) } catch { /* a ledger hook never costs the answer */ } }
     const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('')
     if (!text) throw new Error('Empty response from model')
     return JSON.parse(text)
@@ -132,6 +147,7 @@ export async function geminiGroundedSearch(
   prompt: string,
   model: string,
   timeoutMs = 45_000,
+  onUsage?: OnUsage,
 ): Promise<GroundedAnswer> {
   if (!env.geminiKey) throw new Error('GEMINI_API_KEY not configured')
   const ctrl = new AbortController()
@@ -164,7 +180,9 @@ export async function geminiGroundedSearch(
       throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`)
     }
     if (!res || !res.ok) throw new Error('Gemini request failed')
-    return readGroundedResponse(await res.json())
+    const data = await res.json()
+    if (onUsage) { try { onUsage(readUsage(data)) } catch { /* never costs the answer */ } }
+    return readGroundedResponse(data)
   } finally {
     clearTimeout(timer)
   }

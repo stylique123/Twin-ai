@@ -154,6 +154,42 @@ export function blankPlan(objective: VideoGoal): CreativeDecisionPlan {
  */
 const GOALS_REQUIRING_A_PRODUCT: ReadonlySet<VideoGoal> = new Set<VideoGoal>(['sell'])
 
+/** The refusal, worded once: the validator and the writer's runtime check both use it. */
+export const SELL_WITHOUT_TARGET = Object.freeze({
+  code: 'SELL_WITHOUT_COMMERCIAL_TARGET' as const,
+  message: 'You asked for a video that sells, but nothing is selected to sell.',
+  remedies: Object.freeze([
+    'Pick a product or service for this video',
+    'Add one to your Product Library',
+    'Change what this video is for',
+  ]),
+})
+
+/** Library relationships that count as something to sell. An affiliate or a
+ *  sponsor tie counts as much as ownership: an affiliate may not say "ours" and
+ *  may absolutely say "go and get it". */
+export const CDP_COMMERCIAL_RELATIONSHIPS: readonly string[] = Object.freeze(['OWN_PRODUCT', 'OWN_SERVICE', 'AFFILIATE', 'SPONSOR'])
+
+/**
+ * THE RUNTIME HALF, RUN BY generate-blueprint (through the generated _shared
+ * copy) above `spend_credits`: a `sell` video with nothing to sell is refused.
+ * Something to sell = the picked product, any commercial tie in the library,
+ * or an offer she stated (`offerPresent`, the caller's own presence test).
+ * ⚠️ Only `sell` gates on a product. `leads` needs none: "DM me" and "book a
+ * call" need no product entity.
+ */
+export function sellWithoutCommercialTarget(i: {
+  goal: string
+  ownedEntity: unknown
+  entities: readonly { relationship?: unknown }[]
+  offerPresent: boolean
+}): boolean {
+  const hasTarget = Boolean(i.ownedEntity)
+    || i.entities.some((e) => CDP_COMMERCIAL_RELATIONSHIPS.includes(String(e.relationship ?? '').toUpperCase()))
+    || i.offerPresent
+  return GOALS_REQUIRING_A_PRODUCT.has(i.goal as VideoGoal) && !hasTarget
+}
+
 const OWNING: ReadonlySet<CanonicalRelationship> = new Set<CanonicalRelationship>([
   'OWN_PRODUCT', 'OWN_SERVICE',
 ])
@@ -191,15 +227,7 @@ export function validateCreativeDecisionPlan(
   // and nothing is charged — rather than softened in a prompt the model may
   // weigh against a contradicting instruction.
   if (GOALS_REQUIRING_A_PRODUCT.has(plan.objective) && !hasProduct) {
-    out.push({
-      code: 'SELL_WITHOUT_COMMERCIAL_TARGET',
-      message: 'You asked for a video that sells, but nothing is selected to sell.',
-      remedies: [
-        'Pick a product or service for this video',
-        'Add one to your Product Library',
-        'Change what this video is for',
-      ],
-    })
+    out.push({ ...SELL_WITHOUT_TARGET, remedies: [...SELL_WITHOUT_TARGET.remedies] })
   }
 
   // ⚠️ PERMISSION COMES FROM THE RELATIONSHIP. A goal may NARROW an existing

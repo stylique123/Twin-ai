@@ -35,7 +35,8 @@ const RAW = /\b(?:Deno\.env\.get|env)\s*\(\s*['"`]SUPABASE_SERVICE_ROLE_KEY['"`]
 // function is fine, quietly losing them all is not.
 // 22 since 2026-12-10: pilot-start, pilot-review and watched-session were
 // deleted (clean-up PR 1, one flow), each with its serviceKeyFrom call.
-const MIN_CALL_SITES = 22
+// 21 since 2026-12-10: brand-truth was deleted (never called, 0 rows).
+const MIN_CALL_SITES = 21
 
 function walk(dir) {
   const out = []

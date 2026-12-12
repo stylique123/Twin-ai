@@ -6,7 +6,6 @@ import { defaultExcluded, planUseItems } from '../planUse.js'
 const read = (p: string) => readFileSync(new URL(`../../../../../${p}`, import.meta.url), 'utf8')
 const EDGE = read('supabase/functions/generate-blueprint/index.ts')
 const MIG = read('supabase/migrations/0253_she_left_it_out.sql')
-const BUILDING = read('apps/web/src/pages/v2/V2Building.tsx')
 
 describe('what she left out stays out', () => {
   const rows = [
@@ -25,8 +24,6 @@ describe('what she left out stays out', () => {
     expect(MIG).toMatch(/where not sensitive and creator_excluded_at is null/)
   })
   it('only her own taps are remembered, and switching on un-remembers', () => {
-    expect(BUILDING).toMatch(/\.filter\(\(id\) => !defaults\.has\(id\)\)/)
-    expect(BUILDING).toMatch(/excluded_by_her_ids: ids/)
     expect(EDGE).toMatch(/update\(\{ creator_excluded_at: new Date\(\)\.toISOString\(\) \}\)/)
     expect(EDGE).toMatch(/update\(\{ creator_excluded_at: null \}\)/)
     expect(EDGE.indexOf('const herOff')).toBeLessThan(EDGE.indexOf("rankedRead = await readKnowledge"))

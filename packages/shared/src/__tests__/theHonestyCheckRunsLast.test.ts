@@ -19,12 +19,12 @@ const at = (needle: string) => {
 }
 
 describe('the invention gate is queued after every late edit', () => {
-  const gate = () => at("if (inventionOn && blueprint && typeof blueprint === 'object') {")
+  const gate = () => at("if (blueprint && typeof blueprint === 'object') {\n      const gateEntity = ownedEntity")
   it.each([
     ['voice card repair', 'voiceCardRepairPrompt(voiceCard, vBeats, misses)'],
     ['rhythm repair (V5)', 'voiceRhythmRepairPrompt(voiceCard, vBeats, idx)'],
     ['CTA last (S7)', 'const r = moveCtaLast(bpc.script'],
-    ['script hygiene (copied text, repeats, filler)', 'const h = hygieneBeats(beats, { outside, hers, strict: isPanel })'],
+    ['script hygiene (copied text, repeats, filler)', 'const h = hygieneBeats(beats, { outside, hers, strict: true })'],
     ['wrong-product facts (panel 13)', 'const w = dropWrongProductFacts(bph.script'],
     ['the unbacked product-feature cut (S-AFD7DC)', 'const f = dropUnbackedFeatures(bph.script'],
     ['spine completion', 'const sc = completeSpine(bps.script'],

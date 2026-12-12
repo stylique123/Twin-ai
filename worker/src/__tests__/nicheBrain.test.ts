@@ -42,6 +42,20 @@ describe('niche brain reader', () => {
     expect(viewsFromReach('964.2K views.')).toBe(964_200)
     expect(viewsFromReach('Rides trending hashtags')).toBeNull()
   })
+  it('reads the BARE reach the corpus actually stores (all 14,233 rows were bare)', () => {
+    expect(viewsFromReach('1.2M')).toBe(1_200_000)
+    expect(viewsFromReach('1.1K')).toBe(1_100)
+    expect(viewsFromReach('373')).toBe(373)
+    expect(viewsFromReach('12,400')).toBe(12_400)
+    expect(viewsFromReach(' 2B ')).toBe(2_000_000_000)
+    // the scrape's "unknown" markers stay unknown, never a real zero
+    expect(viewsFromReach('0')).toBeNull()
+    expect(viewsFromReach('-1')).toBeNull()
+    expect(viewsFromReach('')).toBeNull()
+    expect(viewsFromReach(null)).toBeNull()
+    // a number inside other words is not a view count
+    expect(viewsFromReach('Top 10 tips')).toBeNull()
+  })
   it('hands the reader existing sub-niches so it reuses them', () => {
     expect(readerPrompt({ id: 'a', title: 't' }, ['soy candles'])).toContain('soy candles')
   })

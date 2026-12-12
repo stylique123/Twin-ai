@@ -56,7 +56,7 @@ Both tables: `enable row level security`; `create policy "<t> read" for select t
 ## 2. Exactly one pinned `gemini-3.5-flash` generateContent call
 
 - Model/provider are the frozen shared constants `DIRECTOR_MODEL='gemini-3.5-flash'`, `DIRECTOR_PROVIDER='google'` — NOT `GEMINI_MODEL`/`env.fastModel`.
-- A **dedicated no-retry client** `worker/src/jobs/directorProvider.ts`: one `fetch` to `…/v1beta/models/gemini-3.5-flash:generateContent` with `x-goog-api-key`, `responseMimeType:'application/json'` + strict `responseSchema`, an `AbortController` timeout (`env.editorDirectorTimeoutMs`, default 60000), and **no retry on any status** (429/5xx/timeout all fail closed). It is never the shared `geminiJson` (which retries — unsafe here).
+- A **dedicated no-retry client** `worker/src/jobs/directorProvider.ts`: one `fetch` to `…/v1beta/models/gemini-3.5-flash:generateContent` with `x-goog-api-key`, `responseMimeType:'application/json'` + strict `responseSchema`, an `AbortController` timeout (`env.editorDirectorTimeoutMs`, default 180000 since 11 Dec 2026; was 60000), and **no retry on any status** (429/5xx/timeout all fail closed). It is never the shared `geminiJson` (which retries — unsafe here).
 - Fail-closed with no key: `if (!env.geminiKey) throw PermanentJobError(..., 'director_no_credentials')` before any state change.
 - Call-once state machine: `started → received → (succeeded | failed)`; crash mid-flight → `unknown` (permanent fail, no second pass). One provider call per eligible project, enforced by the `edit_director_calls` project-unique row + the begin-RPC guards.
 

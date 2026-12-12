@@ -1,43 +1,39 @@
-// THE STUDIO WAS DESIGNED AT PHONE WIDTH AND NEVER GIVEN A DESKTOP LAYOUT.
+// THE FINAL CREATE IS PHONE-FIRST (owner, 10 Dec).
 //
-// ⚖️ PART 4 (Create board). The owner's rule held: "the boxes for choosing a
-// mode should be small; the box for writing your idea should be big." The
-// board settles both: the modes are one compact tab row, and the writing box
-// is full width inside a capped column.
+// ⚖️ 360px and up, thumb-size targets, one column that caps on a laptop. The
+// old four-tab door row is gone; the starts are four big buttons. The rendered
+// check at 360px lives in e2e/phone-create.spec.ts; this pins the classes.
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
-const CREATE = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'V2Create.tsx'), 'utf8')
+const here = dirname(fileURLToPath(import.meta.url))
+const CREATE = readFileSync(join(here, 'V2Create.tsx'), 'utf8')
+const FLOW = readFileSync(join(here, 'V2Flow.tsx'), 'utf8')
 
-/** The class list of the element whose class string contains `marker`. */
-const classesAround = (marker: string): string => {
-  const i = CREATE.indexOf(marker)
-  expect(i, `marker not found: ${marker}`).toBeGreaterThan(-1)
-  const start = CREATE.lastIndexOf('className="', i)
-  return CREATE.slice(start, CREATE.indexOf('"', start + 11))
-}
-
-describe('the column stops being phone-width on a desktop, and still caps', () => {
-  it('is the board width (900px content), never a fill', () => {
-    const col = classesAround('relative mx-auto flex w-full max-w-[964px]')
-    expect(col).not.toMatch(/max-w-none|max-w-full/)
+describe('one column that caps, on both screens', () => {
+  it('is a 560px column, never a fill', () => {
+    for (const src of [CREATE, FLOW]) {
+      expect(src).toMatch(/<main className="relative mx-auto flex w-full max-w-\[560px\]/)
+      expect(src).not.toMatch(/max-w-none|max-w-full/)
+    }
   })
 })
 
-describe('the doors are a chooser, so they stay small', () => {
-  it('one row of four tabs from 768px, a scrolling chip row on a phone', () => {
-    const doors = classesAround('-mx-5 flex gap-1 overflow-x-auto')
-    expect(doors).toContain('md:grid-cols-4')
-    expect(doors).toContain('overflow-x-auto')
+describe('every tap target is thumb-size', () => {
+  it('buttons are at least 48px tall and do not wait for a double-tap zoom', () => {
+    for (const src of [CREATE, FLOW]) expect(src).toContain("const tap = 'min-h-12 [touch-action:manipulation]'")
+  })
+
+  it('text boxes use 16px type, so iOS does not zoom in on focus', () => {
+    expect(CREATE).toMatch(/data-testid="idea-box"[\s\S]{0,200}w-full[\s\S]{0,120}text-\[16px\]/)
   })
 })
 
-describe('the writing box is the big thing', () => {
-  it('the idea box spans the column and is tall', () => {
-    const input = classesAround('block max-h-[40vh] min-h-[110px] w-full')
-    expect(input).toContain('w-full')
-    expect(input).toContain('resize-y')
+describe('the old door row is gone', () => {
+  it('has no four-tab chooser', () => {
+    expect(CREATE).not.toContain('md:grid-cols-4')
+    expect(CREATE).not.toContain('-mx-5 flex gap-1 overflow-x-auto')
   })
 })

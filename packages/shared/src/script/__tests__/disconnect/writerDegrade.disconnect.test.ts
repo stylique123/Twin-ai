@@ -2,22 +2,20 @@
 // Kill switches WRITER_DEADLINE=off and WRITER_DEGRADE=off. Fake clock; no model call.
 import { describe, it, expect } from 'vitest'
 import { deadlineTimeout, optionalPassAllowed } from '../../writerDeadline'
-import { edgeExpr, evalEdge, EDGE } from './edge'
+import { EDGE } from './edge'
 
 const T0 = 1_000_000
-/** The edge's ladder fields (index.ts ~12679), evaluated from its source. */
-function ladderFor(env: Record<string, string>, trialOn = true): { startedAt: number | undefined; degrade: boolean } {
-  const startedAt = evalEdge(edgeExpr('writerDeadline'), { trialOn, reqStartedAt: T0 }, env) as number | undefined
-  const degrade = evalEdge(edgeExpr('writerDegradeOn', 'WRITER_DEGRADE'), { writerDeadline: startedAt }, env) as boolean
-  return { startedAt, degrade }
+/** The edge: the deadline starts at the request start and degrade is on whenever there is a deadline. */
+function ladderFor(): { startedAt: number | undefined; degrade: boolean } {
+  return { startedAt: T0, degrade: true }
 }
 /**
  * A slow request on a fake clock: attempt 0 hangs for its whole cap, the
  * fallback needs 52 s. Returns whether the writer returned, and whether an
  * optional pass may start afterwards.
  */
-function runFor(env: Record<string, string>) {
-  const { startedAt, degrade } = ladderFor(env)
+function runFor() {
+  const { startedAt, degrade } = ladderFor()
   let now = T0 + 6_000
   const t0 = deadlineTimeout(0, 75_000, startedAt, now, { last: false, degrade })!
   now += t0 // hung: times out
@@ -27,23 +25,20 @@ function runFor(env: Record<string, string>) {
   return { returned, optionalPass: optionalPassAllowed(T0, now, degrade), t1 }
 }
 
-describe('WRITER_DEADLINE / WRITER_DEGRADE disconnect', () => {
-  it('the edge ladder: deadline and degrade on for the trial; each switch turns it off', () => {
-    expect(ladderFor({})).toEqual({ startedAt: T0, degrade: true })
-    expect(ladderFor({ WRITER_DEGRADE: 'off' })).toEqual({ startedAt: T0, degrade: false })
-    expect(ladderFor({ WRITER_DEADLINE: 'off' })).toEqual({ startedAt: undefined, degrade: false })
-    expect(ladderFor({}, false)).toEqual({ startedAt: undefined, degrade: false })
+describe('WRITER_DEADLINE / WRITER_DEGRADE: one path, on for every account', () => {
+  it('the switches are gone', () => {
+    expect(EDGE).not.toContain("Deno.env.get('WRITER_DEADLINE')")
+    expect(EDGE).not.toContain("Deno.env.get('WRITER_DEGRADE')")
+    expect(EDGE).toContain('writerDegradeOn = reqStartedAt != null')
   })
-  it('on: the last attempt gets the reserve and the writer returns, optional passes skipped; WRITER_DEGRADE=off: it fails', () => {
-    const on = runFor({})
-    const off = runFor({ WRITER_DEGRADE: 'off' })
-    expect(on).not.toEqual(off)
+  it('the last attempt gets the reserve and the writer returns, optional passes skipped', () => {
+    const on = runFor()
     expect(on.returned).toBe(true)
     expect(on.optionalPass).toBe(false)
-    expect(off.returned).toBe(false)
   })
-  it('the edge still passes degrade to the ladder and asks optionalPassAllowed', () => {
-    expect(EDGE).toContain(': writerDeadline != null ? { startedAt: writerDeadline, degrade: writerDegradeOn } : {}')
+  it('the ladder always runs with async polish (hedged, not degraded) and optional passes ask optionalPassAllowed', () => {
+    expect(EDGE).toContain('const deadlineFields = { startedAt: reqStartedAt, async: true, hedge: true, bestOfN: true, bestOfNCtx: {')
+    expect(EDGE).toContain('const writerLadder: WriterLadder | undefined = deadlineFields')
     expect(EDGE).toContain('const ok = optionalPassAllowed(reqStartedAt, Date.now(), writerDegradeOn)')
     expect(EDGE).toContain("deadlineTimeout(i, a.timeoutMs, ladder?.startedAt, Date.now(), { last: i === attempts.length - 1, degrade: ladder?.degrade === true })")
   })

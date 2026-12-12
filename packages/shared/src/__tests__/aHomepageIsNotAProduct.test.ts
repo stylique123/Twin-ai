@@ -87,7 +87,9 @@ describe('a homepage is not a product', () => {
     const REPO = join(import.meta.dirname, '..', '..', '..', '..')
     const a = readFileSync(join(REPO, 'packages/shared/src/factPlacement.ts'), 'utf8')
     const b = readFileSync(join(REPO, 'supabase/functions/_shared/factPlacement.ts'), 'utf8')
-    expect(b).toBe(a)
+    // Made by generate_shared_pilot_core.mjs: its header, then the source unchanged.
+    expect(b.startsWith('// GENERATED FROM packages/shared/src/factPlacement.ts')).toBe(true)
+    expect(b.endsWith(a)).toBe(true)
   })
 })
 

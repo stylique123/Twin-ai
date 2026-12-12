@@ -256,11 +256,11 @@ const has = <T,>(list: readonly T[] | null | undefined, v: T): boolean =>
  * formats that demonstrate or compare things. Both routes matter — a reviewer of
  * apps owns no software and still needs to record a screen.
  */
-export function asksScreenCapability(a: CreatorProfileAnswers): boolean {
-  if (has(a.commercialTies, 'own_product') && a.ownProductKind === 'software') return true
-  if (a.workKind === 'saas') return true
-  const demonstrates = has(a.desiredFormats, 'review') || has(a.desiredFormats, 'product')
-  return demonstrates && !onlyNone(a)
+export function asksScreenCapability(_a: CreatorProfileAnswers): boolean {
+  // ⚖️ NEVER ASKED (owner rule, 10 Dec: talking-head only, everything is filmed on the phone, no screen
+  // recording). "Can you record your screen when Twin needs it?" was an old question; software is shown
+  // on a second device held up to the camera (product shots plan), so nobody is asked this any more.
+  return false
 }
 
 /**

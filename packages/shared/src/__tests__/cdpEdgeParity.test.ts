@@ -9,35 +9,29 @@
 // ⚖️ SO THIS EXECUTES THE EDGE'S CONDITION RATHER THAN GREPPING FOR IT. A test
 // that only matches text passes on a rule that is written and unreachable.
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { validateCreativeDecisionPlan, blankPlan } from '../creativeDecisionPlan'
-import type { VideoGoal } from '../videoIntent'
+import { blankPlan, validateCreativeDecisionPlan, sellWithoutCommercialTarget, SELL_WITHOUT_TARGET } from '../creativeDecisionPlan'
 import { assembleCreatorProfile, toPlannerView } from '../profileAssembler'
+import type { VideoGoal } from '../videoIntent'
 import { VIDEO_GOALS } from '../videoIntent'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
 
-/** The edge's own decision, lifted verbatim from the block below the readiness
- *  gate. Changing the edge without changing this makes the assertions below
- *  fail — which is the entire point of copying it rather than importing it. */
+/** The edge's decision is `sellWithoutCommercialTarget` itself (one copy since
+ *  the clean-up of 10 Dec), with the edge's own offer-presence test. */
 type EdgeInput = {
   goal: string
   ownedEntity: unknown
   entities: readonly { relationship?: string | null }[]
   offer?: string | null
 }
-const CDP_COMMERCIAL_RELATIONSHIPS = ['OWN_PRODUCT', 'OWN_SERVICE', 'AFFILIATE', 'SPONSOR']
 const present = (x: unknown) =>
   typeof x === 'string' ? x.trim() !== '' && x.trim().toLowerCase() !== 'unspecified' : x != null
-const edgeRefuses = (i: EdgeInput): boolean => {
-  const hasTarget = Boolean(i.ownedEntity)
-    || i.entities.some((e) => CDP_COMMERCIAL_RELATIONSHIPS.includes(String(e.relationship ?? '').toUpperCase()))
-    || present(i.offer)
-  return i.goal === 'sell' && !hasTarget
-}
+const edgeRefuses = (i: EdgeInput): boolean =>
+  sellWithoutCommercialTarget({ goal: i.goal, ownedEntity: i.ownedEntity, entities: i.entities, offerPresent: present(i.offer) })
 
 // ⚠️ THIS BUILT A NINE-FIELD LITERAL AND CALLED IT A PLAN. `CreativeDecisionPlan`
 //  has eighteen fields; the eight it omitted -- `audienceLevel`, `topic`, `angle`,
@@ -118,37 +112,24 @@ describe('the refusal is placed and worded like the others', () => {
     expect(check).toBeLessThan(spend)
   })
 
-  it('carries the shared validator\'s message and remedies verbatim', () => {
+  it('carries the shared validator\'s message and remedies, from one constant', () => {
     const v = validateCreativeDecisionPlan(
       blankPlan('sell'),
       toPlannerView(assembleCreatorProfile({ answers: {} as never, now: '2026-08-17T00:00:00.000Z' })),
     ).find((x) => x.code === 'SELL_WITHOUT_COMMERCIAL_TARGET')!
-    expect(EDGE).toContain(v.message)
-    for (const r of v.remedies) expect(EDGE).toContain(r)
-  })
-
-  it('reaches a screen, remedies and all', () => {
-    // ⚠️ THE STANDING RULE: A REFUSAL SHIPS WITH ITS READER OR IT DOES NOT SHIP.
-    // A 409 the client does not recognise renders as "We hit a snag", which
-    // sends the creator to retry the thing that will refuse again — and the
-    // three remedies, the only way out, would never be seen.
-    const BUILDING = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Building.tsx'), 'utf8')
-    const API = readFileSync(join(REPO, 'packages/shared/src/api.ts'), 'utf8')
-    expect(API).toContain("SELL_WITHOUT_TARGET_CODE = 'SELL_WITHOUT_COMMERCIAL_TARGET'")
-    expect(API).toMatch(/Array\.isArray\(body\?\.remedies\)/)
-    expect(BUILDING).toContain('SELL_WITHOUT_TARGET_CODE')
-    expect(BUILDING).toMatch(/contradiction\.remedies\.map/)
-    expect(BUILDING).toMatch(/No remix was used/)
+    expect(v.message).toBe(SELL_WITHOUT_TARGET.message)
+    expect(v.remedies).toEqual([...SELL_WITHOUT_TARGET.remedies])
+    expect(EDGE).toContain('error: SELL_WITHOUT_TARGET.message,')
+    expect(EDGE).toContain('remedies: [...SELL_WITHOUT_TARGET.remedies],')
   })
 
   it('is logged, because a refusal nobody can count cannot be measured', () => {
     expect(EDGE).toMatch(/event: 'cdp_refused'/)
   })
 
-  it('and the edge condition is the one this test executes', () => {
-    // ⚖️ THE LIFT-DON'T-RETYPE CHECK. If the edge's relationship list drifts from
-    // the copy above, the agreement assertions are testing a fiction.
-    expect(EDGE).toContain("['OWN_PRODUCT', 'OWN_SERVICE', 'AFFILIATE', 'SPONSOR']")
-    expect(EDGE).toContain("cdpObjective === 'sell' && !cdpHasTarget")
+  it('and the edge runs the shared check, not a copy of it', () => {
+    expect(EDGE).toContain("import { sellWithoutCommercialTarget, SELL_WITHOUT_TARGET } from '../_shared/creativeDecisionPlan.ts'")
+    expect(EDGE).toContain('if (sellWithoutCommercialTarget({ goal: String(body.goal ?? \'\'), ownedEntity, entities: csEntities, offerPresent: readyPresent(brief.offer) })) {')
+    expect(EDGE).not.toContain('CDP_COMMERCIAL_RELATIONSHIPS')
   })
 })

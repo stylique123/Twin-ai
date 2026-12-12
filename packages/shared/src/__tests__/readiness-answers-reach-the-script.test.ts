@@ -10,11 +10,11 @@
 //
 // ⚖️ CLARIFICATION IS FREE, CREATION IS PAID — and the clarification has to
 // arrive in time to change the creation, or the form is a toll booth.
-import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { claimsQuestionFor, assessReadiness } from '../generationReadiness'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { assessReadiness, claimsQuestionFor } from '../generationReadiness'
 
 const EDGE = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..',
@@ -121,67 +121,5 @@ describe('the two questions are not the same question', () => {
     expect(EDGE).not.toMatch(/readyMissing\.push\(\{ field: 'goal'/)
     expect(EDGE).toMatch(/readyClaimsQuestion\(readyOffer\)/)
     expect(EDGE).not.toMatch(/What does it actually do\? Give me the details/)
-  })
-})
-
-// ── ASKED BEFORE THE WAIT, NOT AFTER IT ────────────────────────────────────
-//
-// ⚠️ THE ORDER WAS BACKWARDS. The questions come from the SERVER, and the
-// server is not called until the reference is ingested — `ingestReference` plus
-// a poll of up to 60 x 1.2s. So the creator watched a two-minute bar, was then
-// asked two questions, and pressing the build button started the bar
-// again. Not one of those questions needs the reference read.
-describe('the questions come before the two-minute wait', () => {
-  const BUILD = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..',
-      'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
-
-  it('runs the pre-check BEFORE the ingest starts', () => {
-    // ⚠️ ORDER IS THE ENTIRE FIX — after the ingest it changes nothing.
-    expect(BUILD.indexOf('const verdict = assessReadiness('))
-      .toBeLessThan(BUILD.indexOf('await (earlyIngestRef.current ?? ingestReference('))
-  })
-
-  it('the early read (to name the video back) starts only once the questions are on screen', () => {
-    expect(BUILD).toMatch(/if \(!askQuestions \|\| earlyIngest \|\| !url\) return/)
-  })
-
-  it('returns without ingesting when something is missing', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    // Nothing is missing from this screen's point of view; the one early return
-    // left before the ingest is the direction screen, which also stops the ingest.
-    const start = BUILD.indexOf('if (wantDirections && angles.length >= 2)')
-    expect(start).toBeGreaterThan(-1)
-    expect(start).toBeLessThan(BUILD.indexOf('await (earlyIngestRef.current ?? ingestReference('))
-    const block = BUILD.slice(start, BUILD.indexOf('\n            }', start))
-    expect(block).toMatch(/return/)
-    expect(BUILD).not.toMatch(/setAskQuestions\(ask\)/)
-  })
-
-  it('asks ONCE — answers already given must not re-trigger it', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    // It cannot re-ask: it asks nothing. It still runs only while no question
-    // card is open.
-    expect(BUILD).toMatch(/if \(!askQuestions\) \{\n\s*try \{/)
-    expect(BUILD).not.toMatch(/setAskQuestions\(ask\)/)
-  })
-
-  it('a failed pre-check does NOT block the build', () => {
-    // (a) RE-POINTED: Create flow v5 (owner, 2026-12-09) removed the readiness
-    // call, but the pre-check's reads can still fail; that still never blocks.
-    const block = BUILD.slice(BUILD.indexOf('if (!askQuestions) {'))
-    expect(block.slice(0, block.indexOf('An unreadable host'))).toMatch(/\} catch \(e\) \{\n\s*\/\/ ⚖️ A FAILED PRE-CHECK MUST NOT BLOCK A BUILD/)
-  })
-
-  it('does not pretend work is happening behind the card', () => {
-    // (a) RE-POINTED: Create flow v5 (owner, 2026-12-09). The card the
-    // pre-check can open now is "Pick a direction"; it stops the spinner too.
-    const start = BUILD.indexOf('if (wantDirections && angles.length >= 2)')
-    expect(start).toBeGreaterThan(-1)
-    const block = BUILD.slice(start, BUILD.indexOf('\n            }', start))
-    expect(block).toMatch(/setIngesting\(false\)/)
-    expect(block).toMatch(/setActive\(0\)/)
   })
 })

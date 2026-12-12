@@ -54,11 +54,11 @@ assert.ok(pk.every((f) => f.id.startsWith('panel:glow-lab:calm-cream:') && f.tru
 assert.ok(pk.find((f) => f.field === 'urgency').expires_at)
 assert.equal(panelEmail('flowdesk'), 'twin-panel+flowdesk@panel.invalid')
 
-// Owner conditions: non-deliverable domain only, zero credits.
+// Owner conditions: non-deliverable domain only; test credits so panel runs are billed like a creator (one path, 10 Dec).
 assert.equal(PANEL_DOMAIN, 'panel.invalid')
 assert.equal(panelDomain('qa.panel.invalid'), 'qa.panel.invalid')
 for (const bad of ['example.com', 'gmail.com', 'invalid', 'x.invalid.com', 'a@b.invalid']) assert.throws(() => panelDomain(bad), /\.invalid/, bad)
-assert.equal(PANEL_CREDITS, 0)
+assert.equal(PANEL_CREDITS, 1000)
 
 // Idempotent seeding: reuse the current address, migrate a TAGGED legacy one, else create.
 const tagged = { id: 'u-legacy', app_metadata: { twin_test_account: PANEL_TAG } }

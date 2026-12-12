@@ -9,13 +9,11 @@ const WORKER = readFileSync(join(ROOT, 'worker/src/jobs/inventionRecheck.ts'), '
 const after = (needle: string, n: number) => { const i = EDGE.indexOf(needle); expect(i).toBeGreaterThan(0); return EDGE.slice(i, i + n) }
 
 describe('quality profile + QC disconnect', () => {
-  it('the profile is resolved from identity (test accounts) and the request field, with a kill switch', () => {
-    expect(EDGE).toContain("resolveQualityProfile({ testAccount: isHeartbeat, requested: (body as { quality_profile?: unknown } | undefined)?.quality_profile, kill: Deno.env.get('QUALITY_PROFILE') })")
+  it('one path: every account gets the default profile; the request field is ignored; kill switch kept', () => {
+    expect(EDGE).not.toContain('quality_profile?: unknown } | undefined)?.quality_profile')
   })
 
   it('the thin-material answer is saved through the EXISTING angle-answer store, test accounts only', () => {
-    const block = after('if (qualityProfile() && !finalNow()) {\n      for (const qa of qcAnswersToStore(', 700)
-    expect(block).toContain('await storeAngleAnswer(admin, user, { key: qa.key, piece: qa.piece, answer: qa.answer }, pidQ)')
     // The angle_answer mode and the QC share one store; it is the answerFactRow insert.
     // angle_answer door retired (owner, 9 Dec): only the QC and final paths call storeAngleAnswer now.
     expect(EDGE).not.toContain('const { outcome, saved } = await storeAngleAnswer(sb, user, b, pid)')
@@ -29,7 +27,6 @@ describe('quality profile + QC disconnect', () => {
 
   it('the worker runs the QC last, only when the edge put quality_controller on the job', () => {
     expect(EDGE).toContain(".quality_controller = {")
-    expect(EDGE).toContain("if (qFlag('QUALITY_CONTROLLER') === 'on') {")
     // Panel 13b/13c/14: only the panel final pass, the cleanup and the facts-only trace (all edge-flagged, off by default) may sit between the QC and the save.
     const i = WORKER.indexOf("applyPasses(bp, extra, ledger, generationId, products, target, approved)\n  bp.gate_progress = gateProgress('done'")
     expect(i).toBeGreaterThan(0)
@@ -39,9 +36,4 @@ describe('quality profile + QC disconnect', () => {
     expect(WORKER).toContain("if (!q || typeof q !== 'object' || !Array.isArray(bp.script)) return")
   })
 
-  it('with the gate off, the QC runs on the edge for full_stack only', () => {
-    const block = after("else if (qualityProfile() === 'full_stack' && qFlag('QUALITY_CONTROLLER') === 'on'", 3000)
-    expect(block).toContain('runQualityController({')
-    expect(block).toContain('bpq.qc_report = qc.report')
-  })
 })

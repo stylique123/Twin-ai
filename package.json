@@ -12,7 +12,9 @@
     "web:build": "npm run build -w @twinai/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "eval": "node eval/run.mjs",
-    "assess-references": "node --experimental-strip-types scripts/assess-references.mjs"
+    "assess-references": "node --experimental-strip-types scripts/assess-references.mjs",
+    "hooks:install": "git config core.hooksPath .githooks",
+    "secret-scan": "node scripts/ci/check_no_secrets.mjs"
   },
   "devDependencies": {
     "esbuild": "0.21.5",

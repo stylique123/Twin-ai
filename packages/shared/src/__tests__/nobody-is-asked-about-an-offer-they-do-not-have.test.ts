@@ -10,7 +10,7 @@
 // nothing — the entity's relationship still decides what a script may claim —
 // and hiding it forbids nothing. That separation is what makes it safe to skip.
 import { describe, expect, it } from 'vitest'
-import { compileVideoIntent, showsCommercialBlock, VIDEO_GOALS, CONTENT_FOCUS } from '../videoIntent'
+import { compileVideoIntent, CONTENT_FOCUS, showsCommercialBlock, VIDEO_GOALS } from '../videoIntent'
 
 const shows = (answers: Parameters<typeof compileVideoIntent>[0]) =>
   showsCommercialBlock(compileVideoIntent(answers))
@@ -77,31 +77,7 @@ describe('the rule is total and stable', () => {
 //
 // ⚠️ A RULE WITH NO READER IS A STORED OPINION. The whole defect was that the
 // verdict already resolved these fields and the card asked them anyway.
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
 import { COMMERCIAL_READINESS_FIELDS, isCommercialField, READINESS_FIELDS } from '../generationReadiness'
-
-const BUILD = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..',
-    'apps', 'web', 'src', 'pages', 'v2', 'V2Building.tsx'), 'utf8')
-
-describe('the remix card reads the rule', () => {
-  it('drops the commercial questions when this video sells nothing', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    // No commercial question is asked by this screen at all now.
-    expect(BUILD).not.toMatch(/isCommercialField\(/)
-    expect(BUILD).not.toMatch(/ask\.push\(/)
-  })
-
-  it('suppresses only once the creator has actually answered', () => {
-    // (b) Create flow v5, owner decision 2026-12-09: the build screen's pre-check
-    // asks nothing; the only questions shown are QE v2 questions from the server.
-    expect(BUILD).not.toMatch(/const decidedCommercially = Boolean\(/)
-    expect(BUILD).not.toMatch(/ask\.push\(/)
-  })
-})
 
 describe('the commercial field list is part of the vocabulary', () => {
   it('names only fields that exist', () => {

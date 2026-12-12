@@ -1,13 +1,7 @@
-// ⚠️ DERIVED FILE — DO NOT EDIT. The source of truth is
-// `packages/shared/src/speechPolish.ts`, where the thresholds are derived and
-// the tests live. Edge functions cannot import `@twinai/shared` under Deno
-// deploy, so the copy is kept honest by `scripts/ci/check_speech_polish_parity.mjs`
-// rather than by the module system.
-//
-// ⚖️ THIS FILE HAS NO ALLOWED DIFFERENCE. The shared module imports nothing, so
-// the copy is byte-for-byte identical below the marker — any drift at all is a
-// failure, and there is no substitution for a reader to reason about.
-
+// GENERATED FROM packages/shared/src/speechPolish.ts — DO NOT EDIT.
+// Run: node scripts/ci/generate_shared_pilot_core.mjs
+// Edit the source instead. CI regenerates this file and fails on a diff.
+// @ts-nocheck
 // WRITTEN TO BE SAID, NOT TO BE READ.
 //
 // ⚠️ THE SENTENCE A MODEL WRITES BY DEFAULT IS AN ESSAY SENTENCE. "One of the
