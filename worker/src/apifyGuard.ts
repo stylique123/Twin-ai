@@ -98,7 +98,7 @@ export function cappedRunUrl(actor: string, token: string, capUsd: number): stri
 }
 
 /** Who the current job runs for (set by the job loop); null for sweeps. */
-export const apifyOwnerScope = new AsyncLocalStorage<{ ownerId: string | null; testOwner: boolean }>()
+export const apifyOwnerScope = new AsyncLocalStorage<{ ownerId: string | null; testOwner: boolean; background?: boolean }>()
 
 export class ApifyRefusedError extends Error {
   constructor(readonly reason: string) { super(`apify refused: ${reason}`); this.name = 'ApifyRefusedError' }
@@ -130,7 +130,12 @@ export async function prepareApifyRun(
   if (deps.testMode ?? apifyTestMode()) return null
   if (scope?.testOwner || deps.isTestOwner?.(ownerId)) return null
   if (!deps.token) throw new Error('APIFY_TOKEN is not set')
-  const runMax = tier === 'creator' ? l.creatorRunMaxUsd : l.batchRunMaxUsd
+  // ⚖️ BACKGROUND WORK PAYS LIKE BACKGROUND WORK (backgroundJob.ts, 12 Dec):
+  // a creator-tier read inside a job nobody is waiting on is reserved on the
+  // BATCH caps, at the creator read's own per-run cap (so a $0.25 transcript is
+  // not reserved as a $1 batch run).
+  if (tier === 'creator' && scope?.background) tier = 'batch'
+  const runMax = tier === 'creator' || scope?.background ? l.creatorRunMaxUsd : l.batchRunMaxUsd
   const cap = Math.min(capUsd ?? runMax, runMax)
   if (tier === 'batch' && (deps.batchPaused ?? apifyBatchPaused())) {
     deps.log?.('warn', 'apify_refused', { feature, tier, reason: 'batch_paused' })
