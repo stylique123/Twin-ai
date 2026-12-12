@@ -36,6 +36,7 @@ const step = async (name, fn) => {
   }
 }
 let resultId = null
+let putBack = false
 try {
   await step('sign in through /auth', async () => {
     await page.goto(`${WEB}/auth`)
@@ -113,7 +114,9 @@ try {
         await page.getByTestId('direction-write').click()
       }
       await page.waitForTimeout(1000)
+      if (await page.getByText('Your video was put back').isVisible().catch(() => false)) { putBack = true; return }
     }
+    if (await page.getByText('Your video was put back').isVisible().catch(() => false)) { putBack = true; return }
     await page.waitForURL(/\/result\//, { timeout: 300_000 })
     resultId = page.url().split('/result/')[1].split(/[?#/]/)[0]
     await page.locator('#script-section').waitFor({ timeout: 30_000 })
@@ -123,6 +126,16 @@ try {
   })
 } catch { /* reported by step() */ } finally {
   await browser.close()
+}
+if (putBack) {
+  // The write stopped and her credit went back. Honest only when the writer
+  // was really down (no live Gemini in this run); on a live writer it is a
+  // dead end and fails.
+  const degraded = (await admin.from('ops_events').select('id', { count: 'exact', head: true }).eq('kind', 'writer_degraded').eq('user_id', c.owner)).count ?? 0
+  const after = await credits(c.owner)
+  check('a stopped write gives her credit back (balance unchanged)', after === before, { before, after })
+  if (degraded) console.log('::warning::SKIPPED-GEMINI browser write: the writer was down, so the write stopped and refunded instead of reaching her script. NOT green for the Result page.')
+  else check('a live writer reaches her script (no put-back stop)', false, 'stopped with "Your video was put back" while the writer was up')
 }
 if (resultId) {
   const g = chk('generation', await admin.from('generations').select('id,user_id').eq('id', resultId).single())
