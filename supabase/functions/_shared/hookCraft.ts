@@ -15,7 +15,7 @@
 // No I/O. The two model calls (writer, judge) are made by the caller with the prompts built here.
 import {
   checkAgainstPlan, craftLineOk, craftTopic, audienceTopic, hookLine, hookOk, GENERIC_HOOK, numbersNotInSource,
-  spokenClause, sceneOnly, nearDuplicate, listOrdinal, answerDetail,
+  spokenClause, sceneOnly, nearDuplicate, listOrdinal, answerDetail, HOOK_WORDS, ENDING_ANSWERS_HOOK,
   type BeatPlan, type PlanCheckOpts,
 } from './finalWriter.ts'
 import type { WriterItem } from './factsOnly.ts'
@@ -116,7 +116,7 @@ export function hookWriterPrompt(i: { note: string; goal: string | null; plan: B
     `WRITE ${count} HOOKS, two for each of these moves (how the top videos in her niche open):`,
     ...i.moves.map((m) => `- ${m}: ${HOOK_MOVE_HOW[m] ?? m.replace(/_/g, ' ')}`),
     'RULES:',
-    '- One full spoken sentence of 6 to 14 words. Never a fragment, a title, a setup line, "In this video", "Did you know", "Let me tell you".',
+    `- One full spoken sentence of ${HOOK_WORDS.min} to ${HOOK_WORDS.max} words. Never a fragment, a title, a setup line, "In this video", "Did you know", "Let me tell you".`,
     '- A hook that states anything about her, her customers, her product, a number, a time or an event is HER planned line cut to its sharpest words, same meaning, numbers exact: put its ref in source.',
     '- Otherwise it is a fact-free line to the viewer about their situation (no number, no name, no event, no result, no claim, no I/my/we/our, nothing about other people), using the request\'s words or ONE pain word from HER AUDIENCE: source [].',
     '- It opens a loop the script\'s ending closes (see the last lines): a surprising moment, a stake, a flat admission or the viewer\'s exact question about a named topic. It never gives away the ending and never repeats a later line.',
@@ -227,7 +227,7 @@ export function gateHooks(raw: ReadonlyArray<{ text?: unknown; move?: unknown }>
 
 /** How each goal ends (spec create-flow-final.md, "Product role by goal"), told to the ending writer. */
 export const GOAL_END: Readonly<Record<string, string>> = {
-  sell: 'the payoff (what her story means for the viewer, or her product\'s one planned fact that solves the hook\'s problem), then her call to action on file, said like she would say it to a friend. Keep the price if the replaced lines had it.',
+  sell: 'the payoff (what her story means for the viewer, or her product\'s one planned fact that solves the hook\'s problem), then her call to action on file (the last line, as given below). A price the replaced lines had stays in the payoff line, never inside the call to action.',
   leads: 'the payoff (what her proof means for someone with this problem), then her next step on file, said naturally. No price push.',
   educate: 'the payoff (her rule or lesson, in one line), then ONE takeaway the viewer can act on today ("Check yours tonight.", "Save this for your next label check."). No pitch.',
   authority: 'the payoff (her rule, in one line), then ONE takeaway the viewer can act on today. No pitch.',
@@ -271,7 +271,7 @@ export function endingWriterPrompt(i: { note: string; goal: string | null; plan:
     ...i.script.map((l, k) => `${k + 1}. ${l}`),
     `Write ${i.count ?? 3} different new endings. Each REPLACES the last ${tail} line(s) (lines ${i.script.length - tail + 1}-${i.script.length}) with 1 to 3 lines: ${GOAL_END[g] ?? GOAL_END.personal_brand}`,
     'RULES:',
-    '- The payoff answers what the hook (line 1) opened. One clear point from what the script already tells; never a new topic, story or detail the script has not set up.',
+    `- ${ENDING_ANSWERS_HOOK}`,
     '- A line that states anything about her, her customers, her product, a number or an event is her planned line, same meaning, numbers exact (source = its ref). Otherwise it carries no fact at all (no number, name, event, result, claim, feeling, no I/my/we/our, nothing about other people) and speaks to the viewer (source []).',
     '- Never repeat a line that is already said earlier in the script. Full spoken sentences, plain words, nothing read like a caption.',
     ...(doubtLine(i.goal, i.doubt) ? [`- ONE of your endings may name, just before the call to action, the doubt that stops her buyers, in a viewer's plain words ("If you're thinking it'll sting, fair."): "${doubtLine(i.goal, i.doubt)}". Answer it only with a line of her material; never promise, never add a fact. The other endings leave it out.`] : []),
