@@ -17,6 +17,7 @@ import {
 } from '@twinai/shared'
 import { readProfileAnswers } from '../lib/profileAnswersRead'
 import { MyTwinQuestions } from '../components/MyTwinQuestions'
+import { RoleModelsCard } from '../components/RoleModelsCard'
 import { VoiceCardPanel } from '../components/VoiceCardPanel'
 import type { CreatorDNA, Platform, VoiceProfile, BrandKit } from '../lib/types'
 import '../styles/onboarding.css'
@@ -819,6 +820,12 @@ export default function Settings() {
             )}
             {/* THIS IS HOW YOU SOUND (plan v5.1 item L): trial user only; null for every other account. */}
             <VoiceCardPanel userId={profile?.id} />
+          </section>
+          {/* IDOL (owner pick 3a, 11 Dec): "Learning from @x" with remove. Designs P8/P8b, D9. */}
+          <section id="role-models" className="mt-5 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5 scroll-mt-24">
+            <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">Creators you want to be like</p>
+            <p className="mt-1.5 mb-4 text-xs text-stone">Twin learns their style (pacing, hooks, energy), never their words.</p>
+            <RoleModelsCard voiceId={defaultVoiceId} />
           </section>
         </Reveal>
         )}

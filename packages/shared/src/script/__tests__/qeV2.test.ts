@@ -151,7 +151,10 @@ describe('nagGuard (design 2)', () => {
     const free = ON
     const tiers = (rs: Run[], t: string) => rs.filter((x) => x.res.asked.some((a) => a.round === 0 && a.tier === t)).length
     expect(tiers(blocked, 'improving')).toBe(0)
-    expect(tiers(blocked, 'blocking')).toBe(tiers(free, 'blocking'))
+    // Never fewer: the nag guard holds back no blocking question. It can be MORE: with the improving answers held back, a later request
+    // of the same creator has less of hers on file and its first question is blocking (glow-lab, the label-check request, once the
+    // result piece is asked first).
+    expect(tiers(blocked, 'blocking')).toBeGreaterThanOrEqual(tiers(free, 'blocking'))
   })
 })
 
@@ -224,7 +227,7 @@ describe('disconnects', () => {
   it('requestPicture: the edge always gives finalGapStep the qe input (one path, no switch)', () => {
     expect(EDGE).not.toContain("Deno.env.get('QUESTION_ENGINE_V2')")
     expect(EDGE).toContain('qeIn = { request: { note: String(foReq.note ?? \'\'), product: foReq.product ?? null,')
-    expect(EDGE).toContain('const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads,')
+    expect(EDGE).toContain('let gs = finalGapStep(fwGapArgs = { qe: qeIn, recentLeads: fwRecentLeads,')
   })
   it('questionStep: the 409 carries the step\'s questions; each link row carries the QE tier', () => {
     expect(EDGE).toContain('...qeQuestionLink(q, qc, (d as { qe_tier?: string }).qe_tier ?? d.tier)')

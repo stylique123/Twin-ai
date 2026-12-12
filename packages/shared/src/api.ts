@@ -6,7 +6,8 @@ import {
   type CapabilityFlags, type ResolvedCapabilities,
 } from './editor/capabilities'
 import type { BrandVoice, CreatorDNA, Generation, Platform, Profile, VoiceProfile } from './types'
-import { sanitizeBriefForWrite, readStoredBrief, type BriefAnswers } from './preScriptBrief'
+import { sanitizeBriefForWrite, readStoredBrief, cleanRoleModels, type BriefAnswers } from './preScriptBrief'
+import type { RoleModelRead } from './roleModels'
 import type { ProductEvidence } from './productEvidence'
 import type { HookChoice } from './hookChoice'
 import {
@@ -1577,6 +1578,45 @@ export async function loadPreScriptBrief(brandVoiceId: string): Promise<BriefAns
     .maybeSingle()
   if (error) throw error
   return readStoredBrief(data?.pre_script_brief)
+}
+
+/** Replace her role models ("creators you want to be like"). Unlike
+ *  savePreScriptBrief (a merge, which cannot remove a key), this writes the whole
+ *  list: an empty list DELETES the key, never stores [] (Idol spec). Returns what
+ *  was saved after cleanRoleModels (trim, dedupe, max 2). */
+export async function saveRoleModels(brandVoiceId: string, list: readonly string[]): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('brand_voices')
+    .select('pre_script_brief')
+    .eq('id', brandVoiceId)
+    .single()
+  if (error) throw error
+  const next: Record<string, unknown> = { ...sanitizeBriefForWrite(readStoredBrief(data?.pre_script_brief)) }
+  const clean = cleanRoleModels([...list])
+  if (clean.length) next.roleModels = clean
+  else delete next.roleModels
+  const { error: writeError } = await supabase
+    .from('brand_voices')
+    .update({ pre_script_brief: next })
+    .eq('id', brandVoiceId)
+  if (writeError) throw writeError
+  return clean
+}
+
+/** How far the worker got with each role model (creator_role_models, mig 0327).
+ *  Fails open: if the table is not there yet, or the read fails, returns [] and
+ *  every saved name shows as "Reading…". Never their captions or words. */
+export async function loadRoleModelReads(brandVoiceId: string): Promise<RoleModelRead[]> {
+  try {
+    const { data, error } = await supabase
+      .from('creator_role_models')
+      .select('raw, handle, status, match, summary')
+      .eq('brand_voice_id', brandVoiceId)
+    if (error || !Array.isArray(data)) return []
+    return data as RoleModelRead[]
+  } catch {
+    return []
+  }
 }
 
 export async function saveCapabilityDefaults(
