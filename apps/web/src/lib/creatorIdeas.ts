@@ -15,6 +15,16 @@ export interface CreatorIdea {
   goal: string | null
   mode: string | null
   product_id: string | null
+  /** Her story this idea starts from (creator_ideas.story_ref, mig 0329). */
+  story_ref?: string | null
+  /** A few of her own words from that story, for "Your story: …". */
+  story_label?: string | null
+}
+
+/** "the first market day I sold nothing…" → first 7 words of her own story. */
+export function storyLabel(text: string): string {
+  const w = text.trim().replace(/\s+/g, ' ').split(' ')
+  return w.length > 7 ? `${w.slice(0, 7).join(' ')}…` : w.join(' ')
 }
 
 export const IDEAS_SHOWN = 4
@@ -22,17 +32,29 @@ export const IDEAS_SHOWN = 4
 /** Newest open ideas first; within a day, the ones marked ready first. */
 export async function loadOpenIdeas(limit = IDEAS_SHOWN): Promise<CreatorIdea[]> {
   try {
-    const { data, error } = await getClient()
+    const read = (cols: string) => getClient()
       .from('creator_ideas')
-      .select('id, title, premise, why, goal, mode, product_id')
+      .select(cols)
       .is('used_at', null)
       .is('dismissed_at', null)
       .order('batch_day', { ascending: false })
       .order('ready', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(limit)
+    // story_ref arrives with 0329; until it is on prod the plain read still works.
+    let { data, error } = await read('id, title, premise, why, goal, mode, product_id, story_ref')
+    if (error) ({ data, error } = await read('id, title, premise, why, goal, mode, product_id'))
     if (error || !data) return []
-    return (data as CreatorIdea[]).filter((i) => (i.title ?? '').trim() !== '')
+    const ideas = (data as unknown as CreatorIdea[]).filter((i) => (i.title ?? '').trim() !== '')
+    const refs = ideas.map((i) => i.story_ref).filter((r): r is string => !!r && !r.startsWith('passage:'))
+    if (refs.length) {
+      try {
+        const { data: rows } = await getClient().from('creator_knowledge').select('id, text').in('id', refs)
+        const byId = new Map(((rows ?? []) as { id: string; text: string }[]).map((r) => [r.id, r.text]))
+        for (const i of ideas) { const t = i.story_ref ? byId.get(i.story_ref) : undefined; if (t) i.story_label = storyLabel(t) }
+      } catch { /* the idea still shows, without its story line */ }
+    }
+    return ideas
   } catch {
     return []
   }

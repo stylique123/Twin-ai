@@ -262,6 +262,16 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
           )}
         </header>
 
+        {/* SECOND BRAIN (owner, 12 Dec): her own memory, editable. Phone 7.6, laptop D15. */}
+        <Link to="/brain/knows" data-testid="what-twin-knows-link"
+          className="ob-lift flex items-center justify-between gap-3 rounded-[16px] border border-white/[0.1] bg-card px-4 py-[14px] text-cream no-underline md:px-6 md:py-5">
+          <span className="flex flex-col gap-[3px]">
+            <span className="text-[16px] font-bold md:text-[18px]">What Twin knows</span>
+            <span className="text-[13px] text-sand-muted md:text-[14px]">Your stories, beliefs and offers, in your own words. Change or hide anything.</span>
+          </span>
+          <span aria-hidden="true" className="text-[20px] text-sand">→</span>
+        </Link>
+
         {!ready && (
           <div className="ob-pop flex flex-col gap-[10px] md:gap-[14px]" aria-live="polite">
             <span className="flex items-center gap-[10px] text-[14px] text-sand-muted md:text-[15px]">
