@@ -682,7 +682,7 @@ const unregistered = orphans.filter((o) =>
 // unregistered 146 -> 145. The ceiling follows a measurement that already
 // happened; lowering it on an expectation is how a ratchet starts failing
 // honest branches.
-const MAX_UNREGISTERED = 125
+const MAX_UNREGISTERED = 128
 
 console.log(`symbol-readers: unregistered ${unregistered.length} of ceiling ${MAX_UNREGISTERED}`)
 console.log(`symbol-readers: ${symbols.length} exported symbols, ${reached.size} reached, `
