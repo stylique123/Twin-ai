@@ -24,24 +24,6 @@ import type { LedgerItem } from './inventionGate.ts'
 import { normalizeNumbers } from './inventionGate.ts'
 import { ANGLE_KINDS } from './ideaQuestions.ts'
 
-/** The switch. Default off.
- *  'on'  = test/panel accounts only (trialOn: heartbeat, panel or canary).
- *  'all' = every creator, real ones too. It turns on only the final writer (and QE v2, which runs on its path);
- *          `trialOn` stays as it is, so no other trial-only feature reaches a real creator.
- *  Anything else is off. */
-export function finalWriterOn(flag: unknown, trialOn: boolean): boolean {
-  const v = String(flag ?? '').trim()
-  if (v === 'all') return true
-  return trialOn === true && v === 'on'
-}
-
-/** The rollback (`writer: 'old'` in the request body). Test/panel accounts may ask for it as before; while
- *  FINAL_WRITER is 'all', a real creator may too. It can only turn the new writers OFF, never on. */
-export function writerOldAllowed(flag: unknown, trialOn: boolean, writer: unknown): boolean {
-  if (writer !== 'old') return false
-  return trialOn === true || String(flag ?? '').trim() === 'all'
-}
-
 // ── 1. REQUEST STATE ───────────────────────────────────────────────────────
 export type FlowState = 'first_build' | 'answered' | 'skipped' | 'regenerate'
 export interface RequestState {
@@ -349,7 +331,6 @@ export function strongerStory(a: unknown, b: unknown): number {
   const x = storyStrength(a), y = storyStrength(b)
   return y.score - x.score || y.emotion - x.emotion || y.result - x.result || y.turn - x.turn
 }
-
 
 /**
  * `chooseStory` with her strongest story first: the same event fit and recent-use rotation, and among stories that fit

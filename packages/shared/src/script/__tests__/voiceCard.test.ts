@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { buildVoiceCard, scoreVoiceMatch, voiceCardMisses, voiceCardBrief, voiceCardOn, voiceMaterial, splitSentences } from '../voice/voiceCard'
+import { buildVoiceCard, scoreVoiceMatch, voiceCardMisses, voiceCardBrief, voiceMaterial, splitSentences } from '../voice/voiceCard'
 
 // FICTIONAL panel only: every passage is invented (scripts/ops/fixtures).
 const FIXTURE = join(fileURLToPath(import.meta.url), '..', '..', '..', '..', '..', '..', 'scripts', 'ops', 'fixtures', 'fictional-panel.json')
@@ -115,19 +115,11 @@ describe('scoreVoiceMatch', () => {
   })
 })
 
-describe('voiceCardBrief and voiceCardOn', () => {
+describe('voiceCardBrief', () => {
   it('brief states counts and her never-use list', () => {
     const b = voiceCardBrief(cards.get('mayas-coffee')!)
     expect(b).toContain(cards.get('mayas-coffee')!.id)
     expect(b).toMatch(/Sentence length: about \d+ words/)
     expect(b).toContain('never uses')
-  })
-
-  it('needs the trial; defaults off for real creators', () => {
-    expect(voiceCardOn(false, true, 'true')).toBe(false)
-    expect(voiceCardOn(true, true, undefined)).toBe(true)
-    expect(voiceCardOn(true, false, undefined)).toBe(false)
-    expect(voiceCardOn(true, false, 'true')).toBe(true)
-    expect(voiceCardOn(true, true, 'false')).toBe(false)
   })
 })

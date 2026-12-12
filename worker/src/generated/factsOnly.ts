@@ -30,11 +30,6 @@ export const FACTS_ONLY_MAX_QUESTIONS = 3
 /** Fewer relevant items than this, and the request is too thin to write honestly. */
 export const FACTS_ONLY_MIN_ITEMS = 2
 
-/** The switch: exactly 'on', and only for test/panel accounts (trialOn). Default off. */
-export function factsOnlyWriterOn(flag: unknown, trialOn: boolean): boolean {
-  return trialOn === true && String(flag ?? '').trim() === 'on'
-}
-
 /**
  * With the flag on, a stored row is handed to the writer unless she excluded
  * it or it is sensitive. Purpose and relevance filters do not apply.

@@ -4,19 +4,12 @@
 // behave the same when the final writer's optional inputs are absent.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { finalWriterOn, writerOldAllowed } from '../../finalWriter'
-import { factsOnlyWriterOn, finalCheck, relevantItems, planAskFirst, renderFactsOnlyBlock, type WriterItem } from '../../factsOnly'
+import { finalCheck, relevantItems, planAskFirst, renderFactsOnlyBlock, type WriterItem } from '../../factsOnly'
 import { renderWriterLoop } from '../../planner/writerLoop'
 const EDGE = readFileSync(new URL('../../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
 const WORKER = readFileSync(new URL('../../../../../../worker/src/jobs/inventionRecheck.ts', import.meta.url), 'utf8')
 
 describe('FINAL_WRITER: the old path is untouched when it is off', () => {
-  it('a real creator (not a test account) never gets it unless the env says exactly all', () => {
-    for (const flag of ['on', 'ON', 'true', '1', ' on ', 'ALL', 'All', 'everyone', undefined, null, '']) expect(finalWriterOn(flag, false)).toBe(false)
-    // …and with it off, the facts-only switch is exactly what it was.
-    expect(factsOnlyWriterOn('on', false)).toBe(false)
-    expect(factsOnlyWriterOn(undefined, true)).toBe(false)
-  })
   it('ONE FLOW (owner, 10 Dec): the final writer is the only writer; no switch is read', () => {
     expect(EDGE).not.toMatch(/\bfinalNow\b|\bfactsOnlyNow\b/)
     expect(EDGE).not.toContain("Deno.env.get('FINAL_WRITER')")

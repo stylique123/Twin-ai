@@ -90,16 +90,6 @@ describe('advisor review: the hook and the CTA are never dropped or trimmed', as
   })
 })
 
-describe('advisor review: one bucket for the whole stack', async () => {
-  const { voiceCardBucket, voiceCardOn } = await import('../voice/voiceCard')
-  const { loopBucket, writerLoopOn } = await import('../planner/writerLoop')
-  it('the 5% on WRITER_LOOP and VOICE_CARD_ENABLED are the same creators', () => {
-    const ids = Array.from({ length: 500 }, (_, i) => `creator-${i}`)
-    for (const id of ids) expect(voiceCardBucket(id)).toBe(loopBucket(id))
-    expect(ids.filter((id) => writerLoopOn('5', false, id))).toEqual(ids.filter((id) => voiceCardOn(false, false, '5', id)))
-  })
-})
-
 describe('advisor review: the protection holds for the names the writer really uses', async () => {
   const { hygieneBeats, PROTECTED_SECTION } = await import('../scriptHygiene')
   it('Hook, CTA, Close, close and outro are protected; Re-hook and Story are not', () => {
