@@ -356,19 +356,34 @@ describe('Phase 7: validateDirectorDecision (server-side re-resolution)', () => 
     ['selecting a FILLER candidate', { selections: [1] }, 'director_decision_filler'],
     ['duplicate selection', { selections: [0, 0] }, 'director_decision_duplicate'],
     ['keptBoundaries out of range', { selections: [], keptBoundaries: [9] }, 'director_decision_bad_boundary'],
-    ['keptBoundaries over the bounded cap', { selections: [], keptBoundaries: Array.from({ length: 513 }, () => 0) }, 'director_decision_too_large'],
     ['summary too long', { selections: [], summary: 'a'.repeat(MAX_DECISION_SUMMARY_CHARS + 1) }, 'director_decision_bad_summary'],
     // v2 §3.6 choice set — fabrication / catalog / safety rejections
     ['visual-waste not selectable (static_hold)', { selections: [], visualWasteSelections: [1] }, 'director_decision_not_selectable'],
     ['visual-waste out of range', { selections: [], visualWasteSelections: [9] }, 'director_decision_bad_visual_waste'],
-    ['visual-waste duplicate', { selections: [], visualWasteSelections: [0, 0] }, 'director_decision_duplicate'],
     ['bad caption preset', { selections: [], captionPresetId: 'neon' }, 'director_decision_bad_caption'],
     ['bad transition policy', { selections: [], transitionPolicy: 'wipe' }, 'director_decision_bad_transition'],
     ['zoom fabricated anchor', { selections: [], zoomRequests: [{ anchorWordIndex: 9 }] }, 'director_decision_bad_zoom'],
     ['zoom bad intensity', { selections: [], zoomRequests: [{ anchorWordIndex: 0, intensity: 'nuclear' }] }, 'director_decision_bad_zoom'],
-    ['zoom duplicate anchor', { selections: [], zoomRequests: [{ anchorWordIndex: 0 }, { anchorWordIndex: 0 }] }, 'director_decision_duplicate'],
   ]
   for (const [name, raw, code] of cases) it(`${name} => ${code}`, () => expectCode(raw, code))
+
+  // 11 Dec 2026 ("Cut"): optional creative lists are trimmed, not fatal. Staging saw
+  // a Director answer overflow these caps and the whole edit was thrown away.
+  it('trims an over-cap / repeating optional list instead of failing the edit', () => {
+    const d = validateDirectorDecision({
+      selections: [0],
+      keptBoundaries: Array.from({ length: 900 }, () => 0),
+      visualWasteSelections: [0, 0, 0],
+      zoomRequests: [{ anchorWordIndex: 0 }, { anchorWordIndex: 0, intensity: 'medium' }, { anchorWordIndex: 1 }],
+    }, env())
+    expect(d.selections.length).toBe(1)
+    expect(d.keptBoundaries).toEqual([0])
+    expect(d.visualWasteSelections.map((v) => v.wasteIndex)).toEqual([0])
+    expect(d.zoomRequests.map((z) => [z.anchorWordIndex, z.intensity])).toEqual([[0, 'subtle'], [1, 'subtle']])
+  })
+  it('still refuses a fabricated item inside a trimmed list', () => {
+    expectCode({ selections: [], zoomRequests: [{ anchorWordIndex: 0 }, { anchorWordIndex: 9 }] }, 'director_decision_bad_zoom')
+  })
 
   it('re-resolves the full v2 choice set (visual-waste span FROM envelope, caption, transition, zoom)', () => {
     const d = validateDirectorDecision({

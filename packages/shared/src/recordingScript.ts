@@ -76,6 +76,10 @@ export interface RecordingScene {
   target_sec?: number | null
   camera_framing: string // creator language, e.g. "Chest-up shot"
   background: string // setting guidance
+  /** SET UP THIS SCENE: place, behind you, light, phone, in frame, wear, and
+   *  what changes from the scene before (script/sceneSetup.ts). Absent on
+   *  cutaway and clip scenes. Not part of the capture SHA. */
+  setup?: import('./script/sceneSetup').SceneSetup | null
   movement: string // expression / motion cue
   caption_text: string // the scene's on-screen text HINT shown to the creator (no
                        // timing/style — not a render caption event); also a fallback
