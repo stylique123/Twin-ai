@@ -194,14 +194,15 @@ describe('the evidence is required of the targeted pass and of nothing else', ()
 })
 
 describe('the pass runs, and it runs alongside the general one', () => {
-  it('build_voice asks all three passes, not two', () => {
-    expect(JOB).toMatch(/const \[fromAudio, fromCaptions, fromTargeted\] = await Promise\.all\(\[/)
+  it('build_voice asks the general and the targeted pass together', () => {
+    // (12 Dec: the caption pass moved out; scrape_dna already stores caption knowledge.)
+    expect(JOB).toMatch(/const \[fromAudio, fromTargeted\] = await Promise\.all\(\[/)
     expect(JOB).toMatch(/extractTargetedKnowledge\(handle, platform, transcripts, questionsFor\(hasProduct\)\)/)
     // ⚠️ THE GENERAL PASS MUST STILL BE THERE. This is an addition; a replacement
     // would trade 455 substance rows for ten answers.
     // (12 Dec: the first wave's videos are read early, so the full pass reads the rest.)
     expect(JOB).toMatch(/extractKnowledgeFromAudio\(handle, platform, restTexts\)/)
-    expect(JOB).toMatch(/extractKnowledgeFromCaptions\(handle, platform, captions\)/)
+    expect(JOB).not.toMatch(/extractKnowledgeFromCaptions/)
   })
 
   // ⚖️ THE SLICE IS TAKEN FROM THE FRONT, so an answer the writer was measured to
@@ -209,7 +210,6 @@ describe('the pass runs, and it runs alongside the general one', () => {
   it('the targeted answers are first in the row list', () => {
     const raw = JOB.slice(JOB.indexOf('const raw = ['))
     expect(raw.indexOf('fromTargeted')).toBeLessThan(raw.indexOf('fromAudio'))
-    expect(raw.indexOf('fromAudio')).toBeLessThan(raw.indexOf('fromCaptions'))
   })
 
   it('the re-mine runs it too, which is what version 3 is for', () => {

@@ -6,7 +6,7 @@ import { transcribeFromUrl } from '../media.js'
 import { classifyTranscriptFailure } from '../transcriptFailure.js'
 import { mapWithConcurrency, TRANSCRIBE_CONCURRENCY } from '../boundedMap.js'
 import { transcriptBudgetFor } from '../transcriptSelection.js'
-import { synthesizeVoiceFromAudio, extractKnowledgeFromAudio, extractKnowledgeFromCaptions, extractTargetedKnowledge } from '../voice.js'
+import { synthesizeVoiceFromAudio, extractKnowledgeFromAudio, extractTargetedKnowledge } from '../voice.js'
 import { questionsFor } from '../targetedQuestions.js'
 import { mineTranscripts } from '../transcriptMining.js'
 import { ownerHasLiveProduct } from '../ownerProducts.js'
@@ -160,7 +160,7 @@ export async function storeEarlyKnowledge(
 }
 
 async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
-  const p = job.payload as { brand_voice_id?: string; handle?: string; platform?: string; urls?: string[]; captions?: string[] }
+  const p = job.payload as { brand_voice_id?: string; handle?: string; platform?: string; urls?: string[] }
   const voiceId = String(p.brand_voice_id ?? '')
   const handle = String(p.handle ?? '')
   const platform = String(p.platform ?? 'tiktok')
@@ -498,7 +498,10 @@ async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
     // separately because the evidence is of a different kind — a title proves a
     // video was made, not what it concluded — and the caption prompt refuses to
     // file an opinion as `stated` for exactly that reason.
-    const captions = Array.isArray(p.captions) ? p.captions : []
+    // ⚠️ CAPTIONS ARE NO LONGER READ HERE (12 Dec). `scrape_dna` already
+    // extracts and stores caption knowledge from the same posts before it
+    // queues this job, so a second caption pass paid Gemini twice per scan for
+    // rows the dedupe then mostly dropped.
     // ⚠️⚠️ THREE PASSES, AND THE THIRD IS AN ADDITION RATHER THAN A REPLACEMENT.
     // The general pass asks "what does she know" and answers it well (84%
     // substance on transcript rows); what it cannot guarantee is that the seven
@@ -520,9 +523,8 @@ async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
     const skip = earlyResult.read && ownerId === earlyOwner ? earlyTexts.length : 0
     const restTexts = transcripts.slice(skip)
     const restUrls = transcriptUrls.slice(skip)
-    const [fromAudio, fromCaptions, fromTargeted] = await Promise.all([
+    const [fromAudio, fromTargeted] = await Promise.all([
       extractKnowledgeFromAudio(handle, platform, restTexts),
-      extractKnowledgeFromCaptions(handle, platform, captions),
       extractTargetedKnowledge(handle, platform, transcripts, questionsFor(hasProduct)),
     ])
     // Audio first: where both sources produced the same claim, the one somebody
@@ -585,7 +587,6 @@ async function buildVoiceOnce(job: Job): Promise<Record<string, unknown>> {
         __source: 'transcript' as const,
       })),
       ...fromAudio.map((r) => ({ ...r, __source: 'transcript' as const }))], restUrls, restTexts),
-      ...rowsOf(fromCaptions.map((r) => ({ ...r, __source: 'caption' as const })), transcriptUrls, transcripts),
     ]
     // ⚖️ ONE NORMALISATION, TWO JOBS. Every rule that turns a model's answer
     // into a storable row now lives in `knowledgeRows.ts`, because
