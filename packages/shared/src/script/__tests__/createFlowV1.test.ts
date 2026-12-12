@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { mapGoal, productRole, ENDING, ingredientOf, targetSecondsV1, validateV1, referenceUnreadStop, angleFromDirection, V1_OF } from '../createFlowV1'
+import { mapGoal, productRole, ENDING, ingredientOf, targetSecondsV1, validateV1, referenceUnreadStop, angleFromDirection, V1_OF, createModeOf } from '../createFlowV1'
 
 const none = { hasProduct: false, hasStory: false }
 
@@ -126,5 +126,19 @@ describe('create flow v1: directions from the niche playbook', () => {
     const p = { key: 'k', videos: 50, playbook: { opening: [{ id: 'question', share: 0.9 }] } }
     expect(v1Directions(cards, p).map((c) => c.kind)).not.toContain('problem_question')
     expect(v1Directions(cards, p, { answerFirst: true })[0].kind).toBe('problem_question')
+  })
+})
+
+describe('createModeOf (T12: the mode is saved on every script)', () => {
+  it('records start, picked goal, writer goal and length', () => {
+    expect(createModeOf({ start: 'reference', target_seconds: 60 }, 'teach', 'educate')).toEqual({ start: 'reference', goal_picked: 'teach', goal: 'educate', target_seconds: 60 })
+    expect(createModeOf({ start: 'gallery', target_seconds: 'same' }, 'decide', 'sell')).toEqual({ start: 'gallery', goal_picked: 'decide', goal: 'sell', target_seconds: 'same' })
+  })
+  it('never invents a start or a goal', () => {
+    expect(createModeOf({}, '', 'educate')).toEqual({ start: null, goal_picked: null, goal: 'educate', target_seconds: null })
+    expect(createModeOf({ start: 'tiktok' }, 'nope', '')).toBeNull()
+  })
+  it('the edge saves it on the generation row', () => {
+    expect(EDGE).toMatch(/create_mode: createMode/)
   })
 })

@@ -111,7 +111,7 @@ import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
 import { sharpenQuestions, playbookMoves, buyerLines as qBuyerLines } from '../_shared/questionSharpen.ts'
 import { nicheKeyOf as qNicheKeyOf } from '../_shared/nicheLabels.ts'
 import { playbookKeys as qPlaybookKeys, pickPlaybook as qPickPlaybook, type PlaybookRow as QPlaybookRow } from '../_shared/createFlowV1.ts'
-import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, type WriterGoal } from '../_shared/createFlowV1.ts'
+import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, createModeOf, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, type WriterGoal } from '../_shared/createFlowV1.ts'
 import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
@@ -18031,6 +18031,9 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         blueprint: {
           ...(blueprint as Record<string, unknown>),
           ...(requestFp ? { request_fp: requestFp } : {}),
+          // T12: the mode this script was made in (start x goal x length), read
+          // at save time so a later goal or length rewrite is what is recorded.
+          ...((() => { const createMode = createModeOf(body as { start?: unknown; target_seconds?: unknown }, v1Picked, body.goal); return createMode ? { create_mode: createMode } : {} })()),
           ...(referenceScopeNote ? { reference_scope_note: referenceScopeNote } : {}),
           ...(writerRaw ? { writer_raw: writerRaw } : {}),
           // The voice card this script was written and cleaned against, and how
