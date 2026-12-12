@@ -14,7 +14,7 @@ name: full-loop-check
 on:
   workflow_dispatch:
   push:
-    branches: ['claude/full-loop-*', 'claude/ng-*']
+    branches: ['claude/full-loop-*']
   # Runs on EVERY PR (owner goal 12 Dec: staging tests the whole creator loop,
   # for everything). No paths filter: a screen-only or writer-only change can
   # break the loop just as well, and the throwaway stack costs no shared slot.
@@ -63,7 +63,7 @@ jobs:
       - run: npm ci
       - name: Serve every edge function on the throwaway backend
         env:
-          GEMINI_API_KEY: ''
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           (cd /tmp/fl && supabase status -o env) > /tmp/local.env
           {
@@ -80,8 +80,15 @@ jobs:
             [ "$code" != "000" ] && [ "$code" != "502" ] && [ "$code" != "503" ] && { echo "functions up ($code) after ${i}x2 s"; break; }
             sleep 2
           done
-      - name: Suite 2 - core loop  [SKIPPED-GEMINI]
-        run: echo "::warning::SKIPPED-GEMINI core loop (questions/directions/write need the real writer). NOT green."
+      - name: Suite 2 - core loop (questions, direction, write, charged once)
+        run: |
+          set -a; . /tmp/local.env; set +a
+          # Local throwaway keys only; print names and key shapes, never values.
+          sed 's/=.*//' /tmp/local.env | tr '\n' ' '; echo
+          echo "service key shape: ${SERVICE_ROLE_KEY:0:3}... len ${#SERVICE_ROLE_KEY}"
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -At -c "select has_table_privilege('service_role','public.profiles','UPDATE'), has_table_privilege('service_role','public.profiles','SELECT')"
+          SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+            node scripts/full-loop/coreLoop.mjs
       - name: Suite 3 - Create edges (answer a beat's question, after-scan questions)
         if: success() || failure()
         run: |
@@ -117,12 +124,16 @@ jobs:
           set -a; . /tmp/local.env; set +a
           SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
             node scripts/full-loop/workerJobs.mjs
-      # Create in a real browser on the serve that is live after suite 4 (invalid
-      # Gemini key: the writer-down fallback must still reach her script, 0
-      # Gemini spend). Vite serves the web app against the throwaway stack.
+      # Create in a real browser, back on the REAL-key serve (suite 4 left an
+      # invalid key in place): the write must reach her script on the Result
+      # page. Vite serves the production web build against the throwaway stack.
       - name: Suite 6 - Create in a real browser (Playwright)
         if: success() || failure()
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
+          echo "--- functions log (suite 4 serve) ---" >> /tmp/functions.all.log; cat /tmp/functions.log >> /tmp/functions.all.log || true
+          bash scripts/full-loop/serve.sh
           set -a; . /tmp/local.env; set +a
           mkdir -p /tmp/pw /tmp/pw-shots && (cd /tmp/pw && npm init -y >/dev/null && npm i --no-save --no-audit --no-fund playwright@1.49.1 >/dev/null)
           (cd /tmp/pw && npx playwright install --with-deps chromium >/dev/null)
@@ -151,21 +162,17 @@ jobs:
   # Editor phases 1-8: the same matrices staging-integration.yml runs against
   # the shared hosted staging DB, run here against a throwaway stack built from
   # ALL migrations. One runner per group, so wall time = the slowest group.
-  skipped-gemini:
-    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
-    steps:
-      - run: echo "::warning::SKIPPED-GEMINI editor p7 + p8 (Director calls Gemini live). NOT green."
   editor:
     runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        group: [p12, p3, p4, p5, p6]
+        group: [p12, p3, p4, p5, p6, p7, p8]
     env:
       EDITOR_SPEECH_MODEL_PATH: ${{ github.workspace }}/.pinned-model
       WORKER_GIT_SHA: ${{ github.sha }}
-      GEMINI_API_KEY: ''
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
