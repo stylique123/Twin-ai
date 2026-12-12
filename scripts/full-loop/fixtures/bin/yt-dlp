@@ -1,0 +1,11 @@
+#!/bin/sh
+# full-loop-check: yt-dlp must never reach the network. The worker's startup
+# probe (--version, --list-impersonate-targets) answers offline; every other
+# call is recorded as a blocked host and refused.
+case "$1" in
+  --version) echo "2099.01.01-netstub"; exit 0 ;;
+  --list-impersonate-targets) echo "[info] Available impersonate targets"; exit 0 ;;
+esac
+echo "{\"vendor\":\"blocked\",\"host\":\"yt-dlp\",\"args\":\"$*\"}" >> "${NETSTUB_LOG:-/tmp/netstub.jsonl}"
+echo "ERROR: yt-dlp is stubbed in full-loop-check" >&2
+exit 1
