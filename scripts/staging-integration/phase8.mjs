@@ -31,7 +31,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { execFile as _execFile, spawn, spawnSync } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises'
+import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID, createHash } from 'node:crypto'
@@ -674,89 +674,4 @@ async function main() {
   if (failures.length) { for (const f of failures) console.log(`  FAILED: ${f}`); process.exit(1) }
 }
 
-// ---- REAL TAKE MODE ---------------------------------------------------------
-// The matrix above proves the pipeline on espeak + colour cards. That never
-// shows what the edit does to a REAL person talking: real pauses, breaths,
-// "um"s, a moving face. With REAL_TAKE_URL set (editor-real-take.yml only),
-// this file instead downloads one public clip, crops it to a 9:16 phone take,
-// runs the whole edit on it and REPORTS what the edit did. It fails only when
-// no finished video comes out; the report is the point.
-const REAL_TAKE_URL = process.env.REAL_TAKE_URL || ''
-const REAL_TAKE_START = Number(process.env.REAL_TAKE_START || 0)
-const REAL_TAKE_SECONDS = 60
-const REAL_TAKE_OUT = process.env.REAL_TAKE_OUT || join(tmpdir(), 'real-take')
-
-async function realTakeMain() {
-  await mkdir(REAL_TAKE_OUT, { recursive: true })
-  const dir = await mkdtemp(join(tmpdir(), 'realtake-'))
-  const ff = (args) => execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { timeout: 600_000 })
-  const report = { url: REAL_TAKE_URL, start_s: REAL_TAKE_START }
-  const r = await fetch(REAL_TAKE_URL, { headers: { 'user-agent': 'twin-ci-real-take/1 (ci)' } })
-  if (!r.ok) throw new Error(`download ${r.status}`)
-  const raw = Buffer.from(await r.arrayBuffer())
-  report.download = { bytes: raw.byteLength, sha256: createHash('sha256').update(raw).digest('hex') }
-  await writeFile(join(dir, 'raw'), raw)
-  // A phone take: 9:16, 30 fps, mono speech. Centre crop keeps a centred speaker.
-  await ff(['-ss', String(REAL_TAKE_START), '-i', join(dir, 'raw'), '-t', String(REAL_TAKE_SECONDS),
-    '-vf', 'scale=-2:1280,crop=720:1280,fps=30', '-ac', '1', '-ar', '48000',
-    '-c:v', 'libvpx', '-b:v', '1500k', '-c:a', 'libvorbis', join(dir, 'take.webm')])
-  const buf = await readFile(join(dir, 'take.webm'))
-  const takeProbe = await ffprobe(join(dir, 'take.webm'))
-  report.take = { bytes: buf.byteLength, duration_s: Number(takeProbe.format?.duration ?? 0) }
-
-  const user = await makeUser('p8real')
-  const client = await login(user.email)
-  const validator = startWorker('p8-validator', { WORKER_JOB_TYPES: 'validate_source' })
-  try {
-    const { gen, assetId } = await mintReady(client, user.id, buf)
-    const pid = await startProject(client, gen, assetId)
-    const proj = await runToSettled('p8-real', pid, {}, 900_000)
-    const events = await getEvents(pid)
-    const plan = (await editPlans(pid))[0]?.plan ?? null
-    const { data: dec } = await admin.from('edit_director_decisions').select('decision').eq('edit_project_id', pid).maybeSingle()
-    const speech = events.find((e) => e.message_code === 'speech_recorded')?.details ?? null
-    const cuts = events.find((e) => e.message_code === 'cuts_measured')?.details ?? null
-    const d = dec?.decision ?? {}
-    const kinds = {}
-    for (const sel of d.selections ?? []) kinds[sel.kind] = (kinds[sel.kind] ?? 0) + 1
-    Object.assign(report, {
-      status: proj.status, failure_code: proj.failure_code, failure: proj.failure_details,
-      stages: events.map((e) => `${e.stage}:${e.message_code}`),
-      speech: speech && { words: speech.word_count, candidates: speech.candidate_counts },
-      director: { pacing: d.pacing, hook: d.hookTreatment, caption: d.captionPresetId, selections_by_kind: kinds,
-        zooms: (d.zoomRequests ?? []).length, emphasis_words: (d.emphasisWordIndices ?? []).length },
-      compile: cuts,
-      removals: (plan?.timeline?.removals ?? []).map((x) => `${x.origin}/${x.reasonCode} ${x.sourceStartMs}-${x.sourceEndMs}`),
-      segments: (plan?.timeline?.segments ?? []).length,
-      warnings: (plan?.warnings ?? []).map((w) => `${w.code}:${w.detail}`),
-      title: plan?.hook?.title?.text ?? null,
-      first_cues: (plan?.captions?.cues ?? []).slice(0, 4).map((c) => c.lines.join(' / ')),
-      cue_count: (plan?.captions?.cues ?? []).length,
-      zooms_in_plan: (plan?.video?.zooms ?? []).length,
-      output_ms: plan?.timeline?.segments?.length ? plan.timeline.segments.at(-1).outputEndMs : null,
-    })
-    const vid = (await editOutputs(pid)).find((o) => o.kind === 'video' && o.state === 'ready')
-    if (vid) {
-      const out = join(REAL_TAKE_OUT, 'edit.mp4')
-      await fetchToFile(vid.storage_bucket, vid.storage_path, out)
-      await writeFile(join(REAL_TAKE_OUT, 'take.webm'), buf)
-      for (const t of [0.5, 1.5, 10, 30]) {
-        await ff(['-ss', String(t), '-i', out, '-frames:v', '1', '-vf', 'scale=360:-2', join(REAL_TAKE_OUT, `frame-${t}s.png`)]).catch(() => {})
-        // Small JPEGs in the log too, for readers that cannot fetch artifacts.
-        const jpg = join(dir, `f-${t}.jpg`)
-        await ff(['-ss', String(t), '-i', out, '-frames:v', '1', '-vf', 'scale=270:-2', '-q:v', '6', jpg]).catch(() => {})
-        const b64 = await readFile(jpg).then((b) => b.toString('base64')).catch(() => '')
-        if (b64) console.log(`REALFRAME ${t} ${b64}`)
-      }
-    }
-    check('REAL1 the real take finished as a video', proj.status === 'completed' && !!vid, `${proj.status} ${proj.failure_code ?? ''}`)
-  } finally {
-    stopWorker(validator)
-    stopAll()
-    await writeFile(join(REAL_TAKE_OUT, 'report.json'), JSON.stringify(report, null, 2))
-    console.log('\n===== REAL TAKE REPORT =====\n' + JSON.stringify(report, null, 2))
-  }
-  if (failures.length) { for (const f of failures) console.log(`  FAILED: ${f}`); process.exit(1) }
-}
-
-(REAL_TAKE_URL ? realTakeMain() : main()).catch((e) => { console.error('phase8 fatal:', e); stopAll(); process.exit(1) })
+main().catch((e) => { console.error('phase8 fatal:', e); stopAll(); process.exit(1) })
