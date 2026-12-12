@@ -819,9 +819,10 @@ function BuildingStep({
   // Hand over only when BOTH halves are finished — and, per the Reading board,
   // on the creator's tap ("Twin has your voice." → Continue), never mid-answer.
   const canHandOver = !!(questionsDone && depthDone && readyProfile)
-  // Her voice is ready: build the after-scan questions now, while she is still answering these.
-  useEffect(() => { if (readyProfile && draft.voiceId) void prefetchScanQuestions(draft.voiceId) }, [readyProfile, draft.voiceId])
   const [tab, setTab] = useState(0)
+  // Build the after-scan questions while she is on the LAST during-scan step: late enough that her first
+  // transcript facts have landed (~2-3 min after the scan starts), early enough that the next screen does not wait.
+  useEffect(() => { if (readyProfile && draft.voiceId && (tab >= 2 || questionsDone)) void prefetchScanQuestions(draft.voiceId) }, [readyProfile, draft.voiceId, tab, questionsDone])
   const wide = useWide()
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
 
