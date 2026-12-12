@@ -161,7 +161,7 @@ import { otherPlatforms } from '@twinai/shared'
 import { AUDIENCE_FACES, AUDIENCE_FACE_LABEL, cleanRoleModels, ROLE_MODEL_HINT, ROLE_MODEL_MAX } from '@twinai/shared'
 import { RoleModelField } from '../components/RoleModelField'
 import { StoryInterview } from '../components/StoryInterview'
-import { loadScanQuestions } from '../lib/scanQuestions'
+import { prefetchScanQuestions } from '../lib/scanQuestions'
 import { loadSellsFacet } from '../lib/ownSellsLoad'
 import { clearStoryDraft } from '../lib/storyDraft'
 import { loadVoiceStageBand } from '../lib/voiceNicheLoad'
@@ -819,6 +819,8 @@ function BuildingStep({
   // Hand over only when BOTH halves are finished — and, per the Reading board,
   // on the creator's tap ("Twin has your voice." → Continue), never mid-answer.
   const canHandOver = !!(questionsDone && depthDone && readyProfile)
+  // Her voice is ready: build the after-scan questions now, while she is still answering these.
+  useEffect(() => { if (readyProfile && draft.voiceId) void prefetchScanQuestions(draft.voiceId) }, [readyProfile, draft.voiceId])
   const [tab, setTab] = useState(0)
   const wide = useWide()
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -1226,7 +1228,7 @@ function StoryStep({
     let alive = true
     void loadSellsFacet().then((v) => { if (alive) setSells(v) })
     void loadVoiceStageBand(draft.voiceId ?? null).then((v) => { if (alive) setBand(v) })
-    void loadScanQuestions(draft.voiceId ?? null).then((v) => { if (alive) setFromScan(v) })
+    void prefetchScanQuestions(draft.voiceId ?? null).then((v) => { if (alive) setFromScan(v) })
     return () => { alive = false }
   }, [draft.voiceId])
 
@@ -1247,12 +1249,16 @@ function StoryStep({
     setBlockerDone(true)
   }
   const scanQs = fromScan && askBlocker ? fromScan.slice(0, 2) : fromScan
+  // ⚖️ NOTHING STRONG IN HER POSTS = NO STEP (owner, 12 Dec: never a generic fallback). Create asks about her stories later.
+  const noneToAsk = blockerDone && fromScan !== undefined && !(scanQs && scanQs.length)
+  const skipped = useRef(false)
+  useEffect(() => { if (noneToAsk && !skipped.current) { skipped.current = true; onDone() } }, [noneToAsk, onDone])
   return (
     <div className={`flex flex-grow justify-center ${wide ? 'px-6 pb-[50px] pt-10' : 'px-5 pb-8 pt-6'}`}>
     <section className="flex w-full max-w-[760px] flex-col gap-[22px]">
       <div className="pin d2 flex flex-col gap-[10px]">
         {/* Stories board copy. The set is the opening three by default. */}
-        <span className="text-[12px] font-bold tracking-[.12em] text-teal-soft">STEP 3 · THREE THINGS ONLY YOU KNOW</span>
+        <span className="text-[12px] font-bold tracking-[.12em] text-teal-soft">STEP 3 · FROM YOUR POSTS</span>
         <h1 className={`m-0 font-bold leading-[1.08] tracking-[-0.03em] ${wide ? 'text-[38px]' : 'text-[30px]'}`}>The things your videos <span className="ob-grad">can't tell us.</span></h1>
         <p className="m-0 text-[15.5px] leading-[1.5] text-sand-muted">
           We read your account. These are the parts only you know, and they’re what give a script something real to say.

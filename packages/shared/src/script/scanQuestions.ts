@@ -1,65 +1,157 @@
-// QUESTIONS AFTER THE SCAN, FROM HER OWN POSTS (owner, 10 Dec night): "the first generic questions should be before
-// the scan; after that should be the realistic questions."
+// QUESTIONS AFTER THE SCAN, FROM HER OWN POSTS (owner, 10 Dec night: "the first generic questions should be before
+// the scan; after that should be the realistic questions"; 12 Dec: "they should add a lot of value and not be generic
+// or useless").
 //
-// Before this, the step after the scan asked three fixed bank questions with her niche word swapped in ("What is
-// something you learned the expensive way?"). Nothing came from what the scan had just read. Now each question
-// starts from one thing she actually posted (a story, a result, a view) and asks for the part a post can't hold:
-// what happened, the number, what made her think it. The wording goes through the same no-invented-facts check as
-// the Create questions (questionSharpen). With fewer than 2 safe questions the caller keeps the bank three.
+// v1 picked lines by how often they were seen and how long they were. On 10 test creators only ~11 of 30 picks were
+// her own strong material; the rest were studies, other people's quotes, "like and subscribe" lines and product specs.
+// v2: (1) a plain filter drops lines that can never lead a script (calls to action, studies, other people's words);
+// (2) one model call picks up to 3 lines a script could LEAD with (a story she lived, a result she or a client got
+// with a number, a belief she argues), scores each, names the piece the post leaves out, and asks for exactly that,
+// quoting her words; (3) the same no-invented-facts check as the Create questions. Weak picks are dropped.
+// There is NO bank fallback: 0 to 3 questions, never a generic one (owner, 12 Dec).
+//
+// Each answer is saved under the Create story-piece key of the line it is about (`mn:fo:piece:<row id>:<piece>`),
+// so the writer reads it together with that story (finalGapStep's savedByStory/storyOf) instead of as a loose row.
 
-import { sharpenQuestions, type SharpenCtx, type SharpenQuestion } from './questionSharpen.js'
+import { checkSharpened, type SharpenCtx, type SharpenQuestion } from './questionSharpen.js'
 
 export interface ScanRow { id: string; kind: string; text: string; source?: string | null; times_seen?: number | null }
 
-/** One question the onboarding step can render and save like a bank question (id = what "already asked" keys on). */
-export interface ScanQuestion { id: string; ask: string; kind: 'experience' | 'claim' | 'opinion' | 'framework'; hint: string; from: string }
+export type ScanSlot = 'story' | 'result' | 'view'
 
-const HAS_NUMBER = /\d/
-const SLOTS: Array<{ want: (r: ScanRow) => boolean; piece: string; kind: ScanQuestion['kind']; hint: string }> = [
-  // A story she posted: the rest of it (the problem, the moment).
-  { want: (r) => r.kind === 'experience' || r.kind === 'example', piece: 'more', kind: 'experience', hint: 'What happened, in the order it happened. A sentence or two is plenty.' },
-  // A result or number she posted: the proof behind it.
-  { want: (r) => (r.kind === 'claim' || r.kind === 'fact' || r.kind === 'experience' || r.kind === 'example') && HAS_NUMBER.test(r.text), piece: 'result', kind: 'claim', hint: 'The real figure and what it changed for you or a client.' },
-  // A view she posted: the moment that made her believe it (the payoff).
-  { want: (r) => r.kind === 'opinion' || r.kind === 'framework', piece: 'why', kind: 'experience', hint: 'The moment or person that made you think this.' },
-]
+/** One question the onboarding step can render and save. `id` = what "already asked" keys on; `ref` = the knowledge key. */
+export interface ScanQuestion {
+  id: string
+  ask: string
+  kind: 'experience' | 'claim' | 'opinion' | 'framework'
+  hint: string
+  /** Her line the question is about (shown as "From your post"). */
+  from: string
+  slot: ScanSlot
+  /** The script part the answer feeds. */
+  feeds: 'story' | 'proof' | 'hook'
+  /** Saved as `asked:<ref>`. Story/result answers attach to her line; a view's answer is a story of its own. */
+  ref: string
+}
 
-/** Up to 3 of her scanned lines, one per slot, best first (said most often, spoken before written, longest). */
-export function pickScanAnchors(rows: readonly ScanRow[]): Array<{ row: ScanRow; slot: (typeof SLOTS)[number] }> {
-  const usable = rows.filter((r) => r.id && typeof r.text === 'string' && r.text.trim().length >= 40)
-  const rank = (r: ScanRow) => (r.times_seen ?? 1) * 10 + (/transcript|speech|video/.test(String(r.source ?? '')) ? 5 : 0) + Math.min(r.text.length, 240) / 60
-  const sorted = [...usable].sort((a, b) => rank(b) - rank(a))
-  const used = new Set<string>()
-  const out: Array<{ row: ScanRow; slot: (typeof SLOTS)[number] }> = []
-  for (const slot of SLOTS) {
-    const row = sorted.find((r) => !used.has(r.id) && slot.want(r))
-    if (row) { used.add(row.id); out.push({ row, slot }) }
-  }
-  return out
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Lines that can never lead a script of hers. */
+const CTA = /\b(like (?:the|this) video|subscribe|follow (?:me|for)|link in (?:my )?bio|comment (?:below|the word)|dm me|share (?:it|this) with|turn on notifications|for part two|get (?:this|the) video to)\b|\b[\w-]+\.(?:com|net|org|io|co)\b|@\w+\.\w+/i
+const NOT_HERS = /^(?:a|one|another|the) (?:study|survey|report|poll|paper|user|viewer|commenter|follower|subscriber|listener)\b|\b(?:a|one) (?:study|survey) (?:done|of|on|by|found|shows?)\b|\baccording to\b|\b(?:research|studies|data) (?:shows?|suggests?|found)\b|\b(?:told him|told her|told them)\b/i
+
+const SLOT_OF_KIND: Record<string, ScanSlot[]> = {
+  experience: ['story', 'result'], example: ['story', 'result'],
+  claim: ['result', 'view'], fact: ['result'],
+  opinion: ['view'], framework: ['view'],
+}
+
+/** Rows worth showing the picker, best first, at most `cap`. */
+export function scanCandidates(rows: readonly ScanRow[], cap = 30): ScanRow[] {
+  const usable = rows.filter((r) => r.id && UUID.test(r.id) && typeof r.text === 'string' && r.text.trim().length >= 40
+    && SLOT_OF_KIND[r.kind] && !CTA.test(r.text) && !NOT_HERS.test(r.text.trim()))
+  const rank = (r: ScanRow) => (r.times_seen ?? 1) * 10 + (/transcript|speech|video/.test(String(r.source ?? '')) ? 5 : 0)
+    + (/\d/.test(r.text) ? 3 : 0) + (r.kind === 'experience' || r.kind === 'example' ? 4 : 0) + Math.min(r.text.length, 240) / 60
+  const seen = new Set<string>()
+  return [...usable].sort((a, b) => rank(b) - rank(a)).filter((r) => {
+    const k = r.text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 60)
+    if (seen.has(k)) return false
+    seen.add(k); return true
+  }).slice(0, cap)
 }
 
 /** Stable id for a scan question: same post + same slot = same id, so it is never asked twice. */
 export const scanQuestionId = (rowId: string, piece: string) => `scan_${rowId.replace(/[^a-f0-9]/gi, '').slice(0, 12).toLowerCase()}_${piece}`
 
-/** Build the post-scan questions. Returns [] when fewer than 2 pass the check (the caller keeps the bank three). */
+const PLAN: Record<ScanSlot, { piece: string; kind: ScanQuestion['kind']; feeds: ScanQuestion['feeds']; hint: string; attach: boolean }> = {
+  // A story she lived: the turn and how it ended (the payoff a script needs).
+  story: { piece: 'result', kind: 'experience', feeds: 'story', hint: 'What happened, in the order it happened. A sentence or two is plenty.', attach: true },
+  // A result with a number: what she actually did to get it (the proof behind the number).
+  result: { piece: 'lesson', kind: 'experience', feeds: 'proof', hint: 'What you did, step by step, and how long it took.', attach: true },
+  // A belief she argues: the moment that made her sure (a story of its own that can open a script).
+  view: { piece: 'why', kind: 'experience', feeds: 'hook', hint: 'The moment or person that made you sure of this.', attach: false },
+}
+
+export const MIN_STRENGTH = 4
+
+export function scanPickPrompt(cands: readonly ScanRow[], niche: string | null): { system: string; prompt: string; schema: unknown } {
+  const system = 'You are a short-video producer reading lines pulled from a creator\'s own posts. You pick the few lines a script could LEAD with because they are HER OWN first-hand material, then ask her for the one piece the post leaves out. You never state a fact she did not give: no new numbers, names, places or events.'
+  const lines: string[] = []
+  if (niche) lines.push(`Her niche: ${niche}.`)
+  lines.push('Lines from her posts (third person "he/she/they" means the creator):')
+  cands.forEach((r, i) => lines.push(`L${i + 1} [${r.kind}] ${r.text.replace(/\s+/g, ' ').slice(0, 260)}`))
+  lines.push('')
+  lines.push('Pick up to 3 lines, at most one per slot:')
+  lines.push('- story: something she (or her client/customer) actually lived, with a situation and a turn. Ask what happened at the turn and how it ended.')
+  lines.push('- result: a real result she or her client got, with a number (money, time, clients, weight, views...). Ask what exactly she did to get it.')
+  lines.push('- view: a belief she argues that goes against what most people think. Ask what moment or person made her sure of it.')
+  lines.push('Never pick: tips or how-to steps, product or tool specs and features, news, statistics, quotes or stories of famous people or other creators, calls to action, jokes or trivia, anything that is not her own experience or her own belief.')
+  lines.push('strength 1-5 = how strongly a script could open on this line with her answer (5 = vivid, specific, surprising, clearly hers). Give 3 or lower if unsure it is hers.')
+  lines.push('question: 10 to 26 words, plain spoken English, one question mark. Quote 3 to 8 of her exact words from the line in double quotes, then ask for the one missing piece. Do not ask what the line already says. Never "tell more", never "in your niche".')
+  lines.push('Return [] if no line is strong.')
+  const schema = { type: 'OBJECT', properties: { picks: { type: 'ARRAY', items: { type: 'OBJECT', properties: { line: { type: 'INTEGER' }, slot: { type: 'STRING', enum: ['story', 'result', 'view'] }, strength: { type: 'INTEGER' }, question: { type: 'STRING' } }, required: ['line', 'slot', 'strength', 'question'] } } }, required: ['picks'] }
+  return { system, prompt: lines.join('\n'), schema }
+}
+
+export interface ScanLog { candidates: number; picked: number; shown: number; reasons: Record<string, number>; failed: boolean }
+
+/** Read the model's picks and keep only safe, strong, specific ones (0 to 3, one per slot, one per line). */
+export function keepScanPicks(raw: string, cands: readonly ScanRow[], niche: string | null, alreadyAsked: ReadonlySet<string>): { questions: ScanQuestion[]; reasons: Record<string, number>; picked: number } {
+  const reasons: Record<string, number> = {}
+  const no = (r: string) => { reasons[r] = (reasons[r] ?? 0) + 1 }
+  let picks: Array<{ line?: unknown; slot?: unknown; strength?: unknown; question?: unknown }> = []
+  try { picks = (JSON.parse(raw) as { picks?: typeof picks }).picks ?? [] } catch { no('bad_json') }
+  const out: ScanQuestion[] = []
+  const slots = new Set<string>()
+  const rowsUsed = new Set<string>()
+  for (const p of picks.slice(0, 6)) {
+    const row = cands[Number(p.line) - 1]
+    const slot = String(p.slot) as ScanSlot
+    if (!row || !PLAN[slot]) { no('bad_line'); continue }
+    if (!SLOT_OF_KIND[row.kind]?.includes(slot)) { no('slot_kind'); continue }
+    if (slot === 'result' && !/\d/.test(row.text)) { no('no_number'); continue }
+    if (Number(p.strength) < MIN_STRENGTH) { no('weak'); continue }
+    if (slots.has(slot) || rowsUsed.has(row.id)) { no('duplicate'); continue }
+    const plan = PLAN[slot]
+    const id = scanQuestionId(row.id, plan.piece)
+    if (alreadyAsked.has(id)) { no('asked'); continue }
+    const text = String(p.question ?? '').replace(/\s+/g, ' ').trim()
+    const q: SharpenQuestion = { key: `mn:fo:piece:${row.id}:${plan.piece}`, kind: plan.kind, question: `In your post "${row.text.slice(0, 60)}…", what happened?` }
+    const ctx: SharpenCtx = { note: '', niche, stories: [{ id: row.id, text: row.text }] }
+    const c = checkSharpened(text, q, [{ label: 'Her post', text: row.text }], ctx)
+    if (!c.ok) { no(c.reason); continue }
+    slots.add(slot); rowsUsed.add(row.id)
+    out.push({
+      id, ask: text, kind: plan.kind, hint: plan.hint, from: row.text.slice(0, 160), slot, feeds: plan.feeds,
+      ref: plan.attach ? `mn:fo:piece:${row.id}:${plan.piece}` : id,
+    })
+  }
+  const order: ScanSlot[] = ['story', 'result', 'view']
+  out.sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot))
+  return { questions: out.slice(0, 3), reasons, picked: picks.length }
+}
+
+/** Build the post-scan questions: 0 to 3, each from one strong line of hers. Never a bank question. */
 export async function scanQuestions(
   rows: readonly ScanRow[],
   ctx: { niche?: string | null },
   call: (system: string, prompt: string, schema: unknown) => Promise<string>,
   opts: { timeoutMs?: number; alreadyAsked?: readonly string[] } = {},
-): Promise<{ questions: ScanQuestion[]; log: { anchors: number; sharpened: number; reasons: Record<string, number>; failed: boolean } }> {
+): Promise<{ questions: ScanQuestion[]; log: ScanLog }> {
   const asked = new Set(opts.alreadyAsked ?? [])
-  const anchors = pickScanAnchors(rows).filter((a) => !asked.has(scanQuestionId(a.row.id, a.slot.piece)))
-  const qs: SharpenQuestion[] = anchors.map((a) => ({ key: `mn:fo:piece:${a.row.id}:${a.slot.piece}`, kind: a.slot.kind, question: `In your post "${a.row.text.slice(0, 60)}…", what happened?` }))
-  const sctx: SharpenCtx = { note: '', stories: anchors.map((a) => ({ id: a.row.id, text: a.row.text })), niche: ctx.niche ?? null }
-  const ingredient = (q: SharpenQuestion) => (q.key.endsWith(':result') ? 'proof' : q.key.endsWith(':why') ? 'payoff' : 'problem')
-  const r = await sharpenQuestions(qs, sctx, ingredient, call, { timeoutMs: opts.timeoutMs ?? 12000 })
-  const out: ScanQuestion[] = []
-  r.questions.forEach((q, i) => {
-    if (q.question === qs[i]!.question) return // not rewritten safely: dropped, never the template
-    const a = anchors[i]!
-    out.push({ id: scanQuestionId(a.row.id, a.slot.piece), ask: q.question, kind: a.slot.kind, hint: a.slot.hint, from: a.row.text.slice(0, 160) })
-  })
-  const log = { anchors: anchors.length, sharpened: out.length, reasons: r.log.reasons, failed: r.log.failed }
-  return { questions: out.length >= 2 ? out : [], log }
+  const cands = scanCandidates(rows)
+  const log: ScanLog = { candidates: cands.length, picked: 0, shown: 0, reasons: {}, failed: false }
+  if (!cands.length) return { questions: [], log }
+  const niche = ctx.niche ?? null
+  let raw = ''
+  try {
+    const p = scanPickPrompt(cands, niche)
+    raw = await Promise.race([
+      call(p.system, p.prompt, p.schema),
+      new Promise<string>((_, rej) => setTimeout(() => rej(new Error('timeout')), opts.timeoutMs ?? 12000)),
+    ])
+  } catch { log.failed = true; return { questions: [], log } }
+  const k = keepScanPicks(raw, cands, niche, asked)
+  log.picked = k.picked; log.reasons = k.reasons; log.shown = k.questions.length
+  return { questions: k.questions, log }
 }
