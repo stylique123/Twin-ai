@@ -52,6 +52,18 @@ export const BANNED = [
   { needle: 'watched-session.mjs', why: 'watched-session (D1) CLI removed 2026-12-10 (one flow)' },
   { needle: 'd1-observer', why: 'watched-session (D1) observer removed 2026-12-10 (one flow)' },
   { needle: 'extraction_parity', why: 'old model-trial jobs removed 2026-12-10 (0 runs since Sep)' },
+  { needle: '/hookEngine', why: 'old hook engine removed 2026-12-12 (no caller; the final writer owns hooks)' },
+  { needle: '/questionEngine', why: 'old question engine removed 2026-12-12 (no caller; Questions step replaced it)' },
+  { needle: '/askRelevance', why: 'unused askRelevance removed 2026-12-12' },
+  { needle: '/canary.ts', why: 'canary trial gate removed 2026-12-12 (one flow)' },
+  { needle: "/canary'", why: 'canary trial gate removed 2026-12-12 (one flow)' },
+  { needle: '/releaseFlags', why: 'release flags code removed 2026-12-12 (one flow; table kept for the owner)' },
+  { needle: '/nichePackRegistry', why: 'empty niche pack registry removed 2026-12-12 (no reader)' },
+  { needle: 'creatorTypeRulesData', why: 'unread edge copy of creatorTypeRules removed 2026-12-12' },
+  { needle: '/templateSkeleton', why: 'old template skeleton removed 2026-12-12 (no caller)' },
+  { needle: '/beatPrompt', why: 'old beat prompt writer removed 2026-12-12 (no caller)' },
+  { needle: '/beatWriterMap', why: 'old beat writer map removed 2026-12-12 (no caller)' },
+  { needle: '/productScenes', why: 'old product scene table removed 2026-12-12 (productShots.ts replaced it)' },
 ]
 
 // Measured on main when this guard landed. Lower them as the copies go.

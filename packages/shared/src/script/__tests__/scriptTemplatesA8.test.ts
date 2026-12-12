@@ -3,10 +3,8 @@ import { describe, it, expect } from 'vitest'
 import type { LedgerItem } from '../inventionGate.js'
 import { SCRIPT_TEMPLATES, QUESTION_TEMPLATES, T2, T5, T8, T9, T10, T11, T12, T13 } from '../templates/templateData.js'
 import { planTemplate, chooseTemplates, pickProfile, expandedRoles, templateIdOf, hasDate, finishTemplate } from '../templates/scriptTemplates.js'
-import { renderTemplateSkeleton } from '../templates/templateSkeleton.js'
 import { planSpine } from '../planner/spinePlanner.js'
 import { HOOK_MOVES } from '../scriptFamily.js'
-import { shapesForMove } from '../hooks/hookShapes.js'
 
 const item = (o: Partial<LedgerItem> & Pick<LedgerItem, 'id' | 'origin'>): LedgerItem => ({
   product_id: null, field: null, text: 'a made-up line of material', numbers: [], first_party: true, live: false, source_label: o.origin, ...o,
@@ -39,7 +37,6 @@ describe('the template set', () => {
         expect(t.hook_shapes.length).toBeGreaterThanOrEqual(2)
         expect(t.hook_shapes.length).toBeLessThanOrEqual(4)
         for (const id of t.hook_shapes) expect(HOOK_MOVES[id]).toBeTruthy()
-        expect(t.hook_shapes.some((id) => shapesForMove(id).length > 0)).toBe(true)
       })
       it('records its id and picks a profile it allows', () => {
         expect(templateIdOf(t)).toBe(t.id)
@@ -97,20 +94,9 @@ describe('filling, choosing, skeleton and spine', () => {
     expect(p.questions).toHaveLength(0)
     expect(p.slots.find((s) => s.slot === 'question')!.item_id).toBe('q1')
   })
-  it('a missing required first-party slot becomes a Need Check question, never text', () => {
-    const p = planTemplate(T12, [ledger[0]!])
-    expect(p.questions.map((q) => q.writes_to)).toEqual([`template.${T12.id}.moment`])
-    expect(renderTemplateSkeleton(p, 'sprint', [ledger[0]!])).not.toMatch(/\[|\]/)
-  })
   it('T9 asks for at least two kinds', () => {
     const p = planTemplate(T9, [])
     expect(p.slots.filter((s) => s.slot === 'kinds')).toHaveLength(2)
-  })
-  it('skeleton renders each chosen template in beat order with its id', () => {
-    for (const plan of chooseTemplates({ goal: 'educate', angle: 'problem_question', ledger })) {
-      const s = renderTemplateSkeleton(plan, pickProfile(plan.template, 30), ledger)
-      expect(s).toContain(`TEMPLATE ${plan.template.id}`)
-    }
   })
   it('the spine planner takes the template roles', () => {
     const plan = planTemplate(T11, ledger)

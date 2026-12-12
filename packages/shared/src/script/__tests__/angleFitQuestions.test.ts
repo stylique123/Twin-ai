@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { pickAngleCards, angleCardsRecord, ANGLE_IDS, ANGLE_SPECS, GOAL_ANGLES, angleCandidates } from '../angleFit'
 import { isForbiddenPiece } from '../questionUsefulness'
-import { HOOK_SHAPE_IDS } from '../hooks/hookShapes'
 import { needCheck } from '../itemFormat'
 
 // Fictional fixture: Juniper Candle Co., a made-up candle maker.
@@ -12,13 +11,6 @@ const material = [
 ]
 
 describe('angle fit', () => {
-  it('uses the eight existing angle kinds and real hook shapes, never the timely shape', () => {
-    expect(ANGLE_IDS).toHaveLength(8)
-    for (const a of ANGLE_IDS) for (const s of ANGLE_SPECS[a].shapes) {
-      expect(HOOK_SHAPE_IDS).toContain(s)
-      expect(s).not.toBe('timely')
-    }
-  })
   it('never offers an off-goal angle', () => {
     expect(GOAL_ANGLES.entertain).not.toContain('offer')
     const cards = pickAngleCards({ goal: 'entertain', hasProduct: true, material })

@@ -32,8 +32,6 @@ const SOURCES = [
   ['packages/shared/src/script/craftBeats.ts', 'supabase/functions/_shared/craftBeats.ts'],
   // The beat writer (plan §33 item 6) and the beat budgets the QC shares.
   ['packages/shared/src/script/beatBudgets.ts', 'supabase/functions/_shared/beatBudgets.ts'],
-  ['packages/shared/src/script/beatWriterMap.ts', 'supabase/functions/_shared/beatWriterMap.ts'],
-  ['packages/shared/src/script/beatPrompt.ts', 'supabase/functions/_shared/beatPrompt.ts'],
   ['packages/shared/src/script/emphasis.ts', 'supabase/functions/_shared/emphasis.ts'],
   ['packages/shared/src/script/beatAsk.ts', 'supabase/functions/_shared/beatAsk.ts'],
   ['packages/shared/src/script/questionSharpen.ts', 'supabase/functions/_shared/questionSharpen.ts'],
@@ -183,7 +181,6 @@ const SOURCES = [
   ['packages/shared/src/script/questionLadder.ts', 'supabase/functions/_shared/questionLadder.ts'],
   ['packages/shared/src/script/questionUsefulness.ts', 'supabase/functions/_shared/questionUsefulness.ts'],
   // The question engine (plan v7.1 §3): two questions about this request's gaps.
-  ['packages/shared/src/script/questionEngine.ts', 'supabase/functions/_shared/questionEngine.ts'],
   // Advisor labels 28 Oct: copied outside text, repeated stories, spoken filler.
   ['packages/shared/src/script/scriptHygiene.ts', 'supabase/functions/_shared/scriptHygiene.ts'],
   ['packages/shared/src/script/featureClaims.ts', 'supabase/functions/_shared/featureClaims.ts'],
@@ -207,9 +204,7 @@ const SOURCES = [
   ['packages/shared/src/script/robotPhrases.ts', 'supabase/functions/_shared/robotPhrases.ts'],
   ['packages/shared/src/script/outsideSelect.ts', 'supabase/functions/_shared/outsideSelect.ts'],
   // Release flags (owner rule): per-component stage, rollout and kill switch. Default S0 = today's trialOn.
-  ['packages/shared/src/script/releaseFlags.ts', 'supabase/functions/_shared/releaseFlags.ts'],
   // The canary switch (Fast Path v1 Track B): one server-side account allowlist + one kill switch.
-  ['packages/shared/src/script/canary.ts', 'supabase/functions/_shared/canary.ts'],
   // S1 shadow runner (pure part) and the rollback monitor's rules (docs/release/shadow-and-flags.md §3, §6).
   ['packages/shared/src/script/noStoryEvents.ts', 'supabase/functions/_shared/noStoryEvents.ts'],
   // Story first: her named story told verbatim, once (owner, panel-current-5; trial).
@@ -220,7 +215,6 @@ const SOURCES = [
   ['packages/shared/src/script/blueprintCompliance.ts', 'supabase/functions/_shared/blueprintCompliance.ts'],
   ['packages/shared/src/script/lineRepeat.ts', 'supabase/functions/_shared/lineRepeat.ts'],
   ['packages/shared/src/script/productSlots.ts', 'supabase/functions/_shared/productSlots.ts'],
-  ['packages/shared/src/script/askRelevance.ts', 'supabase/functions/_shared/askRelevance.ts'],
   ['packages/shared/src/script/materialFloor.ts', 'supabase/functions/_shared/materialFloor.ts'],
   ['packages/shared/src/script/factConflicts.ts', 'supabase/functions/_shared/factConflicts.ts'],
   ['packages/shared/src/script/ctaAllocation.ts', 'supabase/functions/_shared/ctaAllocation.ts'],
@@ -295,7 +289,6 @@ const SOURCES = [
   // The sources live one folder down; their `../x.js` imports flatten to the sibling copy.
   ['packages/shared/src/script/templates/templateData.ts', 'supabase/functions/_shared/templateData.ts'],
   ['packages/shared/src/script/templates/scriptTemplates.ts', 'supabase/functions/_shared/scriptTemplates.ts'],
-  ['packages/shared/src/script/templates/templateSkeleton.ts', 'supabase/functions/_shared/templateSkeleton.ts'],
   // Duration profile from how much material is on file (owner, panel-current-5; trial).
   ['packages/shared/src/script/templates/durationFromMaterial.ts', 'supabase/functions/_shared/durationFromMaterial.ts'],
   // The planner: one spine per script (Phase 4.1, trial only). One folder down like the templates;
@@ -313,8 +306,6 @@ const SOURCES = [
   ['packages/shared/src/script/planner/spineComplete.ts', 'supabase/functions/_shared/spineComplete.ts'],
   ['packages/shared/src/script/planner/spineComplete.ts', 'worker/src/generated/spineComplete.ts'],
   // Hook shape library as data (hook-and-spine plan, hook engine step 1). Not wired yet.
-  ['packages/shared/src/script/hooks/hookShapes.ts', 'supabase/functions/_shared/hookShapes.ts'],
-  ['packages/shared/src/script/hooks/hookEngine.ts', 'supabase/functions/_shared/hookEngine.ts'],
   // Deterministic writer guards + picked-hook wiring (panel-current-5, trial only).
   ['packages/shared/src/script/writerGuards.ts', 'supabase/functions/_shared/writerGuards.ts'],
   // CHECK THIS LINE (backlog d, trial only): the worker builds check_lines, the edge applies a decision.
@@ -325,9 +316,7 @@ const SOURCES = [
   ['packages/shared/src/script/craftJudge.ts', 'supabase/functions/_shared/craftJudge.ts'],
   // W12.2 creator type rules and niche packs (CREATOR_TYPE_RULES, NICHE_PACKS; both default off).
   // The rules JSON is rendered as a TS default export so the edge needs no JSON import.
-  ['packages/shared/src/creator/creatorTypeRules.json', 'supabase/functions/_shared/creatorTypeRulesData.ts'],
   ['packages/shared/src/creator/writerGuidance.ts', 'supabase/functions/_shared/writerGuidance.ts'],
-  ['packages/shared/src/creator/nichePackRegistry.ts', 'supabase/functions/_shared/nichePackRegistry.ts'],
   // ⚖️ THE QUALITY CONTROLLER (plan v6.8 §33) runs last, in the worker, after
   // the gate and the polish; the edge holds the profile switch. The judge it
   // uses for best-of-N is mirrored to the worker beside it.

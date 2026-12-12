@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { refinedEntityType, mintFromWorkKind, WORK_KIND_MINT } from '../productEntity'
 import { OWN_PRODUCT_KINDS, OWN_SERVICE_KINDS } from '../creatorProfileQuestions'
-import { productSceneGuidance } from '../productScenes'
 import { limitationById } from '../pilot/knownLimitations'
 import * as shared from '../index'
 
@@ -53,10 +52,6 @@ describe('"other" does not refine, and it is a judgement not a measurement', () 
   // SO IT CANNOT BE RE-INVENTED. I claimed refining to OTHER would cost the
   // creator every show moment. It does not: OTHER takes the SCREEN branch in
   // inferShowability exactly like SAAS, and the guidance is identical.
-  it('OTHER is not the punishment I claimed it was', () => {
-    expect(productSceneGuidance('OTHER', 'ALWAYS').moments.length)
-      .toBe(productSceneGuidance('SAAS', 'ALWAYS').moments.length)
-  })
 })
 
 describe('what refining changes, and what it still does not', () => {
@@ -67,20 +62,11 @@ describe('what refining changes, and what it still does not', () => {
   // The per-type direction has since landed, so the old assertion now fails
   // against CORRECT code. The reality changed; the test follows it and says so,
   // because a case quietly dropped is how a measurement turns into folklore.
-  it('a course is no longer told to film a dashboard', () => {
-    const course = JSON.stringify(productSceneGuidance('COURSE', 'ALWAYS').moments)
-    const saas = JSON.stringify(productSceneGuidance('SAAS', 'ALWAYS').moments)
-    expect(course).not.toBe(saas)
-  })
 
   // ⚖️ SAAS AND OTHER SHARING THE DEFAULT IS CORRECT, NOT LEFTOVER. The default
   // screen direction was written for a dashboard, so SAAS keeping it is the
   // right answer rather than an un-migrated one. Asserting it stops a later
   // reader from "finishing the job" by inventing a second dashboard script.
-  it('SAAS keeps the default direction, which was written for it', () => {
-    expect(JSON.stringify(productSceneGuidance('OTHER', 'ALWAYS').moments))
-      .toBe(JSON.stringify(productSceneGuidance('SAAS', 'ALWAYS').moments))
-  })
 
   it('the defect is closed', () => {
     expect(limitationById('SCENE_GUIDANCE_DOES_NOT_READ_THE_TYPE')?.status).toBe('RESOLVED')

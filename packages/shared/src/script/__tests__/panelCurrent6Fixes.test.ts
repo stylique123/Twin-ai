@@ -8,7 +8,6 @@ import { applyHookPick } from '../writerGuards'
 import { restoreAskedStory } from '../storyFirst'
 import { gateStories } from '../storyRotation'
 import { chooseDuration, countsFromLedger } from '../templates/durationFromMaterial'
-import { isSurprisingSpecific, openCandidates } from '../hooks/hookEngine'
 
 const Q: GateQuestion = { scope: 'script', kind: 'story', text: 'What actually happened here?', writes_to: 'story' }
 const item = (id: string, origin: LedgerItem['origin'], text: string, extra: Partial<LedgerItem> = {}): LedgerItem => ({
@@ -127,14 +126,3 @@ describe('5. duration counts what reaches the writer', () => {
   })
 })
 
-describe('hooks: fact-open needs a surprising specific', () => {
-  it('a bare spec does not open a hook; a reversal does', () => {
-    expect(isSurprisingSpecific(item('p', 'product_fact', 'A weekly plan built around the equipment you already have'))).toBe(false)
-    expect(isSurprisingSpecific(item('f', 'her_fact', 'Beginners quit because the plan is too big, not because they are lazy, but nobody says it.'))).toBe(true)
-  })
-  it('story-open candidates come first', () => {
-    const led = buildLedger({ knowledge: [{ id: 's', kind: 'experience', text: 'My first kiln load cracked every lid.' }], now: 0 })
-    const c = openCandidates(led, { request: 'my first kiln load' })
-    expect(c[0]?.source).toBe('story_open')
-  })
-})

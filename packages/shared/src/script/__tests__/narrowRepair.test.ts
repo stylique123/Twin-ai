@@ -7,7 +7,6 @@ import {
   inventedElement, narrowRepairs, narrowReplacement, elementReason, dedupByStoryItem, storyRelation, runInventionGate, extractSentences,
   type ClassifiedSentence, type GateBlueprint, type GateSentence, type LedgerItem,
 } from '../inventionGate.js'
-import { runHookEngine, hookClaimOk, isBareFactHook } from '../hooks/hookEngine.js'
 
 const item = (o: Partial<LedgerItem> & Pick<LedgerItem, 'id' | 'origin' | 'text'>): LedgerItem => ({
   product_id: null, field: null, numbers: [], first_party: true, live: false, source_label: o.origin, ...o,
@@ -145,27 +144,6 @@ describe('narrow replace: her item text verbatim, or drop', () => {
   })
 })
 
-describe('4. hooks: bare-fact shapes leave the picks; the first-person claim check runs on hooks', () => {
-  it('bare-fact candidates are never picked under the trial; off, they may be', () => {
-    const cands = [
-      { shape: 'price_or_proof', text: 'Spoke Notes is free.' },
-      { shape: 'stop_doing', text: 'Stop oiling a dirty chain before your commute.' },
-      { shape: 'story_open', text: 'My first commute ended with a snapped chain.' },
-    ]
-    const on = runHookEngine(cands, ledger, { trial: true, noBareFact: true, products, targetProductId: SPOKE, request: 'chain care commute' })
-    expect(on.pick.shapes).not.toContain('price_or_proof')
-    const rec = on.record.candidates.find((c) => c.shape === 'price_or_proof')
-    expect(rec?.ok).toBe(false)
-    expect(isBareFactHook({ shape: 'x', source: 'fact_open' })).toBe(true)
-  })
-  it('a positioning or feeling hook with no item of hers fails the claim check', () => {
-    expect(hookClaimOk('Here is who my newsletter is for, and who should skip it.', ledger, products).ok).toBe(false)
-    expect(hookClaimOk('Snapping my first chain broke my heart.', ledger, products).ok).toBe(false)
-    expect(hookClaimOk('My first commute ended with a snapped chain.', ledger, products).ok).toBe(true)
-    const on = runHookEngine([{ shape: 'story_open', text: 'In my experience, wax beats grease on long tours.' }], ledger, { trial: true, claimCheck: true, products, targetProductId: SPOKE })
-    expect(on.record.candidates[0]!.ok).toBe(false)
-  })
-})
 
 describe('5. repeats by meaning (item-id overlap)', () => {
   it('a hook paraphrasing the story, the story verbatim, then a restatement → the hook and the verbatim one stay (panel 9: the hook is never dropped)', () => {
