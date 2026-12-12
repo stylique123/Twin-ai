@@ -1,7 +1,7 @@
 // DISCONNECT TEST, ledger row 4b: VOICE_POLISH + VOICE_CARD_RICH_SAMPLES (panel-10).
 // The fictional panel only (scripts/ops/fixtures/fictional-panel.json). No model call.
 import { describe, it, expect } from 'vitest'
-import { buildCreatorVoiceCard, voicePolishOn, voicePolishBrief, voiceMaterial } from '../../voice/voiceCard'
+import { buildCreatorVoiceCard, voicePolishBrief, voiceMaterial } from '../../voice/voiceCard'
 import { planBPolishPrompt } from '../../planner/planBAssembly'
 import { EDGE, readRepo } from './edge'
 
@@ -21,8 +21,8 @@ describe('VOICE_POLISH disconnect', () => {
   const card = buildCreatorVoiceCard({ samples }, { richSamples: true }).card!
   const lines = [{ section: 'body', line: 'Do ten sit-to-stands slowly.', source_ids: ['f1'] }] as never
   it('on: the Plan B polish prompt carries her rhythm; off: it does not', () => {
-    const on = voicePolishOn(true, undefined) ? planBPolishPrompt(lines, { rhythm: voicePolishBrief({ card, samples }) }) : planBPolishPrompt(lines)
-    const off = voicePolishOn(true, 'off') ? planBPolishPrompt(lines, { rhythm: voicePolishBrief({ card, samples }) }) : planBPolishPrompt(lines)
+    const on = planBPolishPrompt(lines, { rhythm: voicePolishBrief({ card, samples }) })
+    const off = planBPolishPrompt(lines)
     expect(on).not.toBe(off)
     expect(on).toMatch(/EXCLAMATIONS/)
   })

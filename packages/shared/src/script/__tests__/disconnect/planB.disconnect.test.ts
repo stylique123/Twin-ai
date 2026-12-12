@@ -36,7 +36,7 @@ describe('Plan B: no post-write assembly, the fallback only', () => {
     expect(on.join(' ')).toContain('The wicks drowned twice.')
     expect(on.join(' ')).toMatch(/40 hours/)
   })
-  it('the writer-failure fallback still assembles from her items', () => {
-    expect(EDGE).toContain('if (templateLedger.length && planBEligible(inB)) planBLines = planBScript(assemblePlanB(inB).lines, storyItem?.text ?? null).script')
+  it('no writer-failure fallback either: a failed writer is a clear stop (12 Dec)', () => {
+    expect(EDGE).not.toContain('planBEligible(inB)')
   })
 })

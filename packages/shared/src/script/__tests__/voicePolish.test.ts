@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import {
   buildCreatorVoiceCard, richSamples, rhythmOf, voiceRhythmRules, voicePolishBrief, voicePolishSamples,
-  voicePolishVerdict, polishFactChecks, voicePolishOn, verbatimSignatures, type VoiceCard,
+  voicePolishVerdict, polishFactChecks, verbatimSignatures, type VoiceCard,
 } from '../voice/voiceCard'
 import { planBPolishPrompt } from '../planner/planBAssembly'
 import { polishEditorPrompt, applyPolishRewrites, POLISH_VOICE_MAX_REWRITES } from '../asyncPolish'
@@ -104,10 +104,5 @@ describe('keep the polish only if the voice score improves and the checks pass',
     expect(polishFactChecks(['Do the reps.'], ['Do the reps with Marcus!'], '').reasons).toContain('new_name')
     expect(polishFactChecks(['Do the reps.'], ['The best reps, clinically proven!'], '').reasons).toContain('new_claim')
     expect(polishFactChecks(['Do the reps.'], ['Do the reps with Marcus!'], 'Marcus is my training partner').ok).toBe(true)
-  })
-  it('kill switch: trial only, VOICE_POLISH=off', () => {
-    expect(voicePolishOn(false, undefined)).toBe(false)
-    expect(voicePolishOn(true, undefined)).toBe(true)
-    expect(voicePolishOn(true, 'off')).toBe(false)
   })
 })
