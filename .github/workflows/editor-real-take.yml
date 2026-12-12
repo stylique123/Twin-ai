@@ -16,7 +16,7 @@ on:
 
 jobs:
   cfg:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
     outputs:
       url: ${{ steps.c.outputs.url }}
       start: ${{ steps.c.outputs.start }}
