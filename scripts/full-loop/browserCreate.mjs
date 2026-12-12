@@ -28,6 +28,9 @@ page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text(
 const step = async (name, fn) => {
   try { await fn(); check(name, true) } catch (e) {
     check(name, false, (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 300))
+    const need = await page.getByTestId('still-needed').innerText({ timeout: 1000 }).catch(() => null)
+    const body = (await page.locator('body').innerText({ timeout: 2000 }).catch(() => '')).replace(/\s+/g, ' ').slice(0, 700)
+    console.log(`  info  at ${page.url()}${need ? ` | still needed: ${need}` : ''}\n  info  page: ${body}`)
     await page.screenshot({ path: `${shots}/${name.replace(/[^a-z0-9]+/gi, '-')}.png`, fullPage: true }).catch(() => {})
     throw e
   }
