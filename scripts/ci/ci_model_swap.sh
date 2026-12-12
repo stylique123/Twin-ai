@@ -27,3 +27,11 @@ for p in "${pairs[@]}"; do
   echo "$files" | xargs sed -i -E "s/${from//./\\.}([\"'\`])/${to}\1/g"
   echo "ci model swap: $from -> $to in $n files"
 done
+# The Director gets its own model. Phase 8 calls it 2-3 times inside a minute (happy, cancel, flag-off control); on
+# one shared preview model the third call was refused (run 49040126531, C1 director_provider_http) while the first
+# two passed. The lite model has the higher per-minute free limit, so the Director stays on it in every run.
+director="${CI_DIRECTOR_MODEL:-gemini-3.5-flash-lite}"
+if [ -n "$director" ] && [ -f worker/src/jobs/directorContract.ts ]; then
+  sed -i -E "s/(DIRECTOR_MODEL *= *['\"])gemini-[0-9a-z.-]+(['\"])/\1${director}\2/" worker/src/jobs/directorContract.ts
+  echo "ci model swap: Director -> $(grep -oE "DIRECTOR_MODEL *= *['\"][^'\"]+" worker/src/jobs/directorContract.ts | head -1)"
+fi
