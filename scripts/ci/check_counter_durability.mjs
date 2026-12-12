@@ -848,7 +848,6 @@ const EVENTS = {
   fact_conflict_held: { kind: 'counter_ephemeral', why: 'Per request: facts about one product giving different origins, all held from the writer until she picks.' },
   fact_conflict_settled: { kind: 'counter_ephemeral', why: 'Per answer: she named which origin this product is; other origins stay as her other coffees, nothing retired.' },
   thin_subject_asked: { kind: 'counter_ephemeral', why: 'Per request: one word or a symbol typed, so the subject is asked for. Durable as the readiness question shown.' },
-  crowd: { kind: 'counter_ephemeral', why: 'Owner 10 Dec (test viewers v2): per script, whether the viewers\' blind pick kept the writer\'s revision, and why not (votes, notes count, lines before/after); the full record is durable on blueprint.crowd and audience_tests.improved.crowd.' },
   note_moment_spine: { kind: 'counter_ephemeral', why: 'Per script (trial): her note held a first-person moment and was made the spine.' },
   provenance: { kind: 'counter_ephemeral', why: 'Per script (trial): ids of the facts, stories and lessons the writer was shown and which fed each sentence (ids only, brief v2 1.4). Edge logs only, 24h.' },
   robot_phrases: { kind: 'counter', stored: 'generations.blueprint', why: 'Owner A4, trial: robot-phrase blacklist and spoken-cadence pass per script. Stored as blueprint.robot_phrases (phrase ids with hit counts, lines repaired/dropped, cadence flagged/split). Ids and counts only.' },

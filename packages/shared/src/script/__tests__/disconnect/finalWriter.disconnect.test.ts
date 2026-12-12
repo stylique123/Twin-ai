@@ -103,8 +103,8 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     expect(EDGE).not.toContain('planFinal(')
   })
   it('the worker never restores the server script unchecked on the final path', () => {
-    const block = WORKER.slice(WORKER.indexOf('const fctx = finalCheckContext(extra, ledger, products, target)'), WORKER.indexOf("const r = traceAndCut(bp.script"))
-    expect(block).toContain('const server = checkOnce(approved.script as Array<Record<string, unknown>>, fctx)')
+    const block = WORKER.slice(WORKER.indexOf('const plan = extra.final_writer === true'), WORKER.indexOf("const r = traceAndCut(bp.script"))
+    expect(block).toContain('const ckS = checkAgainstPlan(approved.script as Array<Record<string, unknown>>, plan, items, ckOpts)')
     expect(block).not.toContain('JSON.parse(JSON.stringify(approved')
   })
   it("ONE FLOW (owner, 10 Dec): no per-request writer setting; a body cannot pick the old writer", () => {
@@ -134,11 +134,10 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
   })
   it('the worker only reads the support story from the job; absent, the check is unchanged', () => {
     // The final writer's check and its 'checked' status run only when the job says final_writer.
-    expect(WORKER).toContain("if (extra.facts_only !== true || extra.final_writer !== true) return null\n  const plan = rec(extra.final_plan) as unknown as BeatPlan")
+    expect(WORKER).toContain("const plan = extra.final_writer === true ? rec(extra.final_plan) as unknown as BeatPlan : null")
     expect(WORKER).toContain("const finalChecked = extra.final_writer === true && ")
     // The third: the pass order (owner, 10 Dec rule 4: on the final path the clean-up runs after the check).
-    expect(WORKER.match(/final_writer === true/g)).toHaveLength(2)
-    expect(WORKER.match(/final_writer !== true/g)).toHaveLength(1)
+    expect(WORKER.match(/final_writer === true/g)).toHaveLength(3)
     expect(WORKER).toContain("if (extra.final_writer === true) {\n    applyFactsOnly(")
     expect(WORKER).toContain("supportId: typeof extra.facts_only_support === 'string' ? extra.facts_only_support : null")
   })

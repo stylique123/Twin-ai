@@ -1,10 +1,8 @@
 // TEST VIEWERS — runs every new script past ~10 pretend viewers from her
-// audience (crowd.ts: they critique, the writer revises, they pick blind), then
-// grades the script she has and saves what they said for the app.
+// audience and saves what they said for the app. They never change the script.
 //
 // ⚖️ ON TOP OF THE SYSTEM. Kicked, never awaited; one script at a time; any
-// failure is stamped 'failed' so the script is not retried forever. The script
-// is changed only when the viewers prefer the writer's revision, blind.
+// failure is stamped 'failed' so the script is not retried forever.
 
 import { db } from '../db.js'
 import { syncShotListSpokenText } from '../generated/shotListSync.js'
@@ -25,7 +23,6 @@ import {
 } from './audienceParse.js'
 import { FAMILY_SHAPE } from '../generated/scriptFamily.js'
 import { createEmptyProbeGate } from '../idleBackoff.js'
-import { runCrowd } from './crowd.js'
 
 type Log = (level: string, msg: string, extra?: Record<string, unknown>) => void
 export const AUDIENCE_INTERVAL_MS = 15 * 1000
@@ -119,29 +116,20 @@ export async function runAudienceTests(log: Log): Promise<void> {
   const waiting = rows.filter((x) => !checkSettled(x.blueprint)).length
   if (waiting) log('info', 'audience_waits_for_check', { event: 'audience_waits_for_check', waiting })
   type Untested = { id: string; user_id: string; blueprint: unknown; reference_note: string | null; profile: Record<string, unknown> | null; voice_id: string | null }
-  // Up to CROWD_PARALLEL scripts at once: a live-38 run saves many in a row,
-  // and each one's viewers take about a minute.
-  const ready = rows.filter((x) => checkSettled(x.blueprint)).slice(0, CROWD_PARALLEL) as unknown as Untested[]
-  if (!ready.length) { untestedGate.empty(); return }
+  const g = (rows.find((x) => checkSettled(x.blueprint)) ?? null) as unknown as Untested | null
+  if (!g) { untestedGate.empty(); return }
   untestedGate.found()
-  await Promise.all(ready.map((g) => testOne(g, log)))
+  await testOne(g, log)
 }
-
-/** Scripts the viewers take at once. */
-export const CROWD_PARALLEL = 3
 
 async function testOne(g: { id: string; user_id: string; blueprint: unknown; reference_note: string | null; profile: Record<string, unknown> | null; voice_id: string | null }, log: Log): Promise<void> {
   const model = modelForTask('read')
   const stamp = (row: Record<string, unknown>) =>
     db.from('audience_tests').upsert({ generation_id: g.id, owner_id: g.user_id, model, created_at: new Date().toISOString(), ...row }, { onConflict: 'generation_id' })
   try {
-    // ⚖️ TEST VIEWERS v2 (owner 10 Dec, one flow, on for everyone): the viewers
-    // critique and pick; the writer revises; the writer's own check runs; the
-    // revision ships only if the viewers prefer it blind. See crowd.ts. The old
-    // loop that rewrote lines and swapped line 1 for a tested hook is gone: it
-    // took the offline score from 6.62 to 5.22.
-    const c = await runCrowd(g, log)
-    if (c.blueprint) g = { ...g, blueprint: c.blueprint }
+    // ⚖️ THE VIEWERS NEVER CHANGE THE SCRIPT (12 Dec). Their rewrite loop took the
+    // blind score from 6.62 to 5.22; a critique-and-revise loop tested flat
+    // (5.93 → 5.93, 5.47 → 5.37). They grade the script she has, nothing more.
     const s = scriptFromBlueprint(g.blueprint)
     if (!s) { await stamp({ status: 'failed', failure: 'no hooks or script lines' }); return }
     // The grade the app shows (Result → Test viewers), on the script she now has.
@@ -177,12 +165,11 @@ async function testOne(g: { id: string; user_id: string; blueprint: unknown; ref
       viewers: r.viewers, fixes: r.fixes, summary: r.summary,
       panel_voice_id: panel.length ? g.voice_id : null,
       working: r.working, needs_her: r.needs_her, unverified: r.unverified, out_of_scope: r.out_of_scope,
-      improved: { crowd: c.record },
     })
     // ⚖️ A TEST VIEWER IS NOT A REAL PERSON (owner rule: never invent a fact).
     // Their questions used to be filed as her objection notes, and came back to
     // the writer as "what her audience asks". They are kept on the test row only.
-    log('info', 'audience_test', { event: 'audience_test', generation: g.id, panel: r.viewers.length, of: PANEL_SIZE, best_hook: r.best_hook, crowd: c.record.why, fixes: r.fixes.length, her_panel: panel.length > 0, promise_kept: r.promise_kept, needs_her: r.needs_her.length })
+    log('info', 'audience_test', { event: 'audience_test', generation: g.id, panel: r.viewers.length, of: PANEL_SIZE, best_hook: r.best_hook, fixes: r.fixes.length, her_panel: panel.length > 0, promise_kept: r.promise_kept, needs_her: r.needs_her.length })
   } catch (err) {
     const failure = err instanceof Error ? err.message.slice(0, 300) : 'unknown'
     // A quota wall says nothing about the script: leave it untested so the next tick retries.
