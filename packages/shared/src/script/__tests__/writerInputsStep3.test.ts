@@ -4,10 +4,11 @@ import { readFileSync } from 'node:fs'
 import { storyStrength } from '../finalWriter'
 const EDGE = readFileSync(new URL('../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
 
-describe('story passages: the two strongest of her last 12, not the two newest', () => {
-  it('the edge reads 12 and keeps the top 2 by storyStrength (ties keep the newer)', () => {
-    expect(EDGE).toContain(".order('created_at', { ascending: false }).limit(12)")
-    expect(EDGE).toContain('.map((r, k) => ({ r, k, s: storyStrength(r.text).score })).sort((a, b) => b.s - a.s || a.k - b.k).slice(0, 2).map((x) => x.r)')
+describe('story passages: picked by her memory (one story picker), not the two newest', () => {
+  it('the edge reads 60 and keeps the 2 best passages readHerMemory ranks next to her stored stories', () => {
+    expect(EDGE).toContain(".order('created_at', { ascending: false }).limit(60)")
+    expect(EDGE).toContain("pickStories(mem, mem.stories.length).filter((st) => st.origin === 'passage').slice(0, 2)")
+    expect(EDGE).not.toContain('storyStrength(r.text)')
   })
   it('a story with a feeling, a turn and a result outranks a flat one', () => {
     const strong = storyStrength('I was terrified the night before launch, then we sold out in 2 hours.').score

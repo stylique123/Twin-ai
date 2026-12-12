@@ -19,6 +19,7 @@ import {
 import type { LedgerItem } from './inventionGate.js'
 import { normalizeNumbers } from './inventionGate.js'
 import { ANGLE_KINDS } from './ideaQuestions.js'
+import { gapFillerViolations } from './herMemory.js'
 
 // ── 1. REQUEST STATE ───────────────────────────────────────────────────────
 export type FlowState = 'first_build' | 'answered' | 'skipped' | 'regenerate'
@@ -3785,4 +3786,39 @@ export function directionCards(i: { note: string; items: readonly WriterItem[]; 
   out.push(card('contrarian_claim', opinion, 'Your own view on this, in one sentence.', 'Say what most people get wrong.'))
   out.push(card('result_first', result, 'A result you saw, with a number if you have one.', 'Lead with what changed.'))
   return i.all ? out : out.slice(0, 3)
+}
+
+/**
+ * GAP-FILLERS STAY IN HOOK AND BRIDGE LINES (second brain, owner 12 Dec; spec/second-brain-plan.md §4). Her audience's
+ * phrases (Reddit, learning-loop pains) may shape the hook or a fact-free bridge line, at most MAX_AUDIENCE_PHRASES per
+ * script. On the DELIVERED script: the first beat (or a beat marked hook) is the hook; a beat none of whose sentences
+ * traces to her material is a bridge; anything else is her content. A sentence that carries an audience phrase where it
+ * may not is cut (an emptied beat is dropped), never rewritten. Pure; the caller re-syncs the shot list.
+ */
+export function cutGapFillerViolations<T extends { line?: unknown; section?: unknown }>(
+  beats: readonly T[],
+  traced: ReadonlyArray<{ beat: number; sentence: string; from: readonly unknown[] }>,
+  phrases: readonly string[],
+): { beats: T[]; cut: Array<{ beat: number; reason: 'gap_filler_outside_hook_bridge'; sentence: string }> } {
+  if (!phrases.length || !beats.length) return { beats: [...beats], cut: [] }
+  const role = (b: T, i: number): string => {
+    if (i === 0 || String(b.section ?? '').toLowerCase() === 'hook') return 'hook'
+    const mine = traced.filter((t) => t.beat === i)
+    return mine.length > 0 && mine.every((t) => t.from.length === 0) ? 'bridge' : String(b.section ?? 'body')
+  }
+  // Sentence by sentence, in order, so the cap counts uses across the whole script.
+  const rows: Array<{ beat: number; text: string; role: string }> = []
+  beats.forEach((b, i) => {
+    const line = typeof b.line === 'string' ? b.line : ''
+    for (const sentence of line.split(/(?<=[.!?])\s+/).filter((x) => x.trim())) rows.push({ beat: i, text: sentence, role: role(b, i) })
+  })
+  const bad = new Set(gapFillerViolations(rows, phrases))
+  if (!bad.size) return { beats: [...beats], cut: [] }
+  const cut = [...bad].map((k) => ({ beat: rows[k].beat, reason: 'gap_filler_outside_hook_bridge' as const, sentence: rows[k].text }))
+  const out = beats.map((b, i) => {
+    const drop = new Set(cut.filter((c) => c.beat === i).map((c) => c.sentence))
+    if (!drop.size || typeof b.line !== 'string') return b
+    return { ...b, line: rows.filter((r) => r.beat === i && !drop.has(r.text)).map((r) => r.text).join(' ').trim() }
+  }).filter((b) => !(typeof b.line === 'string' && !b.line.trim()))
+  return { beats: out, cut }
 }

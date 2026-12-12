@@ -100,8 +100,10 @@ describe('every door into the writer prompt passes the same check', () => {
     expect(SRC).toContain('scrubRejected(scrubPrivate(voice?.profile ?? null), herRejected)')
     expect(SRC).toContain('const d = scrubPrivate(profile?.dna ?? {})')
     expect(SRC).toContain('scrubPrivate(v?.profile ?? null) as never)')
-    expect(SRC).toContain('renderTrackRecordInline(scrubPrivate(record))')
-    expect(SRC).toContain('renderNicheResearchInline(scrubPrivate(research))')
+    // Second brain (12 Dec): research and past captions no longer reach the writer; Reddit phrases are scrubbed.
+    expect(SRC).not.toContain('renderTrackRecordInline(')
+    expect(SRC).not.toContain('renderNicheResearchInline(')
+    expect(SRC).toContain('audiencePhrasesFrom([...scrubPrivate(reddit)')
   })
   it('what the scrub cut is excluded text for the final guard', () => {
     expect(SRC).toContain('guardExcludedTexts.push(...privateParts(voice?.profile ?? null)')
