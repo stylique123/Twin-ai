@@ -361,6 +361,16 @@ export const REGISTRY = {
   'creative_transfer_plans.prompt_version': {
     why: 'Same dead lineage as model_identity, same single decision. See that entry.',
   },
+  'eval_consents.artifact_location': {
+    why: 'Dead table (0 rows ever). Its only reader, evalConsent.ts and the '
+      + 'eval-consent CLI, was removed 2026-12-13 (full audit). The table drop '
+      + 'is the owner\'s call (dead-tables list); delete this entry with it.',
+  },
+  'reference_evidence_sets.evidence_sha256': {
+    why: 'Dead table (0 rows ever). Its only reader, the transfer-plan validator, '
+      + 'was removed 2026-12-13 (full audit). The table drop is the owner\'s '
+      + 'call (dead-tables list); delete this entry with it.',
+  },
 }
 
 const SKIP = new Set(['id', 'created_at', 'updated_at', 'user_id', 'owner_id'])
