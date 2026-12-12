@@ -35,9 +35,10 @@ import { CoverButton } from '../components/CoverDialog'
 import { readTakePointer, clearTakePointer, type SavedTake } from '../lib/savedTake'
 import WouldYouPostThis from '../components/WouldYouPostThis'
 import IPostedIt from '../components/IPostedIt'
+import { planPlaces } from '../lib/scenePlaces'
 import { DidYouFilmIt } from '../components/DidYouFilmIt'
 import type { Blueprint, EditProject, EditProjectStatus, EditorOutput, FinishedOutput, OutputBundle, RecordingScript } from '../lib/types'
-import { cameFromAReference, notBilledNotice, shootingNoteAt, hookVarietyNote, isSilentBeat, lengthSentence, measureScriptLength, readVisualHook, shotLabel, stockPhraseNote, stockPhrasesIn , advisoryNote, type AdvisoryFinding, parallelTriadsIn, parallelTriadNote, craftContractNotes, sentenceUniformityNote, compareRuntime, spokenTime, readBeatPlan, planSetups,
+import { cameFromAReference, notBilledNotice, shootingNoteAt, hookVarietyNote, isSilentBeat, lengthSentence, measureScriptLength, readVisualHook, stockPhraseNote, stockPhrasesIn , advisoryNote, type AdvisoryFinding, parallelTriadsIn, parallelTriadNote, craftContractNotes, sentenceUniformityNote, compareRuntime, spokenTime, readBeatPlan,
   // ⚠️ MERGED INTO THE EXISTING BLOCK, NOT ADDED AS A SECOND ONE. Six wiring
   // tests match the FIRST `@twinai/shared` import in this file to prove a card
   // reads a shared helper; a new import above them answered for all six at
@@ -952,10 +953,6 @@ export default function Result() {
   // hook was left out" beside a hook. A hook put back in front is counted, and
   // a dropped hook beat is not reported while a hook is shown. (The count sits
   // beside the script, as `scriptLengthOnScreen.test.ts` pins.)
-  // ⚠️ AUDIT 2026-09-30: the shot list repeated every spoken line under "What
-  // to say", printing the script twice. The scene cards already carry the
-  // framing for her talking shots, so this list is only the extra clips.
-  const extraClips = shotRows.filter((r) => r.shot_type !== 'talking_head' && r.shot_type !== 'close_up')
   const hookAdded = shotRows.length > b.shot_list.length ? 1 : 0
   const sceneCount = updatedScript.length + hookAdded
   const hookShown = (chosenHook ?? '').trim() !== ''
@@ -997,8 +994,8 @@ export default function Result() {
   const filmed = !!(rawTakePath || gen.take_path || gen.edit_path || editProject || finished)
   const step = stepPick ?? (filmed ? 3 : 0)
   const goStep = (i: number) => { if (i === 3 && !filmed) return; setStepPick(i); setSceneOpen(-1) }
-  const plan = liveScript ? planSetups(liveScript.scenes) : null
-  const places = plan?.setups ?? []
+  const plan = liveScript ? planPlaces(liveScript.scenes) : null
+  const places = plan?.places ?? []
   const PLACE_COLOURS = ['#FFB347', '#65E5D8', '#FF8FA4', '#B7AE9F']
   const placeColour = (setupId: string | null | undefined) => {
     const i = places.findIndex((p) => p.id === setupId)
@@ -1336,8 +1333,8 @@ export default function Result() {
                               <span className="hidden h-5 w-5 items-center justify-center rounded-full text-[12px] font-black text-ink md:flex" style={{ background: c }}>{i + 1}</span>
                               PLACE {i + 1}
                             </span>
-                            <b className="text-[15px] md:text-[16px]">{p.background || p.framing}</b>
-                            {p.background && p.framing && <span className="text-[12.5px] leading-[1.45] text-label md:text-[13.5px] md:text-sand-muted">{p.framing}<span className="md:hidden"> {which}.</span></span>}
+                            <b className="text-[15px] md:text-[16px]">{p.where || p.phone}</b>
+                            {p.where && p.phone && <span className="text-[12.5px] leading-[1.45] text-label md:text-[13.5px] md:text-sand-muted">{p.phone}<span className="md:hidden"> {which}.</span></span>}
                             <span className="hidden text-[12.5px] text-stone-dim md:block">{which}</span>
                           </div>
                         )
@@ -1361,7 +1358,7 @@ export default function Result() {
                             <button type="button" onClick={() => setSceneOpen(open ? -1 : i)} aria-expanded={open}
                               className="flex min-h-11 w-full touch-manipulation items-center gap-[10px] border-0 bg-transparent px-0 py-[10px] text-left font-[inherit] text-cream md:gap-3 md:px-[14px] md:py-3">
                               <span className="hidden w-[22px] shrink-0 text-[12.5px] font-bold text-stone-dim md:block">{x.scene_number}</span>
-                              <span className="h-[7px] w-[7px] shrink-0 rounded-[9px] md:h-2 md:w-2" style={{ background: placeColour(plan?.setupIdOf[x.scene_number]) }} />
+                              <span className="h-[7px] w-[7px] shrink-0 rounded-[9px] md:h-2 md:w-2" style={{ background: placeColour(plan?.placeOf[x.scene_number]) }} />
                               <span className="flex-grow text-[14px] font-semibold md:hidden">{x.scene_number} · {x.purpose || `Scene ${x.scene_number}`}</span>
                               <span className="hidden w-[140px] shrink-0 overflow-hidden text-ellipsis whitespace-nowrap text-[14px] font-semibold md:block">{x.purpose || `Scene ${x.scene_number}`}</span>
                               <span className="hidden min-w-0 flex-grow overflow-hidden text-ellipsis whitespace-nowrap text-[13.5px] text-label md:block">{line}</span>
@@ -1376,27 +1373,6 @@ export default function Result() {
                                 {x.background && <span className="flex flex-col gap-[2px]"><span className="text-stone-dim">Where</span>{x.background}</span>}
                               </div>
                             )}
-                          </div>
-                        )
-                      })}
-                    </div>
-                  )}
-                  {/* Extra clips (b-roll) — only the clips that are not her talking. */}
-                  {extraClips.length > 0 && (
-                    <div className="flex flex-col gap-2">
-                      <span className="text-[12px] font-bold tracking-[.1em] uppercase text-label">Extra clips</span>
-                      {extraClips.map((s, i) => {
-                        const isBroll = s.shot_type === 'b_roll'
-                        const isReplicate = s.b_roll_type === 'replicate'
-                        return (
-                          <div key={i} className="flex flex-col gap-1 rounded-[13px] bg-ink px-[14px] py-[13px]">
-                            <span className="flex flex-wrap items-center gap-2">
-                              <b className="text-[14px]">{shotLabel(s.shot, s.shot_type, s.framing, i)}</b>
-                              {isBroll && s.b_roll_type && <span className="rounded-full bg-white/[0.06] px-2 py-[2px] text-[12px] text-label">{isReplicate ? 'Copy theirs' : 'Stock clip'}</span>}
-                            </span>
-                            {s.framing && <span className="text-[13px] text-sand-muted">{s.framing}</span>}
-                            {s.notes && <span className="text-[13px] text-label">{s.notes}</span>}
-                            {isBroll && s.b_roll_visual && <span className="text-[13px] text-sand-soft">On screen: {s.b_roll_visual}</span>}
                           </div>
                         )
                       })}
