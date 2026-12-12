@@ -920,13 +920,15 @@ export interface ReferenceVideoFacts {
   views: number | null
   creatorAudience: number | null
   creatorHandle: string | null
+  /** The video's length from the same free metadata read (reference gate: >90 s is refused before any download). */
+  durationSec: number | null
 }
 
 export async function readReferenceVideoFacts(
   rawUrl: string,
   timeoutMs = 45_000,
 ): Promise<ReferenceVideoFacts> {
-  const none: ReferenceVideoFacts = { views: null, creatorAudience: null, creatorHandle: null }
+  const none: ReferenceVideoFacts = { views: null, creatorAudience: null, creatorHandle: null, durationSec: null }
   try {
     assertAllowedUrl(rawUrl)
     const { stdout } = await run(
@@ -946,6 +948,7 @@ export async function readReferenceVideoFacts(
       views: int(d.view_count),
       creatorAudience: int(d.channel_follower_count),
       creatorHandle: str(d.uploader_id) ?? str(d.channel_id) ?? str(d.uploader),
+      durationSec: typeof d.duration === 'number' && Number.isFinite(d.duration) && d.duration > 0 ? d.duration : null,
     }
   } catch (err) {
     console.warn(JSON.stringify({

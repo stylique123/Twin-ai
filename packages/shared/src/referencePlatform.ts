@@ -134,12 +134,23 @@ const IG_SINGLE_VIDEO = /\/(?:p|reel|reels|tv)\/[^/]+/i
 export function isSingleVideoUrl(url: string | null | undefined): boolean {
   const raw = String(url ?? '').trim()
   if (raw === '') return false
-  if (platformFromUrl(raw) !== 'instagram') return true
-  let path: string
+  const platform = platformFromUrl(raw)
+  if (platform === null) return true
+  let u: URL
   try {
-    path = new URL(raw).pathname
+    u = new URL(raw)
   } catch {
     return true
   }
-  return IG_SINGLE_VIDEO.test(path)
+  const path = u.pathname
+  if (platform === 'instagram') return IG_SINGLE_VIDEO.test(path)
+  // 12 Dec (reference gate): a profile, hashtag, channel or playlist page is
+  // refused with the "not one video" screen. Anything else is let through.
+  if (platform === 'tiktok') return !NOT_ONE_TIKTOK.test(path)
+  return !(NOT_ONE_YOUTUBE.test(path) || (path === '/watch' && !u.searchParams.get('v')))
 }
+
+/** A TikTok profile (`/@maya`), hashtag or discover page. */
+const NOT_ONE_TIKTOK = /^\/(?:@[^/]+\/?|tag\/.*|discover\/.*)$/i
+/** A YouTube channel, handle, playlist or search page. */
+const NOT_ONE_YOUTUBE = /^\/(?:@[^/]+(?:\/.*)?|channel\/.*|c\/.*|user\/.*|playlist|results|feed\/.*|hashtag\/.*)$/i

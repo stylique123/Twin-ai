@@ -6,7 +6,7 @@ import '../styles/onboarding.css'
 import '../styles/app.css'
 import { useAuth } from '../context/AuthContext'
 import {
-  listGalleryItems, galleryForMe, listBrandVoices, logEvent, loadReferenceProfiles,
+  galleryForMe, listBrandVoices, logEvent, loadReferenceProfiles,
   projectShape, shapeSummary, shapeSummaryLine, shapeLabel,
   loadProductEntities, galleryCreatorView, emptyReferenceProfile,
   loadPreScriptBrief, assembleCreatorProfile, briefToProfileAnswers,
@@ -168,22 +168,11 @@ function resolveNiche(userNiche: string, known: string[]): string {
 interface Card {
   id: string; niche: string; platform: string; label: string; creator: string
   hook: string; why: string; reach: string; loves: string; accent: string; poster: string; url: string
-  // 0106's assessment, when a card has one. Undefined for the curated FEATURED
-  // set and null-valued for every scraped row nobody has looked at — the same
-  // state, reached two ways, and neither is "requires nothing".
+  // 0106's assessment, when a card has one; null-valued for every row nobody
+  // has looked at, which is never "requires nothing".
   requirements?: ReferenceRequirements | null
 }
 
-const FEATURED: Card[] = [
-  { id: 'f1', niche: 'Business', platform: 'TikTok', label: 'Reply, reframe, reassure', creator: 'GaryVee', hook: 'Answers a follower’s “what about me?” with a calm age-reframe.', why: 'Uses a real comment as the cold open for instant relevance, flips anxiety into perspective. A loopable, share-because-it-helped structure.', reach: '32.2M', loves: '1.7M', accent: 'text-amber', poster: 'from-coral/35 via-ink2 to-ink', url: 'https://www.tiktok.com/@garyvee/video/7033061794172194053' },
-  { id: 'f2', niche: 'Business', platform: 'TikTok', label: 'Aggressive motivational snippet', creator: 'GaryVee', hook: 'Provocative call-out: “if you’re 35, you’re a baby.”', why: 'A counter-intuitive jab stops the scroll fast. A humble anecdote earns trust, then the comforting payoff loops back to the hook line.', reach: '1.5M', loves: '111K', accent: 'text-teal', poster: 'from-teal/25 via-ink2 to-ink', url: 'https://www.tiktok.com/@garyvee/video/7528533857688243511' },
-  { id: 'f3', niche: 'Fitness', platform: 'TikTok', label: 'Stitch callout to positivity', creator: 'Joey Swoll', hook: 'Reacts to a gym video, names the behavior, flips to a supportive lesson.', why: 'Borrowed footage gives instant context. The framing opens a loop, and the wholesome resolution drives comments and shares.', reach: '976K', loves: '157K', accent: 'text-coral', poster: 'from-coral/30 via-ink2 to-ink', url: 'https://www.tiktok.com/@thejoeyswoll/video/7649568372018941214' },
-  { id: 'f4', niche: 'Food', platform: 'TikTok', label: 'Rapid pun gag', creator: 'Gordon Ramsay', hook: '“Boil ’em, mash ’em, stick ’em in a stew.” Instant, playful, fast.', why: 'A sub-12-second format with a familiar callback line. Brevity itself maximizes completion rate and re-watches.', reach: '1.3M', loves: '262K', accent: 'text-amber', poster: 'from-amber/30 via-ink2 to-ink', url: 'https://www.tiktok.com/@gordonramsayofficial/video/7647208311900671234' },
-  { id: 'f5', niche: 'Food', platform: 'TikTok', label: 'Comedic cook and reaction', creator: 'Lynja', hook: 'Hyper-edited cooking bit with punchy text overlays and sound design.', why: 'Jump-cut comedy keeps a beat every 1-2 seconds so attention never resets. The personality makes a simple food clip endlessly re-watchable.', reach: '52M', loves: '1.8M', accent: 'text-teal', poster: 'from-amber/25 via-ink2 to-ink', url: 'https://www.tiktok.com/@cookingwithlynja/video/7322531619825257771' },
-  { id: 'f6', niche: 'Education', platform: 'TikTok', label: 'Process reveal explainer', creator: 'Humphrey Yang', hook: 'Behind-the-scenes factory tour: how raw gold becomes products.', why: 'Curiosity-driven framing with a clear visual payoff each step. Satisfying, saveable, and easy to follow without sound.', reach: '4.3M', loves: '139K', accent: 'text-amber', poster: 'from-coral/25 via-ink2 to-ink', url: 'https://www.tiktok.com/@humphreytalks/video/7421658047539399967' },
-  { id: 'f7', niche: 'Education', platform: 'TikTok', label: 'Authority insight clip', creator: 'Andrew Huberman', hook: '“What top performers do differently.” One specific takeaway.', why: 'Names a desirable outcome up front, delivers one concrete mechanism, keeps it short. The format that makes expert clips feel actionable.', reach: '116K', loves: '3.9K', accent: 'text-teal', poster: 'from-teal/30 via-ink2 to-ink', url: 'https://www.tiktok.com/@hubermanlab/video/7591981806514162974' },
-  { id: 'f8', niche: 'Lifestyle', platform: 'TikTok', label: 'Travel vlog micro-story', creator: 'Lynja', hook: 'Fast, funny day-in-Italy vlog with tight cuts and a payoff bit.', why: 'A mini narrative arc in under 20 seconds: setup, escalation, punchline. Relentless pacing rewards a full watch and a re-watch.', reach: '32.8M', loves: '923K', accent: 'text-coral', poster: 'from-coral/25 via-ink2 to-ink', url: 'https://www.tiktok.com/@cookingwithlynja/video/7322137035152706858' },
-]
 
 const POSTER_BY_NICHE: Record<string, { accent: string; poster: string }> = {
   Business: { accent: 'text-amber', poster: 'from-coral/30 via-ink2 to-ink' },
@@ -417,27 +406,6 @@ export default function Gallery() {
   const [entities, setEntities] = useState<FillableEntity[] | null>(null)
 
   useEffect(() => {
-    listGalleryItems()
-      .then((items) => {
-        const cards = dedupeByUrl(items.filter((i) => i.visibility === 'public').map(fromDb))
-        COMMUNITY_CACHE = cards
-        setCommunity(cards)
-        // ⚖️ ONE QUERY FOR THE WHOLE PAGE, AFTER the cards are on screen. The
-        // assessment colours the ordering; it must never delay the gallery
-        // appearing, and a page that waited for it would be slower than the one
-        // it replaces for every card with no assessment yet.
-        //
-        // ⚠️ THAT USED TO SAY "the 97% of cards that have no assessment" AND
-        // THAT NUMBER IS NOW WRONG. Measured 2026-09-09: 5,579 distinct public
-        // gallery URLs, 1,772 with a profile (32%), 1,035 carrying a container
-        // (18.6%). The unassessed share is 68%, not 97% — the corpus grew and
-        // the comment did not. Left as a share rather than a figure, because a
-        // number in a comment is a number that goes stale between releases.
-        void loadReferenceProfiles(cards.map((c) => c.url))
-          .then(setProfiles)
-          .catch(() => { /* unassessed is the normal case; keep today's order */ })
-      })
-      .catch(() => { if (!COMMUNITY_CACHE) setCommunity([]) })
     // ⚠️ THE CREATOR'S LIBRARY, LOADED ONCE. `slotFill` matches against these,
     // and a failure must leave the gallery exactly as it is rather than empty
     // it: an enrichment that can break the page is not an enrichment.
@@ -481,6 +449,7 @@ export default function Gallery() {
         if (sub) setVoiceSubNiche(sub)
       })
       .catch(() => {})
+      .finally(() => setVoiceReady(true))
   }, [])
 
   // ⚠️ OWNER AUDIT 2026-10-01: "For you" used to rank on gallery_items.niche,
@@ -488,20 +457,32 @@ export default function Gallery() {
   // The read corpus (0258) now ranks the whole library by how close each video's
   // own sub-niche and topic are to hers. `brainMatch` says which level matched.
   const [brainMatch, setBrainMatch] = useState<ReadonlyMap<string, string>>(new Map())
+  // The voice answered (or failed): only then is her niche known, so only then is the gallery asked for.
+  const [voiceReady, setVoiceReady] = useState(false)
+  // ⚠️ OWNER 12 DEC: THE GALLERY SHOWS ONLY WHAT CREATE WILL ACCEPT. Every card
+  // comes from gallery_for_me (0328): talking heads in her niche, ≤90 s, English;
+  // and only when her niche has none, verified talking heads from other niches
+  // (match 'other_niche'), labelled as such. The old mixed list (every public
+  // item, any format, plus a hard-coded featured set) is gone.
   useEffect(() => {
-    if (!voiceNiche && !voiceSubNiche) return
+    if (!voiceReady) return
     let alive = true
     void galleryForMe(voiceSubNiche, voiceNiche, creatorBucket(voiceNiche, voiceSubNiche)).then((rows) => {
-      if (!alive || rows.length === 0) return
-      const cards = rows.filter((r) => r.item.visibility === 'public').map((r) => fromDb(r.item))
+      if (!alive) return
+      const cards = dedupeByUrl(rows.filter((r) => r.item.visibility === 'public').map((r) => fromDb(r.item)))
+      COMMUNITY_CACHE = cards
       setBrainMatch(new Map(rows.map((r) => [r.item.url, r.match])))
-      setCommunity((prev) => dedupeByUrl([...cards, ...prev]))
-    }, () => {})
+      setCommunity(cards)
+      void loadReferenceProfiles(cards.map((c) => c.url))
+        .then((p) => { if (alive) setProfiles(p) })
+        .catch(() => { /* unassessed is the normal case; keep today's order */ })
+    }, () => { if (alive && !COMMUNITY_CACHE) setCommunity([]) })
     return () => { alive = false }
-  }, [voiceNiche, voiceSubNiche])
+  }, [voiceNiche, voiceSubNiche, voiceReady])
+  const otherNichesOnly = useMemo(() => brainMatch.size > 0 && [...brainMatch.values()].every((m) => m === 'other_niche'), [brainMatch])
   const closeCount = useMemo(() => [...brainMatch.values()].filter((m) => m === 'sub_niche' || m === 'niche').length, [brainMatch])
 
-  const all: Card[] = useMemo(() => [...FEATURED, ...community], [community])
+  const all: Card[] = community
 
   // The live niche universe = base set ∪ whatever niches discovery has added.
   const knownNiches = useMemo(
@@ -674,7 +655,7 @@ export default function Gallery() {
     // The read corpus when it answered; the old search label only as a fallback.
     const rank = (c: Card) => brainMatch.size > 0 ? brainRank(c)
       : c.niche === mySubNiche ? 0 : c.niche === myNiche ? 1 : related.includes(c.niche) ? 2 : 3
-    if (isForYou && brainMatch.size > 0) {
+    if (isForYou && brainMatch.size > 0 && !otherNichesOnly) {
       // ⚠️ OWNER 2026-10-02: a candle creator was shown kids' crafts and optical
       // illusions to "fill" the page. When the read corpus has answered, "For
       // you" is ONLY what matched her words (0269) — a short honest page beats a
@@ -709,7 +690,7 @@ export default function Gallery() {
     const relevanceOf = (c: Card) =>
       (isForYou ? (3 - rank(c)) * 1_000_000 : 0) + (place.get(c.id) ?? 0)
     return { cards: diversify(out, relevanceOf), widened }
-  }, [all, myNiche, mySubNiche, niche, tab, isClose, formatFilter, q, searchBlobs, related, factsById, decisions, brainMatch])
+  }, [all, myNiche, mySubNiche, niche, tab, isClose, formatFilter, q, searchBlobs, related, factsById, decisions, brainMatch, otherNichesOnly])
 
   // Only the cards actually on screen need a thumbnail. YouTube thumbnails derive
   // straight from the video id; TikTok needs an oembed round-trip; Instagram keeps
@@ -856,7 +837,12 @@ export default function Gallery() {
             Close niches are included too: {related.join(', ')}.
           </div>
         )}
-        {tab === 'niche' && brainMatch.size > 0 && closeCount < 12 && (
+        {otherNichesOnly && (
+          <div className={cn(notice, 'mx-5 md:mx-0')} data-testid="gallery-other-niches-notice">
+            Nothing from your niche yet, so these are short talking-head videos from other niches.
+          </div>
+        )}
+        {tab === 'niche' && brainMatch.size > 0 && !otherNichesOnly && closeCount < 12 && (
           <div className={cn(notice, 'mx-5 md:mx-0')} data-testid="gallery-thin-niche-notice">
             Twin has found {closeCount === 0 ? 'no videos' : closeCount === 1 ? 'one video' : `${closeCount} videos`} close to your niche so far.
             More are added as Twin reads new videos.

@@ -80,20 +80,29 @@ describe('a browse page is refused, because it genuinely has no video', () => {
 })
 
 describe('the rule is narrow, because only Instagram was measured', () => {
-  it('TikTok and YouTube links are never second-guessed', () => {
-    // ⚠️ INVENTING PATTERNS FOR FAILURES NOBODY HAS PRODUCED is how the rule
-    // being replaced here got written. A platform with no evidence gets a real
-    // attempt.
+  it('TikTok and YouTube: one video passes, a profile, tag or search page is "not one video" (owner, 12 Dec)', () => {
+    // The owner asked for a clear screen for every refusal, so a page that is
+    // plainly not one video is now named before anything is downloaded.
     for (const u of [
       'https://www.tiktok.com/@someone/video/123',
-      'https://www.tiktok.com/tag/candles',
+      'https://vm.tiktok.com/ZMabc123/',
       'https://www.youtube.com/watch?v=abc',
-      'https://www.youtube.com/results?search_query=candles',
+      'https://www.youtube.com/shorts/abc',
       'https://youtu.be/abc',
     ]) {
       expect(isSingleVideoUrl(u), u).toBe(true)
     }
+    for (const u of [
+      'https://www.tiktok.com/@someone',
+      'https://www.tiktok.com/tag/candles',
+      'https://www.youtube.com/results?search_query=candles',
+      'https://www.youtube.com/@someone',
+      'https://www.youtube.com/playlist?list=abc',
+    ]) {
+      expect(isSingleVideoUrl(u), u).toBe(false)
+    }
   })
+
 
   it('an unparseable or empty string is not judged a browse page', () => {
     // ⚖️ ABSENT IS NOT A HASHTAG PAGE. Only a url we can read and recognise as
