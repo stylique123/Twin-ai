@@ -157,6 +157,7 @@ import { cn } from '../lib/cn'
 import type { SellsKind, CreatorQuestion } from '@twinai/shared'
 import { loadProductEntities, sellsAnswerWithLibrary, type LibraryProductView } from '@twinai/shared'
 import { manualVoiceCardOn, sanitizeManualVoiceAnswers, MANUAL_VOICE_KEY } from '@twinai/shared'
+import { isHerAsk } from '@twinai/shared'
 import { otherPlatforms } from '@twinai/shared'
 import { AUDIENCE_FACES, AUDIENCE_FACE_LABEL, cleanRoleModels, ROLE_MODEL_HINT, ROLE_MODEL_MAX } from '@twinai/shared'
 import { RoleModelField } from '../components/RoleModelField'
@@ -1255,7 +1256,7 @@ function StoryStep({
   // HOW SHE ENDS HER VIDEOS (owner, 13 Dec): the 2-3 CTAs the scan heard in her videos, confirmed with her topic in one tap.
   // Saved as profile.recurring_ctas + ctas_confirmed; the writer ends her scripts on them, said her way. None heard: one line.
   const heardCtas = (Array.isArray((draft.profile as { recurring_ctas?: unknown } | null)?.recurring_ctas) ? (draft.profile as { recurring_ctas: unknown[] }).recurring_ctas : [])
-    .filter((c): c is string => typeof c === 'string' && !!c.trim()).map((c) => c.trim()).slice(0, 3)
+    .filter((c): c is string => typeof c === 'string' && isHerAsk(c)).map((c) => c.trim()).slice(0, 3)
   const [ctas, setCtas] = useState<string[]>(heardCtas)
   const [ctaAt, setCtaAt] = useState<number | null>(null) // the chip being edited; ctas.length = a new one
   const [ctaText, setCtaText] = useState('')

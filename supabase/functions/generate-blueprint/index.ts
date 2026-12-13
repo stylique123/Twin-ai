@@ -77,7 +77,7 @@ import { answerFactRow, painItemsFromMap } from '../_shared/questionUsefulness.t
 import { inferShowability as inferShowabilityFromProduct } from '../_shared/inferShowability.ts'
 import { SCREEN_KINDS as SHOW_SCREEN_KINDS, enforceShowItBeat, applyCloseUpShots, productWords, trialSoftwareBlockExtends, trialSoftwareTarget,
   CLOSE_UP_SHOT_RULE, CLOSE_UP_SHOT_LIST_RULE } from '../_shared/showItBeat.ts'
-import { pickHerCta, ctaFitsVideo, looksLikeCta, isHedgedCta, closeDescribesOffer, offerClose, offerIsSpeakable, closeAsk } from '../_shared/ctaAllocation.ts'
+import { pickHerCta, isHerAsk, ctaFitsVideo, looksLikeCta, isHedgedCta, closeDescribesOffer, offerClose, offerIsSpeakable, closeAsk } from '../_shared/ctaAllocation.ts'
 import { recentlySaid, renderRecentlySaid } from '../_shared/recentlySaid.ts'
 import { unconfirmedRoleClaims } from '../_shared/roleClaims.ts'
 import { gateAnswer } from '../_shared/answerGate.ts'
@@ -2740,7 +2740,8 @@ const COMMERCIAL_CTA = /\b(free shipping|ships? free|shipping|discount|\d+\s?% o
 /** Her CTAs, at most 3. Ones she confirmed after the scan (profile.ctas_confirmed) are hers as written; heard ones with
  *  commercial terms still wait for her yes. */
 function herCtasOf(vp: Record<string, unknown> | null): string[] {
-  const list = vp?.ctas_confirmed === true ? (Array.isArray(vp?.recurring_ctas) ? vp!.recurring_ctas as unknown[] : []) : heardCtasWithoutCommercialTerms(vp?.recurring_ctas)
+  // Heard, not yet confirmed: only real asks (isHerAsk drops advice lines and "[KEYWORD]" templates the scan files as CTAs).
+  const list = vp?.ctas_confirmed === true ? (Array.isArray(vp?.recurring_ctas) ? vp!.recurring_ctas as unknown[] : []) : heardCtasWithoutCommercialTerms(vp?.recurring_ctas).filter(isHerAsk)
   return list.filter((c): c is string => typeof c === 'string' && !!c.trim()).map((c) => c.replace(/\s+/g, ' ').trim()).slice(0, 3)
 }
 /** Her answer to "what should a viewer do next" joins her CTAs (owner, 13 Dec: asked once, never again). At most 3; heard
