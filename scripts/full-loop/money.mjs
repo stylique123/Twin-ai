@@ -3,8 +3,6 @@
 // succeed, so this suite spends nothing on Gemini) and with test-only Stripe
 // values: STRIPE_WEBHOOK_SECRET=$FL_STRIPE_SECRET, STRIPE_PRICE_PROFESSIONAL=$FL_STRIPE_PRICE.
 //   Writer down: the edge hands over NO script (503) and refunds in full.
-//   Stop and refund: a write refused after the charge (paid tie never said)
-//     puts every credit back (one spend, one matching refund, balance unchanged).
 //   Billing: a Stripe test-signed webhook grants the plan's credits once; the
 //     same event again grants nothing; a bad or stale signature grants nothing;
 //     a price that matches no plan grants nothing.
