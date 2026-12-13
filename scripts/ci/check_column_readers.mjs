@@ -347,9 +347,11 @@ export const REGISTRY = {
       + 'load-bearing, and by then the old rows must already carry it.',
   },
   'reference_frames.sampled_at': {
-    why: 'When a frame was captured. Its siblings (schedule_basis, frame_index) '
-      + 'are read; this one is audit only -- it answers "was this frame set '
-      + 'captured before or after the sampler change?" for a human reading rows.',
+    why: 'Table kept, writer removed 13 Dec (deep audit U3): its only readers were the '
+      + 'removed visual pilot. The 22k rows stay until the owner decides on the table.',
+  },
+  'reference_frames.frame_index': {
+    why: 'Same as reference_frames.sampled_at: writer removed 13 Dec, rows kept for the owner.',
   },
   'creative_transfer_plans.model_identity': {
     why: 'Part of the CreativeTransferPlan lineage, which is measured dead: 0 rows '

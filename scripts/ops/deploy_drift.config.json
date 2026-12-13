@@ -33,6 +33,7 @@
   },
   "checks": {
     "0308_drop_tmp_visual_baseline_pro.sql": "select to_regclass('public.tmp_visual_baseline_pro') is null",
-    "0292_check_line_source.sql": "select coalesce((select pg_get_constraintdef(c.oid) like '%check_line%' from pg_constraint c where c.conname = 'creator_knowledge_source_check' and c.conrelid = 'public.creator_knowledge'::regclass), false)"
+    "0292_check_line_source.sql": "select coalesce((select pg_get_constraintdef(c.oid) like '%check_line%' from pg_constraint c where c.conname = 'creator_knowledge_source_check' and c.conrelid = 'public.creator_knowledge'::regclass), false)",
+    "0333_drop_unused_functions_and_views.sql": "select to_regprocedure('public.admin_log(uuid,text,uuid,jsonb)') is null and to_regclass('public.apify_cost_report') is null and position('build_dna' in (select prosrc from pg_proc where proname = 'reap_stuck_dna_builds' limit 1)) = 0"
   }
 }

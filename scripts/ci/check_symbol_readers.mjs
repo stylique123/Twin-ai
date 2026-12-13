@@ -81,11 +81,6 @@ export const REGISTRY = {
     why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
       + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
   },
-  'cta.ts': {
-    symbols: ['brandCtaOnRecord'],
-    why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
-      + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
-  },
   'concreteAnswer.ts': {
     symbols: ['concreteness'],
     why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
@@ -133,11 +128,6 @@ export const REGISTRY = {
   },
   'generationReadiness.ts': {
     symbols: ['assessReadiness', 'isCommercialField'],
-    why: 'Client readiness pre-check ended by owner decision 2026-12-09 (PR #1435, create flow v5): the build screen no longer asks, it only pre-fills from Create. Its one production reader was that pre-check; the edge runs its own readiness. '
-      + 'Changes when the server-side V1 question removal lands (main session): delete it then, or re-register if a server path reads it.',
-  },
-  'videoIntent.ts': {
-    symbols: ['intentQuestionsFor', 'defaultVideoGoalFromContentGoals', 'followUpLines', 'goalDisplayLabel', 'ideaCardLines', 'ideaLines', 'showsCommercialBlock'],
     why: 'Client readiness pre-check ended by owner decision 2026-12-09 (PR #1435, create flow v5): the build screen no longer asks, it only pre-fills from Create. Its one production reader was that pre-check; the edge runs its own readiness. '
       + 'Changes when the server-side V1 question removal lands (main session): delete it then, or re-register if a server path reads it.',
   },
@@ -331,14 +321,6 @@ export const REGISTRY = {
       + 'turns out wrong. Unreached because the reader does not exist yet. '
       + 'REVISIT at ~100 edit pairs plus accepted-final — the same precondition '
       + 'as the edit-pairs ranking signal.',
-  },
-  'editor/catalogs.ts': {
-    symbols: ['allowedCatalogs', 'isCaptionPreset', 'isMusicMood'],
-    why: 'Frozen bounded preset catalogs (Constitution §10A/§10B). The CATALOGS '
-      + 'themselves are read; these three are the type guards that would validate '
-      + 'a Director choice against them, and the re-resolution path validates by '
-      + 'other means today. Low risk, real gap: an unguarded enum is how a model '
-      + 'choice outside the catalog would reach the renderer.',
   },
   'editor/features.ts': {
     symbols: ['selectableRemovalCandidates', 'isRemovalKindEnabled'],
