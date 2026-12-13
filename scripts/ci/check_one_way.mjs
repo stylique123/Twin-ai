@@ -64,6 +64,9 @@ export const BANNED = [
   { needle: '/beatPrompt', why: 'old beat prompt writer removed 2026-12-12 (no caller)' },
   { needle: '/beatWriterMap', why: 'old beat writer map removed 2026-12-12 (no caller)' },
   { needle: '/productScenes', why: 'old product scene table removed 2026-12-12 (productShots.ts replaced it)' },
+  { needle: '/planBAssembly', why: 'Plan B fallback writer removed 2026-12-13 (fallbacks retired by #1552)' },
+  { needle: 'writerTimeout.js', why: 'writer-timeout fallback removed 2026-12-13 (fallbacks retired by #1552)' },
+  { needle: "writerTimeout'", why: 'writer-timeout fallback removed 2026-12-13' },
 ]
 
 // Measured on main when this guard landed. Lower them as the copies go.
