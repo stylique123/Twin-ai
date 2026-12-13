@@ -55,7 +55,8 @@ afterEach(() => { cleanup(); document.body.style.overflow = '' })
 async function open() {
   const { default: ProductLibrary } = await import('./ProductLibrary')
   render(<MemoryRouter><ProductLibrary /></MemoryRouter>)
-  fireEvent.click(await screen.findByRole('button', { name: '+ Add a product' }))
+  fireEvent.click(await screen.findByRole('button', { name: '+ Add' }))
+    fireEvent.click(screen.getByTestId('add-own'))
   return await screen.findByRole('dialog')
 }
 

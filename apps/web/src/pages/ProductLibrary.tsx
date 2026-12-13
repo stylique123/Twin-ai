@@ -352,6 +352,7 @@ export default function ProductLibrary() {
     e.relationship === 'OWN_PRODUCT' || e.relationship === 'OWN_SERVICE'
   const suppliedEntities = (entities ?? []).filter(rowIsCreatorSupplied)
   const [brands, setBrands] = useState<Brand[] | null>(null)
+  const [addChooser, setAddChooser] = useState(false)
   // ⚖️ WHICH BRAND "+ Add a product" WAS PRESSED INSIDE, so the new product is
   // filed under it the moment it exists. Null when added from anywhere else.
   const [addingToBrand, setAddingToBrand] = useState<string | null>(null)
@@ -2234,15 +2235,16 @@ export default function ProductLibrary() {
             at the foot of the page below it (the phone board). */}
         {!addingNew && entities.length > 0 && wide && (
           <div className="hidden shrink-0 gap-4 md:flex">
-            <button type="button" className="pl-btn-ghost min-h-11 px-4 py-3 text-[14px]"
-              onClick={() => setAddingBrand(true)}>+ Add a brand</button>
-            {/* One way in for any product — her own or one she promotes. The
-                form's first question is the relationship. */}
-            <button type="button" className="btn-gradient pl-tap min-h-11 rounded-[12px] px-[18px] py-3 text-[14px] font-bold"
-              onClick={() => addProductTo(null, undefined, 'any')}>+ Add a product</button>
+            {/* One Add (owner, 13 Dec, canvas D18): it asks what she is adding. */}
+            <button type="button" data-testid="library-add" className="pl-tap min-h-11 rounded-[14px] bg-cream px-5 py-3 text-[15px] font-bold text-[#07070A]"
+              onClick={() => setAddChooser(true)}>+ Add</button>
           </div>
         )}
       </header>
+      {addChooser && (
+        <AddChooser onClose={() => setAddChooser(false)}
+          onPick={(k) => { setAddChooser(false); if (k === 'brand') setAddingBrand(true); else addProductTo(null, undefined, k) }} />
+      )}
 
       {/* ⚠️ ARRIVED FROM THE STUDIO, AND THE PAGE USED TO SAY NOTHING ABOUT IT.
           Choosing "something I sell" in the studio navigates here; before this
@@ -2458,7 +2460,10 @@ export default function ProductLibrary() {
         const promoted = suppliedEntities.filter((e) => !isOwnProduct(e))
         const suggestion = brands.length === 0 ? suggestBrand(entities) : null
         return (
-          <>
+          // Laptop (owner, 13 Dec, canvas L-Products): her brand and its products
+          // on the left, brands she works with on the right. One column below lg.
+          <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:items-start lg:gap-7" data-testid="library-columns">
+          <div className="flex min-w-0 flex-col gap-6">
             {/* ⚖️ A SUGGESTED BRAND STAYS IN THE PAGE (it needs checking, not
                 opening); an add she asked for opens as the board's dialog. */}
             {brands.length === 0 && suggestion && !addingBrand && (
@@ -2500,7 +2505,7 @@ export default function ProductLibrary() {
                       <button type="button" onClick={() => setOpenBrandId(b.id)}
                         aria-label={`Open ${b.name}`}
                         className="pl-tap flex w-full items-center gap-3 rounded-[12px] pb-1 text-left md:gap-[14px] md:px-[2px] md:pb-[6px]">
-                        <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[linear-gradient(135deg,#FFB347,#E8862E)] text-[12.5px] md:h-12 md:w-12 md:rounded-[14px] md:text-[15px] font-extrabold tracking-[-0.02em] text-[#07070a]">
+                        <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[rgba(101,229,216,0.14)] text-teal text-[12.5px] md:h-12 md:w-12 md:rounded-[14px] md:text-[15px] font-extrabold tracking-[-0.02em] text-[#07070a]">
                           {initialsOf(b.name)}
                         </span>
                         <span className="flex min-w-0 flex-grow flex-col gap-[2px] md:gap-[3px]">
@@ -2534,13 +2539,16 @@ export default function ProductLibrary() {
                 <div className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-[10px]">{loose.map(renderEntity)}</div>
               </section>
             )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-6">
             {promoted.length > 0 && (
               <section className="flex flex-col gap-[10px] md:gap-3">
-                <SectionLabel title="Things you promote for others" phoneTitle="You promote for others" note="Twin always says when it’s paid or a commission." />
+                <SectionLabel title="Brands you work with" phoneTitle="You promote for others" note="Twin always says when it’s paid or a commission." />
                 <div className="flex flex-col gap-2">{promoted.map(renderEntity)}</div>
               </section>
             )}
-          </>
+          </div>
+          </div>
         )
       })()}
 
@@ -3668,6 +3676,38 @@ function ClaimBans({ label, hint, initial, onSave }: {
         <button type="button" onClick={add} className="shrink-0 rounded-lg border border-white/15 px-3 text-xs text-cream">Add</button>
       </div>
       {err && <p className="mt-1 text-xs text-coral">Could not save — try again.</p>}
+    </div>
+  )
+}
+
+/** "What are you adding?" (canvas D18): brand, a product or service, or a brand she works with. */
+function AddChooser({ onClose, onPick }: { onClose: () => void; onPick: (k: 'brand' | 'own' | 'promote') => void }) {
+  const rows: Array<[k: 'brand' | 'own' | 'promote', title: string, sub: string, tint: string]> = [
+    ['brand', 'Your brand', 'The business behind your videos. Add its products after.', 'bg-[rgba(101,229,216,0.12)] text-teal'],
+    ['own', 'A product or service', 'Something you sell. Inside your brand or on its own.', 'bg-[rgba(255,179,71,0.12)] text-amber'],
+    ['promote', 'A brand you work with', 'Affiliate or sponsored. Twin adds the disclosure.', 'bg-white/[0.06] text-sand'],
+  ]
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(6,6,8,0.72)] backdrop-blur-[8px] md:items-center md:p-8" onClick={onClose}>
+      <section role="dialog" aria-modal="true" aria-labelledby="add-chooser-title" data-testid="add-chooser" onClick={(e) => e.stopPropagation()}
+        className="pl-pop flex w-full max-w-[560px] flex-col gap-3 rounded-t-[24px] border border-white/10 bg-[#17171D] px-5 pb-[calc(20px+env(safe-area-inset-bottom))] pt-6 md:rounded-[28px] md:p-6">
+        <span className="flex items-start gap-3">
+          <span className="flex flex-grow flex-col gap-1">
+            <b id="add-chooser-title" className="text-[22px] tracking-[-0.02em]">What are you adding?</b>
+            <span className="text-[14px] text-sand">Your brand, what you sell, or a brand you work with.</span>
+          </span>
+          <button type="button" aria-label="Close" onClick={onClose} className="pl-tap flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 text-[16px] text-cream">×</button>
+        </span>
+        {rows.map(([k, t, sub, tint]) => (
+          <button key={k} type="button" data-testid={`add-${k}`} onClick={() => onPick(k)}
+            className="pl-tap flex items-center gap-[14px] rounded-[20px] border border-white/10 bg-[#13131A] p-4 text-left">
+            <span aria-hidden className={`grid h-12 w-12 shrink-0 place-items-center rounded-[14px] text-[18px] font-bold ${tint}`}>{k === 'brand' ? '⌂' : k === 'own' ? '◆' : '★'}</span>
+            <span className="flex flex-grow flex-col gap-1"><b className="text-[16.5px]">{t}</b><span className="text-[13.5px] leading-[1.4] text-sand">{sub}</span></span>
+            <span aria-hidden className="text-[18px] text-label">›</span>
+          </button>
+        ))}
+        <p className="m-0 text-center text-[13px] text-label">Twin only talks about these when you pick one for a video.</p>
+      </section>
     </div>
   )
 }

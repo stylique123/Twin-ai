@@ -74,13 +74,14 @@ describe('a suggestion is not an answer', () => {
 
 describe('brands, products, and things she promotes for others', () => {
   it('lets her add more than one brand', () => {
-    // Re-anchored 2026-09-23: the add-brand button now lives in the page header.
-    expect(LIB).toMatch(/\+ Add a brand/)
+    // Re-anchored 2026-12-13: the header's one "+ Add" asks what she is adding;
+    // "Your brand" is the first choice (canvas D18), and every brand card has its own add.
+    expect(LIB).toMatch(/\['brand', 'Your brand'/)
   })
 
   it('groups her own products apart from what she promotes for others', () => {
     expect(LIB).toMatch(/Your products/)
-    expect(LIB).toMatch(/Things you promote for others/)
+    expect(LIB).toMatch(/title="Brands you work with" phoneTitle="You promote for others"/)
   })
 
   it('asks which brand only for her own products and only when there is a choice', () => {

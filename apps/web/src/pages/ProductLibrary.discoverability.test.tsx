@@ -120,7 +120,8 @@ describe('there is exactly ONE way to add a product on screen', () => {
   // state, and a mid-page "Add another product". An empty library showed two
   // identical primary buttons; a stocked one showed two more. Two buttons doing
   // one thing is a creator wondering what the difference is.
-  const addButtons = () => screen.queryAllByRole('button', { name: /add (a|another) product/i })
+  // 13 Dec: the header's one control is "+ Add", which asks what she is adding.
+  const addButtons = () => screen.queryAllByRole('button', { name: /^\+ add$|^(\+ )?add (a|another) product$/i })
 
   it('with products: the header owns it, and nothing repeats it mid-page', async () => {
     await page()
