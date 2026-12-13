@@ -37,6 +37,7 @@ const step = async (name, fn) => {
 }
 let resultId = null
 let putBack = false
+const stopShown = () => page.getByText(/Your video was put back|script writer is unavailable|That didn.t work/).first().isVisible().catch(() => false)
 try {
   await step('sign in through /auth', async () => {
     await page.goto(`${WEB}/auth`)
@@ -114,9 +115,9 @@ try {
         await page.getByTestId('direction-write').click()
       }
       await page.waitForTimeout(1000)
-      if (await page.getByText('Your video was put back').isVisible().catch(() => false)) { putBack = true; return }
+      if (await stopShown()) { putBack = true; return }
     }
-    if (await page.getByText('Your video was put back').isVisible().catch(() => false)) { putBack = true; return }
+    if (await stopShown()) { putBack = true; return }
     await page.waitForURL(/\/result\//, { timeout: 300_000 })
     resultId = page.url().split('/result/')[1].split(/[?#/]/)[0]
     await page.locator('#script-section').waitFor({ timeout: 30_000 })
@@ -128,24 +129,20 @@ try {
   await browser.close()
 }
 if (putBack) {
-  // The write stopped and her credit went back. Honest only when the writer
-  // was really down (no live Gemini in this run); on a live writer it is a
-  // dead end and fails.
-  const degraded = (await admin.from('ops_events').select('id', { count: 'exact', head: true }).eq('kind', 'writer_degraded').eq('user_id', c.owner)).count ?? 0
+  // The write stopped. A stop must give her credit back (balance unchanged);
+  // but a stop on a LIVE writer means no script was reached, so it fails.
   const after = await credits(c.owner)
   check('a stopped write gives her credit back (balance unchanged)', after === before, { before, after })
-  if (degraded) console.log('::warning::SKIPPED-GEMINI browser write: the writer was down, so the write stopped and refunded instead of reaching her script. NOT green for the Result page.')
-  else check('a live writer reaches her script (no put-back stop)', false, 'stopped with "Your video was put back" while the writer was up')
+  const failed = (await admin.from('ops_events').select('detail').eq('kind', 'generation_failed').eq('user_id', c.owner)).data ?? []
+  check('the live writer reached her script (no stop)', false, `stopped; generation_failed reasons: ${failed.map((f) => f.detail?.reason).join(',') || 'none (a story question stop)'}`)
 }
 if (resultId) {
   const g = chk('generation', await admin.from('generations').select('id,user_id').eq('id', resultId).single())
   check('the Result row is hers', g.user_id === c.owner, g)
   const after = await credits(c.owner)
   const ev = (await creditEvents(c.owner)).filter((e) => e.delta < 0)
-  const degraded = (await admin.from('ops_events').select('id', { count: 'exact', head: true }).eq('kind', 'writer_degraded').eq('user_id', c.owner)).count ?? 0
-  console.log(`  info  writer: ${degraded ? 'writer-down fallback (no live Gemini)' : 'real writer'}`)
   check('never charged twice (<= 1 debit)', ev.length <= 1, { debits: ev.length })
-  if (!degraded) check('real write charged once (1 debit)', ev.length === 1 && after < before, { before, after, debits: ev.length })
+  check('real write charged once (1 debit)', ev.length === 1 && after < before, { before, after, debits: ev.length })
 }
 if (consoleErrors.length) console.log(`  info  browser console errors (${consoleErrors.length}): ${consoleErrors.slice(0, 5).join(' | ')}`)
 finish('Suite 6 - Create in a real browser')
