@@ -5599,7 +5599,7 @@ HOOKS (the single most important field):
   * location: WHERE THE CREATOR PHYSICALLY STANDS, and nothing else. Achievable direction only — "clean neutral wall, facing the brightest window" works in any room at any hour. NEVER assumed inventory ("the walnut chair beside your lamp", "your fully renovated kitchen"), NEVER footage, NEVER an edit instruction.
   * editor_intent: cutaway and return timing, for the EDIT. This is never a place to stand.
   * wardrobe: what the creator wears.
-  * NEVER PUT A HEX COLOUR IN location OR wardrobe. The brand palette belongs to packaging and thumbnails. "A black t-shirt to emphasize the brand colors (#000000)" is not something a person can carry out, and it is removed automatically — write the direction without it.
+  * NEVER WRITE A HEX CODE anywhere: not in the script, location or wardrobe. "A black t-shirt to emphasize the brand colors (#000000)" is not something a person can carry out, and it is removed automatically. A plain colour word from her palette is fine in a setup ("a navy backdrop", "a mustard mug").
 - Leave "background" as an empty string. It is the pre-split field, kept only so older plans still render.
 
 - hook_options: give 5, ordered best first. The FIRST one is your recommended pick. Each hook is one spoken line, scroll-stopping, and must visibly stack at least two of the four triggers above.
@@ -11902,7 +11902,7 @@ ${partialStyleRules}` : ''}${defaultRegisterCard ? `
 ${defaultRegisterCard}` : ''}${signaturePhrasesLine ? `
 - ${signaturePhrasesLine}` : ''}
 - Platforms (publish_plan MUST use ONLY these, one entry each): ${platforms.join(', ')}${paletteHex ? `
-- Brand colors (the creator's real palette, hex): ${paletteHex}. Weave these into the BACKGROUND, props and wardrobe of each beat's setup so the shoot looks on-brand (e.g. a backdrop, object, or outfit in these colors). Do NOT name hex codes in the script the creator speaks.` : ''}`
+- Brand colors (the creator's real palette, hex): ${paletteHex}. When a beat's setup has a backdrop, prop or outfit, you may name it in a plain colour word from this palette ("a navy backdrop"). Never write a hex code anywhere, in the script or in the setup.` : ''}`
 
     // When we have the real transcript, override the format-pattern caveat: the
     // model IS now reading the actual video, so reference_read must describe THIS clip.
