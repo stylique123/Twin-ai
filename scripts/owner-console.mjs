@@ -43,11 +43,6 @@ export const SCHEMA_STEPS = Object.freeze([
     // editor that never picks the work up.
     because: 'Until this lands, the worker declines editor_v2 work entirely — blocked, not degraded.',
   },
-  {
-    id: '0165',
-    file: 'supabase/migrations/0165_a_watched_session_lives_in_the_database_not_a_laptop.sql',
-    because: 'Until this lands, the deployed watched-session endpoint fails on its first query.',
-  },
 ])
 
 /**
@@ -57,33 +52,21 @@ export const SCHEMA_STEPS = Object.freeze([
  * a probe that found nothing — folding the two together is how "we could not
  * check" starts reading as "it is fine".
  */
-export function schemaCard({ hasZoomCount, hasWatchedSessions }) {
-  const missing = []
-  if (hasZoomCount === false) missing.push('0164')
-  if (hasWatchedSessions === false) missing.push('0165')
-  const unknown = hasZoomCount === null || hasWatchedSessions === null
-  if (unknown) {
+export function schemaCard({ hasZoomCount }) {
+  if (hasZoomCount === null) {
     return { card: 'production_schema', state: 'unknown', ownerAction: null,
       detail: 'The schema could not be probed. This is not evidence that it is fine.' }
   }
-  if (missing.length === 0) {
+  if (hasZoomCount !== false) {
     return { card: 'production_schema', state: 'done', ownerAction: null,
-      detail: 'render_attempts carries the 0164 columns and the watched_session tables exist.' }
+      detail: 'render_attempts carries the 0164 columns.' }
   }
-  // ⚠️ EVERY PENDING FILE, NAMED, IN ORDER, BEFORE THE OWNER STARTS. Applying
-  // one and discovering the other afterwards is the failure this list exists to
-  // prevent. Both files are re-runnable, so a mid-pass retry is safe.
-  const steps = SCHEMA_STEPS.filter((s) => missing.includes(s.id))
   return {
     card: 'production_schema', state: 'action_needed',
-    ownerAction: `Apply ${missing.join(' then ')} in one pass, then run verify_0164_0165.sql`,
-    steps,
-    // ⚖️ THE CONSEQUENCE, NOT JUST THE FACT. "0164 pending" is a chore; "the
-    // worker will not claim editor_v2 work" is why it is today's chore.
-    detail: missing.includes('0164')
-      ? 'Until 0164 lands, the worker declines editor_v2 work entirely — it is blocked, not degraded.'
-      : 'Until 0165 lands, the deployed watched-session endpoint fails on its first query.',
-    blocks: missing.includes('0165') ? ['watched_session'] : [],
+    ownerAction: 'Apply 0164',
+    steps: [...SCHEMA_STEPS],
+    // ⚖️ THE CONSEQUENCE, NOT JUST THE FACT.
+    detail: 'Until 0164 lands, the worker declines editor_v2 work entirely — it is blocked, not degraded.',
   }
 }
 
@@ -108,27 +91,23 @@ export function recordingsCard(eligibleCount) {
 }
 
 /**
- * ⚠️ ROTATION IS NOT DUE UNTIL A PILOT LOCKS, AND IS NOT DONE UNTIL THE OLD KEY
- * IS REFUSED. Neither "the key is absent from a shell" nor "there is no .env"
+ * ⚠️ ROTATION IS NOT DONE UNTIL THE OLD KEY IS REFUSED. (It used to wait for a
+ * visual pilot to lock; the pilot was removed 2026-12-10, so it is due now.) Neither "the key is absent from a shell" nor "there is no .env"
  * is rotation, and this card must never render either as progress.
  */
 export const ROTATION_LOCATIONS = Object.freeze([
   'Supabase dashboard (rotate)', 'Edge function secrets', 'Worker VPS environment', 'CI secrets',
 ])
 
-export function rotationCard({ anyPilotLocked, resolved }) {
+export function rotationCard({ resolved }) {
   if (resolved) {
     return { card: 'key_rotation', state: 'done', ownerAction: null,
       detail: 'Rotated, and the old key was proven to be refused.' }
   }
-  if (!anyPilotLocked) {
-    return { card: 'key_rotation', state: 'waiting', ownerAction: null,
-      detail: 'Not yet. This waits for the first pilot to lock, on purpose — it must not block engineering.' }
-  }
   return {
     card: 'key_rotation', state: 'action_needed',
     ownerAction: 'Rotate the service-role key in one pass',
-    detail: 'A pilot has locked, so the exposed key may now be retired. All four places, one sitting.',
+    detail: 'The exposed key can be retired now. All four places, one sitting.',
     checklist: [...ROTATION_LOCATIONS],
   }
 }

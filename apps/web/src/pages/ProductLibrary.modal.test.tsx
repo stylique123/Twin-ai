@@ -55,7 +55,9 @@ afterEach(() => { cleanup(); document.body.style.overflow = '' })
 async function open() {
   const { default: ProductLibrary } = await import('./ProductLibrary')
   render(<MemoryRouter><ProductLibrary /></MemoryRouter>)
-  fireEvent.click(await screen.findByRole('button', { name: '+ Add a product' }))
+  // The one Add asks what first ("What are you adding?"), then opens the form.
+  fireEvent.click(await screen.findByRole('button', { name: 'Add' }))
+  fireEvent.click(await screen.findByRole('button', { name: /A product or service/ }))
   return await screen.findByRole('dialog')
 }
 
@@ -68,7 +70,7 @@ describe('adding a product happens on top of the library, not inside it', () => 
     // and a name asserted through a matcher that does not exist is no assertion.
     const labelledBy = dialog.getAttribute('aria-labelledby')
     expect(labelledBy).toBeTruthy()
-    expect(document.getElementById(labelledBy!)?.textContent).toBe('Add a product')
+    expect(document.getElementById(labelledBy!)?.textContent).toBe('Add what you sell')
   })
 
   it('leaves the product list mounted behind it', async () => {

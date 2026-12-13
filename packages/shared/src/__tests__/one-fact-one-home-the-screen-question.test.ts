@@ -64,7 +64,7 @@ describe('the screen question has one home, and it is the one with a referent', 
     // carries it to everything downstream.
     // ⚖️ PART 2: read live from the draft rather than captured at mount, so the
     // product-on-camera answer given on this screen cannot be overwritten.
-    expect(ONBOARDING).toMatch(/const canRecordScreen: boolean \| null = draft\.canRecordScreen/)
-    expect(ONBOARDING).toMatch(/caps\.can_record_screen = canRecordScreen/)
+    // Owner rule (talking-head only, 13 Dec): the screen question and its save are gone; nothing reads it any more.
+    expect(ONBOARDING).not.toMatch(/canRecordScreen|caps\.can_record_screen/)
   })
 })
