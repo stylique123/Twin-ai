@@ -368,6 +368,11 @@ const SOURCES = [
   ['packages/shared/src/knowledgeDedupe.ts', 'worker/src/generated/knowledgeDedupe.ts'],
   ['packages/shared/src/productExtraction.ts', 'worker/src/generated/productExtraction.ts'],
   ['packages/shared/src/productFreshness.ts', 'worker/src/generated/productFreshness.ts'],
+  // Editor contracts (replaces worker/src/jobs directorContract, brandSnapshot, glossary hand copies).
+  ['packages/shared/src/editor/catalogs.ts', 'worker/src/generated/catalogs.ts'],
+  ['packages/shared/src/editor/director.ts', 'worker/src/generated/director.ts'],
+  ['packages/shared/src/editor/brandSnapshot.ts', 'worker/src/generated/brandSnapshot.ts'],
+  ['packages/shared/src/editor/glossary.ts', 'worker/src/generated/glossary.ts'],
   // The reference/visual extraction rules and everything they import (replaces referenceProfileTypes, referenceExtraction, visualExtractionRules hand copies).
   ['packages/shared/src/referenceExtraction.ts', 'worker/src/generated/referenceExtraction.ts'],
   ['packages/shared/src/visualExtraction.ts', 'worker/src/generated/visualExtraction.ts'],

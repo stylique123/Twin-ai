@@ -32,11 +32,11 @@ import {
   DIRECTOR_ENVELOPE_SCHEMA_VERSION, DIRECTOR_MAX_OUTPUT_TOKENS, DIRECTOR_THINKING_BUDGET_TOKENS,
   PIPELINE_EPOCH_V2, MAX_TIME_CS,
   MAX_VISUAL_WASTE, VISUAL_WASTE_CLASSES, visualWasteSelectionEnabled,
-  CAPTION_PRESET_IDS, ZOOM_INTENSITIES, ZOOM_REASON_CODES, TRANSITION_POLICIES,
   canonicalJson, directorResponseSchema, projectSpeechToEnvelope, serializeDirectorEnvelope,
   validateDirectorDecision, validateDirectorEnvelope,
   type DirectorEnvelope, type EnvVisualWaste, type SpeechBoundaryLike, type SpeechCandidateLike, type SpeechWordLike,
-} from './directorContract.js'
+} from '../generated/director.js'
+import { CAPTION_PRESET_IDS, TRANSITION_POLICIES, ZOOM_INTENSITIES, ZOOM_REASON_CODES } from '../generated/catalogs.js'
 import { callDirectorOnce, DirectorProviderError, DIRECTOR_DETAIL_MAX, type DirectorProviderResult, type DirectorUsage } from './directorProvider.js'
 import { scriptStartSpokenIndex } from './scriptAlignment.js'
 import { countSpokenWords, MIN_SPOKEN_WORDS } from './spokenWords.js'

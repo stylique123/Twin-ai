@@ -47,7 +47,7 @@
 // this can land ahead of the screen without altering a single render, and the
 // test that proves it is the load-bearing one in the suite.
 
-import { DirectorDecisionError, type DirectorDecision } from './directorContract.js'
+import { DirectorDecisionError, type DirectorDecision } from '../generated/director.js'
 import { canonicalJson, sha256Hex } from './editorManifest.js'
 
 /** Bounds. Deliberately small: a review is edits, and a "review" that rewrites everything is a re-record. */
