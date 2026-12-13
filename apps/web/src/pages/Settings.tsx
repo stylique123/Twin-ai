@@ -819,7 +819,7 @@ export default function Settings() {
               </div>
             )}
             {/* THIS IS HOW YOU SOUND (plan v5.1 item L): trial user only; null for every other account. */}
-            <VoiceCardPanel userId={profile?.id} />
+            <VoiceCardPanel />
           </section>
           {/* IDOL (owner pick 3a, 11 Dec): "Learning from @x" with remove. Designs P8/P8b, D9. */}
           <section id="role-models" className="mt-5 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5 scroll-mt-24">

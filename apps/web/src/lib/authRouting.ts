@@ -3,7 +3,7 @@ export function authenticatedDestination(args: {
   onboarded: boolean
 }): string {
   if (args.pendingJoin) return `/join/${args.pendingJoin}`
-  return args.onboarded ? '/app' : '/onboarding'
+  return args.onboarded ? '/v2' : '/onboarding'
 }
 
 export type ProtectedRouteDecision =

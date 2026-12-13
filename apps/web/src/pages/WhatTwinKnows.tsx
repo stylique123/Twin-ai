@@ -74,7 +74,7 @@ function useHeldDecisions() {
   return { picks, pick, undo }
 }
 
-export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche' }) {
+export default function WhatTwinKnows() {
   const [products, setProducts] = useState<MyProduct[]>([])
   const [drafts, setDrafts] = useState<Record<string, { answer: string; product: string }>>({})
   const [openQ, setOpenQ] = useState<string | null>(null)
@@ -140,11 +140,6 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
     })()
     return () => { alive = false }
   }, [])
-
-  // One page now ("My Twin"); the old /brain/niche link lands on its second half.
-  useEffect(() => {
-    if (view === 'niche' && loaded) document.getElementById('around-you')?.scrollIntoView({ block: 'start' })
-  }, [view, loaded])
 
   // She decides; only a "use it" is ever filed, with her answer and product if given.
   // "Answer it" opens her answer box under the question; "Skip" files a no.

@@ -169,7 +169,7 @@ export default function History() {
               <h1 className="m-0 text-[30px] font-extrabold tracking-[-0.03em] md:text-[34px]">Your videos</h1>
               <p className="mt-2 text-[15px] text-sand-muted">One row per video, from script to posted.</p>
             </div>
-            <Link to="/app" className="ob-lift hidden min-h-11 items-center gap-2 rounded-[10px] bg-cream px-[18px] py-[11px] text-[14px] font-semibold text-ink no-underline md:inline-flex lg:hidden">
+            <Link to="/v2" className="ob-lift hidden min-h-11 items-center gap-2 rounded-[10px] bg-cream px-[18px] py-[11px] text-[14px] font-semibold text-ink no-underline md:inline-flex lg:hidden">
               <Plus className="h-4 w-4" /> New video
             </Link>
           </div>
@@ -198,7 +198,7 @@ export default function History() {
               </span>
               <p className="mt-4 font-heading text-lg">No remixes yet.</p>
               <p className="mt-1 text-sm text-stone">Paste a reference link and get your first one in ~30 seconds.</p>
-              <Link to="/app" className="btn-gradient mt-6">Make your first one</Link>
+              <Link to="/v2" className="btn-gradient mt-6">Make your first one</Link>
             </div>
           </Reveal>
         ) : (

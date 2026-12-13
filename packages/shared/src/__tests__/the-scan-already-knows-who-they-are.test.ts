@@ -78,10 +78,9 @@ describe('the scan already knows who they are', () => {
   })
 
   it('a confirmation nothing reads is the defect it was built to fix', () => {
-    // ⚖️ THE SUMMARY IS THE READER: what Twin believed is now what the creator
-    // has agreed to, and the chip is where they see it stuck.
-    expect(ONBOARDING).toContain("draft.confirmedAudiencePain ? 'Their problem — confirmed' : ''")
-    expect(ONBOARDING).toContain("draft.confirmedDreamOutcome ? 'What they want — confirmed' : ''")
+    // ⚖️ THE BRIEF SAVE IS THE READER: what she confirmed is stored with her brief.
+    expect(ONBOARDING).toContain('confirmedAudiencePain: draft.confirmedAudiencePain ?? null')
+    expect(ONBOARDING).toContain('confirmedDreamOutcome: draft.confirmedDreamOutcome ?? null')
   })
 
   it('a restored draft is untrusted input', () => {

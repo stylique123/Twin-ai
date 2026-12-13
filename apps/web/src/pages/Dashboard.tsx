@@ -194,7 +194,7 @@ export default function Dashboard() {
             <h1 className="m-0 text-[36px] font-bold tracking-[-0.03em]">{greeting()}{name && <>, <span className="ob-grad">{name}</span></>}</h1>
             <p className="m-0 text-[15px] text-sand-muted">{sub}</p>
           </div>
-          <Link to="/app" className="ob-lift shrink-0 rounded-[10px] bg-cream px-[18px] py-[11px] text-[14px] font-semibold text-ink no-underline">New script</Link>
+          <Link to="/v2" className="ob-lift shrink-0 rounded-[10px] bg-cream px-[18px] py-[11px] text-[14px] font-semibold text-ink no-underline">New script</Link>
         </div>
         {error && !loading && <LoadError onRetry={load} />}
         <AddYourProductCard voiceId={brand?.id ?? null} />
@@ -326,7 +326,7 @@ function FirstScript({ className }: { className?: string }) {
     <div className={cn('flex flex-col items-start gap-3 rounded-[18px] border border-white/[0.07] bg-[#131318] p-[18px] md:px-8 md:py-[30px]', className)}>
       <span className="text-[12px] font-bold tracking-[.08em] text-amber">NOTHING TO FILM YET</span>
       <p className="m-0 text-[20px] font-semibold leading-[1.28] md:text-[28px]">Make your first script.</p>
-      <Link to="/app" className="ob-cta ob-gbtn inline-flex min-h-11 items-center rounded-[12px] px-[18px] py-[11px] text-[14.5px] font-bold text-ink no-underline">New script</Link>
+      <Link to="/v2" className="ob-cta ob-gbtn inline-flex min-h-11 items-center rounded-[12px] px-[18px] py-[11px] text-[14.5px] font-bold text-ink no-underline">New script</Link>
     </div>
   )
 }

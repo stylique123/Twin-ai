@@ -392,3 +392,5 @@ export * from './creator/writerGuidance'
 // Plan v6.8 §33: the beat budgets (shared with the beat writer), the quality profile switch and the Quality Controller.
 export * from './script/beatBudgets'
 export * from './script/qualityProfile'
+export { V1_GOALS, V1_STARTS, type V1Goal, type V1Start } from './script/createFlowV1'
+export { SKIP_ANSWER } from './script/inventionGate'

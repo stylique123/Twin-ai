@@ -9,7 +9,7 @@ import {
 import { ScriptIntentAsk } from '../components/ScriptIntentAsk'
 import { FocusTeleprompter } from '../components/FocusTeleprompter'
 import { FinalNoteCard } from '../components/FinalNoteCard'
-import { NeedsAnswerCard, ScriptWithGaps, gateStatusFor, recordBlocked, hasPlaceholder } from '../components/NeedsAnswerGate'
+import { NeedsAnswerCard, ScriptWithGaps, checkStatusOf, recordBlocked, hasPlaceholder } from '../components/NeedsAnswerGate'
 import { CheckThisLine } from '../components/CheckThisLine'
 import { UsingList } from '../components/UsingList'
 import { GeneralVersionBanner } from '../components/GeneralVersionBanner'
@@ -89,7 +89,6 @@ const START_ERROR_TEXT: Record<string, string> = {
 const GEN_CACHE: Record<string, Generation> = {}
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { CanaryFeedback } from '../components/CanaryFeedback'
 import { TestViewers, useAudienceTest, hookVerdicts, HOOKS_SHOWN } from '../components/TestViewers'
 import type { Generation } from '../lib/types'
 import '../styles/onboarding.css'
@@ -264,7 +263,7 @@ const MOCK_GENERATION = {
  */
 export default function Result() {
   const { id } = useParams()
-  const { profile, session } = useAuth()
+  const { profile } = useAuth()
   const navigate = useNavigate()
   const [gen, setGen] = useState<Generation | null>(() => (id ? GEN_CACHE[id] ?? null : null))
   // NEEDS-ONE-ANSWER (trial only). Re-read the blueprint while the gate is
@@ -752,7 +751,7 @@ export default function Result() {
             <Link to="/history" className="btn-gradient inline-flex">
               <ArrowLeft className="h-4 w-4" /> Back to Library
             </Link>
-            <Link to="/app" className="btn-ghost inline-flex justify-center">
+            <Link to="/v2" className="btn-ghost inline-flex justify-center">
               Make a new video
             </Link>
           </div>
@@ -780,18 +779,18 @@ export default function Result() {
   // and calling .map on an undefined field would unmount the page (black screen).
   // Default every field so the result always renders something sensible.
   const raw = (gen.blueprint ?? {}) as Partial<Generation['blueprint']>
-  const gateStatus = gateStatusFor(session?.user?.id, raw as Parameters<typeof gateStatusFor>[1])
+  const gateStatus = checkStatusOf(raw as Parameters<typeof checkStatusOf>[0])
   const gateBlocksRecord = recordBlocked(gateStatus)
   const gateShowsGaps = gateStatus !== 'checked' && (gateBlocksRecord || ((raw.script ?? []) as Array<{ line?: string }>).some((x) => typeof x?.line === 'string' && hasPlaceholder(x.line)))
   const gateCard = gateStatus !== 'checked'
-    ? <NeedsAnswerCard userId={session?.user?.id} blueprint={raw as Parameters<typeof gateStatusFor>[1]} onSubmit={submitGateAnswers} onRefresh={refreshGen} />
+    ? <NeedsAnswerCard blueprint={raw as Parameters<typeof checkStatusOf>[0]} onSubmit={submitGateAnswers} onRefresh={refreshGen} />
     : null
-  // CHECK THIS LINE (trial only; null for every other account).
-  const checkLineCard = <CheckThisLine userId={session?.user?.id} generationId={gen.id} blueprint={raw as Parameters<typeof CheckThisLine>[0]['blueprint']} onDone={refreshGen} />
-  // Plan v5.4 O (trial only; null for every other account): general-version banner and the "Using" list.
-  const generalBanner = <GeneralVersionBanner userId={session?.user?.id} blueprint={raw as { degraded?: unknown }} onBackToQuestions={() => navigate('/v2')} />
+  // CHECK THIS LINE (every account).
+  const checkLineCard = <CheckThisLine generationId={gen.id} blueprint={raw as Parameters<typeof CheckThisLine>[0]['blueprint']} onDone={refreshGen} />
+  // Plan v5.4 O (every account): general-version banner and the "Using" list.
+  const generalBanner = <GeneralVersionBanner blueprint={raw as { degraded?: unknown }} onBackToQuestions={() => navigate('/v2')} />
   const usingList = (
-    <UsingList userId={session?.user?.id} generationId={gen.id} blueprint={raw as { line_sources?: unknown }}
+    <UsingList generationId={gen.id} blueprint={raw as { line_sources?: unknown }}
       onRemoved={(next) => setGen((prev) => {
         if (!prev) return prev
         const g = { ...prev, blueprint: { ...(prev.blueprint ?? {}), script: next.script, line_sources: next.line_sources } } as typeof prev
@@ -1113,16 +1112,6 @@ export default function Result() {
           </div>
         )}
 
-        {/* One-tap rating feeds the niche brain. 🐤 Canary scripts (server-set
-            blueprint.canary) get the full verdict panel instead: one prompt, never two. */}
-        {(gen.blueprint as { canary?: unknown } | null)?.canary === true && (
-          <div className="px-5 pt-[14px] md:px-0 md:pt-0">
-            <CanaryFeedback generationId={gen.id} ownerId={profile?.id ?? null}
-              shippedScript={(((gen.blueprint as { script?: unknown }).script ?? []) as Array<{ line?: unknown }>)
-                .map((b) => (typeof b?.line === 'string' ? b.line : '')).filter(Boolean).join('\n')} />
-          </div>
-        )}
-
         <div className="flex items-start gap-10">
           <div className="flex min-w-0 flex-1 flex-col gap-[10px] px-5 pb-6 pt-4 md:gap-3 md:p-0 xl:w-[720px] xl:flex-none">
 
@@ -1258,9 +1247,7 @@ export default function Result() {
                     {showSources && <div ref={(el) => { const d = el?.querySelector('details'); if (d) d.open = true }}><LineSources blueprint={raw} /></div>}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/[0.06] pt-3 md:pt-4">
-                    {(gen.blueprint as { canary?: unknown } | null)?.canary !== true && (
-                      <InlineRating generationId={gen.id} ownerId={profile?.id ?? null} />
-                    )}
+                    <InlineRating generationId={gen.id} ownerId={profile?.id ?? null} />
                     <span className="hidden flex-grow md:block" />
                     {hasLineSources(raw) && (
                       <button type="button" onClick={() => setShowSources((v) => !v)}

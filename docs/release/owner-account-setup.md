@@ -21,7 +21,7 @@ The pillars question and the angle panel only show once the web app knows your i
 so do this **before** onboarding.
 
 1. Supabase → **Edge Functions → Secrets** → add `CANARY_ACCOUNT_IDS` = your UID. Make sure `CANARY_KILL` is absent or `0`.
-2. Vercel → web project → **Settings → Environment Variables** → add `VITE_CANARY_ACCOUNT_ID` = the same UID (Production). **Redeploy** the web app and wait for it to finish.
+2. (No web setting needed: since 13 Dec every account sees the same screens.)
 3. **Credits.** A new account starts with 30 credits and each script costs 10 (`RECREATION_COST`), so you get 3 scripts. There is no credit button in the app: ask for a top-up of `profiles.credits` on your account before step D if you want more (a one-row update, done by whoever has database access).
 4. Reload the onboarding tab.
 
@@ -47,5 +47,5 @@ so do this **before** onboarding.
 
 ## If something is wrong
 
-Set the secret `CANARY_KILL` = `1`: your next script uses the old flow. `VITE_CANARY_KILL=1` (plus redeploy) hides the screens.
+Set the secret `CANARY_KILL` = `1`: your next script uses the old flow.
 Write down what broke and the result page URL.

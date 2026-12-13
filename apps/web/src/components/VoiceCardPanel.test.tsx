@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 //
 // THIS IS HOW YOU SOUND (plan v5.1 item L, trial only). Fictional fixtures only.
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { VoiceCardPanel, withRemoved } from './VoiceCardPanel'
 
-const TRIAL = 'trial-0000'
 const view = {
   id: 'vc_fictional',
   title: 'This is how you sound',
@@ -17,28 +16,14 @@ const view = {
   ],
 }
 
-beforeEach(() => { vi.stubEnv('VITE_TRIAL_USER_ID', TRIAL) })
 afterEach(() => { cleanup(); vi.unstubAllEnvs() })
 
 describe('VoiceCardPanel', () => {
-  it('hidden for a real creator, and loads nothing', () => {
-    const load = vi.fn()
-    const { container } = render(<VoiceCardPanel userId="someone-else" load={load} />)
-    expect(container.innerHTML).toBe('')
-    expect(load).not.toHaveBeenCalled()
-  })
 
-  it('hidden under the kill switch', () => {
-    vi.stubEnv('VITE_VOICE_CARD_KILL', '1')
-    const load = vi.fn()
-    const { container } = render(<VoiceCardPanel userId={TRIAL} load={load} />)
-    expect(container.innerHTML).toBe('')
-    expect(load).not.toHaveBeenCalled()
-  })
 
   it('shows the card and removes a phrase she does not use', async () => {
     const load = vi.fn(async (action: 'get' | 'edit') => (action === 'get' ? { card: view, reason: 'ok', edits: {} } : { card: view, reason: 'ok', edits: { remove: { signatures: ['honestly'] } } }))
-    render(<VoiceCardPanel userId={TRIAL} load={load} />)
+    render(<VoiceCardPanel load={load} />)
     await screen.findByText('This is how you sound')
     expect(screen.getByText(/4 videos \(18 min\)/)).toBeTruthy()
     fireEvent.click(screen.getByLabelText('Remove honestly'))
@@ -47,7 +32,7 @@ describe('VoiceCardPanel', () => {
 
   it('adds a phrase she never says', async () => {
     const load = vi.fn(async () => ({ card: view, reason: 'ok', edits: {} }))
-    render(<VoiceCardPanel userId={TRIAL} load={load} />)
+    render(<VoiceCardPanel load={load} />)
     await screen.findByText('This is how you sound')
     fireEvent.change(screen.getByLabelText('A phrase you never say'), { target: { value: 'hey besties' } })
     fireEvent.click(screen.getByText('I never say this'))
@@ -55,7 +40,7 @@ describe('VoiceCardPanel', () => {
   })
 
   it('a thin creator is told why there is no card', async () => {
-    render(<VoiceCardPanel userId={TRIAL} load={vi.fn(async () => ({ card: null, reason: 'thin' }))} />)
+    render(<VoiceCardPanel load={vi.fn(async () => ({ card: null, reason: 'thin' }))} />)
     await screen.findByText(/Not enough of your own words yet/)
   })
 

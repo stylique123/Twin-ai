@@ -27,7 +27,6 @@ vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<typeof import('../lib/api')>('../lib/api')
   return { ...actual, loadRecordingScript: () => loadRecordingScript() }
 })
-vi.mock('../lib/scriptEdits', () => ({ recordScriptEdit: vi.fn() }))
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 

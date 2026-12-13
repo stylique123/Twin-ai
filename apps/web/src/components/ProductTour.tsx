@@ -26,7 +26,7 @@ export const TOUR_STOPS: Stop[] = [
   {
     t: 'Start every video here',
     b: 'Pick a thought, a video you liked, something you sell, or what’s happening in your niche. Twin writes the script in your voice.',
-    targets: ['nav a[href="/app"]'],
+    targets: ['nav a[href="/v2"]'],
   },
   {
     t: 'Your first script is ready',
@@ -193,7 +193,7 @@ export function ProductTour() {
             </span>
           ) : (
             <span className="tour-actions-col">
-              <Link data-tour-primary className="tour-cta" to={firstScriptId ? `/result/${firstScriptId}` : '/app'} onClick={close}>
+              <Link data-tour-primary className="tour-cta" to={firstScriptId ? `/result/${firstScriptId}` : '/v2'} onClick={close}>
                 {firstScriptId ? 'Open my first script' : 'Make my first script'}
               </Link>
               <button type="button" className="tour-quiet" onClick={() => setPhase('start')}>Replay the tour</button>

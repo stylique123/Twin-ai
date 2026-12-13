@@ -175,15 +175,8 @@ export function sanitizeCapabilityFlagsForWrite(raw: unknown): CapabilityFlags {
  *   can_film_objects  -> the footage checklist. Phase 12 item 12 (what fills
  *                        the container) owns the checklist itself; there is no
  *                        checklist to skip yet.
- *   can_record_screen -> BUILT. `DeclaredClips.tsx` gates the screen-capture
- *                        surface on `isExplicitlyTrue`, and the pipeline can now
- *                        ingest what it produces (0107's clip RPCs +
- *                        `validate_clip`). The surface treats UNSET as a door to
- *                        open rather than a closed one: it asks the question
- *                        in place, because every account older than the question
- *                        is unset and hiding the feature from all of them would
- *                        be exactly the unset-read-as-false failure this file
- *                        exists to prevent.
+ *   can_record_screen -> no capture surface. Talking-head only (owner rule):
+ *                        `DeclaredClips.tsx` offers no screen-recording slots.
  *   needs_approval    -> BUILT, as a gate rather than as a surface. The Result
  *                        page refuses to offer "Post now" and `social`'s
  *                        publish path refuses to publish when the flag is

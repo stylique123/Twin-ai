@@ -7,7 +7,7 @@ describe('authenticatedDestination', () => {
   })
 
   it('sends a returning onboarded account to the app', () => {
-    expect(authenticatedDestination({ pendingJoin: null, onboarded: true })).toBe('/app')
+    expect(authenticatedDestination({ pendingJoin: null, onboarded: true })).toBe('/v2')
   })
 
   it('keeps an invited account on the pending workspace join', () => {

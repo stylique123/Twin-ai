@@ -125,50 +125,5 @@ export function buildFieldsForDoor(door: EntryDoor, text: string): {
   return { reference_url: '', reference_note: t }
 }
 
-/** One row per entry, for the question the screen cannot currently answer:
- *  which door do creators actually take, and did they know the others were
- *  there? */
-export interface EntryImpression {
-  door: EntryDoor
-  source: DoorSource
-  /** Every door ON SCREEN at the moment of entry, including the one taken.
-   *
-   *  ⚠️ THE HALF THAT MAKES THE OTHER HALF READABLE. "80% take the reference
-   *  door" means one thing if all four were visible and something else entirely
-   *  if the other three were behind a toggle. A door count without the offer it
-   *  was made against is a preference nobody expressed. */
-  offered: EntryDoor[]
-  /** Whether they had typed anything yet. Separates "opened on idea and typed"
-   *  from "opened on idea and left". */
-  hadText: boolean
-}
-
-/**
- * Build the impression, with the door list normalised.
- *
- * ⚠️ THE TAKEN DOOR IS FORCED INTO `offered`, because a door you went through
- * was on screen by definition, and a caller that forgets to list it would
- * otherwise write a row saying a creator took a door that was not being
- * offered. Dedup + fixed order make two rows for the same screen comparable
- * without the reader knowing how the caller happened to spell its array.
- */
-export function entryImpression(input: {
-  door: EntryDoor
-  source: DoorSource
-  offered?: readonly EntryDoor[]
-  text?: string | null
-}): EntryImpression {
-  const seen = new Set<EntryDoor>(
-    (input.offered ?? []).filter((d): d is EntryDoor => (DOORS as readonly string[]).includes(d)),
-  )
-  seen.add(input.door)
-  return {
-    door: input.door,
-    source: input.source,
-    offered: DOORS.filter((d) => seen.has(d)),
-    hadText: typeof input.text === 'string' && input.text.trim() !== '',
-  }
-}
-
 /** Every door, for a screen that means to offer all of them. */
 export const ALL_DOORS: readonly EntryDoor[] = DOORS

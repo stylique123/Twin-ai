@@ -34,12 +34,11 @@ import {
   type RecordingScene, type RecordingScript, type ScriptEditResult,
 } from '../lib/api'
 import {
-  describeEdit, readSemanticRepetitionRepair,
+  readSemanticRepetitionRepair,
   withSelectedHook, askGroupKey,
-  type ScriptEditRecord, type SemanticRepetitionRepair,
+  type SemanticRepetitionRepair,
 } from '@twinai/shared'
 import { planPlaces, startsPlace, placeStrip, openingPlaceId, type PlacePlan } from '../lib/scenePlaces'
-import { recordScriptEdit } from '../lib/scriptEdits'
 import type { Blueprint } from '../lib/types'
 import { readCreatorCtas } from '../lib/creatorCtasRead'
 import { cn } from '../lib/cn'
@@ -161,10 +160,7 @@ export function ScriptEditor({ generationId, blueprint, selectedHook, hasTake, f
   }
   if (!script) return <>{fallback}</>
 
-  const commit = async (
-    result: ScriptEditResult,
-    edit: ScriptEditRecord | null,
-  ): Promise<string | null> => {
+  const commit = async (result: ScriptEditResult): Promise<string | null> => {
     if (!result.ok) {
       // `unchanged` is not a failure and gets no message: nothing went wrong,
       // and saying so would make a non-event look like one.
@@ -175,11 +171,6 @@ export function ScriptEditor({ generationId, blueprint, selectedHook, hasTake, f
       return "We couldn't save that change. Your words are still in the box — try again before recording."
     }
     setScript(durable.script)
-    // ⚠️ RECORDED AFTER THE SCRIPT LANDS, AND NEVER INSTEAD OF IT. The creator's
-    // words are the product; this log is not. `recordScriptEdit` swallows its own
-    // failures for the same reason — an analytics write must not be able to make
-    // a saved edit look unsaved.
-    if (edit) void recordScriptEdit(generationId, edit)
     return null
   }
 
@@ -209,7 +200,7 @@ function Editor({ script, placePlan, hasTake, edited, commit, repair }: {
   placePlan: PlacePlan
   hasTake?: boolean
   edited: boolean
-  commit: (result: ScriptEditResult, edit: ScriptEditRecord | null) => Promise<string | null>
+  commit: (result: ScriptEditResult) => Promise<string | null>
   repair: SemanticRepetitionRepair | null
 }) {
   const [activeScene, setActiveScene] = useState<number | null>(null)
@@ -266,8 +257,7 @@ function Editor({ script, placePlan, hasTake, edited, commit, repair }: {
         plan={placePlan}
         text={script.hook}
         guidance={script.scenes[0]}
-        onSave={(text) => commit(applyHookEdit(script, text),
-          describeEdit('hook', null, script.hook, text))}
+        onSave={(text) => commit(applyHookEdit(script, text))}
       />
 
       {script.scenes.map((s) => {
@@ -294,14 +284,12 @@ function Editor({ script, placePlan, hasTake, edited, commit, repair }: {
               plan={placePlan}
               text={s.dialogue}
               guidance={s}
-              onSave={(text) => commit(applyDialogueEdit(script, s.scene_number, text),
-                describeEdit('dialogue', s.scene_number, s.dialogue, text))}
+              onSave={(text) => commit(applyDialogueEdit(script, s.scene_number, text))}
             />
             {repair && s.beat_index === repair.repairTarget && (
               <RepairCard
                 repair={repair}
-                onUse={(candidate) => commit(applyDialogueEdit(script, s.scene_number, candidate),
-                  describeEdit('dialogue', s.scene_number, s.dialogue, candidate))}
+                onUse={(candidate) => commit(applyDialogueEdit(script, s.scene_number, candidate))}
               />
             )}
           </div>
@@ -622,7 +610,7 @@ function SceneCard({ label, sceneNumber, plan, text, guidance, onSave }: {
 function AskCard({ scene, script, commit }: {
   scene: RecordingScene
   script: RecordingScript
-  commit: (result: ScriptEditResult, edit: ScriptEditRecord | null) => Promise<string | null>
+  commit: (result: ScriptEditResult) => Promise<string | null>
 }) {
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
@@ -691,10 +679,7 @@ function AskCard({ scene, script, commit }: {
           const nextEdit = applyAskAnswerEdit(edited.script, target.scene_number, peer.line)
           if (nextEdit.ok) edited = nextEdit
         }
-        const err = await commit(
-          edited,
-          describeEdit('dialogue', scene.scene_number, scene.dialogue, line),
-        )
+        const err = await commit(edited)
         setError(err)
         if (err) void logEvent('beat_ask_failed', { ...base, reason: 'commit_failed' })
         if (!err) setSkipped(false)

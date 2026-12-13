@@ -18,7 +18,7 @@ function renderAt(path: string) {
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/join/:token" element={<JoinWorkspace />} />
-        <Route path="/app" element={<p>studio</p>} />
+        <Route path="/v2" element={<p>studio</p>} />
       </Routes>
     </MemoryRouter>,
   )

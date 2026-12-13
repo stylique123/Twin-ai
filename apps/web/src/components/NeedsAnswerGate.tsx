@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { trialUser } from './ProductDetailsByKind'
+import { SKIP_ANSWER } from '@twinai/shared'
 
 /**
  * Owner rule (13 Oct): a placeholder must never be shown as a finished script.
@@ -10,8 +10,7 @@ import { trialUser } from './ProductDetailsByKind'
  * (the gate has not finished). This screen asks the gate's questions, shows
  * the placeholder lines as gaps, and keeps recording closed until answered.
  *
- * ⚖️ BEHIND THE TRIAL: only the account in `VITE_TRIAL_USER_ID` sees any of it.
- * Every other account gets `null` / "not blocked" — no change at all.
+ * ONE FLOW: every account gets the gate's status (owner rule, 10 Dec).
  */
 
 export type CheckStatus = 'checked' | 'needs_answers' | 'general' | 'unchecked' | 'not_fully_checked'
@@ -43,18 +42,6 @@ export function gateQuestionsOf(bp: GateBlueprintLike | null | undefined): GateQ
   return q
     .filter((x): x is GateQuestionView => !!x && typeof (x as GateQuestionView).text === 'string' && typeof (x as GateQuestionView).writes_to === 'string')
     .slice(0, 3)
-}
-
-/**
- * Which status this user sees. Trial users: always the gate's status. Anyone
- * else: the status the server wrote, when it ran the check for them (the
- * WRITER_LOOP share); a script never checked reads `checked` as before, so a
- * creator in the share is never shown "checked" while the check is running.
- */
-export function gateStatusFor(userId: string | null | undefined, bp: GateBlueprintLike | null | undefined): CheckStatus {
-  if (trialUser(userId)) return checkStatusOf(bp)
-  const cs = bp?.check_status
-  return typeof cs === 'string' && (STATUSES as string[]).includes(cs) ? cs as CheckStatus : 'checked'
 }
 
 /** The honest line for a script whose check could not finish (advisor review of #1351). */
@@ -101,7 +88,7 @@ export function recordBlocked(status: CheckStatus): boolean {
  * as answered, its sentence is dropped or the script goes general, and the
  * same question is never asked again.
  */
-export const SKIP_ANSWER = 'Nothing specific, keep it general'
+export { SKIP_ANSWER }
 
 /** Every question gets an answer: her words, or the skip. */
 export function answersToSend(questions: GateQuestionView[], answers: Record<string, string>, skipped: Record<string, boolean>): Record<string, string> {
@@ -158,8 +145,7 @@ export function ScriptWithGaps({ script }: { script: GateBlueprintLike['script']
 /** How long the screen polls an 'unchecked' script (the worker step targets p90 ≤ 30 s). */
 export const UNCHECKED_POLL_FOR_MS = 180_000
 
-export function NeedsAnswerCard({ userId, blueprint, onSubmit, onRefresh, pollMs = 5_000, pollForMs = UNCHECKED_POLL_FOR_MS }: {
-  userId: string | null | undefined
+export function NeedsAnswerCard({ blueprint, onSubmit, onRefresh, pollMs = 5_000, pollForMs = UNCHECKED_POLL_FOR_MS }: {
   blueprint: GateBlueprintLike | null | undefined
   /** Answers keyed by each question's `writes_to`. */
   onSubmit: (answers: Record<string, string>) => Promise<void>
@@ -168,7 +154,7 @@ export function NeedsAnswerCard({ userId, blueprint, onSubmit, onRefresh, pollMs
   pollMs?: number
   pollForMs?: number
 }) {
-  const status = gateStatusFor(userId, blueprint)
+  const status = checkStatusOf(blueprint)
   const questions = gateQuestionsOf(blueprint)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [skipped, setSkipped] = useState<Record<string, boolean>>({})

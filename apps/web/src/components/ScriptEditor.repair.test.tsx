@@ -29,7 +29,6 @@ vi.mock('../lib/api', async () => {
     establishDurableRecordingScriptLive: (script: RecordingScript) => establishDurableRecordingScriptLive(script),
   }
 })
-vi.mock('../lib/scriptEdits', () => ({ recordScriptEdit: vi.fn() }))
 
 const SCRIPT: RecordingScript = {
   version: 1,

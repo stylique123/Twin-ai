@@ -14,7 +14,6 @@ const SWAP: Record<string, string> = {
   [resolve(src, 'context/AuthContext')]: resolve(here, 'stubs/auth.tsx'),
   [resolve(src, 'lib/api')]: resolve(here, 'stubs/api.ts'),
   [resolve(src, 'lib/createFlowV1')]: resolve(here, 'stubs/flow.ts'),
-  [resolve(src, 'lib/entryDoors')]: resolve(here, 'stubs/entryDoors.ts'),
   [resolve(src, 'lib/creatorIdeas')]: resolve(here, 'stubs/ideas.ts'),
 }
 

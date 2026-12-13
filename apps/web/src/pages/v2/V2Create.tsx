@@ -24,10 +24,9 @@ import { useAuth } from '../../context/AuthContext'
 import { listGenerations, loadProductEntities, loadBrands, BRAND_CHOICE_PREFIX } from '../../lib/api'
 import type { ProductEntityRecord } from '../../lib/api'
 import { videosFromCredits } from '../../lib/brand'
-import { recordEntryDoor } from '../../lib/entryDoors'
 import {
-  looksLikeLink, ALL_DOORS, isSupportedReference,
-  type EntryDoor, type TargetSeconds,
+  looksLikeLink, isSupportedReference, V1_GOALS,
+  type TargetSeconds,
 } from '@twinai/shared'
 import '../../styles/onboarding.css'
 import '../../styles/app.css'
@@ -46,14 +45,11 @@ export const STARTS: ReadonlyArray<{ id: CreateStart; label: string; blurb: stri
 ]
 
 /** "What should it do?" — ONE list for every start; ids are the contract's goals (the server maps them). */
-export const GOALS: ReadonlyArray<{ id: FlowGoal; label: string }> = [
-  { id: 'sell', label: 'Sell' },
-  { id: 'leads', label: 'Get leads' },
-  { id: 'teach', label: 'Teach' },
-  { id: 'story', label: 'Tell my story' },
-  { id: 'conversation', label: 'Start a conversation' },
-  { id: 'decide', label: 'Let Twin decide' },
-]
+const GOAL_LABEL: Record<FlowGoal, string> = {
+  sell: 'Sell', leads: 'Get leads', teach: 'Teach', story: 'Tell my story',
+  conversation: 'Start a conversation', decide: 'Let Twin decide',
+}
+export const GOALS: ReadonlyArray<{ id: FlowGoal; label: string }> = V1_GOALS.map((id) => ({ id, label: GOAL_LABEL[id] }))
 
 /** A product is required for these goals, optional for the rest. */
 export const PRODUCT_REQUIRED: ReadonlySet<string> = GOALS_NEEDING_PRODUCT
@@ -64,7 +60,6 @@ export const lengthsFor = (start: CreateStart): ReadonlyArray<readonly [Len, str
     ? [[30, '30s'], [60, '60s'], [90, '90s'], ['same', 'Same as theirs']]
     : [[30, '30s'], [60, '60s'], [90, '90s']]
 
-const DOOR: Record<CreateStart, EntryDoor> = { idea: 'idea', video: 'reference', gallery: 'reference', product: 'product' }
 const FLOW_START: Record<CreateStart, FlowSetup['start']> = { idea: 'idea', video: 'reference', gallery: 'gallery', product: 'product' }
 
 /** What she still has to choose before Continue, in plain words. */
@@ -125,7 +120,7 @@ export default function V2Create() {
   const out = !!profile && videosFromCredits(profile?.credits ?? 0) <= 0
 
   const pickStart = (s: CreateStart) => {
-    if (s === 'gallery') { void recordEntryDoor({ door: 'browse', source: 'chosen', offered: ALL_DOORS, text: '' }); nav('/gallery'); return }
+    if (s === 'gallery') { nav('/gallery'); return }
     setStart(s)
     setLen(null)
     // "My product" pre-selects Sell; she can change it.
@@ -163,11 +158,6 @@ export default function V2Create() {
   const ready = missing.length === 0 && !out
   const isVideo = start === 'video' || start === 'gallery'
   const productRequired = start === 'product' || (!!goalId && PRODUCT_REQUIRED.has(goalId))
-  const productName = (id: string | null): string => {
-    if (!id) return ''
-    if (id.startsWith(BRAND_CHOICE_PREFIX)) return brands.find((b) => `${BRAND_CHOICE_PREFIX}${b.id}` === id)?.name ?? ''
-    return (pickable.find((p) => p.id === id)?.name ?? '').trim()
-  }
 
   const go = async () => {
     if (!ready) return
@@ -184,9 +174,7 @@ export default function V2Create() {
     proceed()
   }
   const proceed = (o: { regenerate?: boolean } = {}) => {
-    const door = DOOR[start]
     const t = text.trim()
-    void recordEntryDoor({ door, source: 'chosen', offered: ALL_DOORS, text: t || productName(productId) })
     // She started from one of her ideas (edited or not): it is used, so it leaves the list.
     if (start === 'idea' && ideaId) void markIdeaUsed(ideaId)
     const setup: FlowSetup = {

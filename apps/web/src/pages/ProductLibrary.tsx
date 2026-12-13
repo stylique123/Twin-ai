@@ -39,7 +39,7 @@ import { useEffect, useRef, useState } from 'react'
 import { isOutcomeClaim, setBrandForbiddenClaims, setProductForbiddenClaims, dismissProductSuggestion } from '@twinai/shared'
 // OfferEditor moved to components/ProductFields.tsx so the add form and the panel share it.
 import { OfferEditor, BlurText, StoryFields } from '../components/ProductFields'
-import { ProductDetailsByKind, trialUser } from '../components/ProductDetailsByKind'
+import { ProductDetailsByKind } from '../components/ProductDetailsByKind'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   loadProductEntities, loadProductSuggestions, updateEntityPresentation, rowIsCreatorSupplied,
@@ -1835,13 +1835,11 @@ export default function ProductLibrary() {
           )}
           </div>
 
-          {trialUser(session?.user?.id) && (
-            <ProductDetailsByKind
-              entity={e}
-              onUpdated={(u) => setEntities((prev) => (prev ?? []).map((x) => (x.id === u.id ? u : x)))}
-              onShowability={(v) => save(e.id, { showability: v })}
-            />
-          )}
+          <ProductDetailsByKind
+            entity={e}
+            onUpdated={(u) => setEntities((prev) => (prev ?? []).map((x) => (x.id === u.id ? u : x)))}
+            onShowability={(v) => save(e.id, { showability: v })}
+          />
 
           {/* ── WHAT IT LOOKS LIKE ───────────────────────────────────────
               ⚠️ THE PHOTOS WERE WRITE-ONCE AND INVISIBLE. They could be attached

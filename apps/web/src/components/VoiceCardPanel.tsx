@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { trialUser } from './ProductDetailsByKind'
 import { voiceCardRequest, type VoiceCardResult, type VoiceCardEditsDto, type VoiceCardViewDto } from '../lib/api'
 
 /**
@@ -7,14 +6,8 @@ import { voiceCardRequest, type VoiceCardResult, type VoiceCardEditsDto, type Vo
  * own videos and answers: she can remove anything that is not her, and add a
  * phrase she never says. A thin creator sees why there is no card yet.
  *
- * ⚖️ BEHIND THE TRIAL: only the account in `VITE_TRIAL_USER_ID` sees it, and
- * `VITE_VOICE_CARD_KILL=1` hides it for everyone. Every other account gets
- * `null`. The server enforces the same (test accounts only, VOICE_CARD_ENABLED).
+ * ONE FLOW: every account sees it (owner rule, 10 Dec).
  */
-
-export function voiceCardVisible(userId: string | null | undefined): boolean {
-  return trialUser(userId) && String(import.meta.env.VITE_VOICE_CARD_KILL ?? '').trim() !== '1'
-}
 
 type RemoveKey = keyof NonNullable<VoiceCardEditsDto['remove']>
 const REMOVABLE = new Set<string>(['openers', 'uses', 'signatures', 'never_says', 'avoids'])
@@ -28,19 +21,17 @@ export function withRemoved(edits: VoiceCardEditsDto, key: RemoveKey, item: stri
 
 type Load = (action: 'get' | 'edit', edits?: VoiceCardEditsDto) => Promise<VoiceCardResult>
 
-export function VoiceCardPanel({ userId, load = voiceCardRequest }: { userId: string | null | undefined; load?: Load }) {
-  const visible = voiceCardVisible(userId)
+export function VoiceCardPanel({ load = voiceCardRequest }: { load?: Load }) {
   const [res, setRes] = useState<VoiceCardResult | null>(null)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
-    if (!visible) return
     let alive = true
     load('get').then((r) => { if (alive) setRes(r) }).catch(() => { if (alive) setErr("We couldn't load your voice card.") })
     return () => { alive = false }
-  }, [visible, load])
-  if (!visible || !res || res.disabled) return err && visible ? <p role="alert" className="text-sm text-red-600">{err}</p> : null
+  }, [load])
+  if (!res || res.disabled) return err ? <p role="alert" className="text-sm text-red-600">{err}</p> : null
   const save = async (edits: VoiceCardEditsDto) => {
     setBusy(true); setErr(null)
     try { setRes(await load('edit', edits)); setDraft('') } catch { setErr("We couldn't save that — try again.") } finally { setBusy(false) }

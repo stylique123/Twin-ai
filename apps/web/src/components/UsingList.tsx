@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { trialUser } from './ProductDetailsByKind'
 import { supabase } from '../lib/supabase'
 
 /**
@@ -14,8 +13,7 @@ import { supabase } from '../lib/supabase'
  *                switched off), so Twin never uses it again. Not offered for
  *                "Your idea for this video" (that is the request itself).
  *
- * ⚖️ BEHIND THE TRIAL: only `VITE_TRIAL_USER_ID` sees it; `VITE_USING_LIST_KILL=1`
- * hides it for everyone; the edge refuses under `USING_ITEM_KILL=1`.
+ * ONE FLOW: every account sees it (owner rule, 10 Dec).
  */
 
 export type UsingTag = 'Your fact' | 'Your words' | 'Your answer' | 'Product' | 'Brand' | 'Outside'
@@ -60,10 +58,6 @@ export function usingItemsOf(bp: { line_sources?: unknown } | null | undefined):
   return [...out.values()]
 }
 
-export function usingListVisible(userId: string | null | undefined): boolean {
-  return trialUser(userId) && String(import.meta.env.VITE_USING_LIST_KILL ?? '').trim() !== '1'
-}
-
 export type UsingAction = 'remove' | 'never_use'
 export interface UsingResult { ok: boolean; script?: unknown; line_sources?: unknown }
 export type SendUsing = (generationId: string, item: UsingItemRef, action: UsingAction) => Promise<UsingResult>
@@ -75,8 +69,7 @@ export const sendUsingItem: SendUsing = async (generationId, item, action) => {
   } catch { return { ok: false } }
 }
 
-export function UsingList({ userId, generationId, blueprint, send = sendUsingItem, onRemoved }: {
-  userId: string | null | undefined
+export function UsingList({ generationId, blueprint, send = sendUsingItem, onRemoved }: {
   generationId: string | null | undefined
   blueprint: { line_sources?: unknown } | null | undefined
   send?: SendUsing
@@ -86,7 +79,7 @@ export function UsingList({ userId, generationId, blueprint, send = sendUsingIte
   const [never, setNever] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  if (!usingListVisible(userId) || !generationId) return null
+  if (!generationId) return null
   const items = usingItemsOf(blueprint)
   if (!items.length) return null
   const act = async (it: UsingItem, action: UsingAction) => {

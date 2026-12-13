@@ -9,7 +9,7 @@
 // contract that produces them — which is what silently regresses.
 import { describe, it, expect, afterEach } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
-import { ProfileQuestion, AnswerSummary } from './Onboarding'
+import { ProfileQuestion } from './Onboarding'
 import { emptyProfileAnswers, type OnboardingDraft } from '../lib/onboardingDraft'
 
 const draftOf = (patch: Partial<OnboardingDraft> = {}): OnboardingDraft => ({
@@ -92,30 +92,3 @@ describe('the chip grid is fixed, and cells do not grow', () => {
 // question would be a guard that looks alive and measures nothing — and if a
 // capped chooser is ever added, this comment is the record of what to restore.
 
-describe('the answers so far stay in view', () => {
-  // ⚖️ NOTHING TO SAY, NOTHING RENDERED. A summary bar that appears empty is a
-  // band of chrome charging rent on a phone screen — and it is empty for the
-  // whole of the first question and for every screen of a creator who skips.
-  it('renders nothing at all before anything is answered', () => {
-    const { container } = render(<AnswerSummary draft={draftOf()} />)
-    expect(container.textContent).toBe('')
-  })
-
-  it('shows each answer given so far, so nobody scrolls back to check one', () => {
-    render(<AnswerSummary draft={draftOf({
-      workKind: 'coach', audienceSeg: 'founders', audienceKnowledge: 'basics',
-      contentGoals: ['followers'], commercialTies: ['unspecified'],
-    })} />)
-    expect(screen.getByText('Founders / business owners')).toBeTruthy()
-    expect(screen.getByText('Reach more people')).toBeTruthy()
-    // The commercial answer reads back as the yes/no, not as the raw tie.
-    expect(screen.getByText('Yes')).toBeTruthy()
-  })
-
-  // ⚠️ READ-ONLY ON PURPOSE. Two ways to change one answer on one screen is how
-  // an answer gets changed by accident; the confirm screen owns editing.
-  it('is not tappable', () => {
-    const { container } = render(<AnswerSummary draft={draftOf({ workKind: 'coach' })} />)
-    expect(container.querySelectorAll('button').length).toBe(0)
-  })
-})

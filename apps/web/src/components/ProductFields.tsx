@@ -9,15 +9,6 @@ import { useEffect, useRef, useState } from 'react'
 import { PRODUCT_STORY_QUESTIONS, PROMOTED_STORY_QUESTIONS, type ProductStories, type ProductStoryKey } from '@twinai/shared'
 import { parseOffer, serializeOffer, type OfferRow } from '../lib/offerRows'
 
-/** The labels, once. */
-export const FIELD_LABEL = {
-  name: 'Name',
-  summary: 'In one line, what is it and who is it for?',
-  offer: 'Options & prices',
-  link: 'Link to its page',
-  photos: 'Photos',
-} as const
-
 /**
  * A text box that saves on blur and NEVER loses what is being typed.
  *

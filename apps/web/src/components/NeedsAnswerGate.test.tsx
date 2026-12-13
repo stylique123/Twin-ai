@@ -2,16 +2,14 @@
 //
 // Owner rule (13 Oct): a placeholder must never be shown as a finished script.
 // Fictional fixtures only.
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import {
-  NeedsAnswerCard, ScriptWithGaps, checkStatusOf, gateStatusFor, recordBlocked, SKIP_ANSWER,
+  NeedsAnswerCard, ScriptWithGaps, checkStatusOf, recordBlocked, SKIP_ANSWER,
   gateProgressOf, gateStepText, UNCHECKED_POLL_FOR_MS,
 } from './NeedsAnswerGate'
 import { isNonAnswerText, SKIP_ANSWER as GATE_SKIP } from '../../../../packages/shared/src/script/inventionGate'
 
-const TRIAL = 'trial-0000'
-const OTHER = 'someone-else'
 
 const needsAnswers = {
   invention_gate: { outcome: 'needs_answers' },
@@ -25,17 +23,16 @@ const needsAnswers = {
   ],
 }
 
-beforeEach(() => { vi.stubEnv('VITE_TRIAL_USER_ID', TRIAL) })
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.useRealTimers() })
 
 describe('needs one answer screen', () => {
   it('needs_answers: lists each question with a box and keeps recording closed', async () => {
     const onSubmit = vi.fn(async () => {})
-    render(<NeedsAnswerCard userId={TRIAL} blueprint={needsAnswers} onSubmit={onSubmit} />)
+    render(<NeedsAnswerCard blueprint={needsAnswers} onSubmit={onSubmit} />)
     expect(screen.getByText('Twin needs 2 answers before this script is ready')).toBeTruthy()
     const boxes = screen.getAllByRole('textbox')
     expect(boxes).toHaveLength(2)
-    expect(recordBlocked(gateStatusFor(TRIAL, needsAnswers))).toBe(true)
+    expect(recordBlocked(checkStatusOf(needsAnswers))).toBe(true)
     const send = screen.getByRole('button', { name: /send answers/i }) as HTMLButtonElement
     expect(send.disabled).toBe(true)
     fireEvent.change(boxes[0], { target: { value: 'It flickered' } })
@@ -63,28 +60,22 @@ describe('needs one answer screen', () => {
 
   it('general: shows the make-it-yours banner, recording stays open', () => {
     const bp = { ...needsAnswers, invention_gate: { outcome: 'general' } }
-    render(<NeedsAnswerCard userId={TRIAL} blueprint={bp} onSubmit={async () => {}} />)
+    render(<NeedsAnswerCard blueprint={bp} onSubmit={async () => {}} />)
     expect(screen.getByText(/This is a general version/)).toBeTruthy()
-    expect(recordBlocked(gateStatusFor(TRIAL, bp))).toBe(false)
+    expect(recordBlocked(checkStatusOf(bp))).toBe(false)
   })
 
-  it('non-trial users see nothing and are never blocked', () => {
-    const { container } = render(<NeedsAnswerCard userId={OTHER} blueprint={needsAnswers} onSubmit={async () => {}} />)
-    expect(container.innerHTML).toBe('')
-    expect(gateStatusFor(OTHER, { invention_gate: { outcome: 'needs_answers' } })).toBe('checked')
-    expect(recordBlocked(gateStatusFor(OTHER, {}))).toBe(false)
-  })
 
   it('advisor review of #1351: a creator the server checked sees that status, never a false "checked"', () => {
-    expect(gateStatusFor(OTHER, { check_status: 'unchecked' })).toBe('unchecked')
-    expect(recordBlocked(gateStatusFor(OTHER, { check_status: 'unchecked' }))).toBe(true)
+    expect(checkStatusOf({ check_status: 'unchecked' })).toBe('unchecked')
+    expect(recordBlocked(checkStatusOf({ check_status: 'unchecked' }))).toBe(true)
   })
 
   it('advisor review of #1351: not fully checked opens recording with an honest line', () => {
     const bp = { check_status: 'not_fully_checked' }
-    expect(recordBlocked(gateStatusFor(OTHER, bp))).toBe(false)
-    expect(recordBlocked(gateStatusFor(TRIAL, bp))).toBe(false)
-    const { getByTestId } = render(<NeedsAnswerCard userId={OTHER} blueprint={bp} onSubmit={async () => {}} />)
+    expect(recordBlocked(checkStatusOf(bp))).toBe(false)
+    expect(recordBlocked(checkStatusOf(bp))).toBe(false)
+    const { getByTestId } = render(<NeedsAnswerCard blueprint={bp} onSubmit={async () => {}} />)
     expect(getByTestId('gate-not-fully-checked').textContent).toMatch(/Not fully checked/)
     expect(getByTestId('gate-not-fully-checked').textContent).not.toMatch(/\bchecked every fact\b|ready/i)
   })
@@ -93,9 +84,9 @@ describe('needs one answer screen', () => {
     vi.useFakeTimers()
     const onRefresh = vi.fn()
     const bp = { check_status: 'unchecked' }
-    render(<NeedsAnswerCard userId={TRIAL} blueprint={bp} onSubmit={async () => {}} onRefresh={onRefresh} />)
+    render(<NeedsAnswerCard blueprint={bp} onSubmit={async () => {}} onRefresh={onRefresh} />)
     expect(screen.getByText('Twin is still checking this script')).toBeTruthy()
-    expect(recordBlocked(gateStatusFor(TRIAL, bp))).toBe(true)
+    expect(recordBlocked(checkStatusOf(bp))).toBe(true)
     act(() => { vi.advanceTimersByTime(5_000) })
     expect(onRefresh).toHaveBeenCalledTimes(1)
     act(() => { vi.advanceTimersByTime(170_000) })
@@ -115,10 +106,10 @@ describe('needs one answer screen', () => {
     ]
     for (const [gate_progress, text] of cases) {
       const bp = { check_status: 'unchecked', gate_progress }
-      render(<NeedsAnswerCard userId={TRIAL} blueprint={bp} onSubmit={async () => {}} />)
+      render(<NeedsAnswerCard blueprint={bp} onSubmit={async () => {}} />)
       expect(screen.getByTestId('gate-step').textContent).toMatch(text)
       expect(screen.getByTestId('gate-unchecked').getAttribute('data-step')).toBe(gate_progress.step)
-      expect(recordBlocked(gateStatusFor(TRIAL, bp))).toBe(true)
+      expect(recordBlocked(checkStatusOf(bp))).toBe(true)
       cleanup()
     }
     expect(gateProgressOf({ gate_progress: { step: 'nonsense' } })).toBeNull()
@@ -130,10 +121,10 @@ describe('needs one answer screen', () => {
     try {
       const onRefresh = vi.fn(async () => {})
       const bp = { check_status: 'unchecked', polish_pending: { steps: ['self_review'] }, gate_progress: { step: 'polishing', chunks_done: 0, chunks_total: 0 } }
-      render(<NeedsAnswerCard userId={TRIAL} blueprint={bp} onSubmit={async () => {}} onRefresh={onRefresh} pollMs={1_000} />)
+      render(<NeedsAnswerCard blueprint={bp} onSubmit={async () => {}} onRefresh={onRefresh} pollMs={1_000} />)
       expect(screen.getByTestId('gate-step').textContent).toMatch(/Checking… Twin is finishing this draft/)
       expect(screen.getByTestId('gate-unchecked').getAttribute('data-step')).toBe('polishing')
-      expect(recordBlocked(gateStatusFor(TRIAL, bp))).toBe(true)
+      expect(recordBlocked(checkStatusOf(bp))).toBe(true)
       vi.advanceTimersByTime(3_000)
       expect(onRefresh).toHaveBeenCalledTimes(3)
       cleanup()
@@ -144,7 +135,7 @@ describe('needs one answer screen', () => {
 describe('skip always works (owner, 13 Oct)', () => {
   it('skip one and answer one submits, the skip as the non-answer value', async () => {
     const onSubmit = vi.fn(async () => {})
-    render(<NeedsAnswerCard userId={TRIAL} blueprint={needsAnswers} onSubmit={onSubmit} />)
+    render(<NeedsAnswerCard blueprint={needsAnswers} onSubmit={onSubmit} />)
     const send = screen.getByRole('button', { name: /send answers/i }) as HTMLButtonElement
     const skips = screen.getAllByRole('button', { name: /^skip this one/i })
     expect(skips).toHaveLength(2)
@@ -160,7 +151,7 @@ describe('skip always works (owner, 13 Oct)', () => {
 
   it('all skipped submits', async () => {
     const onSubmit = vi.fn(async () => {})
-    render(<NeedsAnswerCard userId={TRIAL} blueprint={needsAnswers} onSubmit={onSubmit} />)
+    render(<NeedsAnswerCard blueprint={needsAnswers} onSubmit={onSubmit} />)
     for (const b of screen.getAllByRole('button', { name: /^skip this one/i })) fireEvent.click(b)
     const send = screen.getByRole('button', { name: /send answers/i }) as HTMLButtonElement
     expect(send.disabled).toBe(false)
@@ -172,7 +163,7 @@ describe('skip always works (owner, 13 Oct)', () => {
 
   it('a skipped question can be un-skipped; typed text is not sent while skipped', async () => {
     const onSubmit = vi.fn(async () => {})
-    render(<NeedsAnswerCard userId={TRIAL} blueprint={needsAnswers} onSubmit={onSubmit} />)
+    render(<NeedsAnswerCard blueprint={needsAnswers} onSubmit={onSubmit} />)
     fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'It flickered' } })
     fireEvent.click(screen.getAllByRole('button', { name: /^skip this one/i })[0])
     fireEvent.click(screen.getAllByRole('button', { name: /^skip this one/i })[0])
@@ -184,7 +175,7 @@ describe('skip always works (owner, 13 Oct)', () => {
 
   it('"Write the general version" sends a skip for every question, even with text typed', async () => {
     const onSubmit = vi.fn(async () => {})
-    render(<NeedsAnswerCard userId={TRIAL} blueprint={needsAnswers} onSubmit={onSubmit} />)
+    render(<NeedsAnswerCard blueprint={needsAnswers} onSubmit={onSubmit} />)
     fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'It flickered' } })
     fireEvent.click(screen.getByRole('button', { name: /write the general version/i }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({

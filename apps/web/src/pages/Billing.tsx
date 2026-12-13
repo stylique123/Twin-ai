@@ -101,7 +101,7 @@ export default function Billing() {
                   {left} remix{left === 1 ? '' : 'es'} ready to go. Let's make your next one.
                 </p>
                 <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
-                  <button onClick={() => navigate('/app')} className="btn-gradient text-sm">
+                  <button onClick={() => navigate('/v2')} className="btn-gradient text-sm">
                     Make a video <ArrowRight className="h-4 w-4" />
                   </button>
                   <Link to="/dashboard" className="btn-ghost text-sm">Back to dashboard</Link>
