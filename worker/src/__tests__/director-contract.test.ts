@@ -1,10 +1,11 @@
 // GATE 7 (parity): the worker's RUNTIME Director contract duplicate
-// (src/jobs/directorContract.ts) must be byte-for-byte identical to the shared
+// (now GENERATED: src/generated/director.ts) is checked against the shared
 // authority (packages/shared/src/editor/director.ts). This __tests__ file is
 // excluded from the worker tsc build, so importing the shared module here never
 // reaches the Docker runtime — it exists ONLY to pin the two copies together.
 import { describe, expect, it } from 'vitest'
-import * as W from '../jobs/directorContract'
+import * as W from '../generated/director.js'
+import * as WC from '../generated/catalogs.js'
 import {
   buildMaxLegalSpeechComponent, buildMaxUpstreamCompatFixture, projectSpeechToEnvelope as sharedProject,
   serializeDirectorEnvelope as sharedSerialize, validateDirectorEnvelope as sharedValidateEnv,
@@ -150,10 +151,10 @@ describe('Gate 7: worker director contract == shared authority', () => {
     expect(W.MAX_VISUAL_WASTE).toBe(MAX_VISUAL_WASTE)
     expect(W.MAX_ZOOM_REQUESTS).toBe(MAX_ZOOM_REQUESTS)
     expect([...W.VISUAL_WASTE_CLASSES]).toEqual([...VISUAL_WASTE_CLASSES])
-    expect([...W.CAPTION_PRESET_IDS]).toEqual([...SHARED_CAPTIONS])
-    expect([...W.TRANSITION_POLICIES]).toEqual([...SHARED_TRANSITIONS])
-    expect([...W.ZOOM_INTENSITIES]).toEqual([...SHARED_ZOOM_I])
-    expect([...W.ZOOM_REASON_CODES]).toEqual([...SHARED_ZOOM_R])
+    expect([...WC.CAPTION_PRESET_IDS]).toEqual([...SHARED_CAPTIONS])
+    expect([...WC.TRANSITION_POLICIES]).toEqual([...SHARED_TRANSITIONS])
+    expect([...WC.ZOOM_INTENSITIES]).toEqual([...SHARED_ZOOM_I])
+    expect([...WC.ZOOM_REASON_CODES]).toEqual([...SHARED_ZOOM_R])
     expect(W.MAX_DECISION_KEPT_BOUNDARIES).toBe(MAX_DECISION_KEPT_BOUNDARIES)
     expect(W.MAX_DECISION_OUTPUT_BYTES).toBe(MAX_DECISION_OUTPUT_BYTES)
     expect(W.DIRECTOR_MAX_OUTPUT_TOKENS).toBe(DIRECTOR_MAX_OUTPUT_TOKENS)
