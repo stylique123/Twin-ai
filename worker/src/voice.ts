@@ -63,6 +63,7 @@ actually speaks on camera — the strongest possible signal for their voice.
 - vocabulary = 4-8 actual words/phrases they really say. sample_hooks = 3 fresh hooks in their exact spoken style.
 - hook_patterns = 2-3 DISTINCT opener moves they actually use on camera, each with a real example from the transcripts (contrarian claim / number drop / confession / direct callout). This is what makes their hooks theirs, not a template.
 - pov = the 2-3 BELIEFS or contrarian takes they repeat out loud, and enemy = the conventional wisdom or bad advice they argue against. Spoken delivery is where a creator's real stance comes through, so weight it heavily. Never invent a stance the transcripts do not support.
+- recurring_ctas = only the asks they really repeat that point the viewer AT THEM: comment, follow or subscribe to their channel, their link, site, app or product, DM/text/book them, save or share the video. Advice to viewers ("get in a bigger room"), jokes, and templates with blanks ("Comment [KEYWORD]") are NOT CTAs. Copy their wording. If they have no such ask, return an empty list.
 - dos/donts = practical guardrails to stay on-voice. Keep every string short, concrete, creator-specific. No generic filler.`
 
 export async function synthesizeVoiceFromAudio(
@@ -151,6 +152,7 @@ const POSTS_SYSTEM = `You are TwinAI's Brand-DNA engine. From a creator's recent
 
 Hard rules:
 - Describe their voice; never copy a specific post's content. Capture STRUCTURE and STYLE: tone, pacing, hook shape, signature vocabulary, recurring CTAs.
+- recurring_ctas = only the asks they really repeat that point the viewer AT THEM: comment, follow or subscribe to their channel, their link, site, app or product, DM/text/book them, save or share the video. Advice to viewers ("get in a bigger room"), jokes, and templates with blanks ("Comment [KEYWORD]") are NOT CTAs. Copy their wording. If they have no such ask, return an empty list.
 - niche = the BROAD category (e.g. Fitness, Personal Finance, Fashion Tech, Food). sub_niche = the SPECIFIC angle within it that makes them distinct and is what their audience actually searches for (e.g. calisthenics for beginners, debt payoff for couples, AI virtual try-on, high-protein meal prep). Keep sub_niche to 2-4 words, concrete and searchable, never a sentence.
 - LEARN FROM THEIR WINNERS. The posts are ranked by reach, best first; the ones marked [TOP PERFORMER] are their biggest hits. Weight those hardest. What a creator's TOP posts do (the angle, the hook move, the emotional register) is what actually works for THEIR audience. Average posts dilute the signal, so let the winners lead.
 - hook_style must be their repeatable HOOK FORMULA written as a reusable fill-in template derived from their best openers, e.g. "[surprising number] + [who it is for] + comment [KEYWORD]" or "I did [X] so you do not have to. Here is what happened." Not adjectives, an actual template someone could fill in.

@@ -31,3 +31,12 @@ describe('a story keeps its ending', () => {
     expect(EXTRACTOR_VERSION).toBeGreaterThanOrEqual(5)
   })
 })
+
+// 13 Dec rows-v5: 9 of 15 recurring_ctas were advice, a joke or a template.
+describe('a CTA points the viewer at the creator', () => {
+  it('both voice prompts define a CTA as an ask aimed at the creator', () => {
+    const hits = VOICE.match(/recurring_ctas = only the asks they really repeat that point the viewer AT THEM/g) ?? []
+    expect(hits.length).toBe(2)
+    expect(VOICE).toMatch(/Advice to viewers .* are NOT CTAs/)
+  })
+})
