@@ -141,6 +141,7 @@ import { fileURLToPath } from 'node:url'
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
 const CREATE = readFileSync(join(REPO, 'apps/web/src/pages/v2/V2Create.tsx'), 'utf8')
+const KIND = readFileSync(join(REPO, 'apps/web/src/lib/productKind.ts'), 'utf8')
 
 describe('the obligation is reachable, and it is checked', () => {
   it('a paid tie can now be CHOSEN — this is what makes the rule real', () => {
@@ -150,9 +151,15 @@ describe('the obligation is reachable, and it is checked', () => {
     expect(EDGE).toMatch(/\.in\('relationship', \['OWN_PRODUCT', 'OWN_SERVICE', 'AFFILIATE', 'SPONSOR'\]\)/)
     expect(CREATE).toMatch(/const others = pickable\.filter\(\(p\) => !own\.includes\(p\)\)/)
     // 13 Dec: grouped picker ("You promote"); each paid tie still names itself.
-    expect(CREATE).toMatch(/\{others\.map\(\(p\) => p\.relationship === 'SPONSOR'/)
-    expect(CREATE).toMatch(/'sponsor', 'SPONSORED'\)/)
-    expect(CREATE).toMatch(/'affiliate', 'AFFILIATE'\)/)
+    // The tag and the disclosure line now come from one shared map
+    // (apps/web/src/lib/productKind.ts), read by Create and the library alike.
+    expect(CREATE).toMatch(/\{others\.map\(\(p\) => \{\s*const kind = productKindOf\(p\)/)
+    expect(CREATE).toMatch(/KIND_PROMISE\[kind\]/)
+    expect(KIND).toMatch(/case 'SPONSOR': return 'sponsor'/)
+    expect(KIND).toMatch(/case 'AFFILIATE': return 'affiliate'/)
+    expect(KIND).toMatch(/affiliate: 'AFFILIATE', sponsor: 'SPONSORED'/)
+    expect(KIND).toMatch(/affiliate: 'Twin adds the disclosure line'/)
+    expect(KIND).toMatch(/sponsor: 'Twin adds #ad'/)
   })
   it('and NOTHING auto-selects one, because nothing auto-selects at all', () => {
     // ⚠️ THE ASYMMETRY THIS ASSERTED IS NOW MOOT, AND IN THE SAFE DIRECTION. It

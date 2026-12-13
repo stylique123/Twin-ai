@@ -123,8 +123,11 @@ describe('there is exactly ONE way to add a product on screen', () => {
   const addButtons = () => screen.queryAllByRole('button', { name: /add (a|another) product/i })
 
   it('with products: the header owns it, and nothing repeats it mid-page', async () => {
+    // Laptop canvas L-Products: ONE "Add" beside the title, which asks what
+    // (brand, product or service, brand deal). No product add repeats it.
     await page()
-    expect(addButtons()).toHaveLength(1)
+    expect(within(document.querySelector('header')!).getAllByRole('button', { name: 'Add' })).toHaveLength(1)
+    expect(addButtons()).toHaveLength(0)
   })
 
   it('with no products: the empty state owns it, and the header stands down', async () => {
