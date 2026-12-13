@@ -19,6 +19,7 @@ env:
 jobs:
   deploy:
     runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    timeout-minutes: 30
     steps:
       - name: Server address and login come from repo secrets
         run: |
@@ -42,7 +43,11 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts_vps"; chmod 600 "$HOME/.ssh/known_hosts_vps"
           # Allowlist: letters/digits/space/comma/underscore/hyphen only, capped length.
           ONLY_NICHE=$(printf '%s' "${ONLY_NICHE_RAW:-}" | tr -cd 'a-zA-Z0-9 ,_-' | cut -c1-200)
-          ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts_vps" "$VPS_USER@$VPS_HOST" \
+          # ⚠️ 12 Dec: the verify scrape went silent for 15 min and the session
+          # died with "Broken pipe" (exit 255). Keepalives hold a quiet session
+          # open; the verify run below has its own hard timeout.
+          ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts_vps" \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=6 "$VPS_USER@$VPS_HOST" \
             "ONLY_NICHE=$(printf %q "$ONLY_NICHE") bash -se" <<'REMOTE'
             set -euo pipefail
             cd /opt/twinai-worker-src
@@ -53,9 +58,18 @@ jobs:
             SUP_URL=$(docker exec twinai-worker printenv SUPABASE_URL)
             SUP_KEY=$(docker exec twinai-worker printenv SUPABASE_SERVICE_ROLE_KEY)
             echo "== verify: creator-derived niches only, free scrapers =="
-            docker run --rm \
+            # A stalled scrape must fail loudly, not hang: 10 min cap, and the
+            # named container is removed so a timed-out run leaves nothing behind.
+            docker rm -f twinai-discovery-verify >/dev/null 2>&1 || true
+            rc=0
+            timeout --kill-after=30 600 docker run --rm --name twinai-discovery-verify \
               -e SUPABASE_URL="$SUP_URL" -e SUPABASE_SERVICE_ROLE_KEY="$SUP_KEY" \
               -e DISCOVERY_NICHES='[]' -e DISCOVERY_YT_LIMIT=4 -e DISCOVERY_TT_LIMIT=4 \
               -e DISCOVERY_ONLY_NICHE="${ONLY_NICHE:-}" \
-              twinai-discovery:latest
+              twinai-discovery:latest || rc=$?
+            if [ "$rc" -ne 0 ]; then
+              docker rm -f twinai-discovery-verify >/dev/null 2>&1 || true
+              if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then echo "::error::discovery verify timed out after 10 min (image is already rebuilt)"; fi
+              exit "$rc"
+            fi
           REMOTE

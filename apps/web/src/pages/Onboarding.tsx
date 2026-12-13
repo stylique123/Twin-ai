@@ -157,6 +157,7 @@ import { cn } from '../lib/cn'
 import type { SellsKind, CreatorQuestion } from '@twinai/shared'
 import { loadProductEntities, sellsAnswerWithLibrary, type LibraryProductView } from '@twinai/shared'
 import { manualVoiceCardOn, sanitizeManualVoiceAnswers, MANUAL_VOICE_KEY } from '@twinai/shared'
+import { isHerAsk } from '@twinai/shared'
 import { otherPlatforms } from '@twinai/shared'
 import { AUDIENCE_FACES, AUDIENCE_FACE_LABEL, cleanRoleModels, ROLE_MODEL_HINT, ROLE_MODEL_MAX } from '@twinai/shared'
 import { RoleModelField } from '../components/RoleModelField'
@@ -291,7 +292,6 @@ export default function Onboarding() {
       // Only their edit flips it.
       offerFromCreator: false,
       // Unanswered until the creator answers. Never seeded, in either direction.
-      canRecordScreen: null,
       canFilmObjects: null,
       audience: profile?.audience ?? '',
       product: profile?.offer ?? '',
@@ -305,8 +305,8 @@ export default function Onboarding() {
     audience: string,
     product: string,
     goal: string,
-    brief: Pick<OnboardingDraft, 'workKind' | 'workKindOther' | 'forbiddenClaims' | 'q4' | 'ownsEntity' | 'offerFromCreator' | 'canRecordScreen' | 'canFilmObjects'>
-      = { workKind: null, workKindOther: null, forbiddenClaims: null, q4: null, ownsEntity: null, offerFromCreator: false, canRecordScreen: null, canFilmObjects: null },
+    brief: Pick<OnboardingDraft, 'workKind' | 'workKindOther' | 'forbiddenClaims' | 'q4' | 'ownsEntity' | 'offerFromCreator' | 'canFilmObjects'>
+      = { workKind: null, workKindOther: null, forbiddenClaims: null, q4: null, ownsEntity: null, offerFromCreator: false, canFilmObjects: null },
   ) => {
     setDraft((current) => {
       if (!current || current.userId !== userId) return current
@@ -1253,9 +1253,25 @@ function StoryStep({
   const [youDone, setYouDone] = useState(!(draft.profile?.niche || draft.profile?.sub_niche))
   const [youEdit, setYouEdit] = useState(false)
   const [youText, setYouText] = useState(worded)
-  const saveYou = () => {
+  // HOW SHE ENDS HER VIDEOS (owner, 13 Dec): the 2-3 CTAs the scan heard in her videos, confirmed with her topic in one tap.
+  // Saved as profile.recurring_ctas + ctas_confirmed; the writer ends her scripts on them, said her way. None heard: one line.
+  const heardCtas = (Array.isArray((draft.profile as { recurring_ctas?: unknown } | null)?.recurring_ctas) ? (draft.profile as { recurring_ctas: unknown[] }).recurring_ctas : [])
+    .filter((c): c is string => typeof c === 'string' && isHerAsk(c)).map((c) => c.trim()).slice(0, 3)
+  const [ctas, setCtas] = useState<string[]>(heardCtas)
+  const [ctaAt, setCtaAt] = useState<number | null>(null) // the chip being edited; ctas.length = a new one
+  const [ctaText, setCtaText] = useState('')
+  const putCta = () => {
+    const v = ctaText.replace(/\s+/g, ' ').trim().slice(0, 160)
+    if (ctaAt != null) setCtas((xs) => (v ? (ctaAt < xs.length ? xs.map((x, i) => (i === ctaAt ? v : x)) : [...xs, v]) : xs.filter((_, i) => i !== ctaAt)).slice(0, 3))
+    setCtaAt(null); setCtaText('')
+  }
+  const saveYou = (endings: readonly string[] = ctas) => {
     const v = youText.trim().slice(0, 120)
-    if (v && v !== worded && draft.voiceId && draft.profile) void saveVoiceProfile(draft.voiceId, { ...draft.profile, niche: v, sub_niche: v }).catch((e) => console.warn('niche save failed', e))
+    const list = endings.map((c) => c.trim()).filter(Boolean).slice(0, 3)
+    if (draft.voiceId && draft.profile) {
+      const next = { ...draft.profile, ...(v && v !== worded ? { niche: v, sub_niche: v } : {}), recurring_ctas: list, ctas_confirmed: true } as typeof draft.profile
+      void saveVoiceProfile(draft.voiceId, next).catch((e) => console.warn('this-is-you save failed', e))
+    }
     setYouDone(true)
   }
   // OWNER, 11 DEC (approved plan, Persona §4 Q3): for a seller, one of the three after-scan questions is what stops
@@ -1300,19 +1316,47 @@ function StoryStep({
               <div className="flex items-center gap-[10px]">
                 <button type="button" onClick={() => { setYouText(worded); setYouEdit(false) }} className="btn-outline">Cancel</button>
                 <span className="flex-grow" />
-                <button type="button" disabled={!youText.trim()} onClick={saveYou} className="btn-light !px-6">Save</button>
+                <button type="button" disabled={!youText.trim()} onClick={() => setYouEdit(false)} className="btn-light !px-6">Save</button>
               </div>
             </>
           ) : (
             <>
               <div className="rounded-[14px] border border-white/[0.09] bg-[#17171D] px-4 py-4">
-                <b className="block text-[20px] leading-[1.25] text-cream">{draft.profile?.niche || worded}</b>
-                {draft.profile?.sub_niche && draft.profile.sub_niche !== draft.profile.niche && <span className="mt-1 block text-[14.5px] text-sand-muted">{draft.profile.sub_niche}</span>}
+                <b className="block text-[20px] leading-[1.25] text-cream">{youText.trim() && youText.trim() !== worded ? youText.trim() : draft.profile?.niche || worded}</b>
+                {!(youText.trim() && youText.trim() !== worded) && draft.profile?.sub_niche && draft.profile.sub_niche !== draft.profile.niche && <span className="mt-1 block text-[14.5px] text-sand-muted">{draft.profile.sub_niche}</span>}
               </div>
+              {heardCtas.length ? (
+                <div className="flex flex-col gap-[10px]">
+                  <span className="text-[13px] font-bold text-sand-muted">How you usually end your videos</span>
+                  <div className="flex flex-wrap gap-2">
+                    {ctas.map((c, i) => ctaAt === i ? null : (
+                      <span key={`${i}-${c}`} className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/[0.12] bg-[#17171D] py-[7px] pl-[14px] pr-[6px] text-[14px] text-cream">
+                        <button type="button" className="min-w-0 truncate text-left" aria-label={`Edit: ${c}`} onClick={() => { setCtaAt(i); setCtaText(c) }}>{c}</button>
+                        <button type="button" aria-label={`Remove: ${c}`} className="grid h-6 w-6 place-items-center rounded-full text-sand-muted hover:text-cream" onClick={() => setCtas((xs) => xs.filter((_, j) => j !== i))}>×</button>
+                      </span>
+                    ))}
+                    {ctaAt == null && ctas.length < 3 && <button type="button" onClick={() => { setCtaAt(ctas.length); setCtaText('') }} className="rounded-full border border-dashed border-white/[0.18] px-[14px] py-[7px] text-[14px] text-sand-muted">+ Add one</button>}
+                  </div>
+                  {ctaAt != null && (
+                    <div className="flex items-center gap-[10px]">
+                      <input className="ob-fld flex-grow" type="text" aria-label="How you end a video" maxLength={160} autoFocus value={ctaText}
+                        placeholder="e.g. Link in bio for the full guide" onChange={(e) => setCtaText(e.target.value.slice(0, 160))} onKeyDown={(e) => { if (e.key === 'Enter') putCta() }} />
+                      <button type="button" onClick={putCta} className="btn-light !px-5">Done</button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-[8px]">
+                  <span className="text-[13px] font-bold text-sand-muted">How do you usually end a video?</span>
+                  <input className="ob-fld" type="text" aria-label="How do you usually end a video?" maxLength={160} value={ctaText}
+                    placeholder="e.g. Link in bio for the full guide" onChange={(e) => setCtaText(e.target.value.slice(0, 160))} />
+                  <span className="text-[13px] text-sand-muted">Optional. Twin ends your scripts this way, in your words.</span>
+                </div>
+              )}
               <div className="flex items-center gap-[10px]">
                 <button type="button" onClick={() => setYouEdit(true)} className="btn-outline">Change</button>
                 <span className="flex-grow" />
-                <button type="button" onClick={() => setYouDone(true)} className="ob-gbtn cursor-pointer rounded-[13px] border-0 px-[22px] py-[12px] text-[15px] font-bold text-ink">Yes, that’s me</button>
+                <button type="button" onClick={() => saveYou(heardCtas.length ? (ctaAt != null && ctaText.trim() ? (ctaAt < ctas.length ? ctas.map((x, i) => (i === ctaAt ? ctaText.trim() : x)) : [...ctas, ctaText.trim()]) : ctas) : (ctaText.trim() ? [ctaText.trim()] : []))} className="ob-gbtn cursor-pointer rounded-[13px] border-0 px-[22px] py-[12px] text-[15px] font-bold text-ink">Yes, that’s me</button>
               </div>
             </>
           )}
@@ -1378,7 +1422,7 @@ export function ConfirmStep({
   draft: OnboardingDraft
   onDraftChange: (
     profile: VoiceProfile, audience: string, product: string, goal: string,
-    brief: Pick<OnboardingDraft, 'workKind' | 'workKindOther' | 'forbiddenClaims' | 'q4' | 'ownsEntity' | 'offerFromCreator' | 'canRecordScreen' | 'canFilmObjects'>,
+    brief: Pick<OnboardingDraft, 'workKind' | 'workKindOther' | 'forbiddenClaims' | 'q4' | 'ownsEntity' | 'offerFromCreator' | 'canFilmObjects'>,
   ) => void
   onDone: () => Promise<void>
   onBack: () => void
@@ -1513,10 +1557,6 @@ export function ConfirmStep({
   // and accounts that confirmed an offer before it moved to the Product Library
   // keep theirs. Removing it would promote every old guess into a live CTA.
   const offerTouched: boolean = draft.offerFromCreator
-  // §2.2's `can_record_screen`, ANSWERED DURING THE SCAN (see BuildingStep) and
-  // carried here so the durable save still writes it. Read from the draft rather
-  // than re-asked: two screens asking one question is two places that can
-  // disagree about what a skipped answer means.
   // MOVED HERE FROM THE SCAN SCREEN. These were the ONLY two questions asked
   // while the scan ran, which put the least important answers first: they are
   // about how someone FILMS, and the scan screen is where we are still working
@@ -1576,7 +1616,6 @@ export function ConfirmStep({
   // writes it per product — but nothing here asks for it any more.
   // Read live from the draft: the product-capability question below writes
   // it through `onPatch`, and a copy captured at mount would overwrite that.
-  const canRecordScreen: boolean | null = draft.canRecordScreen
   const canFilmObjects: boolean | null = draft.canFilmObjects
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -1596,10 +1635,10 @@ export function ConfirmStep({
         // creator was never shown the block and has no opinion to record —
         // which is the null this three-state field exists to keep.
         ownsEntity: mintsOwnedEntity(workKind) ? ownsEntity : null,
-        canRecordScreen, canFilmObjects,
+        canFilmObjects,
       })
     }
-  }, [vp, audience, product, goal, workKind, workKindOther, claimsValue, q4, ownsEntity, offerTouched, canRecordScreen, canFilmObjects, onDraftChange])
+  }, [vp, audience, product, goal, workKind, workKindOther, claimsValue, q4, ownsEntity, offerTouched, canFilmObjects, onDraftChange])
 
   // Types the opening line like the board (30ms, two characters a tick).
   const liveHooks = (vp?.sample_hooks ?? []).filter((h) => typeof h === 'string' && h.trim() !== '')
@@ -1676,7 +1715,6 @@ export function ConfirmStep({
       // makes "they never said" survive as its own state rather than collapsing
       // to false.
       const caps: Record<string, boolean> = {}
-      if (canRecordScreen !== null) caps.can_record_screen = canRecordScreen
       if (canFilmObjects !== null) caps.can_film_objects = canFilmObjects
       if (Object.keys(caps).length > 0) {
         await saveCapabilityDefaults(draft.voiceId, caps)
@@ -1799,7 +1837,7 @@ export function ConfirmStep({
               // A split names each entity by its own item — she chose the list.
               name: items ? items[0].name : (product.trim() || null),
               offerConfirmed: items ? true : offerTouched,
-              flags: { canRecordScreen, canFilmObjects },
+              flags: { canFilmObjects },
               // ⚠️ THE FINER ANSWER, WHICH REACHED NOTHING UNTIL NOW. The scan
               // step asks "What kind of thing do you sell?" and the entity was
               // minted from workKind alone -- so a creator selling a course
@@ -1824,7 +1862,7 @@ export function ConfirmStep({
                 : (minted.type === 'SERVICE' || minted.type === 'COURSE' ? 'PHYSICAL_PRODUCT' : minted.type)
               await claimProductEntity(draft.userId, draft.voiceId, {
                 relationship: minted.relationship, personalUse: 'NOT_CONFIRMED',
-                type, name: it.name, flags: { canRecordScreen, canFilmObjects },
+                type, name: it.name, flags: { canFilmObjects },
               })
             }
           }

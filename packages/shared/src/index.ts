@@ -84,7 +84,6 @@ export * from './spokenPlaceholders'
 export * from './shotDirection'
 // Which setup each scene is filmed in — the recorder's sticky strip and the
 // scene cards both read this rather than re-comparing background strings.
-export * from './setupPlan'
 // Figures spoken about a product must trace to a stored product fact.
 export * from './productClaimCheck'
 export * from './comparativeClaim'
@@ -175,9 +174,11 @@ export * from './briefToProfileAnswers'
 export * from './script/beatAsk'
 export * from './script/sceneSetup'
 export * from './script/craftBeats'
-export { pickHerCta, type CtaPick } from './script/ctaAllocation'
+export { pickHerCta, isHerAsk, type CtaPick } from './script/ctaAllocation'
 export * from './script/beatBudgets'
 export * from './script/beatWriterMap'
+export { readHerMemory, pickStories, storyPrompt, storyStrength, LOW_STORY_RUNWAY, type HerMemory, type MemoryStory, type KnowledgeRow as MemoryKnowledgeRow } from './script/herMemory'
+export { storyQuestionFor, type StoryQuestion } from './script/storyQuestion'
 export * from './script/beatPrompt'
 
 // ⚖️ THE METER READS THESE. Counts a creator can check, never a score.

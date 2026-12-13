@@ -2,7 +2,7 @@
 // videos by the scan (`profile.recurring_ctas`), confirmed by her, and picked per
 // video in Create. This is the ONE client home for that list. The old typed
 // "usual ending" (`pre_script_brief.defaultCta`) is gone: nothing writes or reads it.
-import { pickHerCta } from '@twinai/shared'
+import { pickHerCta, isHerAsk } from '@twinai/shared'
 import type { FlowGoal } from './createFlowV1'
 
 /** At most three endings, as the server stores and reads them. */
@@ -18,6 +18,15 @@ export function cleanEndings(list: unknown): string[] {
     if (out.length === MAX_ENDINGS) break
   }
   return out
+}
+
+/**
+ * The endings Create offers: only real asks. The scan filed advice lines and
+ * "[KEYWORD]" templates as CTAs for real creators; `isHerAsk` (the server's own
+ * test) keeps those out of the picker.
+ */
+export function pickableEndings(list: unknown): string[] {
+  return cleanEndings(list).filter((e) => isHerAsk(e))
 }
 
 /**

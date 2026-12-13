@@ -34,10 +34,11 @@ import {
   type RecordingScene, type RecordingScript, type ScriptEditResult,
 } from '../lib/api'
 import {
-  describeEdit, planSetups, startsSetup, setupStrip, openingSetupId, readSemanticRepetitionRepair,
+  describeEdit, readSemanticRepetitionRepair,
   withSelectedHook, askGroupKey,
-  type ScriptEditRecord, type SetupPlan, type SemanticRepetitionRepair,
+  type ScriptEditRecord, type SemanticRepetitionRepair,
 } from '@twinai/shared'
+import { planPlaces, startsPlace, placeStrip, openingPlaceId, type PlacePlan } from '../lib/scenePlaces'
 import { recordScriptEdit } from '../lib/scriptEdits'
 import type { Blueprint } from '../lib/types'
 import { readCreatorCtas } from '../lib/creatorCtasRead'
@@ -183,7 +184,7 @@ export function ScriptEditor({ generationId, blueprint, selectedHook, hasTake, f
   }
 
   return <Editor
-    script={script} setupPlan={planSetups(script.scenes)}
+    script={script} placePlan={planPlaces(script.scenes)}
     hasTake={hasTake} edited={edited} commit={commit}
     repair={readSemanticRepetitionRepair(beatAudit)} />
 }
@@ -203,9 +204,9 @@ export function ScriptEditor({ generationId, blueprint, selectedHook, hasTake, f
  * makes the strip flip back and forth around a boundary while a person stands
  * still.
  */
-function Editor({ script, setupPlan, hasTake, edited, commit, repair }: {
+function Editor({ script, placePlan, hasTake, edited, commit, repair }: {
   script: RecordingScript
-  setupPlan: SetupPlan
+  placePlan: PlacePlan
   hasTake?: boolean
   edited: boolean
   commit: (result: ScriptEditResult, edit: ScriptEditRecord | null) => Promise<string | null>
@@ -217,11 +218,11 @@ function Editor({ script, setupPlan, hasTake, edited, commit, repair }: {
     // answer only when the letters were assigned in script order, and when they
     // were not this strip named a room the first card disagreed with — the I3
     // report, `Setup D` above a scene reading `Setup A`.
-    ? openingSetupId(setupPlan)
+    ? openingPlaceId(placePlan)
     // ⚖️ A SILENT INSERT MAPS TO NULL AND MUST NOT BLANK THE STRIP. It belongs to
     // no room, so the room the creator is standing in has not changed — the last
     // spoken scene's setup is still the true answer.
-    : (setupPlan.setupIdOf[activeScene] ?? lastSetupAtOrBefore(setupPlan, activeScene))
+    : (placePlan.placeOf[activeScene] ?? lastSetupAtOrBefore(placePlan, activeScene))
 
   useEffect(() => {
     const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-scene-number]'))
@@ -245,7 +246,7 @@ function Editor({ script, setupPlan, hasTake, edited, commit, repair }: {
 
   return (
     <div className="space-y-6">
-      <SetupStrip plan={setupPlan} activeSetupId={activeSetupId} />
+      <SetupStrip plan={placePlan} activeSetupId={activeSetupId} />
 
       {hasTake && edited && (
         <div className="flex items-start gap-2 rounded-card border border-amber/25 bg-amber/[0.05] p-3">
@@ -262,7 +263,7 @@ function Editor({ script, setupPlan, hasTake, edited, commit, repair }: {
         key="hook"
         label="Hook"
         sceneNumber={script.scenes[0]?.scene_number ?? 1}
-        plan={setupPlan}
+        plan={placePlan}
         text={script.hook}
         guidance={script.scenes[0]}
         onSave={(text) => commit(applyHookEdit(script, text),
@@ -290,7 +291,7 @@ function Editor({ script, setupPlan, hasTake, edited, commit, repair }: {
             <SceneCard
               label={`Scene ${s.scene_number}`}
               sceneNumber={s.scene_number}
-              plan={setupPlan}
+              plan={placePlan}
               text={s.dialogue}
               guidance={s}
               onSave={(text) => commit(applyDialogueEdit(script, s.scene_number, text),
@@ -458,12 +459,12 @@ function BeatLength({ scene }: { scene?: RecordingScene }) {
  *  blank the strip — the creator is standing exactly where they were, and an
  *  empty strip would read as "no setup decided" at the moment they are checking
  *  where to stand. */
-function lastSetupAtOrBefore(plan: SetupPlan, sceneNumber: number): string | null {
-  // ⚖️ THE LATEST SCENE, NOT THE LATEST SETUP. `plan.setups` is in
+function lastSetupAtOrBefore(plan: PlacePlan, sceneNumber: number): string | null {
+  // ⚖️ THE LATEST SCENE, NOT THE LATEST SETUP. `plan.places` is in
   // first-appearance order, so a script that goes A → B → A and is scrolled to a
   // cutaway after the return would report B if this iterated setups in order.
   let best: { n: number; id: string } | null = null
-  for (const setup of plan.setups) {
+  for (const setup of plan.places) {
     for (const n of setup.sceneNumbers) {
       if (n <= sceneNumber && (best === null || n > best.n)) best = { n, id: setup.id }
     }
@@ -476,12 +477,12 @@ function lastSetupAtOrBefore(plan: SetupPlan, sceneNumber: number): string | nul
  *  ⚠️ ONE LINE, DELIBERATELY. It is read at a glance by someone holding a phone
  *  at arm's length; a paragraph here would be scrolled past like the five copies
  *  it replaces. The full description stays on the card that opens the setup. */
-function SetupStrip({ plan, activeSetupId }: { plan: SetupPlan; activeSetupId: string | null }) {
-  const setup = plan.setups.find((s) => s.id === activeSetupId)
+function SetupStrip({ plan, activeSetupId }: { plan: PlacePlan; activeSetupId: string | null }) {
+  const setup = plan.places.find((s) => s.id === activeSetupId)
   // ⚖️ NOTHING IS SHOWN WHEN NOTHING WAS DECIDED. An empty strip stating "Setup
   // A" with no room behind it is furniture.
   if (!setup) return null
-  const parts = setupStrip(setup)
+  const parts = placeStrip(setup)
   return (
     // ⚠️ IT SAYS WHAT IT IS, BECAUSE IT MOVES. This strip follows the scene
     // being READ, so it can show "Setup B" above a script that opens on Setup A
@@ -503,7 +504,7 @@ function SetupStrip({ plan, activeSetupId }: { plan: SetupPlan; activeSetupId: s
 function SceneCard({ label, sceneNumber, plan, text, guidance, onSave }: {
   label: string
   sceneNumber: number
-  plan: SetupPlan
+  plan: PlacePlan
   text: string
   guidance?: RecordingScene
   onSave: (text: string) => Promise<string | null>
@@ -527,8 +528,8 @@ function SceneCard({ label, sceneNumber, plan, text, guidance, onSave }: {
     if (!err) setEditing(false)
   }
 
-  const opensSetup = startsSetup(plan, sceneNumber)
-  const setup = plan.setups.find((s) => s.id === plan.setupIdOf[sceneNumber])
+  const opensSetup = startsPlace(plan, sceneNumber)
+  const setup = plan.places.find((s) => s.id === plan.placeOf[sceneNumber])
 
   return (
     <div
@@ -542,8 +543,8 @@ function SceneCard({ label, sceneNumber, plan, text, guidance, onSave }: {
       {opensSetup && setup && (
         <p className="mb-4 rounded-lg border border-amber/20 bg-amber/[0.06] px-3 py-2 text-xs text-sand">
           <span className="font-semibold text-amber">Setup {setup.id}</span>
-          {' · '}{setup.background}
-          {setup.framing && <> · {setup.framing}</>}
+          {' · '}{setup.where}
+          {setup.phone && <> · {setup.phone}</>}
         </p>
       )}
       <div className="flex items-center justify-between gap-2">
@@ -599,7 +600,7 @@ function SceneCard({ label, sceneNumber, plan, text, guidance, onSave }: {
         <p className="mt-4 font-display text-lg leading-relaxed text-cream">“{text}”</p>
       )}
 
-      {guidance && <Guidance scene={guidance} inSetup={plan.setupIdOf[sceneNumber] != null} />}
+      {guidance && <Guidance scene={guidance} inSetup={plan.placeOf[sceneNumber] != null} />}
     </div>
   )
 }

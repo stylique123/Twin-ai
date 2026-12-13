@@ -14,7 +14,7 @@ const base = { req: { note: 'how FlowDesk started', goal: 'leads', product: null
 
 describe('her own CTA ends the script', () => {
   it('the plan ends on her CTA; the writer is told it is hers', () => {
-    const plan = buildBeatPlan(items, { sel: { lead: 's1', support: [] } as never, goal: 'leads', herCta: HERS[0] })
+    const plan = buildBeatPlan(items, { sel: { lead: 's1', support: [] }, goal: 'leads', herCta: HERS[0] } as never)
     const cta = plan.beats.find((b) => b.role === 'cta')
     expect(cta?.source).toBe(HER_CTA_SOURCE)
     expect(cta?.text).toBe(HERS[0])
@@ -22,7 +22,7 @@ describe('her own CTA ends the script', () => {
   it('"No ask" in Create plans no CTA; her pick wins over the best fit', () => {
     expect(pickHerCta('leads', { chosen: null, recurring: HERS })).toBeNull()
     expect(pickHerCta('leads', { chosen: HERS[1], recurring: HERS })?.text).toBe(HERS[1])
-    const plan = buildBeatPlan(items, { sel: { lead: 's1', support: [] } as never, goal: 'leads', herCta: null })
+    const plan = buildBeatPlan(items, { sel: { lead: 's1', support: [] }, goal: 'leads', herCta: null } as never)
     expect(plan.beats.some((b) => b.role === 'cta')).toBe(false)
   })
   it('a leads script is not asked for a next step when she has CTAs; it is when she has none', () => {
@@ -39,7 +39,7 @@ describe('her own CTA ends the script', () => {
     expect(ctaRewordOk('DM me for the free checklist.', HERS[0]!)).toBe(false)
   })
   it('the delivered script ends on her CTA said her way', () => {
-    const plan = buildBeatPlan(items, { sel: { lead: 's1', support: [] } as never, goal: 'leads', herCta: HERS[0] })
+    const plan = buildBeatPlan(items, { sel: { lead: 's1', support: [] }, goal: 'leads', herCta: HERS[0] } as never)
     const said = plan.beats.filter((b) => b.role !== 'cta').map((b) => ({ section: 'Story', line: b.text, source_ids: [b.source] }))
     const out = checkAgainstPlan([...said, { section: 'CTA', line: 'Grab my free checklist, the link is in my bio.', source_ids: [] }], plan, items)
     expect(String(out.beats.at(-1)?.line)).toBe('Grab my free checklist, the link is in my bio.')

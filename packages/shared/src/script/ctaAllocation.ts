@@ -12,10 +12,11 @@
 export type CtaJob = 'shop' | 'lead' | 'follow' | 'comment' | 'save' | 'other'
 
 const JOB_PATTERNS: Array<[CtaJob, RegExp]> = [
-  ['lead', /\b(book|call|dm|message me|send me|email|apply|consult|work with me|sign up|join (?:my|the) (?:list|waitlist|newsletter)|free guide|download)\b/i],
-  ['shop', /\b(shop|buy|order|grab (?:a|your|one)|link (?:in|to)|in my bio|my (?:site|website|store|shop)|check(?:ed)? out my|use code|discount|free shipping|restock)\b/i],
+  ['lead', /\b(book|call|dm|message me|send me|email|apply|consult|work with me|sign up|join (?:my|the) (?:list|waitlist|newsletter|community)|free (?:guide|checklist|download)|download|text (?:me|join|the word|[a-z]+ to))\b/i],
+  // Real creators, 13 Dec: "Check out the kit at compassrosetools.com" was 'other'; SaaStr's advice "buy it" was 'shop'.
+  ['shop', /\b(shop|buy (?:mine|my|from me|it here|one here|now|yours)|order|grab (?:a|your|one)|links? (?:in|to|below)|in my bio|my (?:site|website|store|shop|app)|check(?:ed)? out (?:my|the \w+ at)|use code|discount|free shipping|restock|[a-z0-9-]+\.(?:com|co|io|net|org|shop|store))\b/i],
   ['comment', /\b(comment|tell me|let me know|drop (?:a|your)|in the comments)\b|\?\s*$/i],
-  ['follow', /\b(follow|subscribe|stick around|stay tuned|part (?:two|2)|next (?:one|video)|more of this)\b/i],
+  ['follow', /\b(follow|subscribe|stick around|stay tuned|part (?:two|2)|next (?:one|video)|more of this|find my|my (?:channel|series|playlist)|down below|over (?:there|on my)|watch (?:the full|my|on my))\b/i],
   ['save', /\b(save (?:this|it)|bookmark|share (?:this|it)|send this)\b/i],
 ]
 
@@ -37,10 +38,13 @@ export function looksLikeCta(text: unknown): boolean {
   return /[a-z]{3}/i.test(t)
 }
 
-/** A recurring CTA counts only when it names an action (the scan can mis-file a sentence). */
-function isAsk(text: unknown): boolean {
-  return looksLikeCta(text) && ctaJob(String(text)) !== 'other' && !isHedgedCta(text)
+/** A recurring CTA counts only when it names an action (the scan can mis-file a sentence). Real creators, 13 Dec: the
+ *  scan also files her advice to viewers ("Get in a bigger room.", "Check your pump before you drive off") and template
+ *  lines with a blank ("Comment [KEYWORD] and I'll send it to you."): neither is an ask she can end a video on. */
+export function isHerAsk(text: unknown): boolean {
+  return looksLikeCta(text) && !/\[[^\]]{1,30}\]|\{[^}]{1,30}\}|<[^>]{1,30}>/.test(String(text)) && ctaJob(String(text)) !== 'other' && !isHedgedCta(text)
 }
+const isAsk = isHerAsk
 
 /** Owner 2026-10-05 (blind set 2 #2): "if you're just here for the beans"
  *  reads as an apology for the video. A recurring CTA hedged this way is not

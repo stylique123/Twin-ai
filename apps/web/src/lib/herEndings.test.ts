@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { cleanEndings, bestEnding, chosenEnding, WRITER_GOAL, MAX_ENDINGS } from './herEndings'
+import { cleanEndings, pickableEndings, bestEnding, chosenEnding, WRITER_GOAL, MAX_ENDINGS } from './herEndings'
 import { flowBody, type FlowSetup } from './createFlowV1'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -14,6 +14,10 @@ describe('her endings list', () => {
     expect(cleanEndings([' a ', '', 'A', 'b', 7, 'c', 'd'])).toEqual(['a', 'b', 'c'])
     expect(cleanEndings(null)).toEqual([])
     expect(MAX_ENDINGS).toBe(3)
+  })
+
+  it('Create offers only real asks, never templates', () => {
+    expect(pickableEndings(['Comment [KEYWORD] for the guide', ENDINGS[1]])).toEqual([ENDINGS[1]])
   })
 })
 
