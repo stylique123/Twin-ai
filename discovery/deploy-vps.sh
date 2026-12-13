@@ -15,7 +15,7 @@ set -euo pipefail
 SUP_URL=$(docker exec twinai-worker printenv SUPABASE_URL)
 SUP_KEY=$(docker exec twinai-worker printenv SUPABASE_SERVICE_ROLE_KEY)
 APIFY=$(docker exec twinai-worker printenv APIFY_TOKEN 2>/dev/null || echo '')
-docker run --rm \
+docker run --rm --shm-size=1g \
   -e SUPABASE_URL="$SUP_URL" \
   -e SUPABASE_SERVICE_ROLE_KEY="$SUP_KEY" \
   -e APIFY_TOKEN="$APIFY" \
