@@ -198,6 +198,10 @@ import { dirname, join } from 'node:path'
 const EDGE = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..',
     'supabase', 'functions', 'generate-blueprint', 'index.ts'), 'utf8')
+// The edge now imports `beatSourcesProduct` from its generated copy (one source).
+const EDGE_PRODUCT_CHECK = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..',
+    'supabase', 'functions', '_shared', 'productClaimCheck.ts'), 'utf8')
 
 describe('the writer counts both findings', () => {
   it('records TWO counts on the stored beat audit, not one', () => {
@@ -229,8 +233,9 @@ describe('the writer counts both findings', () => {
 
   it('opens both doors in BOTH copies', () => {
     expect(PRODUCT_SUBSTANCE).toBe('product_dna')
-    expect(EDGE).toMatch(/beat\?\.substance !== 'product_dna'/)
-    expect(EDGE).toMatch(/name\.length >= 3 && line\.includes\(name\)/)
+    expect(EDGE).toMatch(/import \{[^}]*\bbeatSourcesProduct\b[^}]*\} from '\.\.\/_shared\/productClaimCheck\.ts'/)
+    expect(EDGE_PRODUCT_CHECK).toMatch(/beat\?\.substance !== 'product_dna'/)
+    expect(EDGE_PRODUCT_CHECK).toMatch(/name\.length >= 3 && line\.includes\(name\)/)
   })
 
   it('does not suppress itself on an empty fact set, in BOTH copies', () => {

@@ -3,8 +3,6 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { renderContentHistory } from '../contentHistory'
-import { classifyRegenerate } from '../regenerateReason'
-import { resolveSubjectSource } from '../script/subjectSource'
 
 /**
  * TWO COPIES, AND THE PROMPT ONLY EVER SEES THE INLINE ONE.
@@ -95,83 +93,9 @@ describe('renderContentHistoryInline matches the shared original', () => {
   }
 })
 
-describe('resolveSubjectSourceInline matches the shared original', () => {
-  const inline = loadInline(
-    'const SUBJECT_SOURCE_ASK_INLINE',
-    '// ── STYLE COMPILER',
-    'resolveSubjectSourceInline',
-  ) as (focus: unknown, has: boolean) => {
-    verdict: { focus: string | null; requires_own_source: boolean; source_available: boolean; needs_user: boolean }
-    instruction: string
-  }
-
-  // ⚠️ NOT A BYTE COPY, AND THE FIRST DRAFT OF THIS TEST ASSUMED IT WAS.
-  // The inline is a deliberate ADAPTATION: it takes a boolean rather than the
-  // knowledge array (the edge resolves `evidenceLevel` earlier, from rows the
-  // shared copy never sees) and it names the verdict fields in snake_case
-  // because they are persisted. Deep-equality fails on both counts and says
-  // nothing about drift. What must agree is the DECISION and the words the
-  // writer is handed — so that is what this compares.
-  const shared = (focus: string | null, has: boolean) =>
-    resolveSubjectSource(focus as never, has ? [{ kind: 'experience', basis: 'stated', text: 'I quit my job at 3am' }] as never : [])
-
-  const cases: Array<[string, string | null, boolean]> = [
-    ['experience, and one is on record', 'experience', true],
-    ['experience, and NOTHING is on record', 'experience', false],
-    ['story, and one is on record', 'story', true],
-    ['story, and nothing is on record', 'story', false],
-    ['a focus that needs no experience', 'advice', false],
-    ['a focus that needs no experience, with one anyway', 'advice', true],
-    ['null focus', null, false],
-    ['empty focus', '', false],
-    ['whitespace-only focus', '   ', false],
-  ]
-
-  for (const [name, focus, has] of cases) {
-    it(name, () => {
-      const a = inline(focus, has)
-      const b = shared(focus, has)
-      expect(a.verdict.focus).toBe(b.focus)
-      expect(a.verdict.requires_own_source).toBe(b.requiresOwnSource)
-      expect(a.verdict.source_available).toBe(b.sourceAvailable)
-      expect(a.verdict.needs_user).toBe(b.needsUser)
-      // The instruction is the half the writer actually reads. A drift here is
-      // invisible in every verdict field and changes the script.
-      expect(a.instruction).toBe(b.instruction)
-    })
-  }
-})
 
 // ⚠️ A MIRROR NOBODY GUARDS IS THE DEFECT THIS FILE IS NAMED FOR. The regenerate
 // classifier now exists twice — shared and inlined in generate-blueprint — and
 // the rule it encodes (a prior row carrying none of the compared fields is
 // `unknown`, never `without_edit`) is exactly the kind that rots silently in
 // one copy while the other keeps telling the truth.
-describe('classifyRegenerateInline matches the shared original', () => {
-  const inline = loadInline(
-    'function classifyRegenerateInline',
-    '// ── PREMISE COMPATIBILITY',
-    'classifyRegenerateInline',
-  ) as (p: unknown, n: unknown, f: string[]) => unknown
-
-  const FIELDS = ['fidelity', 'reference_note']
-  const cases: Array<[string, unknown, unknown]> = [
-    ['nothing moved', { fidelity: 'balanced', reference_note: 'n' }, { fidelity: 'balanced', reference_note: 'n' }],
-    ['fidelity moved', { fidelity: 'balanced' }, { fidelity: 'loose' }],
-    ['both moved', { fidelity: 'close', reference_note: 'a' }, { fidelity: 'loose', reference_note: 'b' }],
-    ['prior carries none of the fields', { id: 'x' }, { fidelity: 'loose' }],
-    ['prior is null', null, { fidelity: 'loose' }],
-    ['prior is undefined', undefined, { fidelity: 'loose' }],
-    ['a null on the prior is not comparable', { fidelity: 'close', reference_note: null }, { fidelity: 'close', reference_note: 'now' }],
-    ['blank string on the prior is absent', { fidelity: 'close', reference_note: '  ' }, { fidelity: 'close', reference_note: 'now' }],
-    ['casing and spacing are not edits', { fidelity: 'Balanced ', reference_note: 'my  note' }, { fidelity: 'balanced', reference_note: 'my note' }],
-    ['clearing a note is an edit', { reference_note: 'steer' }, {}],
-  ]
-
-  for (const [name, prior, next] of cases) {
-    it(name, () => {
-      expect(inline(prior, next, FIELDS))
-        .toEqual(classifyRegenerate(prior as never, next as never, FIELDS))
-    })
-  }
-})

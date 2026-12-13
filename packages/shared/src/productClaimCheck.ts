@@ -120,15 +120,17 @@ export function supportedValues(facts: readonly ProductFactLike[]): Set<string> 
  *  kind of useless as one that fires on none. */
 export function beatSourcesProduct(
   beat: { line?: unknown; substance?: unknown },
-  productNames: readonly string[] = [],
+  productNames: readonly string[],
 ): boolean {
-  if (beat?.substance === PRODUCT_SUBSTANCE) return true
-  const line = (typeof beat?.line === 'string' ? beat.line : '').toLowerCase()
-  if (line === '') return false
-  return productNames.some((n) => {
-    const name = String(n ?? '').trim().toLowerCase()
-    return name.length >= 3 && line.includes(name)
-  })
+  if (beat?.substance !== 'product_dna') {
+    const line = (typeof beat?.line === 'string' ? beat.line : '').toLowerCase()
+    if (line === '') return false
+    return productNames.some((n) => {
+      const name = String(n ?? '').trim().toLowerCase()
+      return name.length >= 3 && line.includes(name)
+    })
+  }
+  return true
 }
 
 /** The unit half of a canonical figure — `29$` → `$`, `3x` → `x`, `12000` → ''.

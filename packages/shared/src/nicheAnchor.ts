@@ -91,12 +91,8 @@ export function usableNicheTerms(vocabulary: unknown): string[] {
   const out = new Set<string>()
   for (const raw of vocabulary) {
     if (typeof raw !== 'string') continue
-    // ⚠️ THE NULL CHECK PRECEDES THE COERCION. Split before trimming, because
-    // the alternatives carry their own surrounding spaces.
     for (const part of raw.split('/')) {
       const t = part.trim().toLowerCase()
-      // The length test runs on the TRIMMED value — "  ab  " is a
-      // two-character term wearing six characters.
       if (t.length < MIN_NICHE_TERM_CHARS) continue
       out.add(t)
     }
@@ -116,22 +112,18 @@ export function usableNicheTerms(vocabulary: unknown): string[] {
 export function nicheAnchoredBeats(
   lines: readonly unknown[],
   vocabulary: unknown,
-): NicheAnchorResult {
+): { anchored: number; withLines: number; hits: Array<{ beat: number; term: string }> } {
   const terms = usableNicheTerms(vocabulary)
-  const hits: NicheAnchorHit[] = []
+  const hits: Array<{ beat: number; term: string }> = []
   let withLines = 0
-
   lines.forEach((raw, beat) => {
     const line = typeof raw === 'string' ? raw.trim() : ''
     if (line === '') return
     withLines++
     if (terms.length === 0) return
     const hay = line.toLowerCase()
-    // First match only. A beat is anchored or it is not; counting three terms in
-    // one sentence would make a rate that rises with verbosity.
     const term = terms.find((t) => hay.includes(t))
     if (term !== undefined) hits.push({ beat, term })
   })
-
   return { anchored: hits.length, withLines, hits }
 }

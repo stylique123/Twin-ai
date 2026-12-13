@@ -157,6 +157,25 @@ import { placeFacts } from '../_shared/factPlacement.ts'
 import { serviceKeyFrom } from '../_shared/serviceKey.ts'
 import { applyMaterialFloor } from '../_shared/materialFloor.ts'
 import { requestFingerprint, isRegenerate, sameRequestPrior, overlapWinner, deliveryCharge, lookupFailure, SAME_REQUEST_WINDOW_MS } from '../_shared/blueprintCharge.ts'
+import { nicheAnchoredBeats } from '../_shared/nicheAnchor.ts'
+import { wasAsked, reserveAsked } from '../_shared/askedReservation.ts'
+import { renderDefaultRegisterCard } from '../_shared/defaultRegisterCard.ts'
+import { orderForSupply } from '../_shared/knowledgeRotation.ts'
+import { extractSignaturePhrases, renderSignaturePhrases } from '../_shared/signaturePhrases.ts'
+import { paragraphUsed, paragraphUsedRow } from '../_shared/paragraphDecomposition.ts'
+import { SUBJECT_SOURCE_ASK, resolveSubjectSource } from '../_shared/subjectSource.ts'
+import { spokenLineIsAnAsk } from '../_shared/anAskIsNotALine.ts'
+import { type OwnPostVisual, ownVisualShape, ownVisualShapeBlock } from '../_shared/ownVisualShape.ts'
+import { compileStyle, renderStyleRules, renderPartialStyleRules } from '../_shared/styleCompiler.ts'
+import { eventRetention } from '../_shared/eventRetention.ts'
+import { FIRST_PERSON_MARKER, firstPersonFailures } from '../_shared/firstPersonFloor.ts'
+import { textDiscloses, scriptDeniesTie, scriptDiscloses } from '../_shared/disclosureCheck.ts'
+import { beatSourcesProduct } from '../_shared/productClaimCheck.ts'
+import { classifyRegenerate } from '../_shared/regenerateReason.ts'
+import { regulatoryFailures } from '../_shared/regulatoryClaim.ts'
+import { hookBodyCollisionBeatCount, demoteCollidedHooks } from '../_shared/hookBodyCollision.ts'
+import { sceneMonotonyBeatCount } from '../_shared/sceneVariety.ts'
+import { toneEffect } from '../_shared/toneEffect.ts'
 
 // Internal credits per recreation. Adjustable via the RECREATION_COST secret so we
 // can quietly change the credit<->video rate later WITHOUT a code change and
@@ -1414,35 +1433,6 @@ These are facts about their existing catalogue, not a list to avoid.
 ${lines.join('\n')}`
 }
 
-// ── REGENERATE PROVENANCE (inlined from packages/shared/src/regenerateReason.ts)
-//
-// ⚠️ ONLY FIELDS THE PRIOR ROW ACTUALLY CARRIES ARE COMPARED. A generation
-// written before a column existed holds null there, and counting that null as
-// "unchanged" would fabricate a `without_edit` from a row that cannot testify.
-// A prior carrying none of them is `unknown` -- never `without_edit`.
-function classifyRegenerateInline(prior: unknown, next: unknown, fields: string[]) {
-  // ⚠️ NO CASTS. This function is loaded and executed by the mirror-parity test,
-  // which strips TypeScript with regexes; an `as` assertion survives every rule
-  // it has and kills the harness with a SyntaxError, so the guard reports
-  // nothing instead of reporting a drift. Reading through Object.entries costs
-  // one allocation per field and keeps the mirror runnable.
-  const get = (o: unknown, k: string): unknown => {
-    if (!o || typeof o !== 'object') return undefined
-    const hit = Object.entries(o).find((e) => e[0] === k)
-    return hit ? hit[1] : undefined
-  }
-  const present = (v: unknown) =>
-    v !== null && v !== undefined && !(typeof v === 'string' && v.trim() === '')
-  const norm = (v: unknown) =>
-    typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().toLowerCase() : JSON.stringify(v ?? null)
-  const none = { kind: 'unknown', changed: [], compared: [] }
-  if (!prior || typeof prior !== 'object') return none
-  const compared = fields.filter((f) => present(get(prior, f)))
-  if (compared.length === 0) return none
-  const changed = compared.filter((f) => norm(get(prior, f)) !== norm(get(next, f)))
-  return { kind: changed.length > 0 ? 'with_edit' : 'without_edit', changed, compared }
-}
-
 // ── PREMISE COMPATIBILITY (inlined from packages/shared/src/premiseCompatibility.ts)
 //
 // ⚠️ THE STRUCTURE TRANSFERS; THE AUTOBIOGRAPHY DOES NOT. A reference opening
@@ -1501,167 +1491,6 @@ function screenCaptureDirectionsInline(beatPlan: unknown): number {
     if (asksForScreenCaptureInline(rec.proof) || asksForScreenCaptureInline(rec.direction)) n += 1
   }
   return n
-}
-
-// ⚠️ FIX 8a. A body line that restates a non-selected hook option almost
-// word-for-word. Lexical repetition of a known string (the hook the model
-// itself wrote), never checking hook_options[0] since its own beat IS drawn
-// from it.
-//
-// ⚖️ PARITY: this mirrors hookBodyCollisionBeatCount in
-// packages/shared/src/script/hookBodyCollision.ts -- the edge cannot import
-// @twinai/shared, so the rule lives twice and the shared copy is the tested
-// one.
-const HOOK_BODY_CONTAINMENT_THRESHOLD_INLINE = 0.6
-const HOOK_BODY_STOPWORDS_INLINE = new Set([
-  'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'you', 'your', 'i',
-  'me', 'my', 'it', 'its', 'to', 'of', 'in', 'on', 'at', 'for', 'and', 'or',
-  'but', 'that', 'this', 'with', 'into', 'right', 'now', 'if', 'so', 'because',
-])
-
-function hookBodyContentWordsInline(text: unknown): string[] {
-  if (typeof text !== 'string') return []
-  return text
-    .toLowerCase()
-    .split(/\s+/)
-    .map((w) => w.replace(/[^a-z0-9']/g, ''))
-    .filter((w) => w !== '' && !HOOK_BODY_STOPWORDS_INLINE.has(w))
-}
-
-function hookBodyContainmentInline(a: unknown, b: unknown): number | null {
-  const wordsA = new Set(hookBodyContentWordsInline(a))
-  const wordsB = new Set(hookBodyContentWordsInline(b))
-  if (wordsA.size === 0 || wordsB.size === 0) return null
-  const smaller = wordsA.size <= wordsB.size ? wordsA : wordsB
-  const larger = wordsA.size <= wordsB.size ? wordsB : wordsA
-  let shared = 0
-  for (const w of smaller) if (larger.has(w)) shared += 1
-  return shared / smaller.size
-}
-
-function hookBodyCollisionBeatCountInline(hookOptions: unknown, beats: unknown): number {
-  if (!Array.isArray(hookOptions) || !Array.isArray(beats)) return 0
-  const collidingBeats = new Set<number>()
-  for (let h = 1; h < hookOptions.length; h++) {
-    const hook = hookOptions[h]
-    if (typeof hook !== 'string' || hook.trim() === '') continue
-    beats.forEach((b, beatIndex) => {
-      const line = (b as { line?: unknown } | null)?.line
-      const score = hookBodyContainmentInline(hook, line)
-      if (score !== null && score >= HOOK_BODY_CONTAINMENT_THRESHOLD_INLINE) collidingBeats.add(beatIndex)
-    })
-  }
-  return collidingBeats.size
-}
-
-// ⚠️ FIX 8a NOW REORDERS. The counter above has reported this since it shipped
-// and nothing acted on it; the deferral said "when this is worth acting on".
-// MEASURED ON PRODUCTION 2026-09-14 over the 85 generations carrying
-// `beat_audit.hook_body_collisions`: 22 (26%) had at least one, 24 colliding
-// beats in total, worst run 3. A quarter of runs offered the creator a hook the
-// script had already spent.
-//
-// ⚖️ PARITY: mirrors `demoteCollidedHooks` in
-// packages/shared/src/script/hookBodyCollision.ts. The edge cannot import
-// @twinai/shared, so the rule lives twice and the shared copy is the tested
-// one — `aHookTheBodyHadAlreadySpent` and the parity test execute BOTH.
-//
-// ⚖️ NO "ALL FLAGGED" FALLBACK, BECAUSE THAT STATE CANNOT ARISE. The collision
-// loop starts at index 1, so hook_options[0] is never flagged and a stable
-// partition always leaves the recommended pick leading. `demoteUnsupportedHooks`
-// needs that guard because its own check CAN flag index 0; copying it here would
-// add a branch nothing can reach.
-function demoteCollidedHooksInline(
-  hookOptions: unknown, beats: unknown,
-): { hooks: string[]; found: number; demoted: number } {
-  const hooks = Array.isArray(hookOptions)
-    ? (hookOptions as unknown[]).filter((h): h is string => typeof h === 'string')
-    : []
-  if (hooks.length === 0) return { hooks: [], found: 0, demoted: 0 }
-  const collided = new Set<number>()
-  for (let h = 1; h < hooks.length; h++) {
-    const hook = hooks[h]
-    if (typeof hook !== 'string' || hook.trim() === '') continue
-    if (!Array.isArray(beats)) continue
-    for (const b of beats) {
-      const line = (b as { line?: unknown } | null)?.line
-      const score = hookBodyContainmentInline(hook, line)
-      if (score !== null && score >= HOOK_BODY_CONTAINMENT_THRESHOLD_INLINE) { collided.add(h); break }
-    }
-  }
-  if (collided.size === 0) return { hooks: [...hooks], found: 0, demoted: 0 }
-  const next = [
-    ...hooks.filter((_, i) => !collided.has(i)),
-    ...hooks.filter((_, i) => collided.has(i)),
-  ]
-  // Counted by what MOVED, not by what was found: a collided option already
-  // sitting last is a real finding and a no-op reorder.
-  let demoted = 0
-  for (let i = 0; i < hooks.length; i++) if (hooks[i] !== next[i]) demoted += 1
-  return { hooks: next, found: collided.size, demoted }
-}
-
-// ⚠️ FOUR SCENES, ONE LOCATION STRING, AND NOTHING CHECKED IT (FIX 4). The
-// retention doctrine requires scene-to-scene visual change; flags a run of
-// ≥3 consecutive speaking beats whose (location, direction) pair is
-// unchanged. Flag only -- location is the field with the "assumed
-// inventory" failure mode, so no automatic rewrite is offered here.
-//
-// ⚖️ PARITY: this mirrors sceneMonotonyBeatCount in
-// packages/shared/src/script/sceneVariety.ts -- the edge cannot import
-// @twinai/shared, so the rule lives twice and the shared copy is the tested
-// one.
-const SCENE_MONOTONY_RUN_LENGTH_INLINE = 3
-
-function normalizeSceneFieldInline(value: unknown): string {
-  return typeof value === 'string'
-    ? value.trim().toLowerCase().replace(/[.,!?]+$/g, '')
-    : ''
-}
-
-function isSpeakingBeatInline(beat: { line?: unknown }): boolean {
-  return typeof beat.line === 'string' && beat.line.trim().length > 0
-    && !asksForSilenceInline(beat.line)
-}
-
-// ⚠️ A SILENT BEAT ('[No spoken audio]') IS NOT A SPEAKING BEAT even though
-// its line is non-empty text. Kept minimal and local rather than importing
-// the full silentBeat marker list, since only the bracket-wrapped shape
-// matters for this count.
-const SILENCE_MARKERS_INLINE = [
-  'no spoken audio', 'no dialogue', 'no dialog', 'no audio', 'no voiceover',
-  'no voice over', 'no speech', 'silent', 'silence', 'no words', 'nothing spoken',
-]
-function asksForSilenceInline(line: string): boolean {
-  const t = line.trim()
-  const m = /^\[([^\]]*)\]$/.exec(t)
-  if (!m) return false
-  const inner = m[1].trim().toLowerCase().replace(/[.!]+$/, '')
-  return SILENCE_MARKERS_INLINE.includes(inner)
-}
-
-function sceneMonotonyBeatCountInline(beats: unknown): number {
-  if (!Array.isArray(beats)) return 0
-  const speaking: Array<{ location: string; direction: string }> = []
-  for (const b of beats) {
-    const beat = (b ?? {}) as { line?: unknown; location?: unknown; direction?: unknown }
-    if (!isSpeakingBeatInline(beat)) continue
-    speaking.push({ location: normalizeSceneFieldInline(beat.location), direction: normalizeSceneFieldInline(beat.direction) })
-  }
-  let total = 0
-  let runStart = 0
-  for (let i = 1; i <= speaking.length; i++) {
-    const sameAsPrev = i < speaking.length
-      && speaking[i].location === speaking[runStart].location
-      && speaking[i].direction === speaking[runStart].direction
-      && speaking[runStart].location !== ''
-    if (!sameAsPrev) {
-      const runLength = i - runStart
-      if (runLength >= SCENE_MONOTONY_RUN_LENGTH_INLINE) total += runLength
-      runStart = i
-    }
-  }
-  return total
 }
 
 // ⚠️ PARITY: mirrors asksForBroll / unsupplyableShotCount in
@@ -1743,55 +1572,6 @@ function premiseInstructionInline(referenceText: string | null | undefined, hasE
     + 'and inventing it is the worst failure available here. Rewrite the premise in the '
     + 'second person or as a claim about the world, keeping the count and the shape: '
     + '"5 things I stopped doing" becomes "5 things founders should stop doing".'
-}
-
-// ── SUBJECT SOURCE (inlined from packages/shared/src/script/subjectSource.ts) ──
-//
-// ⚠️ FIX 12 (Wave 4). PARITY: mirrors `resolveSubjectSource` in
-// `packages/shared/src/script/subjectSource.ts`. Content-focus values whose
-// whole premise is something only the creator can supply — "Something I've
-// experienced" reached this codebase as a soft re-ranking preference
-// (`FOCUS_PREFERS_INLINE`) with no gate behind it: `wantsOwnExperience` was
-// computed and never read. Run D shipped a script with zero first-person
-// lines under this exact focus, and nothing recorded why.
-const SUBJECT_SOURCE_ASK_INLINE =
-  "What's something you personally did, learned, tried or went through that this video could be about? One sentence is enough."
-const REQUIRES_OWN_EXPERIENCE_INLINE: ReadonlySet<string> = new Set(['experience', 'story'])
-
-interface SubjectSourceVerdictInline {
-  focus: string | null
-  requires_own_source: boolean
-  source_available: boolean
-  needs_user: boolean
-}
-
-function resolveSubjectSourceInline(
-  focus: string | null | undefined, hasExperience: boolean,
-): { verdict: SubjectSourceVerdictInline; instruction: string } {
-  const f = typeof focus === 'string' && focus.trim() !== '' ? focus : null
-  if (f === null || !REQUIRES_OWN_EXPERIENCE_INLINE.has(f)) {
-    return { verdict: { focus: f, requires_own_source: false, source_available: true, needs_user: false }, instruction: '' }
-  }
-  if (hasExperience) {
-    return {
-      verdict: { focus: f, requires_own_source: true, source_available: true, needs_user: false },
-      instruction:
-        'THE CREATOR CHOSE "SOMETHING I\'VE EXPERIENCED" AS THE SUBJECT OF THIS VIDEO. '
-        + 'Ground it in a supplied experience item — ground the premise in what they '
-        + 'actually told us, not in a generic explainer wearing a first-person voice.',
-    }
-  }
-  return {
-    verdict: { focus: f, requires_own_source: true, source_available: false, needs_user: true },
-    instruction:
-      'THE CREATOR CHOSE "SOMETHING I\'VE EXPERIENCED" AS THE SUBJECT OF THIS VIDEO, AND '
-      + 'NOTHING ON RECORD IS A STATED EXPERIENCE.\n'
-      + 'Do NOT invent one, and do NOT silently write it as generic second-person advice '
-      + 'instead — that answers a question the creator asked with an answer they did not '
-      + 'give. Where a beat needs the missing experience, mark it `needs_user` with a '
-      + `specific question ("${SUBJECT_SOURCE_ASK_INLINE}") rather than writing a line that `
-      + 'reads as if the subject question had never been asked.',
-  }
 }
 
 // ── STYLE COMPILER (inlined from packages/shared/src/styleCompiler.ts) ──────
@@ -2459,45 +2239,6 @@ function platformCtaFailuresInline(
   return out
 }
 
-// ⚠️ THIS BLOCK SITS BELOW THE STYLE-COMPILER MARKER ON PURPOSE, AND IT WAS
-// ABOVE IT FIRST. `twoMirrorsNobodyGuarded` slices this file from
-// `const SUBJECT_SOURCE_ASK_INLINE` to that marker and evals the slice to check
-// mirror parity. `askAsLineFailuresInline` takes a
-// `readonly { line?: unknown }[]` and the slice's type-stripper has no rule for
-// that shape, so it left a dangling `:` and the loader died with
-// `SyntaxError: Unexpected token ':'` -- reporting NO parity result rather than
-// a failing one. That file's own comment warns about exactly this. Nothing
-// here belongs to that parity check, so it lives outside the slice.
-// ── TWIN'S QUESTION TO THE CREATOR IS NOT A LINE SHE SAYS ──────────────────
-//
-// ⚠️ MEASURED 2026-09-07. One stored shot carries SUBJECT_SOURCE_ASK verbatim
-// in `spoken_text`, and the Result screen renders that field under the heading
-// "What to say". A creator working from the teleprompter reads Twin's own
-// interview question aloud, "One sentence is enough" included.
-//
-// ⚠️ THE PROMPT IS WHY, AND THE PROMPT IS NOT WRONG. It tells the model to mark
-// the beat `needs_user` with a specific question and QUOTES the ask to say
-// which. The ask is therefore in the instruction; nothing downstream
-// distinguished a question we asked from a line she speaks.
-//
-// ⚖️ MATCHED ON THE KNOWN ASK, NEVER ON "LOOKS LIKE A QUESTION". Ten other
-// stored shots open with a question and every one is a real call to action
-// ("What is the biggest thing holding you back? Let me know in the comments").
-// A heuristic would blank all ten.
-//
-// ⚠️ PARITY: mirrors spokenLineIsAnAsk in
-// packages/shared/src/script/anAskIsNotALine.ts, held by anAskIsNotALine.test.ts.
-const normAskInline = (v: unknown): string =>
-  String(v ?? '').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim()
-
-function spokenLineIsAnAskInline(line: unknown): boolean {
-  const hay = normAskInline(line)
-  if (hay === '') return false
-  // ⚠️ SUBSTRING, NOT EQUALITY: the production case has the ask followed by
-  // more text, so equality would have missed the only real instance there is.
-  return hay.includes(normAskInline(SUBJECT_SOURCE_ASK_INLINE))
-}
-
 function askAsLineFailuresInline(
   script: readonly { line?: unknown }[] | null | undefined,
 ): Array<{ index: number; line: string; repair: string }> {
@@ -2505,7 +2246,7 @@ function askAsLineFailuresInline(
   const out: Array<{ index: number; line: string; repair: string }> = []
   beats.forEach((b, i) => {
     const line = typeof b?.line === 'string' ? b.line : ''
-    if (!spokenLineIsAnAskInline(line)) return
+    if (!spokenLineIsAnAsk(line)) return
     out.push({
       index: i,
       line,
@@ -2516,108 +2257,6 @@ function askAsLineFailuresInline(
     })
   })
   return out
-}
-//
-// ⚠️ INLINED BECAUSE EDGE FUNCTIONS CANNOT IMPORT `@twinai/shared`, and kept
-// honest by `style-compiler-parity.test.ts`, which runs both copies over the
-// same fixtures and compares the rendered block byte for byte.
-//
-// ⚖️ IT COMPILES BEHAVIOUR, NOT ADJECTIVES. "Median sentence 9 words; 62% address
-// the viewer as you" is executable. "Direct" is agreeable. And it renders NOTHING
-// below 40 sentences: a style profile is the most confident-sounding thing this
-// system can emit, and it sounds exactly as confident when computed from three.
-const STYLE_MIN_SENTENCES = 40
-// ⚠️ VOICE CAUSE 1(c) — see `renderPartialStyleRulesInline` below.
-const STYLE_PARTIAL_MIN_SENTENCES = 15
-const STYLE_SHORT_WORDS = 12
-const STYLE_CONTRACTION = /\b\w+['’](?:s|t|re|ve|ll|d|m)\b/gi
-const STYLE_SECOND_PERSON = /\b(you|your|you['’]re|yours|yourself)\b/i
-const STYLE_FIRST_PERSON = /\b(i|i['’]m|i['’]ve|my|me|we|our)\b/i
-
-// Caption text is hard-wrapped mid-sentence, so the wrap is stripped before
-// punctuation decides a boundary — otherwise this measures the caption width.
-function sentencesOfInline(text: string): string[] {
-  return text.replace(/\s*\n+\s*/g, ' ').split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim()).filter((s) => /\w/.test(s))
-}
-
-interface InlineStyle {
-  sentences: number; medianSentenceWords: number; shortSentenceShare: number
-  secondPersonShare: number; questionShare: number; firstPersonShare: number
-  contractionRate: number; opener: 'claim' | 'question' | 'address' | 'mixed' | 'unknown'
-  reportable: boolean
-}
-
-function compileStyleInline(samples: string[]): InlineStyle {
-  const empty: InlineStyle = {
-    sentences: 0, medianSentenceWords: 0, shortSentenceShare: 0, secondPersonShare: 0,
-    questionShare: 0, firstPersonShare: 0, contractionRate: 0, opener: 'unknown', reportable: false,
-  }
-  const texts = samples.map((s) => String(s ?? '').trim()).filter(Boolean)
-  if (!texts.length) return empty
-  const all: string[] = []
-  const openers: Array<'claim' | 'question' | 'address'> = []
-  for (const t of texts) {
-    const ss = sentencesOfInline(t)
-    if (!ss.length) continue
-    all.push(...ss)
-    const first = ss[0]
-    openers.push(/\?\s*$/.test(first) ? 'question'
-      : STYLE_SECOND_PERSON.test(first.split(/\s+/).slice(0, 4).join(' ')) ? 'address' : 'claim')
-  }
-  if (!all.length) return empty
-  const lens = all.map((s) => s.split(/\s+/).filter((w) => /\w/.test(w)).length)
-  const sorted = [...lens].sort((a, b) => a - b)
-  const m = Math.floor(sorted.length / 2)
-  const med = sorted.length % 2 ? sorted[m] : Math.round((sorted[m - 1] + sorted[m]) / 2)
-  const share = (n: number) => Math.round((n / all.length) * 100) / 100
-  const distinct = new Set(openers)
-  return {
-    sentences: all.length,
-    medianSentenceWords: med,
-    shortSentenceShare: share(lens.filter((n) => n <= STYLE_SHORT_WORDS).length),
-    secondPersonShare: share(all.filter((s) => STYLE_SECOND_PERSON.test(s)).length),
-    questionShare: share(all.filter((s) => /\?\s*$/.test(s)).length),
-    firstPersonShare: share(all.filter((s) => STYLE_FIRST_PERSON.test(s)).length),
-    contractionRate: Math.round((all.join(' ').match(STYLE_CONTRACTION)?.length ?? 0) / all.length * 100) / 100,
-    opener: distinct.size === 1 ? openers[0] : 'mixed',
-    reportable: all.length >= STYLE_MIN_SENTENCES,
-  }
-}
-
-function renderStyleRulesInline(style: InlineStyle): string {
-  if (!style.reportable) return ''
-  const pct = (n: number) => `${Math.round(n * 100)}%`
-  const lines = [
-    `- Sentence length: median ${style.medianSentenceWords} words; ${pct(style.shortSentenceShare)} of their sentences run ${STYLE_SHORT_WORDS} words or fewer. Match this distribution, do not average it.`,
-    `- Direct address: ${pct(style.secondPersonShare)} of their sentences speak to the viewer as "you".`,
-    `- Questions: ${pct(style.questionShare)} of their sentences are questions.`,
-    `- First person: ${pct(style.firstPersonShare)} carry I/we — their own experience.`,
-    `- Contractions: ${style.contractionRate} per sentence.`,
-  ]
-  if (style.opener !== 'mixed' && style.opener !== 'unknown') {
-    lines.push(`- They open on a ${style.opener}, every time in the samples measured.`)
-  }
-  return `HOW THEY ACTUALLY WRITE — MEASURED FROM ${style.sentences} SENTENCES OF THEIR OWN RECORDED SPEECH.
-These are observations of this creator, not style advice. Write to them.
-${lines.join('\n')}`
-}
-
-// ⚠️ VOICE CAUSE 1(c) — never both cards. opener is excluded: it is one data
-// point per SAMPLE TEXT, not per sentence, so it stays unreliable regardless
-// of total sentence count.
-function renderPartialStyleRulesInline(style: InlineStyle): string {
-  if (style.sentences < STYLE_PARTIAL_MIN_SENTENCES || style.reportable) return ''
-  const pct = (n: number) => `${Math.round(n * 100)}%`
-  const lines = [
-    `- Sentence length: median ${style.medianSentenceWords} words; ${pct(style.shortSentenceShare)} run ${STYLE_SHORT_WORDS} words or fewer.`,
-    `- Direct address: ${pct(style.secondPersonShare)} of their sentences speak to the viewer as "you".`,
-    `- Questions: ${pct(style.questionShare)} of their sentences are questions.`,
-    `- First person: ${pct(style.firstPersonShare)} carry I/we — their own experience.`,
-    `- Contractions: ${style.contractionRate} per sentence.`,
-  ]
-  return `AN EARLY READ ON HOW THEY WRITE — MEASURED FROM ONLY ${style.sentences} SENTENCES, BELOW THE ${STYLE_MIN_SENTENCES}-SENTENCE FLOOR FOR A FULL PROFILE. Weight this less than a confident measurement, but more than a guess:
-${lines.join('\n')}`
 }
 
 const SUBSTANCE_ENUM = /^(?:creator_knowledge|creator_experience|creator_opinion|product_dna|general|needs_user)$/i
@@ -2774,92 +2413,6 @@ function renderRecurringCtasInline(
     if (seen === 0) return `${c} (not found in their ${of} ${noun} — treat as a guess)`
     return `${c} (said in ${seen} of their ${of} ${noun})`
   }).join(', ')
-}
-
-// ── SIGNATURE PHRASES (inlined from packages/shared/src/signaturePhrases.ts) ─
-//
-// ⚠️ VOICE CAUSE 3. "Use their signature vocabulary" (below, and in dna.ts)
-// has always been an instruction to guess — nothing counted which phrases a
-// creator actually repeats. This measures it: a 2–4 word phrase in at least
-// three DIFFERENT videos, not merely repeated within one long transcript.
-// Kept in parity with the shared copy by `signaturePhrases-parity.test.ts`.
-//
-// ⚠️ DELIBERATELY PLACED AFTER `SUBSTANCE_ENUM`, NOT NEXT TO THE STYLE
-// COMPILER ABOVE. `style-compiler-parity.test.ts` slices this file from
-// `STYLE_MIN_SENTENCES` to `SUBSTANCE_ENUM` and strips a fixed list of TS
-// annotations from that slice — this block's `interface`/generics are not on
-// that list, and landing inside the slice broke that unrelated test's parser.
-const SIG_STOPWORDS: ReadonlySet<string> = new Set([
-  'a', 'an', 'the', 'and', 'or', 'but', 'if', 'of', 'in', 'on', 'at', 'to',
-  'for', 'with', 'is', 'was', 'are', 'were', 'be', 'been', 'being', 'it',
-  'its', 'this', 'that', 'these', 'those', 'i', 'you', 'he', 'she', 'we',
-  'they', 'my', 'your', 'his', 'her', 'our', 'their', 'as', 'so', 'not',
-  'do', 'does', 'did', 'have', 'has', 'had', 'just', 'from', 'by', 'up',
-  'out', 'about', 'into', 'over', 'then', 'than', 'when', 'what', 'which',
-  'who', 'how', 'why', 'here', 'there', 'all', 'can', 'will', 'would',
-  'could', 'should', 'im', 'get', 'got', 'like',
-])
-const SIG_MAX_PHRASES = 10
-const SIG_MIN_VIDEOS = 3
-const SIG_NGRAM_SIZES = [2, 3, 4] as const
-
-interface SignaturePhraseInline { phrase: string; videos: number }
-
-function sigTokenize(text: string): string[] {
-  return String(text ?? '').toLowerCase().replace(/[’']/g, "'").split(/[^a-z0-9']+/).filter(Boolean)
-}
-function sigBoundaryClean(words: string[]): boolean {
-  return !SIG_STOPWORDS.has(words[0]) && !SIG_STOPWORDS.has(words[words.length - 1])
-}
-function extractSignaturePhrasesInline(videos: readonly { id: string; text: string }[]): SignaturePhraseInline[] {
-  const byVideoId = new Map<string, Set<string>>()
-  for (const v of videos ?? []) {
-    const id = String(v?.id ?? '')
-    const words = sigTokenize(v?.text ?? '')
-    if (!id || !words.length) continue
-    if (!byVideoId.has(id)) byVideoId.set(id, new Set())
-    const seenInThisVideo = byVideoId.get(id)!
-    for (const n of SIG_NGRAM_SIZES) {
-      for (let i = 0; i + n <= words.length; i++) {
-        const slice = words.slice(i, i + n)
-        if (!sigBoundaryClean(slice)) continue
-        seenInThisVideo.add(slice.join(' '))
-      }
-    }
-  }
-  const phraseVideoCount = new Map<string, number>()
-  for (const phrases of byVideoId.values()) {
-    for (const phrase of phrases) phraseVideoCount.set(phrase, (phraseVideoCount.get(phrase) ?? 0) + 1)
-  }
-  return [...phraseVideoCount.entries()]
-    .filter(([, videoCount]) => videoCount >= SIG_MIN_VIDEOS)
-    .sort(([a, ac], [b, bc]) => bc - ac || b.split(' ').length - a.split(' ').length || a.localeCompare(b))
-    .slice(0, SIG_MAX_PHRASES)
-    .map(([phrase, videos]) => ({ phrase, videos }))
-}
-function renderSignaturePhrasesInline(phrases: readonly SignaturePhraseInline[]): string {
-  if (!phrases.length) return ''
-  const list = phrases.map((p) => `"${p.phrase}" (in ${p.videos} of their videos)`).join(', ')
-  return `Phrases they actually repeat across their own videos, measured, not guessed: ${list}.`
-}
-
-// ── DEFAULT REGISTER CARD (inlined from packages/shared/src/defaultRegisterCard.ts) ─
-//
-// ⚠️ VOICE CAUSE 1(a) — THE FLOOR BELOW THE FLOOR. `styleRules` and
-// `voiceSamples` both correctly render nothing below their own evidence
-// thresholds, but "nothing" is not neutral: it leaves the writer with zero
-// cadence guidance, which defaults to generic long-form prose — a worse floor
-// than a HONESTLY LABELED genre default. Rendered only when both are empty;
-// the moment either has real evidence this must not appear.
-function renderDefaultRegisterCardInline(): string {
-  return `SHORT-FORM REGISTER (GENERIC DEFAULT — NOT MEASURED FROM THIS CREATOR, NOTHING OF THEIRS HAS BEEN CAPTURED YET). Write to this until real evidence exists:
-- Short sentences. Most under 12 words. One idea each.
-- Speak straight to the viewer as "you" — this is a conversation, not a report.
-- Contractions throughout ("don't", "it's", "you're") — written speech reads stiff without them.
-- Open on something concrete, never a scene-setting preamble.
-- ⚠️ THIS CREATOR HAS SHOWN NO TRACK RECORD YET, SO THE SCRIPT MAY NOT SPEND ONE. Do not diagnose the viewer's life or character — no "you stay poor even though you work all day", no "you refuse to fire the people who suck", no "you're chasing shiny objects". That register reads as authority, and it only lands from someone whose results the audience already knows. From everyone else it reads as arrogance, and the comments say so.
-- SAME IDEA, OWNED INSTEAD OF BORROWED. Put the claim where the creator can actually stand behind it: "I stayed poor while working all day", "nobody told me this", "here is what I got wrong". First person about their own experience needs no track record — it IS the evidence. A question to the viewer works too. An accusation does not.
-- Say the thing plainly: no padding ("I think", "maybe", "sort of", "in my opinion"). Owning a claim in the first person is not padding — "I got this wrong for two years" is a stronger sentence than "you are getting this wrong", not a weaker one.`
 }
 
 /**
@@ -3023,52 +2576,6 @@ function rowAnswersProductQuestionInline(row: {
 }
 // ── END PRODUCT QUESTION ANSWERED ─────────────────────────────────────────
 
-// ── NICHE ANCHOR, INLINED ─────────────────────────────────────────────────
-//
-// ⚖️ PARITY: mirrors packages/shared/src/nicheAnchor.ts. The edge cannot import
-// @twinai/shared, so the rule lives twice and a parity test EXECUTES both over
-// one fixture table.
-//
-// ⚠️ MEASURED ON PRODUCTION 2026-09-15, 109 scripts / 531 beats: 120 beats
-// (22.6%) carry a word from the creator's own vocabulary, and 50 of 109 scripts
-// (46%) carry NONE — they would read identically on somebody else's account.
-// DETECTION ONLY: :5167 already instructs this, and 46% is what that
-// instruction achieves, so a second sentence would be two authorities on one
-// rule. The count decides whether anything stronger is earned.
-const MIN_NICHE_TERM_CHARS_INLINE = 4
-// ⚠️ A SLASH-JOINED ENTRY IS TWO TERMS. The extractor stores alternatives in one
-// entry ("perfect bind / glued binding"); matched whole it can never fire.
-function usableNicheTermsInline(vocabulary: unknown): string[] {
-  if (!Array.isArray(vocabulary)) return []
-  const out = new Set<string>()
-  for (const raw of vocabulary) {
-    if (typeof raw !== 'string') continue
-    for (const part of raw.split('/')) {
-      const t = part.trim().toLowerCase()
-      if (t.length < MIN_NICHE_TERM_CHARS_INLINE) continue
-      out.add(t)
-    }
-  }
-  return [...out]
-}
-function nicheAnchoredBeatsInline(
-  lines: readonly unknown[],
-  vocabulary: unknown,
-): { anchored: number; withLines: number; hits: Array<{ beat: number; term: string }> } {
-  const terms = usableNicheTermsInline(vocabulary)
-  const hits: Array<{ beat: number; term: string }> = []
-  let withLines = 0
-  lines.forEach((raw, beat) => {
-    const line = typeof raw === 'string' ? raw.trim() : ''
-    if (line === '') return
-    withLines++
-    if (terms.length === 0) return
-    const hay = line.toLowerCase()
-    const term = terms.find((t) => hay.includes(t))
-    if (term !== undefined) hits.push({ beat, term })
-  })
-  return { anchored: hits.length, withLines, hits }
-}
 // ── END NICHE ANCHOR ──────────────────────────────────────────────────────
 
 // ── REFERENCE MECHANISM, INLINED ───────────────────────────────────────────
@@ -4088,24 +3595,6 @@ function unitOfClaimInline(canonical: string): string {
   return canonical.replace(/^[\d.]+/, '')
 }
 
-/** ⚠️ EITHER DOOR: labelled as sourcing the product record, OR naming the
- *  product. Names under three characters are ignored — a two-letter brand
- *  matches inside ordinary words. */
-function beatSourcesProductInline(
-  beat: { line?: unknown; substance?: unknown },
-  productNames: readonly string[],
-): boolean {
-  if (beat?.substance !== 'product_dna') {
-    const line = (typeof beat?.line === 'string' ? beat.line : '').toLowerCase()
-    if (line === '') return false
-    return productNames.some((n) => {
-      const name = String(n ?? '').trim().toLowerCase()
-      return name.length >= 3 && line.includes(name)
-    })
-  }
-  return true
-}
-
 function findProductClaimFindings(
   script: readonly { line?: unknown; substance?: unknown }[],
   factValues: readonly string[],
@@ -4121,7 +3610,7 @@ function findProductClaimFindings(
   const contradicted: Array<{ beat: number; value: string }> = []
   const unsupported: Array<{ beat: number; value: string }> = []
   script.forEach((b, i) => {
-    if (!beatSourcesProductInline(b, productNames)) return
+    if (!beatSourcesProduct(b, productNames)) return
     for (const v of claimedValues(typeof b?.line === 'string' ? b.line : '')) {
       if (supported.has(v)) continue
       if (supportedUnits.has(unitOfClaimInline(v))) contradicted.push({ beat: i + 1, value: v })
@@ -4130,19 +3619,6 @@ function findProductClaimFindings(
   })
   return { contradicted, unsupported }
 }
-
-// ⚠️ FIX 11 — SERMON WITHOUT WITNESS, DETECTED. Two separate counts, not one
-// score: `firstPersonBeats` asks whether the creator's own supplied
-// knowledge reached a beat spoken IN THEIR VOICE; `figuresSpoken` asks
-// whether the script carries a real number at all, regardless of source. A
-// script grounded in a reference's numbers with zero first-person beats is
-// exactly the sermon shape this exists to name.
-//
-// ⚖️ PARITY: mirrors witnessScore in packages/shared/src/script/witnessScore.ts
-// -- the edge cannot import @twinai/shared, so the rule lives twice and the
-// shared copy is the tested one. Reuses `claimedValues` above, the same
-// figure-normalisation the entailment and product-claim checks depend on.
-const FIRST_PERSON_MARKER_INLINE = /\b(?:i|i'm|i've|i'd|i'll|me|my|mine|we|we're|we've|our|ours)\b/i
 
 function witnessScoreInline(
   beats: unknown,
@@ -4153,61 +3629,10 @@ function witnessScoreInline(
   for (const b of beats) {
     const beat = (b ?? {}) as { line?: unknown; substance?: unknown }
     const line = typeof beat.line === 'string' ? beat.line : ''
-    if (beat.substance === 'creator_knowledge' && FIRST_PERSON_MARKER_INLINE.test(line)) firstPersonBeats += 1
+    if (beat.substance === 'creator_knowledge' && FIRST_PERSON_MARKER.test(line)) firstPersonBeats += 1
     if (line !== '' && claimedValues(line).size > 0) figuresSpoken += 1
   }
   return { firstPersonBeats, figuresSpoken }
-}
-
-// FIX 11 (Wave 4) — TONE MUST BE VISIBLE WHERE IT CLAIMS TO ACT, AND NEVER
-// CONTRADICTED THERE. Reads the SAME free text a creator reads for delivery
-// direction (per-beat `direction`, `production_sprint[].task`) — never the
-// script's spoken lines, which the TONE_RULE instruction above already
-// targets and which is not where the audits found the gap (run-c: tone
-// "punchy" left zero trace anywhere; run-d: tone "understated" was
-// contradicted by "rapid jump cuts to mimic the energetic delivery").
-//
-// ⚖️ PARITY: mirrors toneEffect in packages/shared/src/script/toneEffect.ts
-// -- the edge cannot import @twinai/shared, so the rule lives twice and the
-// shared copy is the tested one.
-const ENERGETIC_MARKERS_INLINE =
-  /\b(?:energetic|energy|rapid[- ]fire|rapid jump cuts?|fast[- ]paced|high[- ]energy|(?<!no )hype|explosive|punchy|bold|fast cuts?|quick cuts?|amped|intense pace)\b/i
-const CALM_MARKERS_INLINE =
-  /\b(?:calm|understated|measured|steady|credible|composed|low[- ]key|no[- ]hype|quiet confidence|even[- ]keeled)\b/i
-
-function toneEffectInline(
-  script: unknown,
-  productionSprint: unknown,
-  appliedTone: 'understated' | 'balanced' | 'punchy',
-): { tone: string; tone_effect_observed: boolean; contradictions: number } {
-  const texts: string[] = []
-  if (Array.isArray(script)) {
-    for (const b of script) {
-      const beat = (b ?? {}) as { direction?: unknown }
-      if (typeof beat.direction === 'string' && beat.direction.trim() !== '') texts.push(beat.direction)
-    }
-  }
-  if (Array.isArray(productionSprint)) {
-    for (const s of productionSprint) {
-      const step = (s ?? {}) as { task?: unknown }
-      if (typeof step.task === 'string' && step.task.trim() !== '') texts.push(step.task)
-    }
-  }
-  const joined = texts.join(' \n ')
-
-  if (appliedTone === 'balanced') return { tone: 'balanced', tone_effect_observed: true, contradictions: 0 }
-
-  if (appliedTone === 'punchy') {
-    const observed = ENERGETIC_MARKERS_INLINE.test(joined)
-    let contradictions = 0
-    for (const t of texts) if (CALM_MARKERS_INLINE.test(t) && !observed) contradictions += 1
-    return { tone: 'punchy', tone_effect_observed: observed, contradictions }
-  }
-
-  const observed = CALM_MARKERS_INLINE.test(joined)
-  let contradictions = 0
-  for (const t of texts) if (ENERGETIC_MARKERS_INLINE.test(t)) contradictions += 1
-  return { tone: 'understated', tone_effect_observed: observed, contradictions }
 }
 
 // FIX 13 — WHAT THE FRAMES SHOWED, READ INTO THE PROMPT.
@@ -4389,237 +3814,11 @@ function measuredFromFileBlockInline(t: TierZeroInline | null | undefined): stri
     + 'creator’s own video:\n'
     + lines.map((l) => `  - ${l}`).join('\n')
 }
-
-// ── PARAGRAPH DECOMPOSITION, INLINED ──────────────────────────────────────
-//
-// ⚖️ PARITY: mirrors packages/shared/src/paragraphDecomposition.ts. The edge
-// cannot import @twinai/shared, so the rule lives twice and the shared copy is
-// the tested one — held to this one by a parity test that EXECUTES both.
-const MAX_LABEL_CHARS_INLINE = 200
-const MAX_DROPPED_INLINE = 12
-interface ParagraphUsedInline {
-  candidatesFound: number
-  candidateChosen: string
-  candidatesDropped: string[]
-  countDisagreesWithList: boolean
-  droppedTruncated: boolean
-}
-function readCountInline(v: unknown): number | null {
-  if (typeof v === 'number') return Number.isInteger(v) && v >= 1 ? v : null
-  if (typeof v !== 'string') return null
-  const t = v.trim()
-  if (t === '') return null
-  // ⚠️ A WHOLE NUMBER OR NOTHING. "unknown", "a few" and "3-4" all mean the
-  // writer declined to count; reading "3-4" as 3 would invent precision.
-  if (!/^\d{1,3}$/.test(t)) return null
-  const n = Number(t)
-  return n >= 1 ? n : null
-}
-function readLabelInline(v: unknown): string {
-  return typeof v === 'string' ? v.trim().slice(0, MAX_LABEL_CHARS_INLINE) : ''
-}
-function paragraphUsedInline(raw: unknown): ParagraphUsedInline | null {
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const r = raw as Record<string, unknown>
-  const found = readCountInline(r.candidates_found)
-  if (found === null) return null
-  const chosen = readLabelInline(r.candidate_chosen)
-  if (chosen === '') return null
-  const all = Array.isArray(r.candidates_dropped) ? r.candidates_dropped : []
-  const labels = all.map(readLabelInline).filter((x) => x !== '')
-  const dropped = labels.slice(0, MAX_DROPPED_INLINE)
-  return {
-    candidatesFound: found,
-    candidateChosen: chosen,
-    candidatesDropped: dropped,
-    // ⚠️ AGAINST THE FULL LIST, NOT THE CUT ONE. The cap is ours; comparing
-    // against `dropped` would blame the writer for our column limit.
-    countDisagreesWithList: found !== 1 + labels.length,
-    droppedTruncated: labels.length > MAX_DROPPED_INLINE,
-  }
-}
-function paragraphUsedRowInline(used: ParagraphUsedInline | null): Record<string, unknown> | null {
-  if (used === null) return null
-  return {
-    candidates_found: used.candidatesFound,
-    candidate_chosen: used.candidateChosen,
-    candidates_dropped: used.candidatesDropped,
-    count_disagrees_with_list: used.countDisagreesWithList,
-    dropped_truncated: used.droppedTruncated,
-  }
-}
 // ── END PARAGRAPH DECOMPOSITION ───────────────────────────────────────────
 
-// ── EVENT RETENTION, INLINED ──────────────────────────────────────────────
-//
-// ⚖️ PARITY: mirrors packages/shared/src/eventRetention.ts. The edge cannot
-// import @twinai/shared, so the rule lives twice and a parity test EXECUTES
-// both over one fixture table.
-//
-// ⚠️ THE CREATOR'S OWN FINDING: he wrote "a factory one splits and it's
-// rubbish, mine comes back and I fix it". The script kept the ARGUMENT — that
-// his binding can be repaired — and dropped the EVENT. Scene 3 then asked him
-// for the story it had just discarded.
-//
-// ⚠️⚠️ IT MEASURES ABSENCE ONLY, AND THAT IS THE WHOLE DISCIPLINE. If none of
-// the event's content words appear anywhere, the event is gone — certain. The
-// converse is NOT: the argument drawn from an event reuses its nouns, so shared
-// words cannot prove the moment survived. Prefix matching at five characters
-// keeps "splits" with "splitting"; every collision makes the absence count
-// SMALLER, so the one firm verdict stays conservative.
-const MAX_EVENT_CHARS_INLINE = 300
-const MIN_EVENT_CONTENT_WORDS_INLINE = 3
-const EVENT_STEM_CHARS_INLINE = 5
-const EVENT_STOPWORDS_INLINE: ReadonlySet<string> = new Set([
-  'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'you', 'your', 'i',
-  'me', 'my', 'it', 'its', 'to', 'of', 'in', 'on', 'at', 'for', 'and', 'or',
-  'but', 'that', 'this', 'with', 'into', 'right', 'now', 'if', 'so', 'because',
-])
-function eventContentWordsInline(text: unknown): string[] {
-  if (typeof text !== 'string') return []
-  const out = new Set<string>()
-  for (const raw of text.toLowerCase().match(/[a-z][a-z'-]{2,}/g) ?? []) {
-    const w = raw.replace(/'/g, '')
-    if (w.length < 3) continue
-    if (!EVENT_STOPWORDS_INLINE.has(w)) out.add(w)
-  }
-  return [...out]
-}
-function eventRetentionInline(
-  eventFromNote: unknown,
-  scriptLines: readonly unknown[],
-): {
-  event: string; eventWords: number; absentWords: number
-  absent: string[]; whollyAbsent: boolean; truncated: boolean
-} | null {
-  if (typeof eventFromNote !== 'string') return null
-  const rawEvent = eventFromNote.trim()
-  if (rawEvent === '') return null
-  const truncated = rawEvent.length > MAX_EVENT_CHARS_INLINE
-  const event = truncated ? rawEvent.slice(0, MAX_EVENT_CHARS_INLINE) : rawEvent
-  const eventWords = eventContentWordsInline(event)
-  if (eventWords.length < MIN_EVENT_CONTENT_WORDS_INLINE) return null
-  const haystack = scriptLines
-    .map((l) => (typeof l === 'string' ? l : ''))
-    .join(' \n ')
-    .toLowerCase()
-  if (haystack.trim() === '') return null
-  const present = (w: string): boolean =>
-    haystack.includes(w.length >= EVENT_STEM_CHARS_INLINE ? w.slice(0, EVENT_STEM_CHARS_INLINE) : w)
-  const absent = eventWords.filter((w) => !present(w))
-  return {
-    event,
-    eventWords: eventWords.length,
-    absentWords: absent.length,
-    absent,
-    whollyAbsent: absent.length === eventWords.length,
-    truncated,
-  }
-}
 // ── END EVENT RETENTION ───────────────────────────────────────────────────
 function observedVisualCountInline(profile: ReferenceVisualProfileInline | null | undefined): number {
   return profile?.visualPassRan ? profile.fieldsObserved : 0
-}
-
-// ── OWN VISUAL SHAPE, INLINED ─────────────────────────────────────────────
-// ── WHAT SHE ACTUALLY FILMS ────────────────────────────────────────────────
-//
-// ⚖️ PARITY: mirrors packages/shared/src/ownVisualShape.ts. The edge cannot
-// import @twinai/shared, so the rule lives twice and the shared copy is the
-// tested one — the same arrangement `estimateDurationSecInline` uses, with the
-// same source-text parity test guarding the drift.
-//
-// ⚖️ AND IT IS THE OPPOSITE BLOCK FROM `observedVisualBlockInline`, which is
-// why it is a separate block rather than more lines in that one. That block
-// says of its own evidence: "not a description of this creator … never as
-// instruction for what this creator's own video should show." Correct there,
-// and INVERTED here. A reference is a vote — one video she admired. Her own
-// posts are a record: what she has proven she will set up, stand in front of,
-// and publish. Appending this there would inherit a warning that reverses it.
-interface OwnPostVisualInline {
-  url: string
-  plays: number | null
-  visualPassRan: boolean
-  observations: Record<string, string>
-}
-const MIN_POSTS_PER_GROUP_INLINE = 3
-const MIN_POSTS_POOLED_INLINE = 3
-interface OwnVisualShapeInline {
-  postsRead: number
-  split: { strong: number; typical: number } | null
-  lines: string[]
-}
-function medianInline(values: number[]): number | null {
-  const xs = values.filter((v) => Number.isFinite(v)).slice().sort((a, b) => a - b)
-  if (xs.length === 0) return null
-  const mid = Math.floor(xs.length / 2)
-  return xs.length % 2 === 1 ? xs[mid]! : (xs[mid - 1]! + xs[mid]!) / 2
-}
-function ownVisualShapeInline(posts: OwnPostVisualInline[]): OwnVisualShapeInline | null {
-  const read = posts.filter((p) => p.visualPassRan)
-  if (read.length < MIN_POSTS_POOLED_INLINE) return null
-  const withPlays = read.filter((p): p is OwnPostVisualInline & { plays: number } => p.plays !== null)
-  const med = medianInline(withPlays.map((p) => p.plays))
-  const strong = med === null ? [] : withPlays.filter((p) => p.plays > med)
-  const typical = med === null ? [] : withPlays.filter((p) => p.plays <= med)
-  const splitUsable = strong.length >= MIN_POSTS_PER_GROUP_INLINE
-    && typical.length >= MIN_POSTS_PER_GROUP_INLINE
-  const dimensions = [...new Set(read.flatMap((p) => Object.keys(p.observations)))].sort()
-  const lines: string[] = []
-  for (const dim of dimensions) {
-    if (splitUsable) {
-      const sg = strong.filter((p) => p.observations[dim] !== undefined)
-      const tg = typical.filter((p) => p.observations[dim] !== undefined)
-      if (sg.length === 0 && tg.length === 0) continue
-      const byLine = new Map<string, { s: number; t: number }>()
-      for (const p of sg) {
-        const k = p.observations[dim]!
-        byLine.set(k, { s: (byLine.get(k)?.s ?? 0) + 1, t: byLine.get(k)?.t ?? 0 })
-      }
-      for (const p of tg) {
-        const k = p.observations[dim]!
-        byLine.set(k, { s: byLine.get(k)?.s ?? 0, t: (byLine.get(k)?.t ?? 0) + 1 })
-      }
-      for (const [line, n] of [...byLine.entries()]
-        .sort((a, b) => (b[1].s + b[1].t) - (a[1].s + a[1].t))) {
-        lines.push(`${line} — in ${n.s} of your ${sg.length} best-performing videos, `
-          + `and ${n.t} of your ${tg.length} typical ones.`)
-      }
-    } else {
-      const all = read.filter((p) => p.observations[dim] !== undefined)
-      if (all.length === 0) continue
-      const byLine = new Map<string, number>()
-      for (const p of all) {
-        const k = p.observations[dim]!
-        byLine.set(k, (byLine.get(k) ?? 0) + 1)
-      }
-      for (const [line, n] of [...byLine.entries()].sort((a, b) => b[1] - a[1])) {
-        lines.push(`${line} — in ${n} of the ${all.length} of your videos we looked at.`)
-      }
-    }
-  }
-  if (lines.length === 0) return null
-  return {
-    postsRead: read.length,
-    split: splitUsable ? { strong: strong.length, typical: typical.length } : null,
-    lines,
-  }
-}
-function ownVisualShapeBlockInline(shape: OwnVisualShapeInline | null): string | null {
-  if (shape === null) return null
-  const header = shape.split !== null
-    ? 'OBSERVED FROM THIS CREATOR’S OWN PUBLISHED VIDEOS (own_visual — a model’s '
-      + 'reading of frames from videos SHE made and published, split by whether each '
-      + 'beat her own median reach). Unlike the reference block, this IS a '
-      + 'description of this creator, and it is the strongest evidence available for '
-      + 'what she will actually set up and film. It is not an instruction to repeat '
-      + 'herself:'
-    : 'OBSERVED FROM THIS CREATOR’S OWN PUBLISHED VIDEOS (own_visual — a model’s '
-      + 'reading of frames from videos SHE made and published). ⚠️ NOT SPLIT BY '
-      + 'PERFORMANCE: too few of her posts have both a reach figure and a frame '
-      + 'pass, so this says what she DOES film, and says nothing about what works '
-      + 'for her. Do not read it as the latter:'
-  return `${header}\n${shape.lines.map((l) => `  - ${l}`).join('\n')}`
 }
 // ── END OWN VISUAL SHAPE ──────────────────────────────────────────────────
 
@@ -4650,102 +3849,6 @@ function estimateDurationSecInline(dialogue: string | null): number {
   if (!words) return 2.5
   const sec = (words / NATURAL_WPM_INLINE) * 60
   return Math.max(1.5, Math.round(sec * 10) / 10)
-}
-// ⚖️ MIRRORS `parseTargetSec` IN beatPlan.ts, NOT timingMath.ts's OWN copy --
-// timingMath.ts has none of its own; it imports beatPlan's, so the bounds
-// (1.5-90s) that reject an absurd "0.2" or "600" apply here too.
-// ⚠️ TWO INDEPENDENT ADDITIONS LANDED AT THE SAME INSERTION POINT, and git
-// could not know they do not overlap. The disclosure rule below and the
-// duration contract after it share nothing but a line number: one decides
-// whether a paid tie was declared, the other how long the video runs. BOTH
-// ARE KEPT, in that order. Resolving this by choosing a side would have
-// silently deleted a shipped feature.
-// ── A PAID BRAND WITH NO DISCLOSURE IS NOT RETURNED ───────────────────────
-//
-// ⚖️ MIRRORS `disclosureCheck.ts` in packages/shared, which carries the full
-// reasoning. The edge cannot import the workspace, so the rule lives twice and
-// the shared copy is the tested one; a parity test holds the phrase list and
-// the position rule together.
-const DISCLOSURE_PHRASES_INLINE: readonly string[] = [
-  'paid partnership', 'sponsored', 'sponsor', 'they sent me', 'they sent this',
-  'gifted', 'i earn a commission', 'commission', 'affiliate', 'this is an ad',
-  'paid to talk about', 'paid me to', 'working with them', 'partnered with',
-]
-// ⚠️⚠️ A DENIAL MATCHED THE PHRASE IT DENIED. This body was a bare
-// `t.includes(p)`, and the list holds 'sponsored', 'affiliate' and
-// 'commission' — so "This is not a sponsored recommendation", written onto a
-// product the creator earns commission on, SATISFIED the disclosure check.
-// Not slipped past it: satisfied it, so `disclosure_missing` never fired and
-// the script shipped. Measured on four denials, all four counted as
-// disclosures. The shared authority carries the full reasoning.
-const NEGATORS_INLINE: readonly string[] = [
-  'not', 'no', 'never', 'without', "isn't", 'isnt', "aren't", 'arent',
-  "wasn't", 'wasnt', "don't", 'dont', "doesn't", 'doesnt', 'neither', 'nor',
-]
-const NEGATION_LOOKBACK_WORDS_INLINE = 3
-function occurrenceIsNegatedInline(haystack: string, index: number): boolean {
-  const words = haystack.slice(0, index).split(/[^a-z']+/).filter((w) => w !== '')
-  return words.slice(-NEGATION_LOOKBACK_WORDS_INLINE).some((w) => NEGATORS_INLINE.includes(w))
-}
-function textDisclosesInline(textValue: unknown): boolean {
-  const t = typeof textValue === 'string' ? textValue.toLowerCase() : ''
-  if (t.trim() === '') return false
-  return DISCLOSURE_PHRASES_INLINE.some((p) => {
-    let from = 0
-    for (;;) {
-      const at = t.indexOf(p, from)
-      if (at === -1) return false
-      if (!occurrenceIsNegatedInline(t, at)) return true
-      from = at + p.length
-    }
-  })
-}
-/** Does this text DENY the tie — an affirmative false statement, which is a
- *  different and worse fact than saying nothing. Two rules: a negated match,
- *  and a match that only appears once the negators are stripped (the case
- *  'this is an ad' needs, since the negator lands inside the phrase). */
-function textDeniesTieInline(textValue: unknown): boolean {
-  const t = typeof textValue === 'string' ? textValue.toLowerCase() : ''
-  if (t.trim() === '') return false
-  const negated = DISCLOSURE_PHRASES_INLINE.some((p) => {
-    let from = 0
-    for (;;) {
-      const at = t.indexOf(p, from)
-      if (at === -1) return false
-      if (occurrenceIsNegatedInline(t, at)) return true
-      from = at + p.length
-    }
-  })
-  if (negated) return true
-  const deNegated = t.split(/[^a-z']+/)
-    .filter((w) => w !== '' && !NEGATORS_INLINE.includes(w))
-    .join(' ')
-  return DISCLOSURE_PHRASES_INLINE.some((p) => deNegated.includes(p) && !t.includes(p))
-}
-/** A denial anywhere is a false statement — position is irrelevant, unlike a
- *  disclosure, which must be early enough for viewers to reach it. */
-function scriptDeniesTieInline(script: unknown): boolean {
-  const rows = Array.isArray(script) ? script : []
-  return rows.some((b) => textDeniesTieInline((b as { line?: unknown })?.line))
-}
-/** ⚠️ "EARLY AND OUT LOUD" IS PART OF THE OBLIGATION. A disclosure in the last
- *  beat is one most viewers never reach. Scripts of one or two beats are exempt
- *  from the position rule — "not last" is no constraint with nowhere else to
- *  put it. */
-function scriptDisclosesInline(script: unknown): boolean {
-  const rows = Array.isArray(script) ? script : []
-  const lines = rows.map((b) => (typeof (b as { line?: unknown })?.line === 'string'
-    ? (b as { line: string }).line : ''))
-  if (lines.length === 0) return false
-  const at = lines.findIndex((l) => textDisclosesInline(l))
-  if (at === -1) return false
-  if (lines.length <= 2) return true
-  return at < lines.length - 1
-// ⚠️ THIS CLOSING BRACE IS THE ONE THE CONFLICT ATE. The `}` that followed the
-// `>>>>>>>` marker closed whichever side won, so keeping BOTH blocks left
-// `scriptDisclosesInline` unterminated — and the only symptom was esbuild
-// saying "Unexpected end of file" 6,400 lines later. `check_edge_functions_parse`
-// caught it; tsc alone would not have been enough to trust here.
 }
 
 // ── HOW LONG THIS VIDEO IS, DECIDED BEFORE A WORD IS WRITTEN ──────────────
@@ -5200,113 +4303,6 @@ function productFactCountOf(ownedEntity: unknown): number {
     : 0
 }
 
-// ── A SCRIPT MAY NOT TELL A CREATOR WHAT THE LAW ALLOWS ───────────────────
-//
-// ⚠️ MIRRORS `regulatoryFailures` IN packages/shared/src/regulatoryClaim.ts.
-// Same duplication rule as `comparativeFailures` below: the edge function
-// cannot import from the workspace, so the vocabulary lives twice and the two
-// copies must not drift.
-//
-// ⚠️ MEASURED, IDEA-MODE RUN I2, 2026-09-06 19:57, on a Florida cottage
-// sourdough baker: "you max out your cottage license limits" (substance: none,
-// citing "Standard sign-off and procedural conclusion") and "cottage food laws
-// hold you back because of kitchen size limits". Florida cottage food law has an
-// annual GROSS SALES cap — no per-batch loaf limit, no kitchen size limit. A
-// creator filming this explains food-safety licensing, incorrectly, on camera.
-//
-// ⚖️ AND THE THIRD LINE IN THAT SAME SCRIPT IS LEFT ALONE. "our Florida cottage
-// food setup" cited "Starting and launching a cottage sourdough microbakery in
-// Florida" — genuinely hers. Naming her own situation is not a claim about what
-// the law permits. CONTEXT IS NOT A RULE, and that difference is the whole rule:
-// both a regulatory NOUN and a rule WORD are required, on the line AND in the
-// evidence that would clear it.
-const REG_NOUN_INLINE =
-  /\b(licen[cs]e|licensing|permit|permitted|cottage food|health department|food safety|food hygiene|inspection|inspector|regulations?|regulatory|ordinance|statute|zoning|liability insurance|certification|certified kitchen|commercial kitchen licen|compliance|the law|legally|legal requirement)\b/i
-const REG_RULE_INLINE =
-  /\b(limits?|limited|max(?:es|ed)? out|maximum|cap(?:s|ped)?|allowed|not allowed|disallow|permits? you|requires?|required|mandatory|must|cannot|can't|up to|no more than|at most|restricts?|restricted|exempt|threshold|per (?:batch|loaf|year|month|week|day)|annual(?:ly)?)\b/i
-
-function statesARegulatoryRuleInline(text: unknown): boolean {
-  const t = String(text ?? '')
-  return REG_NOUN_INLINE.test(t) && REG_RULE_INLINE.test(t)
-}
-
-// ── A SCRIPT BUILT FROM THE CREATOR'S OWN EXPERIENCE MUST SAY SO IN THEIR VOICE
-//
-// ⚠️ AUDIT WAVE 2.1. MEASURED IN PRODUCTION 2026-09-07, across the 33
-// generations carrying a `witness_score`: 15 (45%) had ZERO first-person beats.
-// Six of those belonged to creators with an EMPTY knowledge store — for them
-// zero witness is the correct output and must never be flagged. NINE belonged
-// to creators with 8 to 50 rows on file.
-//
-// ⚠️ `witnessScore` HAS COUNTED THIS SINCE IT SHIPPED AND NOTHING EVER READ THE
-// NUMBER. Its only consumer was the `beat_audit` counter storing it. This is
-// the reader.
-//
-// ⚖️ ALL NINE ARE ONE SHAPE, WHICH IS WHAT MAKES THE REPAIR SAFE: the
-// creator's material reached the script in 9 of 9 (34 of their 46 beats carry
-// `substance: 'creator_knowledge'`) and never reached it in ZERO. Nothing has
-// to be invented — the material is already in the beat, written as general
-// advice rather than as something that happened to them.
-//
-// ⚠️ PARITY: mirrors firstPersonFailures in
-// packages/shared/src/script/firstPersonFloor.ts, held by
-// aFirstPersonFloorMustBeWired.test.ts.
-// ⚠️ `FIRST_PERSON_MARKER_INLINE` IS DECLARED ONCE, ABOVE, AND THIS IS WHERE THE
-// SECOND COPY WAS. #714 added it without noticing #584 had already declared the
-// same name at module scope. In Deno a duplicate top-level `const` is a BOOT
-// SyntaxError, not a runtime one, so `generate-blueprint` stopped booting
-// entirely: every generation died at the first model call with "we hit a snag",
-// and production wrote NO script from 2026-09-06 20:01 until this was found.
-// The two regexes were byte-identical, so the one above serves both readers.
-
-function firstPersonFailuresInline(
-  script: readonly { section?: unknown; line?: unknown; substance?: unknown }[] | null | undefined,
-  suppliedRows: number,
-): Array<{ index: number; line: string; repair: string }> {
-  const beats = Array.isArray(script) ? script : []
-  // ⚠️ THE SUPPLY CHECK PRECEDES EVERYTHING. A creator with an empty store gets
-  // no flag, because zero witness is the honest output for them.
-  if (!(suppliedRows > 0)) return []
-  const lineOf = (b: { line?: unknown }): string => (typeof b?.line === 'string' ? b.line : '')
-  // ⚠️⚠️ THE HOOK DOES NOT COUNT. MEASURED 2026-09-07 over the 33 stored
-  // production scripts: FIVE have a first-person hook, a second-person middle
-  // and text in that middle — the creator says "I" in the first line and never
-  // again, and the old whole-script floor was cleared by that one word.
-  // A floor cleared by the hook cannot see the body it exists to protect.
-  //
-  // ⚖️ STILL A FLOOR, NOT A QUOTA: one first-person MIDDLE beat clears it.
-  const isOpeningHookInline = (b: { section?: unknown }): boolean => {
-    const sec = String(b?.section ?? '').toLowerCase()
-    return sec.includes('hook') && !sec.includes('re-hook')
-      && !sec.includes('rehook') && !sec.includes('re hook')
-  }
-  const middle = beats.filter((b) => {
-    const sec = String((b as { section?: unknown })?.section ?? '').toLowerCase()
-    return !isOpeningHookInline(b as { section?: unknown })
-      && !sec.includes('call to action') && !sec.includes('cta') && !sec.includes('payoff')
-  })
-  if (middle.some((b) => FIRST_PERSON_MARKER_INLINE.test(lineOf(b)))) return []
-  // ⚠️ A SCRIPT WITH NO MIDDLE TEXT IS A DIFFERENT DEFECT — ten of the 33 emit
-  // a fully-labelled middle in which no beat carries a line. Silent on purpose.
-  if (middle.every((b) => lineOf(b).trim() === '')) return []
-  // ⚠️ ONLY A `creator_knowledge` BEAT MAY BE REWRITTEN, AND ONLY A MIDDLE ONE.
-  // Putting a reference's fact into the creator's mouth would manufacture the
-  // testimony this refuses to manufacture; repairing the HOOK would clear a
-  // floor that no longer looks at the hook.
-  const i = beats.findIndex((b) => b?.substance === 'creator_knowledge'
-    && lineOf(b).trim() !== '' && middle.includes(b))
-  if (i < 0) return []
-  return [{
-    index: i,
-    line: lineOf(beats[i]),
-    repair: 'This line uses something the creator told us about their own experience,'
-      + ' but says it as general advice, so nobody speaks as themselves after the hook.'
-      + ' Rewrite this one line so they say it happened to them — "I", "we", "my", "our".'
-      + ' Change only who is speaking. Do not add a detail, a number, or an event'
-      + ' that is not already in the line.',
-  }]
-}
-
 // ── A SCRIPT MUST USE A DETAIL THE CREATOR ALREADY GAVE US ─────────────────
 //
 // ⚠️ AUDIT WAVE 2.2. MEASURED IN PRODUCTION 2026-09-07 across the 33
@@ -5386,31 +4382,6 @@ function particularFailuresInline(
       + ' Use one of those, in their words. Do not add a number, a name or an amount'
       + ' that is not in that list.',
   }]
-}
-
-function regulatoryFailuresInline(
-  script: readonly { line?: unknown }[] | null | undefined,
-  supplied: readonly unknown[] | null | undefined,
-): Array<{ index: number; line: string; repair: string }> {
-  const beats = Array.isArray(script) ? script : []
-  const evidence = Array.isArray(supplied) ? supplied : []
-  // ⚠️ AN ABSENT EVIDENCE LIST IS "NOTHING WAS SUPPLIED", which is exactly when
-  // this must fire — never a reason to skip.
-  if (evidence.some((e) => statesARegulatoryRuleInline(
-    typeof e === 'string' ? e : (e as { text?: unknown })?.text))) return []
-  const out: Array<{ index: number; line: string; repair: string }> = []
-  beats.forEach((b, i) => {
-    const line = typeof b?.line === 'string' ? b.line : ''
-    if (line.trim() === '' || !statesARegulatoryRuleInline(line)) return
-    out.push({
-      index: i,
-      line,
-      repair: 'Remove the claim about what a licence, permit or regulation allows, limits or requires.'
-        + ' Nothing the creator supplied states any such rule, so this sentence is inventing one.'
-        + ' Say what THEY do in their own setup, without describing what the rules permit.',
-    })
-  })
-  return out
 }
 
 function comparativeFailures(
@@ -7370,76 +6341,8 @@ async function readKnowledge(
 }
 // ── END KNOWLEDGE READ ──────────────────────────────────────────────────────
 
-// ── WHICH OF THE EQUALLY RELEVANT ITEMS GOES FIRST, INLINED ─────────────────
-//
-// Mirror of `packages/shared/src/knowledgeRotation.ts` — the edge cannot import
-// @twinai/shared. Held identical by `knowledgeRotationEdgeParity.test.ts`, which
-// EXECUTES both copies rather than comparing their text: an off-by-one in a
-// stable sort is invisible to a textual diff and changes which item a creator's
-// next script is built out of.
-interface RotatableInline { used_count?: number | null; last_used_at?: string | null }
-
-function spendInline(item: RotatableInline): { count: number; at: number } {
-  const raw = item.used_count
-  const count = typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : 0
-  const parsed = item.last_used_at == null ? Number.NaN : Date.parse(String(item.last_used_at))
-  return { count, at: Number.isFinite(parsed) ? parsed : 0 }
-}
-
-function rotateWithinBucketInline<T extends RotatableInline>(bucket: readonly T[]): T[] {
-  return bucket
-    .map((item, i) => ({ item, i, s: spendInline(item) }))
-    .sort((a, b) => (a.s.count - b.s.count) || (a.s.at - b.s.at) || (a.i - b.i))
-    .map((x) => x.item)
-}
-
-function orderForSupplyInline<T extends RotatableInline>(
-  scored: ReadonlyArray<{ item: T; hit: number }>,
-): T[] {
-  const relevant = scored.filter((x) => x.hit > 0).slice().sort((a, b) => b.hit - a.hit)
-  const rest = scored.filter((x) => x.hit === 0)
-  const out: T[] = []
-  let i = 0
-  while (i < relevant.length) {
-    let j = i
-    while (j < relevant.length && relevant[j].hit === relevant[i].hit) j += 1
-    out.push(...rotateWithinBucketInline(relevant.slice(i, j).map((x) => x.item)))
-    i = j
-  }
-  out.push(...rotateWithinBucketInline(rest.map((x) => x.item)))
-  return out
-}
 // ── END ROTATION ────────────────────────────────────────────────────────────
 
-// ── THE ANSWERS SHE TYPED HOLD SLOTS, INLINED ───────────────────────────────
-//
-// Mirror of `packages/shared/src/askedReservation.ts`. She answered the question
-// and then competed with a caption for the slot: an `asked` row shares no words
-// with a video about a different subject, so it scored zero on lexical overlap
-// and lost to "she made a video about leather". Measured: 21 asked rows, 21 of
-// them substance (100% against 17% for captions), 166 characters average against
-// 59, 14 carrying a first-person episode.
-const ASKED_RESERVED_MAX_INLINE = 4
-
-function wasAskedInline(item: { source?: string | null }): boolean {
-  return String(item?.source ?? '') === 'asked'
-}
-
-function reserveAskedInline<T extends { source?: string | null }>(
-  ranked: readonly T[],
-  cap: number,
-  reservedMax: number = ASKED_RESERVED_MAX_INLINE,
-): { reserved: T[]; pool: T[] } {
-  if (cap <= 0) return { reserved: [], pool: [] }
-  const room = Math.max(0, Math.min(reservedMax, cap))
-  const reserved: T[] = []
-  const pool: T[] = []
-  for (const item of ranked) {
-    if (wasAskedInline(item) && reserved.length < room) reserved.push(item)
-    else pool.push(item)
-  }
-  return { reserved, pool }
-}
 // ── END ASKED RESERVATION ───────────────────────────────────────────────────
 
 // ── THE ROTATING OBJECTIVE QUESTION, INLINED ────────────────────────────────
@@ -8668,7 +7571,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         .maybeSingle()
       if (priorForRef) {
         fwRegenerate = true
-        const verdict = classifyRegenerateInline(
+        const verdict = classifyRegenerate(
           priorForRef,
           { reference_note, fidelity },
           ['fidelity', 'reference_note'],
@@ -10290,8 +9193,8 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       // `ownSpeech` rows the style card reads, before they are flattened to
       // bare strings below (this needs the `id` per row; the style card never
       // did). A failed read degrades this the same way it degrades styleRules.
-      signaturePhrasesLine = renderSignaturePhrasesInline(
-        extractSignaturePhrasesInline((ownSpeech ?? []).map((r) => ({ id: String(r?.id ?? ''), text: scrubPrivate(String(r?.text ?? '')) }))))
+      signaturePhrasesLine = renderSignaturePhrases(
+        extractSignaturePhrases((ownSpeech ?? []).map((r) => ({ id: String(r?.id ?? ''), text: scrubPrivate(String(r?.text ?? '')) }))))
       // ⚠️ THE SAME CORPUS THE SIGNATURE PHRASES USE, AND FOR THE SAME REASON:
       // `subject = 'own'` only. Counting a CTA against a reference creator's
       // transcript would report a stranger's habit as this creator's.
@@ -10304,11 +9207,11 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         unverifiable: liveCtaEvidence.filter((e) => e.observed_verbatim_in === null).length,
         found: liveCtaEvidence.filter((e) => (e.observed_verbatim_in ?? 0) > 0).length,
       }
-      const compiledStyle = compileStyleInline([...(ownSpeech ?? []).map((r) => scrubPrivate(String(r?.text ?? ''))), ...askedSpeech])
-      styleRules = renderStyleRulesInline(compiledStyle)
-      // ⚠️ VOICE CAUSE 1(c) — never both cards; renderPartialStyleRulesInline
+      const compiledStyle = compileStyle([...(ownSpeech ?? []).map((r) => scrubPrivate(String(r?.text ?? ''))), ...askedSpeech])
+      styleRules = renderStyleRules(compiledStyle)
+      // ⚠️ VOICE CAUSE 1(c) — never both cards; renderPartialStyleRules
       // itself refuses once `compiledStyle.reportable` is true.
-      partialStyleRules = renderPartialStyleRulesInline(compiledStyle)
+      partialStyleRules = renderPartialStyleRules(compiledStyle)
     } catch {
       // A failed read makes the script thinner, never wronger — the same
       // treatment the knowledge read gets, for the same reason.
@@ -10320,7 +9223,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // BOTH verbatim samples and the measured style card are empty — the
     // moment either has real evidence, this labeled genre default must not
     // compete with it.
-    const defaultRegisterCard = (!voiceSamples && !styleRules && !partialStyleRules) ? renderDefaultRegisterCardInline() : ''
+    const defaultRegisterCard = (!voiceSamples && !styleRules && !partialStyleRules) ? renderDefaultRegisterCard() : ''
     // WRITE-TIME ENRICHMENT. Even a thin scan must still write IN-VOICE, so we
     // never feed the model "(none captured)" for the fields that decide whether a
     // script sounds like THIS creator. A creator's real hooks ARE their opener
@@ -10529,9 +9432,9 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // creator who makes three videos about one subject was handed the SAME items
     // all three times — with nothing recording that an item had already been
     // supplied, so nothing could rotate and nothing could report it. 0215 records
-    // it; `orderForSupplyInline` spends the runway instead of the first tenth of
+    // it; `orderForSupply` spends the runway instead of the first tenth of
     // it. Relevance still decides: rotation only separates items that tie.
-    const relevanceOrdered = orderForSupplyInline(scored.map((x) => ({ item: x.k, hit: x.hit })))
+    const relevanceOrdered = orderForSupply(scored.map((x) => ({ item: x.k, hit: x.hit })))
     // ⚠️ WHERE Q2 ACTUALLY LANDS. Until now an `experience` row and a `covered`
     // row competed on keyword overlap alone, and nothing in the system could
     // express "build this video out of what I have DONE". `preferKindsInline` is
@@ -10619,15 +9522,15 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // is material she wrote herself, knowing it would be used — 100% substance
     // against 17% for captions, 166 characters against 59 — and it was ranked by
     // lexical overlap with the video's topic, which is the one axis it is worst
-    // at. `reserveAskedInline` holds up to four of the ten; the rest of her
+    // at. `reserveAsked` holds up to four of the ten; the rest of her
     // answers stay in the pool rather than being removed from the running.
     // ⚠️ ROUND 3, 2.1: an answer she typed for a DIFFERENT idea ("running a roastery
     // is messy") was reserved a slot and bled into this one. A reserved answer must
     // share at least two of this idea's own words; the rest compete on relevance.
     const onTopic = (k: { text?: unknown }) => String(k.text ?? '').toLowerCase().split(/[^a-z0-9]+/)
       .filter((w, i, a) => w.length > 3 && aboutTerms.has(w) && a.indexOf(w) === i).length >= 2
-    const askedHold = reserveAskedInline(focusOrdered.filter((k) => !wasAskedInline(k) || onTopic(k)), 10)
-    askedHold.pool.push(...focusOrdered.filter((k) => wasAskedInline(k) && !onTopic(k)))
+    const askedHold = reserveAsked(focusOrdered.filter((k) => !wasAsked(k) || onTopic(k)), 10)
+    askedHold.pool.push(...focusOrdered.filter((k) => wasAsked(k) && !onTopic(k)))
     // ⚖️ THE FLOOR COMES DOWN BY WHAT THE RESERVATION ALREADY SATISFIES. A
     // reserved answer that IS substance already counts toward the guarantee;
     // leaving the floor untouched would reserve substance twice and starve the
@@ -12088,7 +10991,7 @@ ${defaultRegisterCard}` : ''}${signaturePhrasesLine ? `
         // premise demands narrator experience; this asks whether the CREATOR's
         // stated content-focus does. Both read the identical evidence and both
         // must refuse to invent rather than guess.
-        const subjectSource = resolveSubjectSourceInline(intent.focus, creatorHasExperience)
+        const subjectSource = resolveSubjectSource(intent.focus, creatorHasExperience)
         const subjectSourceInstruction = subjectSource.instruction
         // ── THE SHAPE, WITH ITS HOLES NAMED ──────────────────────────
         //
@@ -12178,7 +11081,7 @@ ${defaultRegisterCard}` : ''}${signaturePhrasesLine ? `
               byUrl.set(String((p as { url: unknown }).url),
                 (p as { visual_profile: unknown }).visual_profile as ReferenceVisualProfileInline | null)
             }
-            const posts: OwnPostVisualInline[] = rows.map((r) => {
+            const posts: OwnPostVisual[] = rows.map((r) => {
               const vp = byUrl.get(r.url) ?? null
               const observations: Record<string, string> = {}
               // ⚠️ THE POST'S OWN REDUCED SENTENCES, produced by the SAME
@@ -12197,7 +11100,7 @@ ${defaultRegisterCard}` : ''}${signaturePhrasesLine ? `
                 observations,
               }
             })
-            ownVisualBlock = ownVisualShapeBlockInline(ownVisualShapeInline(posts)) ?? ''
+            ownVisualBlock = ownVisualShapeBlock(ownVisualShape(posts)) ?? ''
             if (ownVisualBlock) ownVisualBlock = `\n\n${ownVisualBlock}`
           }
         } catch { /* her own videos are evidence, never a precondition */ }
@@ -13182,7 +12085,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // nothing — measured null in 30 of 30 rows for four separate counters.
     // This reads the parsed response, which is bound on the line above, so the
     // literal reads a computed value rather than an initialiser.
-    const paragraphUsedAudit = paragraphUsedRowInline(paragraphUsedInline(
+    const paragraphUsedAudit = paragraphUsedRow(paragraphUsed(
       (templated.bp as { input_decomposition?: unknown })?.input_decomposition))
 
     // ── DISCLOSURE, OR THE SCRIPT IS NOT RETURNED ────────────────────────
@@ -13221,7 +12124,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // the softer one would report the wrong cause in the logs and tell her to
     // do the wrong thing about it.
     if ((paidRelationship === 'AFFILIATE' || paidRelationship === 'SPONSOR')
-      && scriptDeniesTieInline(declared)) {
+      && scriptDeniesTie(declared)) {
       await refundOnce('disclosure_denied')
       const deniedProduct = typeof (ownedEntity as { name?: unknown } | null)?.name === 'string'
         ? String((ownedEntity as { name: string }).name).trim() : ''
@@ -13236,7 +12139,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       }, 409)
     }
     if ((paidRelationship === 'AFFILIATE' || paidRelationship === 'SPONSOR')
-      && !scriptDisclosesInline(declared)) {
+      && !scriptDiscloses(declared)) {
       await refundOnce('disclosure_missing')
       const productName = typeof (ownedEntity as { name?: unknown } | null)?.name === 'string'
         ? String((ownedEntity as { name: string }).name).trim() : ''
@@ -13367,7 +12270,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         // runs LAST, which means an unsupported hook sits behind a merely
         // redundant one rather than being lifted above it. Reversing these two
         // lines would quietly rank a fabrication ahead of a repetition.
-        const collision = demoteCollidedHooksInline(rawHooks, declared)
+        const collision = demoteCollidedHooks(rawHooks, declared)
         hookBodyCollisionDemotion = { found: collision.found, demoted: collision.demoted }
         if (collision.found > 0) {
           console.warn(JSON.stringify({
@@ -13971,12 +12874,12 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       // inventing a limit. Zero is the expected reading and an absent counter
       // would look identical to it, which is why this is written even when
       // nothing is found.
-      regulatory_claim_gaps: regulatoryFailuresInline(declared, suppliedForCheck).length,
+      regulatory_claim_gaps: regulatoryFailures(declared, suppliedForCheck).length,
       // ⚠️ AUDIT WAVE 2.1. Rises when a script spoke none of the creator's own
       // supplied experience in their voice. NOT the same as `witness_score`
       // reading zero: six of the fifteen zero-witness scripts measured had an
       // EMPTY store, and those are correct output, never a gap.
-      first_person_floor_gaps: firstPersonFailuresInline(declared, suppliedForCheck.length).length,
+      first_person_floor_gaps: firstPersonFailures(declared, suppliedForCheck.length).length,
       ask_as_line_gaps: askAsLineFailuresInline(declared).length,
       platform_cta_gaps: platformCtaFailuresInline(declared, voice?.platform).length,
       // ⚠️ AUDIT WAVE 2.2. Rises when a script's body carried nothing concrete
@@ -14014,13 +12917,13 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         (templated.bp as { hook_options?: unknown })?.hook_options as unknown[]),
       // ⚠️ FIX 8a. How many body beats restate a non-selected hook option.
       // hook_options[0] is skipped by construction, never filtered after.
-      hook_body_collisions: hookBodyCollisionBeatCountInline(
+      hook_body_collisions: hookBodyCollisionBeatCount(
         (templated.bp as { hook_options?: unknown })?.hook_options, declared),
       // ⚠️ FIX 4. How many speaking beats sit inside a ≥3-beat run of an
       // unchanged (location, direction) pair. Zero is the expected reading
       // and an absent counter would look identical to it, which is why this
       // is written even when nothing is found.
-      scene_monotony_beats: sceneMonotonyBeatCountInline(declared),
+      scene_monotony_beats: sceneMonotonyBeatCount(declared),
       // ⚠️ THE SAME QUESTION, ASKED OF THE FIELD THAT ACTUALLY REACHES THE
       // CREATOR. `screen_capture_directions` above reads the earlier beat_plan;
       // this reads the FINAL script's `editor_intent`, and also counts b-roll —
@@ -14106,7 +13009,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       // nonzero `contradictions`, is exactly the shape the audits quoted —
       // and, unlike the fixtures documenting the shipped defect, the prompt
       // now explicitly requires this, so a regression is falsifiable here.
-      tone_effect: toneEffectInline(
+      tone_effect: toneEffect(
         declared,
         (templated.bp as { production_sprint?: unknown })?.production_sprint,
         appliedTone,
@@ -14177,8 +13080,8 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
       // invention is the same failure as an unsupported comparative — a sentence
       // the creator would read aloud that nobody stood behind — and it gets the
       // same treatment rather than a second mechanism to get subtly wrong.
-      ...regulatoryFailuresInline(declared, suppliedForCheck),
-      ...firstPersonFailuresInline(declared, suppliedForCheck.length),
+      ...regulatoryFailures(declared, suppliedForCheck),
+      ...firstPersonFailures(declared, suppliedForCheck.length),
       ...askAsLineFailuresInline(declared),
       ...platformCtaFailuresInline(declared, voice?.platform),
       ...particularFailuresInline(declared, suppliedForCheck),
@@ -14234,8 +13137,8 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         entFails = [
           ...entitlementFailures(declared, entitlementEvidence),
           ...comparativeFailures(declared, isCommercial, productFactCountOf(ownedEntity)),
-          ...regulatoryFailuresInline(declared, suppliedForCheck),
-          ...firstPersonFailuresInline(declared, suppliedForCheck.length),
+          ...regulatoryFailures(declared, suppliedForCheck),
+          ...firstPersonFailures(declared, suppliedForCheck.length),
           ...askAsLineFailuresInline(declared),
           ...platformCtaFailuresInline(declared, voice?.platform),
           ...particularFailuresInline(declared, suppliedForCheck),
@@ -14288,7 +13191,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           entFails = [
             ...entitlementFailures(declared, entitlementEvidence),
             ...comparativeFailures(declared, isCommercial, productFactCountOf(ownedEntity)),
-            ...regulatoryFailuresInline(declared, suppliedForCheck),
+            ...regulatoryFailures(declared, suppliedForCheck),
             ...askAsLineFailuresInline(declared),
             ...platformCtaFailuresInline(declared, voice?.platform),
           ]
@@ -15941,7 +14844,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // ever downward. `whollyAbsent` is the one certain verdict — an event whose
     // every content word is missing is gone. "Kept" is NOT claimed, because the
     // argument drawn from a moment reuses its nouns.
-    const eventRetained = eventRetentionInline(
+    const eventRetained = eventRetention(
       ((templated.bp as { input_decomposition?: { event_in_note?: unknown } })
         ?.input_decomposition)?.event_in_note,
       (Array.isArray(declared) ? declared : []).map((b) => (b as { line?: unknown })?.line),
@@ -15965,7 +14868,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // creator's vocabulary, and 46% is what that instruction achieves; a second
     // sentence would be two authorities on one rule. The RATE decides whether a
     // floor is ever earned — a floor today would refuse 46% of production.
-    const nicheAnchor = nicheAnchoredBeatsInline(
+    const nicheAnchor = nicheAnchoredBeats(
       (Array.isArray(declared) ? declared : []).map((b) => (b as { line?: unknown })?.line),
       (vp as { vocabulary?: unknown } | null)?.vocabulary,
     )
@@ -17728,7 +16631,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           // disclosure (affiliate, sponsor) and a sold-out notice. The plan does not hold them.
           const fwRel = String((ownedEntity as { relationship?: unknown } | null)?.relationship ?? '')
           fwRequired = (bpo.script as Array<{ line?: unknown }>).flatMap((b) => (typeof b?.line === 'string' ? b.line.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean) : []))
-            .filter((x) => ((fwRel === 'AFFILIATE' || fwRel === 'SPONSOR') && textDisclosesInline(x)) || (productSoldOut && /\bsold out\b/i.test(x) && !/\b(buy|shop|order|grab|purchase|link in|add to cart|get yours)\b/i.test(x)))
+            .filter((x) => ((fwRel === 'AFFILIATE' || fwRel === 'SPONSOR') && textDiscloses(x)) || (productSoldOut && /\bsold out\b/i.test(x) && !/\b(buy|shop|order|grab|purchase|link in|add to cart|get yours)\b/i.test(x)))
           const fwOpts = { profileTexts: [vpw.niche, vpw.sub_niche, vpw.audience, vpw.summary, (brief as Record<string, unknown>).audience].filter((t): t is string => typeof t === 'string' && !!t.trim()), targetProductId: fwPlan.product ?? fwTarget, products: fwProducts, styleTexts: foStyle.map((x) => x.text), note: String(reference_note ?? ''), requiredLines: fwRequired, recentLines: fwRecentLines }
           let ck = checkAgainstPlan(bpo.script as Array<Record<string, unknown>>, fwPlan, foItems, fwOpts)
           // The quality pass (code only, adds no fact): filler, repeats, broken and clipped lines, the order of the ending.

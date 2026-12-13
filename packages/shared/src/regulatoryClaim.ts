@@ -50,8 +50,8 @@ const REG_RULE =
 
 /** Does this text state a regulatory RULE — both halves, not just one? */
 export function statesARegulatoryRule(text: unknown): boolean {
-  const s = String(text ?? '')
-  return REG_NOUN.test(s) && REG_RULE.test(s)
+  const t = String(text ?? '')
+  return REG_NOUN.test(t) && REG_RULE.test(t)
 }
 
 export interface RegulatoryFailure {
@@ -78,16 +78,14 @@ export interface RegulatoryFailure {
 export function regulatoryFailures(
   script: readonly { line?: unknown }[] | null | undefined,
   supplied: readonly unknown[] | null | undefined,
-): RegulatoryFailure[] {
+): Array<{ index: number; line: string; repair: string }> {
   const beats = Array.isArray(script) ? script : []
   const evidence = Array.isArray(supplied) ? supplied : []
-  // ⚠️ THE NULL CHECK PRECEDES THE COERCION: an absent evidence list is "we
-  // supplied nothing", which is exactly when this must fire, not a reason to
-  // skip. It is `[]`, never a pass.
-  if (evidence.some((e) => statesARegulatoryRule(typeof e === 'string' ? e : (e as { text?: unknown })?.text))) {
-    return []
-  }
-  const out: RegulatoryFailure[] = []
+  // ⚠️ AN ABSENT EVIDENCE LIST IS "NOTHING WAS SUPPLIED", which is exactly when
+  // this must fire — never a reason to skip.
+  if (evidence.some((e) => statesARegulatoryRule(
+    typeof e === 'string' ? e : (e as { text?: unknown })?.text))) return []
+  const out: Array<{ index: number; line: string; repair: string }> = []
   beats.forEach((b, i) => {
     const line = typeof b?.line === 'string' ? b.line : ''
     if (line.trim() === '' || !statesARegulatoryRule(line)) return

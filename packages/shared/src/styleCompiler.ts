@@ -76,10 +76,6 @@ export const PARTIAL_MIN_SENTENCES = 15
  *  rather than spoken. */
 export const SHORT_SENTENCE_WORDS = 12
 
-const CONTRACTION = /\b\w+['’](?:s|t|re|ve|ll|d|m)\b/gi
-const SECOND_PERSON = /\b(you|your|you['’]re|yours|yourself)\b/i
-const FIRST_PERSON = /\b(i|i['’]m|i['’]ve|my|me|we|our)\b/i
-
 /** Split spoken text into sentences.
  *
  *  ⚖️ NEWLINES COUNT AS BOUNDARIES BECAUSE THIS IS CAPTION TEXT. Production
@@ -87,27 +83,11 @@ const FIRST_PERSON = /\b(i|i['’]m|i['’]ve|my|me|we|our)\b/i
  *  split on punctuation alone measures the caption width rather than the speech —
  *  which is why the wrap is stripped first and only punctuation ends a sentence. */
 export function sentencesOf(text: string): string[] {
-  return text
-    .replace(/\s*\n+\s*/g, ' ')
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter((s) => /\w/.test(s))
+  return text.replace(/\s*\n+\s*/g, ' ').split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim()).filter((s) => /\w/.test(s))
 }
 
-const words = (s: string) => s.split(/\s+/).filter((w) => /\w/.test(w))
 
-function median(ns: number[]): number {
-  if (!ns.length) return 0
-  const a = [...ns].sort((x, y) => x - y)
-  const m = Math.floor(a.length / 2)
-  return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2)
-}
-
-function openerOf(first: string): 'claim' | 'question' | 'address' {
-  if (/\?\s*$/.test(first)) return 'question'
-  if (SECOND_PERSON.test(first.split(/\s+/).slice(0, 4).join(' '))) return 'address'
-  return 'claim'
-}
 
 /**
  * Compile a style profile from the creator's OWN transcripts.
@@ -116,41 +96,40 @@ function openerOf(first: string): 'claim' | 'question' | 'address' {
  * Pass `transcripts.subject = 'own'` rows only. Passing reference text produces a
  * confident, precise, entirely wrong profile — the failure 0135 exists to prevent.
  */
-export function compileStyle(samples: readonly string[]): StyleProfile {
-  const empty: StyleProfile = {
-    sentences: 0, medianSentenceWords: 0, shortSentenceShare: 0,
-    secondPersonShare: 0, questionShare: 0, firstPersonShare: 0,
-    contractionRate: 0, opener: 'unknown', reportable: false,
+export function compileStyle(samples: string[]): InlineStyle {
+  const empty: InlineStyle = {
+    sentences: 0, medianSentenceWords: 0, shortSentenceShare: 0, secondPersonShare: 0,
+    questionShare: 0, firstPersonShare: 0, contractionRate: 0, opener: 'unknown', reportable: false,
   }
   const texts = samples.map((s) => String(s ?? '').trim()).filter(Boolean)
   if (!texts.length) return empty
-
   const all: string[] = []
   const openers: Array<'claim' | 'question' | 'address'> = []
   for (const t of texts) {
     const ss = sentencesOf(t)
     if (!ss.length) continue
     all.push(...ss)
-    openers.push(openerOf(ss[0]))
+    const first = ss[0]
+    openers.push(/\?\s*$/.test(first) ? 'question'
+      : STYLE_SECOND_PERSON.test(first.split(/\s+/).slice(0, 4).join(' ')) ? 'address' : 'claim')
   }
   if (!all.length) return empty
-
-  const lens = all.map((s) => words(s).length)
+  const lens = all.map((s) => s.split(/\s+/).filter((w) => /\w/.test(w)).length)
+  const sorted = [...lens].sort((a, b) => a - b)
+  const m = Math.floor(sorted.length / 2)
+  const med = sorted.length % 2 ? sorted[m] : Math.round((sorted[m - 1] + sorted[m]) / 2)
   const share = (n: number) => Math.round((n / all.length) * 100) / 100
   const distinct = new Set(openers)
-
   return {
     sentences: all.length,
-    medianSentenceWords: median(lens),
-    shortSentenceShare: share(lens.filter((n) => n <= SHORT_SENTENCE_WORDS).length),
-    secondPersonShare: share(all.filter((s) => SECOND_PERSON.test(s)).length),
+    medianSentenceWords: med,
+    shortSentenceShare: share(lens.filter((n) => n <= STYLE_SHORT_WORDS).length),
+    secondPersonShare: share(all.filter((s) => STYLE_SECOND_PERSON.test(s)).length),
     questionShare: share(all.filter((s) => /\?\s*$/.test(s)).length),
-    firstPersonShare: share(all.filter((s) => FIRST_PERSON.test(s)).length),
-    contractionRate: Math.round((all.join(' ').match(CONTRACTION)?.length ?? 0) / all.length * 100) / 100,
-    // ⚖️ ONE OPENER MOVE IS A HABIT; THREE IS A RANGE. Reporting the most common
-    // of three as "their opener" would invent a rule from a tie.
+    firstPersonShare: share(all.filter((s) => STYLE_FIRST_PERSON.test(s)).length),
+    contractionRate: Math.round((all.join(' ').match(STYLE_CONTRACTION)?.length ?? 0) / all.length * 100) / 100,
     opener: distinct.size === 1 ? openers[0] : 'mixed',
-    reportable: all.length >= MIN_SENTENCES,
+    reportable: all.length >= STYLE_MIN_SENTENCES,
   }
 }
 
@@ -163,11 +142,11 @@ export function compileStyle(samples: readonly string[]): StyleProfile {
  * never heard speak. An absent block leaves the existing DNA labels doing exactly
  * what they do today, which is the honest fallback.
  */
-export function renderStyleRules(style: StyleProfile): string {
+export function renderStyleRules(style: InlineStyle): string {
   if (!style.reportable) return ''
   const pct = (n: number) => `${Math.round(n * 100)}%`
   const lines = [
-    `- Sentence length: median ${style.medianSentenceWords} words; ${pct(style.shortSentenceShare)} of their sentences run ${SHORT_SENTENCE_WORDS} words or fewer. Match this distribution, do not average it.`,
+    `- Sentence length: median ${style.medianSentenceWords} words; ${pct(style.shortSentenceShare)} of their sentences run ${STYLE_SHORT_WORDS} words or fewer. Match this distribution, do not average it.`,
     `- Direct address: ${pct(style.secondPersonShare)} of their sentences speak to the viewer as "you".`,
     `- Questions: ${pct(style.questionShare)} of their sentences are questions.`,
     `- First person: ${pct(style.firstPersonShare)} carry I/we — their own experience.`,
@@ -198,16 +177,35 @@ ${lines.join('\n')}`
  * reads like the confident one would undo the whole reason `renderStyleRules`
  * refuses below its own floor.
  */
-export function renderPartialStyleRules(style: StyleProfile): string {
-  if (style.sentences < PARTIAL_MIN_SENTENCES || style.reportable) return ''
+export function renderPartialStyleRules(style: InlineStyle): string {
+  if (style.sentences < STYLE_PARTIAL_MIN_SENTENCES || style.reportable) return ''
   const pct = (n: number) => `${Math.round(n * 100)}%`
   const lines = [
-    `- Sentence length: median ${style.medianSentenceWords} words; ${pct(style.shortSentenceShare)} run ${SHORT_SENTENCE_WORDS} words or fewer.`,
+    `- Sentence length: median ${style.medianSentenceWords} words; ${pct(style.shortSentenceShare)} run ${STYLE_SHORT_WORDS} words or fewer.`,
     `- Direct address: ${pct(style.secondPersonShare)} of their sentences speak to the viewer as "you".`,
     `- Questions: ${pct(style.questionShare)} of their sentences are questions.`,
     `- First person: ${pct(style.firstPersonShare)} carry I/we — their own experience.`,
     `- Contractions: ${style.contractionRate} per sentence.`,
   ]
-  return `AN EARLY READ ON HOW THEY WRITE — MEASURED FROM ONLY ${style.sentences} SENTENCES, BELOW THE ${MIN_SENTENCES}-SENTENCE FLOOR FOR A FULL PROFILE. Weight this less than a confident measurement, but more than a guess:
+  return `AN EARLY READ ON HOW THEY WRITE — MEASURED FROM ONLY ${style.sentences} SENTENCES, BELOW THE ${STYLE_MIN_SENTENCES}-SENTENCE FLOOR FOR A FULL PROFILE. Weight this less than a confident measurement, but more than a guess:
 ${lines.join('\n')}`
 }
+
+interface InlineStyle {
+  sentences: number; medianSentenceWords: number; shortSentenceShare: number
+  secondPersonShare: number; questionShare: number; firstPersonShare: number
+  contractionRate: number; opener: 'claim' | 'question' | 'address' | 'mixed' | 'unknown'
+  reportable: boolean
+}
+
+const STYLE_SECOND_PERSON = /\b(you|your|you['’]re|yours|yourself)\b/i
+
+const STYLE_SHORT_WORDS = 12
+
+const STYLE_FIRST_PERSON = /\b(i|i['’]m|i['’]ve|my|me|we|our)\b/i
+
+const STYLE_CONTRACTION = /\b\w+['’](?:s|t|re|ve|ll|d|m)\b/gi
+
+const STYLE_MIN_SENTENCES = 40
+
+const STYLE_PARTIAL_MIN_SENTENCES = 15

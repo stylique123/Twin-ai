@@ -83,7 +83,7 @@ export function eventContentWords(text: unknown): string[] {
   for (const raw of text.toLowerCase().match(/[a-z][a-z'-]{2,}/g) ?? []) {
     const w = raw.replace(/'/g, '')
     if (w.length < 3) continue
-    if (!STOPWORDS.has(w)) out.add(w)
+    if (!EVENT_STOPWORDS.has(w)) out.add(w)
   }
   return [...out]
 }
@@ -100,46 +100,25 @@ export function eventContentWords(text: unknown): string[] {
 export function eventRetention(
   eventFromNote: unknown,
   scriptLines: readonly unknown[],
-): EventRetention | null {
-  // ⚠️ THE NULL CHECK PRECEDES THE COERCION.
+): {
+  event: string; eventWords: number; absentWords: number
+  absent: string[]; whollyAbsent: boolean; truncated: boolean
+} | null {
   if (typeof eventFromNote !== 'string') return null
-  const raw = eventFromNote.trim()
-  if (raw === '') return null
-  const truncated = raw.length > MAX_EVENT_CHARS
-  const event = truncated ? raw.slice(0, MAX_EVENT_CHARS) : raw
-
+  const rawEvent = eventFromNote.trim()
+  if (rawEvent === '') return null
+  const truncated = rawEvent.length > MAX_EVENT_CHARS
+  const event = truncated ? rawEvent.slice(0, MAX_EVENT_CHARS) : rawEvent
   const eventWords = eventContentWords(event)
   if (eventWords.length < MIN_EVENT_CONTENT_WORDS) return null
-
   const haystack = scriptLines
     .map((l) => (typeof l === 'string' ? l : ''))
     .join(' \n ')
     .toLowerCase()
   if (haystack.trim() === '') return null
-
-  // ⚠️⚠️ A PREFIX MATCH, AND A TEST IS WHY. My first version compared whole
-  // words and claimed in a comment that "an inflection counts as present" — it
-  // does not: "splits" is NOT a substring of "splitting", they diverge after
-  // "split". Two fixtures caught it. That mattered more than a cosmetic miss,
-  // because `whollyAbsent` is the one verdict this module states as certain, and
-  // an inflection reading as absent would make it fire FALSELY on an event the
-  // script kept.
-  //
-  // ⚖️ PREFIX TOLERANCE, NOT MORPHOLOGY, AND DELIBERATELY SO. A hand-rolled
-  // stemmer is what flagged 65% of 60 real scripts when the nominalisation rule
-  // first tried it — "sentence" from "send", "comment" from "comes". Five
-  // characters of a word is a blunt instrument with a knowable failure mode
-  // (it will pair "binding" with "binder", and "factory" with "factor") rather
-  // than a clever one with an unbounded set of them.
-  //
-  // ⚖️ AND IT ERRS TOWARD PRESENT. Every collision makes the absence count
-  // SMALLER, never larger, so the only firm verdict stays conservative: when
-  // this says the event is wholly gone, a blunt matcher looking for it in five
-  // different ways still could not find it.
   const present = (w: string): boolean =>
     haystack.includes(w.length >= EVENT_STEM_CHARS ? w.slice(0, EVENT_STEM_CHARS) : w)
   const absent = eventWords.filter((w) => !present(w))
-
   return {
     event,
     eventWords: eventWords.length,
@@ -149,3 +128,9 @@ export function eventRetention(
     truncated,
   }
 }
+
+const EVENT_STOPWORDS: ReadonlySet<string> = new Set([
+  'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'you', 'your', 'i',
+  'me', 'my', 'it', 'its', 'to', 'of', 'in', 'on', 'at', 'for', 'and', 'or',
+  'but', 'that', 'this', 'with', 'into', 'right', 'now', 'if', 'so', 'because',
+])

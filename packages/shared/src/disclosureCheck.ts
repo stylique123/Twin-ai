@@ -27,19 +27,7 @@
 // disclosure Twin inserted on its own is a legal statement nobody chose to
 // make.
 
-import { claimRulesFor, type EntityRelationship, type PersonalUse } from './productEntity'
 
-/** Does this relationship oblige the script to say it is paid?
- *
- *  ⚖️ IT ASKS `claimRulesFor` RATHER THAN LISTING RELATIONSHIPS. That module
- *  already owns the entitlement table; a second list here would be a second
- *  answer to one question — the defect the capability question just had. */
-export function disclosureRequiredFor(
-  relationship: EntityRelationship,
-  personalUse: PersonalUse = 'NOT_CONFIRMED',
-): boolean {
-  return claimRulesFor(relationship, personalUse).disclosureRequired
-}
 
 /**
  * Phrases that DO disclose a commercial relationship, in a creator's own words.
@@ -56,20 +44,9 @@ export function disclosureRequiredFor(
  * check worthless.
  */
 export const DISCLOSURE_PHRASES: readonly string[] = [
-  'paid partnership',
-  'sponsored',
-  'sponsor',
-  'they sent me',
-  'they sent this',
-  'gifted',
-  'i earn a commission',
-  'commission',
-  'affiliate',
-  'this is an ad',
-  'paid to talk about',
-  'paid me to',
-  'working with them',
-  'partnered with',
+  'paid partnership', 'sponsored', 'sponsor', 'they sent me', 'they sent this',
+  'gifted', 'i earn a commission', 'commission', 'affiliate', 'this is an ad',
+  'paid to talk about', 'paid me to', 'working with them', 'partnered with',
 ]
 
 /**
@@ -100,8 +77,8 @@ export const DISCLOSURE_PHRASES: readonly string[] = [
  * rather than shipped, and a creator who phrased it that way is told why.
  */
 const NEGATORS: readonly string[] = [
-  'not', 'no', 'never', 'without', "isn't", "isnt", "aren't", "arent",
-  "wasn't", "wasnt", "don't", "dont", "doesn't", "doesnt", 'neither', 'nor',
+  'not', 'no', 'never', 'without', "isn't", 'isnt', "aren't", 'arent',
+  "wasn't", 'wasnt', "don't", 'dont', "doesn't", 'doesnt', 'neither', 'nor',
 ]
 
 /** How many words before a match are searched for a negator. Three covers
@@ -109,16 +86,15 @@ const NEGATORS: readonly string[] = [
 const NEGATION_LOOKBACK_WORDS = 3
 
 function occurrenceIsNegated(haystack: string, index: number): boolean {
-  const before = haystack.slice(0, index)
-  const words = before.split(/[^a-z']+/).filter((w) => w !== '')
+  const words = haystack.slice(0, index).split(/[^a-z']+/).filter((w) => w !== '')
   return words.slice(-NEGATION_LOOKBACK_WORDS).some((w) => NEGATORS.includes(w))
 }
 
 /** Does this text disclose the commercial tie?
  *
  *  ⚖️ A NEGATED MATCH DOES NOT COUNT. See the block above. */
-export function textDiscloses(textValue: string | null | undefined): boolean {
-  const t = String(textValue ?? '').toLowerCase()
+export function textDiscloses(textValue: unknown): boolean {
+  const t = typeof textValue === 'string' ? textValue.toLowerCase() : ''
   if (t.trim() === '') return false
   return DISCLOSURE_PHRASES.some((p) => {
     let from = 0
@@ -142,12 +118,10 @@ export function textDiscloses(textValue: string | null | undefined): boolean {
  * messages and different refusal reasons; folding a denial into "missing" would
  * hide the sharper failure inside the softer one.
  */
-export function textDeniesTie(textValue: string | null | undefined): boolean {
-  const t = String(textValue ?? '').toLowerCase()
+export function textDeniesTie(textValue: unknown): boolean {
+  const t = typeof textValue === 'string' ? textValue.toLowerCase() : ''
   if (t.trim() === '') return false
-
-  // (a) a phrase MATCHED and a negator sits just before it.
-  const negatedMatch = DISCLOSURE_PHRASES.some((p) => {
+  const negated = DISCLOSURE_PHRASES.some((p) => {
     let from = 0
     for (;;) {
       const at = t.indexOf(p, from)
@@ -156,18 +130,7 @@ export function textDeniesTie(textValue: string | null | undefined): boolean {
       from = at + p.length
     }
   })
-  if (negatedMatch) return true
-
-  // ⚠️ (b) AND THE CASE (a) CANNOT SEE, WHICH A TEST CAUGHT. Two entries in
-  // `DISCLOSURE_PHRASES` embed the verb being negated — 'this is an ad' and
-  // 'paid to talk about'. In "this is not an ad" the negator sits INSIDE the
-  // phrase, so the phrase never matches and there is no occurrence to test.
-  // Stripping the negators and asking whether that CREATES a match catches it
-  // generally, without a second list of negated spellings to keep in step.
-  //
-  // ⚖️ A NEW MATCH IS THE SIGNAL, NOT A MATCH. "I do not usually do this, but I
-  // earn a commission" matches before and after stripping, so nothing is new
-  // and it is correctly not a denial.
+  if (negated) return true
   const deNegated = t.split(/[^a-z']+/)
     .filter((w) => w !== '' && !NEGATORS.includes(w))
     .join(' ')
@@ -176,9 +139,9 @@ export function textDeniesTie(textValue: string | null | undefined): boolean {
 
 /** Does any beat of the script deny the tie? Position is irrelevant: a denial
  *  anywhere is a false statement, unlike a disclosure, which must be early. */
-export function scriptDeniesTie(beats: readonly DisclosureBeat[] | null | undefined): boolean {
-  const rows = Array.isArray(beats) ? beats : []
-  return rows.some((b) => textDeniesTie(typeof b?.line === 'string' ? b.line : ''))
+export function scriptDeniesTie(script: unknown): boolean {
+  const rows = Array.isArray(script) ? script : []
+  return rows.some((b) => textDeniesTie((b as { line?: unknown })?.line))
 }
 
 export interface DisclosureBeat {
@@ -197,14 +160,20 @@ export interface DisclosureBeat {
  * ⚖️ A ONE- OR TWO-BEAT SCRIPT IS EXEMPT FROM THE POSITION RULE, because "not
  * last" is not a meaningful constraint when there is nowhere else to put it.
  */
-export function scriptDiscloses(beats: readonly DisclosureBeat[] | null | undefined): boolean {
-  const rows = Array.isArray(beats) ? beats : []
-  const lines = rows.map((b) => (typeof b?.line === 'string' ? b.line : ''))
+export function scriptDiscloses(script: unknown): boolean {
+  const rows = Array.isArray(script) ? script : []
+  const lines = rows.map((b) => (typeof (b as { line?: unknown })?.line === 'string'
+    ? (b as { line: string }).line : ''))
   if (lines.length === 0) return false
   const at = lines.findIndex((l) => textDiscloses(l))
   if (at === -1) return false
   if (lines.length <= 2) return true
   return at < lines.length - 1
+// ⚠️ THIS CLOSING BRACE IS THE ONE THE CONFLICT ATE. The `}` that followed the
+// `>>>>>>>` marker closed whichever side won, so keeping BOTH blocks left
+// `scriptDiscloses` unterminated — and the only symptom was esbuild
+// saying "Unexpected end of file" 6,400 lines later. `check_edge_functions_parse`
+// caught it; tsc alone would not have been enough to trust here.
 }
 
 // ⚠️ A `disclosureVerdict` HELPER LIVED HERE AND NOTHING CALLED IT. The edge
@@ -214,14 +183,3 @@ export function scriptDiscloses(beats: readonly DisclosureBeat[] | null | undefi
 // caller — deleted rather than registered as a known-unreached export, because
 // "written and never read" is the defect this whole rule exists to end.
 
-/** What the creator is told. Plain words, and it names what Twin looked for so
- *  a creator who DID disclose differently can see why it was not recognised. */
-export function disclosureRefusalMessage(productName: string | null): string {
-  const name = (productName ?? '').trim()
-  return `This script talks about ${name === '' ? 'a product you are paid to feature' : name}`
-    + ` and never says that you are paid to feature it. That has to be said out loud in the video,`
-    + ` early — not only in the caption — so Twin will not hand you a script that leaves it out.`
-    + ` Try again and it will include it. Twin looks for words like "sponsored", "paid partnership",`
-    + ` "they sent me this" or "I earn a commission"; if you say it another way, say it in your own`
-    + ` words and it will still be true — this check is only about the script Twin writes.`
-}

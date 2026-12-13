@@ -54,7 +54,17 @@ export interface ToneEffect {
   contradictions: number
 }
 
-function collectDeliveryText(script: unknown, productionSprint: unknown): string[] {
+/**
+ * The tone_effect `beat_audit` counter. Reads the SAME free text the creator
+ * reads for delivery direction — never the script's spoken lines, which the
+ * `TONE_RULE` instruction already targets and which is not where the audits
+ * found the gap.
+ */
+export function toneEffect(
+  script: unknown,
+  productionSprint: unknown,
+  appliedTone: 'understated' | 'balanced' | 'punchy',
+): { tone: string; tone_effect_observed: boolean; contradictions: number } {
   const texts: string[] = []
   if (Array.isArray(script)) {
     for (const b of script) {
@@ -68,40 +78,19 @@ function collectDeliveryText(script: unknown, productionSprint: unknown): string
       if (typeof step.task === 'string' && step.task.trim() !== '') texts.push(step.task)
     }
   }
-  return texts
-}
-
-/**
- * The tone_effect `beat_audit` counter. Reads the SAME free text the creator
- * reads for delivery direction — never the script's spoken lines, which the
- * `TONE_RULE` instruction already targets and which is not where the audits
- * found the gap.
- */
-export function toneEffect(script: unknown, productionSprint: unknown, appliedTone: ToneSetting): ToneEffect {
-  const texts = collectDeliveryText(script, productionSprint)
   const joined = texts.join(' \n ')
 
-  if (appliedTone === 'balanced') {
-    return { tone: 'balanced', tone_effect_observed: true, contradictions: 0 }
-  }
+  if (appliedTone === 'balanced') return { tone: 'balanced', tone_effect_observed: true, contradictions: 0 }
 
   if (appliedTone === 'punchy') {
     const observed = ENERGETIC_MARKERS.test(joined)
-    // A contradiction under `punchy` is delivery text that names a calm
-    // register while no energy language appears anywhere else — the writer
-    // actively steered the OTHER way, not merely stayed neutral.
     let contradictions = 0
-    for (const t of texts) {
-      if (CALM_MARKERS.test(t) && !observed) contradictions += 1
-    }
+    for (const t of texts) if (CALM_MARKERS.test(t) && !observed) contradictions += 1
     return { tone: 'punchy', tone_effect_observed: observed, contradictions }
   }
 
-  // understated
   const observed = CALM_MARKERS.test(joined)
   let contradictions = 0
-  for (const t of texts) {
-    if (ENERGETIC_MARKERS.test(t)) contradictions += 1
-  }
+  for (const t of texts) if (ENERGETIC_MARKERS.test(t)) contradictions += 1
   return { tone: 'understated', tone_effect_observed: observed, contradictions }
 }

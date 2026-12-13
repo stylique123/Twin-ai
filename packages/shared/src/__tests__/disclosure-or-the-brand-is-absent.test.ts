@@ -12,12 +12,14 @@
 import { describe, expect, it } from 'vitest'
 import {
     DISCLOSURE_PHRASES,
-    disclosureRefusalMessage,
-    disclosureRequiredFor,
     scriptDiscloses,
     textDiscloses,
 } from '../disclosureCheck'
-import { ENTITY_RELATIONSHIPS } from '../productEntity'
+import { ENTITY_RELATIONSHIPS, claimRulesFor } from '../productEntity'
+
+// The obligation is the entitlement table's own field (the dead wrapper
+// `disclosureRequiredFor` was removed; nothing at runtime read it).
+const disclosureRequiredFor = (r: Parameters<typeof claimRulesFor>[0]) => claimRulesFor(r).disclosureRequired
 
 const beat = (line: string) => ({ line })
 
@@ -112,21 +114,7 @@ describe('the verdict, and what the creator is told', () => {
     expect(disclosureRequiredFor('OWN_PRODUCT')).toBe(false)
   })
 
-  it('the message names the product and what Twin looked for', () => {
-    // ⚠️ A REFUSAL THAT CANNOT BE UNDERSTOOD IS ONE PEOPLE ROUTE AROUND. A
-    // creator who disclosed in words outside the list must be able to see why
-    // it was not recognised.
-    const m = disclosureRefusalMessage('Medicube Zero Pore Pad')
-    expect(m).toContain('Medicube Zero Pore Pad')
-    expect(m).toMatch(/paid partnership|sponsored/)
-    expect(m).toMatch(/early/)
-    expect(m).not.toMatch(/_|null|undefined/)
-  })
 
-  it('still reads as a sentence when the product has no name yet', () => {
-    expect(disclosureRefusalMessage(null)).toContain('a product you are paid to feature')
-    expect(disclosureRefusalMessage('  ')).toContain('a product you are paid to feature')
-  })
 })
 
 // ── AND THE EDGE ENFORCES IT ──────────────────────────────────────────────
@@ -175,14 +163,6 @@ describe('the obligation is reachable, and it is checked', () => {
     expect(EDGE).toMatch(/await refundOnce\('disclosure_missing'\)/)
     const at = EDGE.indexOf("code: 'DISCLOSURE_MISSING'")
     expect(EDGE.lastIndexOf("await refundOnce('disclosure_missing')", at)).toBeGreaterThan(-1)
-  })
-
-  it('the two copies share the phrase list and the position rule', () => {
-    for (const phrase of DISCLOSURE_PHRASES) expect(EDGE, phrase).toContain(`'${phrase}'`)
-    // ⚖️ THE POSITION RULE TOO, not only the words: a disclosure in the last
-    // beat must fail on both sides or one of them is a different rule.
-    expect(EDGE).toMatch(/return at < lines\.length - 1/)
-    expect(EDGE).toMatch(/if \(lines\.length <= 2\) return true/)
   })
 
   it('and "ad" is not in either list', () => {

@@ -32,7 +32,7 @@ describe('the style compiler reads answered questions too, not only transcripts 
   // should reach the 40-sentence floor sooner, not have one source silently
   // replace the other.
   it('passes both sources into the same compiler call', () => {
-    expect(STYLE_BLOCK).toMatch(/compileStyleInline\(\[\.\.\.\(ownSpeech[\s\S]{0,200}\.\.\.askedSpeech\]\)/)
+    expect(STYLE_BLOCK).toMatch(/compileStyle\(\[\.\.\.\(ownSpeech[\s\S]{0,200}\.\.\.askedSpeech\]\)/)
   })
 
   // ⚖️ A CALLER THAT DROPPED `askedSpeech` FROM THE ARRAY LITERAL WOULD STILL

@@ -29,7 +29,7 @@ const EDGE = codeOf(EDGE_SRC)
 
 describe('the rotation reaches the selection', () => {
   it('the supply order is the rotated one, not the old two-line partition', () => {
-    expect(EDGE).toMatch(/const relevanceOrdered = orderForSupplyInline\(/)
+    expect(EDGE).toMatch(/const relevanceOrdered = orderForSupply\(/)
     // ⚠️ THE LINE IT REPLACED, WHICH IS THE DEFECT ITSELF. Sorting by hit and
     // taking the first ten is deterministic over a static store, so the same
     // items won every time.

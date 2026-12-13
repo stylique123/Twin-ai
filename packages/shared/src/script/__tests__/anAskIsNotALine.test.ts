@@ -69,11 +69,10 @@ describe('the list is one definition, not a private re-spelling', () => {
 
   // ⚖️ THE EDGE CANNOT IMPORT @twinai/shared, so it mirrors — and the mirror is
   // rebuilt from the shipped source here rather than trusted.
-  it('the edge copy matches on the same ask, by substring', () => {
-    const m = EDGE.match(/const SUBJECT_SOURCE_ASK_INLINE =\s*\n\s*"([^"]+)"/)
-    expect(m, 'the inline ask must be findable').not.toBeNull()
-    expect(m![1]).toBe(SUBJECT_SOURCE_ASK)
-    expect(EDGE).toContain('hay.includes(normAskInline(SUBJECT_SOURCE_ASK_INLINE))')
+  it('the edge copy IS the shared one, generated, matching on the same ask', () => {
+    const shared = readFileSync(fileURLToPath(new URL('../../../../../supabase/functions/_shared/anAskIsNotALine.ts', import.meta.url)), 'utf8')
+    expect(shared).toContain("from './subjectSource.ts'")
+    expect(shared).toContain('hay.includes(normAsk(SUBJECT_SOURCE_ASK))')
   })
 
   it('the edge refusal is merged into entFails at BOTH sites, not just the first', () => {

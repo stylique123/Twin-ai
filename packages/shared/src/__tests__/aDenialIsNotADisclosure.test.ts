@@ -131,31 +131,33 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
-const EDGE_CODE = readFileSync(
-  join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8',
-).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
+// The edge = its index plus the generated disclosure copy it imports (one source).
+const EDGE_CODE = [
+  readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8'),
+  readFileSync(join(REPO, 'supabase/functions/_shared/disclosureCheck.ts'), 'utf8'),
+].join('\n').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
 
 describe('the edge mirror carries the denial rule, in code', () => {
   it('its disclose check is negation-aware — NOT a bare includes', () => {
-    expect(EDGE_CODE).toContain('occurrenceIsNegatedInline')
+    expect(EDGE_CODE).toContain('occurrenceIsNegated')
     // The shipped defect, asserted absent: the whole body was this one line.
     expect(EDGE_CODE).not.toMatch(
-      /function textDisclosesInline[\s\S]{0,200}return DISCLOSURE_PHRASES_INLINE\.some\(\(p\) => t\.includes\(p\)\)/,
+      /function textDiscloses[\s\S]{0,200}return DISCLOSURE_PHRASES\.some\(\(p\) => t\.includes\(p\)\)/,
     )
   })
 
   it('it detects a denial, and at script level', () => {
-    expect(EDGE_CODE).toContain('function textDeniesTieInline')
-    expect(EDGE_CODE).toContain('function scriptDeniesTieInline')
+    expect(EDGE_CODE).toContain('function textDeniesTie')
+    expect(EDGE_CODE).toContain('function scriptDeniesTie')
   })
 
   it('and REFUSES on one, under its own reason rather than folded into missing', () => {
     expect(EDGE_CODE).toContain("code: 'DISCLOSURE_DENIED'")
     expect(EDGE_CODE).toContain("await refundOnce('disclosure_denied')")
-    expect(EDGE_CODE).toContain('scriptDeniesTieInline(declared)')
+    expect(EDGE_CODE).toContain('scriptDeniesTie(declared)')
   })
 
   it('the negation window is the SAME on both sides, or they are two rules', () => {
-    expect(EDGE_CODE).toContain('NEGATION_LOOKBACK_WORDS_INLINE = 3')
+    expect(EDGE_CODE).toContain('NEGATION_LOOKBACK_WORDS = 3')
   })
 })

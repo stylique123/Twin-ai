@@ -12,7 +12,7 @@ describe('the default register card only fires when all real signals are empty (
   // ⚠️ UPDATED FOR VOICE CAUSE 1(c): a partial style card is real evidence
   // too, and must also suppress this generic default.
   it('is gated on the absence of voiceSamples, styleRules AND partialStyleRules', () => {
-    expect(SRC).toMatch(/const defaultRegisterCard = \(!voiceSamples && !styleRules && !partialStyleRules\) \? renderDefaultRegisterCardInline\(\) : ''/)
+    expect(SRC).toMatch(/const defaultRegisterCard = \(!voiceSamples && !styleRules && !partialStyleRules\) \? renderDefaultRegisterCard\(\) : ''/)
   })
 
   // ⚠️ THE FAILURE THIS CATCHES: computed but never interpolated into the
@@ -27,8 +27,8 @@ describe('the default register card only fires when all real signals are empty (
 // from the template leaves every other test in this file green — this is
 // the only assertion that would catch it.
 describe('the partial style card is wired into the writer prompt (Voice Cause 1c)', () => {
-  it('is computed from compiledStyle via renderPartialStyleRulesInline', () => {
-    expect(SRC).toMatch(/partialStyleRules = renderPartialStyleRulesInline\(compiledStyle\)/)
+  it('is computed from compiledStyle via renderPartialStyleRules', () => {
+    expect(SRC).toMatch(/partialStyleRules = renderPartialStyleRules\(compiledStyle\)/)
   })
 
   it('the computed value is interpolated into the writer prompt', () => {

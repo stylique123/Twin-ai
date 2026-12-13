@@ -18,73 +18,15 @@ import { SUBSTANCE_KINDS, selectSpeakable } from '../knowledgeSelection'
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
 
-const START = '// ── THE ANSWERS SHE TYPED HOLD SLOTS, INLINED ─'
-const END = '// ── END ASKED RESERVATION ─'
-
 /** ⚠️ IT CARRIES `text` BECAUSE `SelectableItem` REQUIRES IT, and the ratchet
  *  says so before production does. A fixture that invents a shape is how an
  *  earlier test asserted `framing`, `setup_id` and `setup_description` against a
  *  type whose real fields are `camera_framing`, `background` and `movement`. */
 interface Row { id: string; kind: string; text: string; source: string | null }
 
-function loadInline() {
-  const a = EDGE.indexOf(START)
-  expect(a, 'asked-reservation start marker missing — restore it').toBeGreaterThan(-1)
-  const b = EDGE.indexOf(END, a)
-  expect(b, 'asked-reservation END marker missing — restore it').toBeGreaterThan(a)
-  const js = transformSync(EDGE.slice(a, b), { loader: 'ts', format: 'cjs' }).code
-  // eslint-disable-next-line no-new-func
-  return new Function(`${js}; return { reserveAskedInline, wasAskedInline, ASKED_RESERVED_MAX_INLINE }`)() as {
-    reserveAskedInline: (r: readonly Row[], cap: number, max?: number) => { reserved: Row[]; pool: Row[] }
-    wasAskedInline: (i: { source?: string | null }) => boolean
-    ASKED_RESERVED_MAX_INLINE: number
-  }
-}
-
 const asked = (id: string, kind = 'experience'): Row => ({ id, kind, text: id, source: 'asked' })
 const caption = (id: string): Row => ({ id, kind: 'topic', text: id, source: 'caption' })
 const spoken = (id: string, kind = 'claim'): Row => ({ id, kind, text: id, source: 'transcript' })
-
-describe('the edge copy of the reservation matches the shared one', () => {
-  const inline = loadInline()
-
-  it('holds the same number, which is the whole behaviour', () => {
-    expect(inline.ASKED_RESERVED_MAX_INLINE).toBe(ASKED_RESERVED_MAX)
-  })
-
-  it('splits every pool identically', () => {
-    const pools: Row[][] = [
-      [],
-      [caption('c1')],
-      [asked('a1')],
-      [caption('c1'), asked('a1'), spoken('s1'), asked('a2')],
-      [asked('a1'), asked('a2'), asked('a3'), asked('a4'), asked('a5'), asked('a6'), caption('c1')],
-      [{ id: 'nosource', kind: 'claim', text: 'n', source: null }, asked('a1')],
-    ]
-    let compared = 0
-    for (const pool of pools) {
-      for (const cap of [0, 1, 3, 10]) {
-        const a = reserveAsked(pool, cap)
-        const b = inline.reserveAskedInline(pool, cap)
-        expect(b.reserved.map((r) => r.id), `reserved drift, cap ${cap}`).toEqual(a.reserved.map((r) => r.id))
-        expect(b.pool.map((r) => r.id), `pool drift, cap ${cap}`).toEqual(a.pool.map((r) => r.id))
-        compared += 1
-      }
-    }
-    expect(compared).toBe(pools.length * 4)
-  })
-
-  it('agrees on what an answer is: source, never basis', () => {
-    // ⚠️ A TYPED ANSWER IS `stated`, AND SO IS A TRANSCRIBED CLAIM. Only `source`
-    // says who put it there — 0189 made 'asked' an allowed source for this.
-    for (const v of ['asked', 'transcript', 'caption', '', null, undefined]) {
-      expect(inline.wasAskedInline({ source: v as string | null }))
-        .toBe(wasAsked({ source: v as string | null }))
-    }
-    expect(wasAsked({ source: 'asked' })).toBe(true)
-    expect(wasAsked({ kind: 'claim' })).toBe(false)
-  })
-})
 
 describe('a reservation, not a promotion', () => {
   it('an answer with zero topical overlap still reaches the writer', () => {
@@ -139,7 +81,7 @@ describe('the reservation is wired, not merely written', () => {
   const code = EDGE.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
 
   it('the selection calls it and prepends what it held', () => {
-    expect(code).toMatch(/const askedHold = reserveAskedInline\(focusOrdered(?:\.filter\([^\n]*\))?, 10\)/)
+    expect(code).toMatch(/const askedHold = reserveAsked\(focusOrdered(?:\.filter\([^\n]*\))?, 10\)/)
     expect(code).toMatch(/\.\.\.askedHold\.reserved,/)
     expect(code).toMatch(/selectSpeakable\(\s*\n?\s*askedHold\.pool,/)
   })

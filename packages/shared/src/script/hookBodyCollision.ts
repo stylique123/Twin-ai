@@ -99,7 +99,18 @@ export function hookBodyCollisions(hookOptions: unknown, beats: unknown): HookBo
  *  the question this answers is "how many lines need a rewrite", not "how
  *  many hook/line pairs matched". */
 export function hookBodyCollisionBeatCount(hookOptions: unknown, beats: unknown): number {
-  return new Set(hookBodyCollisions(hookOptions, beats).map((c) => c.beatIndex)).size
+  if (!Array.isArray(hookOptions) || !Array.isArray(beats)) return 0
+  const collidingBeats = new Set<number>()
+  for (let h = 1; h < hookOptions.length; h++) {
+    const hook = hookOptions[h]
+    if (typeof hook !== 'string' || hook.trim() === '') continue
+    beats.forEach((b, beatIndex) => {
+      const line = (b as { line?: unknown } | null)?.line
+      const score = hookBodyContainment(hook, line)
+      if (score !== null && score >= HOOK_BODY_CONTAINMENT_THRESHOLD) collidingBeats.add(beatIndex)
+    })
+  }
+  return collidingBeats.size
 }
 
 // ── AND NOW IT REORDERS, BECAUSE 26% IS A POPULATION ─────────────────────────
@@ -156,20 +167,60 @@ export interface HookDemotion {
  * `demoteUnsupportedHooks` has to guard has no way to happen. Copying that
  * guard across would add a branch nothing can reach.
  */
-export function demoteCollidedHooks(hookOptions: unknown, beats: unknown): HookDemotion {
+export function demoteCollidedHooks(
+  hookOptions: unknown, beats: unknown,
+): { hooks: string[]; found: number; demoted: number } {
   const hooks = Array.isArray(hookOptions)
-    ? hookOptions.filter((h): h is string => typeof h === 'string')
+    ? (hookOptions as unknown[]).filter((h): h is string => typeof h === 'string')
     : []
   if (hooks.length === 0) return { hooks: [], found: 0, demoted: 0 }
-  const collided = new Set(hookBodyCollisions(hooks, beats).map((c) => c.hookIndex))
+  const collided = new Set<number>()
+  for (let h = 1; h < hooks.length; h++) {
+    const hook = hooks[h]
+    if (typeof hook !== 'string' || hook.trim() === '') continue
+    if (!Array.isArray(beats)) continue
+    for (const b of beats) {
+      const line = (b as { line?: unknown } | null)?.line
+      const score = hookBodyContainment(hook, line)
+      if (score !== null && score >= HOOK_BODY_CONTAINMENT_THRESHOLD) { collided.add(h); break }
+    }
+  }
   if (collided.size === 0) return { hooks: [...hooks], found: 0, demoted: 0 }
-  const clean = hooks.filter((_, i) => !collided.has(i))
-  const dirty = hooks.filter((_, i) => collided.has(i))
-  const next = [...clean, ...dirty]
-  // ⚖️ COUNTED BY WHAT MOVED, NOT BY WHAT WAS FOUND. A collided option already
-  // sitting last is a real finding and a no-op reorder, and reporting it as a
-  // demotion would overstate what the creator's screen actually changed.
+  const next = [
+    ...hooks.filter((_, i) => !collided.has(i)),
+    ...hooks.filter((_, i) => collided.has(i)),
+  ]
+  // Counted by what MOVED, not by what was found: a collided option already
+  // sitting last is a real finding and a no-op reorder.
   let demoted = 0
   for (let i = 0; i < hooks.length; i++) if (hooks[i] !== next[i]) demoted += 1
   return { hooks: next, found: collided.size, demoted }
 }
+
+function hookBodyContainment(a: unknown, b: unknown): number | null {
+  const wordsA = new Set(hookBodyContentWords(a))
+  const wordsB = new Set(hookBodyContentWords(b))
+  if (wordsA.size === 0 || wordsB.size === 0) return null
+  const smaller = wordsA.size <= wordsB.size ? wordsA : wordsB
+  const larger = wordsA.size <= wordsB.size ? wordsB : wordsA
+  let shared = 0
+  for (const w of smaller) if (larger.has(w)) shared += 1
+  return shared / smaller.size
+}
+
+const HOOK_BODY_CONTAINMENT_THRESHOLD = 0.6
+
+function hookBodyContentWords(text: unknown): string[] {
+  if (typeof text !== 'string') return []
+  return text
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/[^a-z0-9']/g, ''))
+    .filter((w) => w !== '' && !HOOK_BODY_STOPWORDS.has(w))
+}
+
+const HOOK_BODY_STOPWORDS = new Set([
+  'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'you', 'your', 'i',
+  'me', 'my', 'it', 'its', 'to', 'of', 'in', 'on', 'at', 'for', 'and', 'or',
+  'but', 'that', 'this', 'with', 'into', 'right', 'now', 'if', 'so', 'because',
+])

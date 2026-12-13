@@ -54,7 +54,7 @@ describe('the wiring, asserted against the shipped source', () => {
     // conditional in the gap still fails, which is the parallel-mechanism case
     // this test exists to catch.
     expect(edge).toMatch(
-      /\.\.\.firstPersonFailuresInline\([^)]*\),(?:\s*\n\s*\.\.\.\w+\([^)]*\),)*\s*\n\s*\.\.\.particularFailuresInline\(/,
+      /\.\.\.firstPersonFailures\([^)]*\),(?:\s*\n\s*\.\.\.\w+\([^)]*\),)*\s*\n\s*\.\.\.particularFailuresInline\(/,
     )
   })
 

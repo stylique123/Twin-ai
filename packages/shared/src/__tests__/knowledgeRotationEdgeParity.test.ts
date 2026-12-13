@@ -17,27 +17,7 @@ import { dirname, join } from 'node:path'
 import { transformSync } from 'esbuild'
 import { orderForSupply, rotateWithinBucket, spend } from '../knowledgeRotation'
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
-const EDGE = readFileSync(join(REPO, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-
-const START = '// ── WHICH OF THE EQUALLY RELEVANT ITEMS GOES FIRST, INLINED ─'
-const END = '// ── END ROTATION ─'
-
 interface Row { id: string; used_count?: number | null; last_used_at?: string | null }
-
-function loadInline() {
-  const a = EDGE.indexOf(START)
-  expect(a, 'rotation block start marker missing — restore it, do not delete it').toBeGreaterThan(-1)
-  const b = EDGE.indexOf(END, a)
-  expect(b, 'rotation block END marker missing — restore it').toBeGreaterThan(a)
-  const js = transformSync(EDGE.slice(a, b), { loader: 'ts', format: 'cjs' }).code
-  // eslint-disable-next-line no-new-func
-  return new Function(`${js}; return { orderForSupplyInline, rotateWithinBucketInline, spendInline }`)() as {
-    orderForSupplyInline: (s: ReadonlyArray<{ item: Row; hit: number }>) => Row[]
-    rotateWithinBucketInline: (b: readonly Row[]) => Row[]
-    spendInline: (i: Row) => { count: number; at: number }
-  }
-}
 
 const DAY = 86_400_000
 const NOW = Date.parse('2026-09-17T12:00:00Z')
@@ -58,31 +38,6 @@ const POOL: Array<{ item: Row; hit: number }> = [
   { item: { id: 'cold', used_count: 3, last_used_at: ago(10) }, hit: 0 },
   { item: { id: 'negative', used_count: -4, last_used_at: null }, hit: 0 },
 ]
-
-describe('the edge copy of the rotation rule matches the shared one', () => {
-  const inline = loadInline()
-
-  it('orders the whole pool identically', () => {
-    const a = orderForSupply(POOL).map((r) => r.id)
-    const b = inline.orderForSupplyInline(POOL).map((r) => r.id)
-    expect(b).toEqual(a)
-    // Guards the guard: an ordering that never moved anything would agree with
-    // any mirror at all.
-    expect(a).not.toEqual(POOL.map((x) => x.item.id))
-  })
-
-  it('agrees on what counts as spent, including every malformed value', () => {
-    for (const row of POOL.map((x) => x.item)) {
-      expect(inline.spendInline(row), `drift on ${row.id}`).toEqual(spend(row))
-    }
-  })
-
-  it('agrees on a bucket in isolation', () => {
-    const bucket = POOL.filter((x) => x.hit === 2).map((x) => x.item)
-    expect(inline.rotateWithinBucketInline(bucket).map((r) => r.id))
-      .toEqual(rotateWithinBucket(bucket).map((r) => r.id))
-  })
-})
 
 describe('relevance still decides, and rotation only breaks ties', () => {
   it('a more relevant item leads even when it is the most spent one', () => {

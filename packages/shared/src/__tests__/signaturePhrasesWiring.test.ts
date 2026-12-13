@@ -17,7 +17,7 @@ describe('signature phrases are computed AND reach the prompt (Voice Cause 3)', 
   })
 
   it('computes signaturePhrasesLine from the own-speech rows', () => {
-    expect(SRC).toMatch(/signaturePhrasesLine = renderSignaturePhrasesInline\(\s*extractSignaturePhrasesInline\(/)
+    expect(SRC).toMatch(/signaturePhrasesLine = renderSignaturePhrases\(\s*extractSignaturePhrases\(/)
   })
 
   // ⚠️ THE FAILURE MODE THIS CATCHES: computed but never interpolated into the

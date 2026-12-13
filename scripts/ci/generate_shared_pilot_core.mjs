@@ -338,6 +338,27 @@ const SOURCES = [
   ['packages/shared/src/script/structureChecks.ts', 'supabase/functions/_shared/structureChecks.ts'],
   ['packages/shared/src/script/structureChecks.ts', 'worker/src/generated/structureChecks.ts'],
   ['packages/shared/src/script/planner/qualityController.ts', 'supabase/functions/_shared/qualityController.ts'],
+  // D1/N6 (13 Dec): edge `*Inline` twins replaced by generated copies. ONE copy, the live edge body.
+  ['packages/shared/src/nicheAnchor.ts', 'supabase/functions/_shared/nicheAnchor.ts'],
+  ['packages/shared/src/script/toneEffect.ts', 'supabase/functions/_shared/toneEffect.ts'],
+  ['packages/shared/src/script/sceneVariety.ts', 'supabase/functions/_shared/sceneVariety.ts'],
+  ['packages/shared/src/script/hookBodyCollision.ts', 'supabase/functions/_shared/hookBodyCollision.ts'],
+  ['packages/shared/src/regulatoryClaim.ts', 'supabase/functions/_shared/regulatoryClaim.ts'],
+  ['packages/shared/src/regenerateReason.ts', 'supabase/functions/_shared/regenerateReason.ts'],
+  ['packages/shared/src/productClaimCheck.ts', 'supabase/functions/_shared/productClaimCheck.ts'],
+  ['packages/shared/src/claimEntailment.ts', 'supabase/functions/_shared/claimEntailment.ts'],
+  ['packages/shared/src/disclosureCheck.ts', 'supabase/functions/_shared/disclosureCheck.ts'],
+  ['packages/shared/src/script/firstPersonFloor.ts', 'supabase/functions/_shared/firstPersonFloor.ts'],
+  ['packages/shared/src/eventRetention.ts', 'supabase/functions/_shared/eventRetention.ts'],
+  ['packages/shared/src/styleCompiler.ts', 'supabase/functions/_shared/styleCompiler.ts'],
+  ['packages/shared/src/ownVisualShape.ts', 'supabase/functions/_shared/ownVisualShape.ts'],
+  ['packages/shared/src/script/anAskIsNotALine.ts', 'supabase/functions/_shared/anAskIsNotALine.ts'],
+  ['packages/shared/src/script/subjectSource.ts', 'supabase/functions/_shared/subjectSource.ts'],
+  ['packages/shared/src/paragraphDecomposition.ts', 'supabase/functions/_shared/paragraphDecomposition.ts'],
+  ['packages/shared/src/signaturePhrases.ts', 'supabase/functions/_shared/signaturePhrases.ts'],
+  ['packages/shared/src/knowledgeRotation.ts', 'supabase/functions/_shared/knowledgeRotation.ts'],
+  ['packages/shared/src/defaultRegisterCard.ts', 'supabase/functions/_shared/defaultRegisterCard.ts'],
+  ['packages/shared/src/askedReservation.ts', 'supabase/functions/_shared/askedReservation.ts'],
   ['packages/shared/src/script/hookJudge.ts', 'worker/src/generated/hookJudge.ts'],
   ['packages/shared/src/script/craftJudge.ts', 'worker/src/generated/craftJudge.ts'],
   ['packages/shared/src/script/planner/qualityController.ts', 'worker/src/generated/qualityController.ts'],
@@ -404,6 +425,8 @@ const render = (from, src0, to = '') => {
   + src
     // ⚠️ THE THREE KEBAB SOURCES ARE RENAMED, NOT JUST RE-EXTENSIONED, so they
     // stay explicit: the Deno copy is camelCase where the Node source is not.
+    // A root-level source importing a script/ module (`./script/x.js`): the edge copies are flat siblings.
+    .replace(/from\s+'\.\/script\/([A-Za-z0-9_-]+)(?:\.js)?'/g, "from './$1.ts'")
     .replace(/from '\.\/pilot-core\.mjs'/g, "from './pilotCore.ts'")
     .replace(/from '\.\/pilot-db\.mjs'/g, "from './pilotDb.ts'")
     .replace(/from '\.\/d1-core\.mjs'/g, "from './d1Core.ts'")

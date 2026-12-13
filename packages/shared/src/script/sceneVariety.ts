@@ -25,8 +25,6 @@
  * run where BOTH stayed identical is flagged.
  */
 
-import { isSilentBeat } from './silentBeat'
-
 /** A run of ≥3 consecutive speaking beats holding the same (location,
  *  framing) pair. `startIndex` is the first beat in the run, `length` how
  *  many beats it spans — both counted against the ORIGINAL beat array, not
@@ -59,7 +57,8 @@ const MONOTONY_RUN_LENGTH = 3
  * spec's "consecutive SPEAKING beats" wording exactly.
  */
 function isSpeakingBeat(beat: { line?: unknown }): boolean {
-  return typeof beat.line === 'string' && beat.line.trim().length > 0 && !isSilentBeat(beat.line)
+  return typeof beat.line === 'string' && beat.line.trim().length > 0
+    && !asksForSilence(beat.line)
 }
 
 /**
@@ -116,5 +115,46 @@ export function sceneMonotonyRuns(
  *  exists to answer is "how much of the script repeats", not "how many
  *  separate incidents". */
 export function sceneMonotonyBeatCount(beats: unknown): number {
-  return sceneMonotonyRuns(beats).reduce((sum, run) => sum + run.length, 0)
+  if (!Array.isArray(beats)) return 0
+  const speaking: Array<{ location: string; direction: string }> = []
+  for (const b of beats) {
+    const beat = (b ?? {}) as { line?: unknown; location?: unknown; direction?: unknown }
+    if (!isSpeakingBeat(beat)) continue
+    speaking.push({ location: normalizeSceneField(beat.location), direction: normalizeSceneField(beat.direction) })
+  }
+  let total = 0
+  let runStart = 0
+  for (let i = 1; i <= speaking.length; i++) {
+    const sameAsPrev = i < speaking.length
+      && speaking[i].location === speaking[runStart].location
+      && speaking[i].direction === speaking[runStart].direction
+      && speaking[runStart].location !== ''
+    if (!sameAsPrev) {
+      const runLength = i - runStart
+      if (runLength >= SCENE_MONOTONY_RUN_LENGTH) total += runLength
+      runStart = i
+    }
+  }
+  return total
 }
+
+function asksForSilence(line: string): boolean {
+  const t = line.trim()
+  const m = /^\[([^\]]*)\]$/.exec(t)
+  if (!m) return false
+  const inner = m[1].trim().toLowerCase().replace(/[.!]+$/, '')
+  return SILENCE_MARKERS.includes(inner)
+}
+
+function normalizeSceneField(value: unknown): string {
+  return typeof value === 'string'
+    ? value.trim().toLowerCase().replace(/[.,!?]+$/g, '')
+    : ''
+}
+
+const SCENE_MONOTONY_RUN_LENGTH = 3
+
+const SILENCE_MARKERS = [
+  'no spoken audio', 'no dialogue', 'no dialog', 'no audio', 'no voiceover',
+  'no voice over', 'no speech', 'silent', 'silence', 'no words', 'nothing spoken',
+]

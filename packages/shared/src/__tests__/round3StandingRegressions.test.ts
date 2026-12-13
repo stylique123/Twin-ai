@@ -26,7 +26,7 @@ describe('2.1 a real answer is not padded with stored numbers or other ideas', (
     expect(EDGE).toContain("ideaOnly && /\\d/.test(")
   })
   it('an answer from a different idea is not reserved a slot', () => {
-    expect(EDGE).toMatch(/reserveAskedInline\(focusOrdered\.filter\(\(k\) => !wasAskedInline\(k\) \|\| onTopic\(k\)\)/)
+    expect(EDGE).toMatch(/reserveAsked\(focusOrdered\.filter\(\(k\) => !wasAsked\(k\) \|\| onTopic\(k\)\)/)
   })
 })
 

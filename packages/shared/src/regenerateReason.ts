@@ -47,14 +47,6 @@ export interface RegenerateVerdict {
   compared: readonly string[]
 }
 
-const present = (v: unknown): boolean =>
-  v !== null && v !== undefined && !(typeof v === 'string' && v.trim() === '')
-
-/** Compare as the creator would see it: trimmed, case-folded, whitespace
- *  collapsed. "Balanced " and "balanced" are the same choice. */
-const norm = (v: unknown): string =>
-  typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().toLowerCase() : JSON.stringify(v ?? null)
-
 /**
  * Did the creator change anything before asking again?
  *
@@ -64,21 +56,25 @@ const norm = (v: unknown): string =>
  * testify. If the prior carries none of them, the verdict is `unknown` — not
  * `without_edit`, which is the whole discipline this module encodes.
  */
-export function classifyRegenerate(
-  prior: Readonly<Record<string, unknown>> | null | undefined,
-  next: Readonly<Record<string, unknown>>,
-  fields: readonly string[],
-): RegenerateVerdict {
-  if (prior === null || prior === undefined) {
-    return { kind: 'unknown', changed: [], compared: [] }
+export function classifyRegenerate(prior: unknown, next: unknown, fields: string[]) {
+  // ⚠️ NO CASTS. This function is loaded and executed by the mirror-parity test,
+  // which strips TypeScript with regexes; an `as` assertion survives every rule
+  // it has and kills the harness with a SyntaxError, so the guard reports
+  // nothing instead of reporting a drift. Reading through Object.entries costs
+  // one allocation per field and keeps the mirror runnable.
+  const get = (o: unknown, k: string): unknown => {
+    if (!o || typeof o !== 'object') return undefined
+    const hit = Object.entries(o).find((e) => e[0] === k)
+    return hit ? hit[1] : undefined
   }
-  const compared = fields.filter((f) => present(prior[f]))
-  if (compared.length === 0) return { kind: 'unknown', changed: [], compared: [] }
-
-  const changed = compared.filter((f) => norm(prior[f]) !== norm(next[f]))
-  return {
-    kind: changed.length > 0 ? 'with_edit' : 'without_edit',
-    changed,
-    compared,
-  }
+  const present = (v: unknown) =>
+    v !== null && v !== undefined && !(typeof v === 'string' && v.trim() === '')
+  const norm = (v: unknown) =>
+    typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().toLowerCase() : JSON.stringify(v ?? null)
+  const none = { kind: 'unknown', changed: [], compared: [] }
+  if (!prior || typeof prior !== 'object') return none
+  const compared = fields.filter((f) => present(get(prior, f)))
+  if (compared.length === 0) return none
+  const changed = compared.filter((f) => norm(get(prior, f)) !== norm(get(next, f)))
+  return { kind: changed.length > 0 ? 'with_edit' : 'without_edit', changed, compared }
 }

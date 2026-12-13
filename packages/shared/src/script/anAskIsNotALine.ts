@@ -41,9 +41,6 @@ import { SUBJECT_SOURCE_ASK } from './subjectSource'
  *  the next one is added here rather than given its own private matcher. */
 export const CREATOR_ASKS: readonly string[] = [SUBJECT_SOURCE_ASK]
 
-const norm = (s: unknown): string =>
-  String(s ?? '').toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim()
-
 /**
  * Is this spoken line actually a question Twin asked the creator?
  *
@@ -52,7 +49,12 @@ const norm = (s: unknown): string =>
  * so an equality check would have missed the only real instance there is.
  */
 export function spokenLineIsAnAsk(line: unknown): boolean {
-  const hay = norm(line)
+  const hay = normAsk(line)
   if (hay === '') return false
-  return CREATOR_ASKS.some((ask) => hay.includes(norm(ask)))
+  // ⚠️ SUBSTRING, NOT EQUALITY: the production case has the ask followed by
+  // more text, so equality would have missed the only real instance there is.
+  return hay.includes(normAsk(SUBJECT_SOURCE_ASK))
 }
+
+const normAsk = (v: unknown): string =>
+  String(v ?? '').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim()

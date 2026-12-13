@@ -1,5 +1,20 @@
 import { describe, it, expect } from 'vitest'
-import { resolveSubjectSource, SUBJECT_SOURCE_ASK } from '../subjectSource'
+import { resolveSubjectSource as resolveLive, SUBJECT_SOURCE_ASK } from '../subjectSource'
+
+// The live (edge) signature takes `hasExperience`, decided by the caller with the
+// edge's own rule: an `experience` item the creator STATED. This adapter keeps
+// the cases below reading the same verdict fields they always asserted.
+function resolveSubjectSource(focus: string | null | undefined, knowledge: readonly { kind?: unknown; basis?: unknown }[]) {
+  const hasExperience = (knowledge ?? []).some((k) => String(k?.kind) === 'experience' && String(k?.basis) === 'stated')
+  const { verdict, instruction } = resolveLive(focus, hasExperience)
+  return {
+    focus: verdict.focus,
+    requiresOwnSource: verdict.requires_own_source,
+    sourceAvailable: verdict.source_available,
+    needsUser: verdict.needs_user,
+    instruction,
+  }
+}
 
 const EXPERIENCE_ITEM = { kind: 'experience', text: 'I quit my job in 2022 to start this.', basis: 'stated' } as const
 const FRAMEWORK_ITEM = { kind: 'framework', text: 'The 3-step onboarding framework.', basis: 'stated' } as const

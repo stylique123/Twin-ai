@@ -9,24 +9,17 @@ const edge = readFileSync(
   fileURLToPath(new URL('../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url)),
   'utf8',
 )
+// The floor itself now ships as the generated copy the edge imports (one source).
+const edgeFloor = readFileSync(
+  fileURLToPath(new URL('../../../../supabase/functions/_shared/firstPersonFloor.ts', import.meta.url)),
+  'utf8',
+)
 
 describe('the two copies agree', () => {
-  it('the edge copy uses the same marker list as the shared copy', () => {
-    const m = edge.match(/const FIRST_PERSON_MARKER_INLINE = (\/.+\/i)\n/)
-    expect(m).not.toBeNull()
-    // Rebuilt from the shipped text, then run against the cases that matter.
-    const re = new RegExp(m![1].slice(1, -2), 'i')
-    for (const clears of ['I priced it wrong', 'we bake on two racks', 'my first batch', 'our flour bill']) {
-      expect(re.test(clears)).toBe(true)
-    }
-    for (const doesNot of ['in a wet dough the iron content matters', 'this is the important part']) {
-      expect(re.test(doesNot)).toBe(false)
-    }
+  it('the edge imports the floor and its marker from the generated copy', () => {
+    expect(edge).toMatch(/import \{ FIRST_PERSON_MARKER, firstPersonFailures \} from '\.\.\/_shared\/firstPersonFloor\.ts'/)
   })
 
-  // ⚖️ THE COUNTER THAT REPORTED THE PROBLEM AND THE FLOOR THAT ACTS ON IT MUST
-  // USE ONE DEFINITION OF "IN THEIR VOICE", or a beat could clear the floor
-  // while still scoring zero.
   it('the shared floor and witnessScore use the same marker list', () => {
     const ws = readFileSync(fileURLToPath(new URL('../script/witnessScore.ts', import.meta.url)), 'utf8')
     const fp = readFileSync(fileURLToPath(new URL('../script/firstPersonFloor.ts', import.meta.url)), 'utf8')
@@ -47,17 +40,17 @@ describe('the two copies agree', () => {
 // the first `//` deletes a real read that happens to sit after a string
 // containing "https://", which is how this file's sibling guard went quiet.
 describe('the edge copy scopes the floor to the middle, not the whole script', () => {
-  const codeLines = edge.split('\n').filter((l) => !l.trim().startsWith('//'))
+  const codeLines = edgeFloor.split('\n').filter((l) => !l.trim().startsWith('//'))
   const fn = (() => {
-    const start = codeLines.findIndex((l) => l.includes('function firstPersonFailuresInline'))
+    const start = codeLines.findIndex((l) => l.includes('function firstPersonFailures'))
     expect(start).toBeGreaterThan(-1)
     return codeLines.slice(start, start + 40).join('\n')
   })()
 
   it('clears on a first-person MIDDLE beat, never on any beat', () => {
-    expect(fn).toContain('middle.some((b) => FIRST_PERSON_MARKER_INLINE.test(lineOf(b)))')
+    expect(fn).toContain('middle.some((b) => FIRST_PERSON_MARKER.test(lineOf(b)))')
     // ⚠️ THE NEGATIVE HALF IS THE HALF THAT CATCHES THE REVERT.
-    expect(fn).not.toContain('beats.some((b) => FIRST_PERSON_MARKER_INLINE.test(lineOf(b)))')
+    expect(fn).not.toContain('beats.some((b) => FIRST_PERSON_MARKER.test(lineOf(b)))')
   })
 
   it('excludes the OPENING hook only, so a re-hook stays a middle beat', () => {
@@ -76,21 +69,21 @@ describe('the edge copy scopes the floor to the middle, not the whole script', (
 
 describe('the wiring, asserted against the shipped source', () => {
   it('it is merged into entFails, not run as a parallel mechanism', () => {
-    expect(edge).toMatch(/\.\.\.regulatoryFailuresInline\(declared, suppliedForCheck\),\s*\n\s*\.\.\.firstPersonFailuresInline\(/)
+    expect(edge).toMatch(/\.\.\.regulatoryFailures\(declared, suppliedForCheck\),\s*\n\s*\.\.\.firstPersonFailures\(/)
   })
 
   // ⚠️ A REPAIR NOBODY RE-CHECKED IS THE TRUST WE JUST WITHDREW. Both the first
   // build and the post-repair re-check must run it, or a rewrite could strip
   // the last first-person line and ship.
   it('BOTH sites run it — the first build and the post-repair re-check', () => {
-    expect(edge.match(/\.\.\.firstPersonFailuresInline\(declared, suppliedForCheck\.length\),/g) ?? [])
+    expect(edge.match(/\.\.\.firstPersonFailures\(declared, suppliedForCheck\.length\),/g) ?? [])
       .toHaveLength(2)
   })
 
   it('the re-check before entitlement_repair includes it', () => {
     const i = edge.indexOf('entitlement_repair')
     expect(i).toBeGreaterThan(-1)
-    expect(edge.slice(i - 500, i)).toContain('firstPersonFailuresInline(')
+    expect(edge.slice(i - 500, i)).toContain('firstPersonFailures(')
   })
 
   it('the counter is emitted so zero and absent stay distinguishable', () => {
@@ -101,7 +94,7 @@ describe('the wiring, asserted against the shipped source', () => {
   // Checking against the fuller store would flag a script for failing to speak
   // material the writer was never given.
   it('supply is the knowledge the prompt carried', () => {
-    expect(edge).toContain('firstPersonFailuresInline(declared, suppliedForCheck.length)')
+    expect(edge).toContain('firstPersonFailures(declared, suppliedForCheck.length)')
   })
 })
 

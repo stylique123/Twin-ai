@@ -33,7 +33,13 @@ import {
   type ReferenceUse, type LegacyReferenceUse,
 } from '../videoIntent.js'
 import { toneEffect } from '../script/toneEffect.js'
-import { resolveSubjectSource } from '../script/subjectSource.js'
+import { resolveSubjectSource as resolveLive } from '../script/subjectSource.js'
+
+/** The live signature takes `hasExperience`; these fixtures have nothing on record. */
+function resolveSubjectSource(focus: string | null | undefined, _knowledge: readonly unknown[]) {
+  const { verdict, instruction } = resolveLive(focus, false)
+  return { requiresOwnSource: verdict.requires_own_source, sourceAvailable: verdict.source_available, needsUser: verdict.needs_user, instruction }
+}
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const FIXTURES_DIR = join(HERE, '..', '..', '..', '..', 'eval', 'fixtures', 'live-runs')
@@ -489,7 +495,7 @@ describe('11. tone visibly changes direction/delivery notes and is never contrad
 
   // The FIX itself: run the real `toneEffect` — the same detector now wired
   // into `generate-blueprint`'s `beat_audit.tone_effect` (see
-  // `toneEffectInline` in `supabase/functions/generate-blueprint/index.ts`,
+  // `toneEffect` in `supabase/functions/generate-blueprint/index.ts`,
   // parity-mirrored here) — over delivery text shaped exactly like each
   // fixture's audited defect, translated into the real tone enum
   // (`punchy`/`understated`, from `V2Create.tsx`'s tone picker).

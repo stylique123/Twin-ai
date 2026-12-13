@@ -29,32 +29,20 @@ export const MAX_LABEL_CHARS = 200
 export const MAX_DROPPED = 12
 
 export interface ParagraphUsed {
-  /** How many distinct ideas the writer says it found. Always >= 1 here: a 0 or
-   *  an unreadable count means it did not decompose, and that is `null`, not a
-   *  row claiming zero ideas produced a script. */
   candidatesFound: number
-  /** The one it wrote, in the writer's words. */
   candidateChosen: string
-  /** The ones it did not write. Empty is a real answer when found is 1. */
-  candidatesDropped: readonly string[]
-  /** ⚠️ RECORDED, NEVER RECONCILED. `found` should equal 1 + dropped.length. It
-   *  will sometimes not, and quietly fixing either number would destroy the
-   *  only evidence that the writer's own two answers disagreed. */
+  candidatesDropped: string[]
   countDisagreesWithList: boolean
-  /** Whether `candidatesDropped` was cut at MAX_DROPPED. */
   droppedTruncated: boolean
 }
 
 function readCount(v: unknown): number | null {
-  // The response schema carries every scalar as a STRING (see `mechanism.count`
-  // beside it), so a number and "3" must both read.
   if (typeof v === 'number') return Number.isInteger(v) && v >= 1 ? v : null
   if (typeof v !== 'string') return null
   const t = v.trim()
   if (t === '') return null
-  // ⚠️ A WHOLE NUMBER OR NOTHING. "unknown", "a few", "3-4" and "several" are
-  // all real things a model returns, and every one of them means it did not
-  // give a count. Coercing "3-4" to 3 would invent precision.
+  // ⚠️ A WHOLE NUMBER OR NOTHING. "unknown", "a few" and "3-4" all mean the
+  // writer declined to count; reading "3-4" as 3 would invent precision.
   if (!/^\d{1,3}$/.test(t)) return null
   const n = Number(t)
   return n >= 1 ? n : null
@@ -82,12 +70,14 @@ export function paragraphUsed(raw: unknown): ParagraphUsed | null {
   const chosen = readLabel(r.candidate_chosen)
   if (chosen === '') return null
   const all = Array.isArray(r.candidates_dropped) ? r.candidates_dropped : []
-  const labels = all.map(readLabel).filter((s) => s !== '')
+  const labels = all.map(readLabel).filter((x) => x !== '')
   const dropped = labels.slice(0, MAX_DROPPED)
   return {
     candidatesFound: found,
     candidateChosen: chosen,
     candidatesDropped: dropped,
+    // ⚠️ AGAINST THE FULL LIST, NOT THE CUT ONE. The cap is ours; comparing
+    // against `dropped` would blame the writer for our column limit.
     countDisagreesWithList: found !== 1 + labels.length,
     droppedTruncated: labels.length > MAX_DROPPED,
   }

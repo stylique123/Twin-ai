@@ -170,8 +170,8 @@ describe('the readers are wired, not merely present', () => {
     // cut — and the reservation sits between the two, so both orderings are
     // pinned rather than one.
     expect(EDGE.indexOf('const focusOrdered = preferKindsInline('))
-      .toBeLessThan(EDGE.indexOf('const askedHold = reserveAskedInline(focusOrdered'))
-    expect(EDGE.indexOf('const askedHold = reserveAskedInline(focusOrdered'))
+      .toBeLessThan(EDGE.indexOf('const askedHold = reserveAsked(focusOrdered'))
+    expect(EDGE.indexOf('const askedHold = reserveAsked(focusOrdered'))
       .toBeLessThan(EDGE.indexOf('selectSpeakable(\n        askedHold.pool,'))
   })
 

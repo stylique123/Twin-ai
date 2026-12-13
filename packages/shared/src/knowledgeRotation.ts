@@ -39,13 +39,10 @@ export interface RotatableItem {
  *  must read as "not yet spent" — it leads, gets supplied, and is stamped. The
  *  opposite default would bury every pre-existing row permanently, which is the
  *  whole store on the day this ships. */
-export function spend(item: RotatableItem): { count: number; at: number } {
+export function spend(item: Rotatable): { count: number; at: number } {
   const raw = item.used_count
   const count = typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : 0
   const parsed = item.last_used_at == null ? Number.NaN : Date.parse(String(item.last_used_at))
-  // ⚖️ AN UNPARSEABLE DATE COUNTS AS NEVER, matching `freshness`'s `undated`:
-  // unknown falls on the side that costs a supply slot, not the side that hides
-  // an item forever.
   return { count, at: Number.isFinite(parsed) ? parsed : 0 }
 }
 
@@ -63,7 +60,7 @@ export function spend(item: RotatableItem): { count: number; at: number } {
  * supplied once, however long ago the five were. Rotation is about spreading the
  * runway, not about age.
  */
-export function rotateWithinBucket<T extends RotatableItem>(bucket: readonly T[]): T[] {
+export function rotateWithinBucket<T extends Rotatable>(bucket: readonly T[]): T[] {
   return bucket
     .map((item, i) => ({ item, i, s: spend(item) }))
     .sort((a, b) => (a.s.count - b.s.count) || (a.s.at - b.s.at) || (a.i - b.i))
@@ -84,14 +81,11 @@ export function rotateWithinBucket<T extends RotatableItem>(bucket: readonly T[]
  * with the brief outranks one sharing a single word, and rotation separates only
  * those that share the same number.
  */
-export function orderForSupply<T extends RotatableItem>(
+export function orderForSupply<T extends Rotatable>(
   scored: ReadonlyArray<{ item: T; hit: number }>,
 ): T[] {
-  const relevant = scored.filter((x) => x.hit > 0)
-    .slice()
-    .sort((a, b) => b.hit - a.hit)
+  const relevant = scored.filter((x) => x.hit > 0).slice().sort((a, b) => b.hit - a.hit)
   const rest = scored.filter((x) => x.hit === 0)
-  // Group the relevant bucket by hit score so rotation only breaks genuine ties.
   const out: T[] = []
   let i = 0
   while (i < relevant.length) {
@@ -103,3 +97,5 @@ export function orderForSupply<T extends RotatableItem>(
   out.push(...rotateWithinBucket(rest.map((x) => x.item)))
   return out
 }
+
+interface Rotatable { used_count?: number | null; last_used_at?: string | null }

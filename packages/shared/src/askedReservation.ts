@@ -45,7 +45,7 @@ export const ASKED_RESERVED_MAX = 4
  *  transcribed from a video — `basis` says how strongly it is attested, and only
  *  `source` says who put it there. 0189 made 'asked' an allowed source for
  *  exactly this distinction. */
-export function wasAsked(item: AskedItem): boolean {
+export function wasAsked(item: { source?: string | null }): boolean {
   return String(item?.source ?? '') === 'asked'
 }
 
@@ -61,7 +61,7 @@ export function wasAsked(item: AskedItem): boolean {
  * reservation must not remove an answer from the running; that would make a fifth
  * answer worth less than a caption, which is the opposite of the point.
  */
-export function reserveAsked<T extends AskedItem>(
+export function reserveAsked<T extends { source?: string | null }>(
   ranked: readonly T[],
   cap: number,
   reservedMax: number = ASKED_RESERVED_MAX,

@@ -26,10 +26,7 @@ export interface OwnPostVisual {
   url: string
   plays: number | null
   visualPassRan: boolean
-  /** dimension -> the observation, already reduced to a readable sentence by the
-   *  same lines the reference block renders. Absent means the pass did not
-   *  answer that dimension for this post, never that the answer was "no". */
-  observations: Readonly<Record<string, string>>
+  observations: Record<string, string>
 }
 
 /** ⚠️ THREE, AND IT IS A FLOOR WITH A REASON. Two posts agreeing is a
@@ -43,17 +40,12 @@ export const MIN_POSTS_PER_GROUP = 3
 export const MIN_POSTS_POOLED = 3
 
 export interface OwnVisualShape {
-  /** How many of her posts the pass actually read. */
   postsRead: number
-  /** Above-median reach, at-or-below median reach. Both null when the split was
-   *  refused, which is NOT the same as an even split. */
   split: { strong: number; typical: number } | null
-  /** One rendered sentence per distinct observation, each carrying its own
-   *  counts. Sentences are the posts' own reduced lines, never rewritten here. */
-  lines: readonly string[]
+  lines: string[]
 }
 
-function median(values: readonly number[]): number | null {
+function median(values: number[]): number | null {
   const xs = values.filter((v) => Number.isFinite(v)).slice().sort((a, b) => a - b)
   if (xs.length === 0) return null
   const mid = Math.floor(xs.length / 2)
@@ -68,44 +60,35 @@ function median(values: readonly number[]): number | null {
  * describe it, which is a different fact from "her videos have no shape" — and
  * the only one of the two that is true today for most creators.
  */
-export function ownVisualShape(posts: readonly OwnPostVisual[]): OwnVisualShape | null {
+export function ownVisualShape(posts: OwnPostVisual[]): OwnVisualShape | null {
   const read = posts.filter((p) => p.visualPassRan)
   if (read.length < MIN_POSTS_POOLED) return null
-
-  // ⚖️ THE SPLIT IS ON HER OWN MEDIAN, NEVER ON AN ABSOLUTE REACH. A creator
-  // with 900 median plays and one with 90,000 are both asking the same question:
-  // which of my videos beat MY normal. An absolute threshold answers a different
-  // question and answers it wrong for everyone on one side of it.
   const withPlays = read.filter((p): p is OwnPostVisual & { plays: number } => p.plays !== null)
   const med = median(withPlays.map((p) => p.plays))
   const strong = med === null ? [] : withPlays.filter((p) => p.plays > med)
   const typical = med === null ? [] : withPlays.filter((p) => p.plays <= med)
-  const splitUsable = strong.length >= MIN_POSTS_PER_GROUP && typical.length >= MIN_POSTS_PER_GROUP
-
+  const splitUsable = strong.length >= MIN_POSTS_PER_GROUP
+    && typical.length >= MIN_POSTS_PER_GROUP
   const dimensions = [...new Set(read.flatMap((p) => Object.keys(p.observations)))].sort()
   const lines: string[] = []
-
   for (const dim of dimensions) {
     if (splitUsable) {
-      const s = strong.filter((p) => p.observations[dim] !== undefined)
-      const t = typical.filter((p) => p.observations[dim] !== undefined)
-      if (s.length === 0 && t.length === 0) continue
-      // ⚠️ THE SENTENCE IS HERS, NOT REWRITTEN. Each post already carries the
-      // reduced line the reference block would print; counting how many posts
-      // share the same line keeps this file out of the business of deciding what
-      // a dimension means.
+      const sg = strong.filter((p) => p.observations[dim] !== undefined)
+      const tg = typical.filter((p) => p.observations[dim] !== undefined)
+      if (sg.length === 0 && tg.length === 0) continue
       const byLine = new Map<string, { s: number; t: number }>()
-      for (const p of s) {
+      for (const p of sg) {
         const k = p.observations[dim]!
         byLine.set(k, { s: (byLine.get(k)?.s ?? 0) + 1, t: byLine.get(k)?.t ?? 0 })
       }
-      for (const p of t) {
+      for (const p of tg) {
         const k = p.observations[dim]!
         byLine.set(k, { s: byLine.get(k)?.s ?? 0, t: (byLine.get(k)?.t ?? 0) + 1 })
       }
-      for (const [line, n] of [...byLine.entries()].sort((a, b) => (b[1].s + b[1].t) - (a[1].s + a[1].t))) {
-        lines.push(`${line} — in ${n.s} of your ${s.length} best-performing videos, `
-          + `and ${n.t} of your ${t.length} typical ones.`)
+      for (const [line, n] of [...byLine.entries()]
+        .sort((a, b) => (b[1].s + b[1].t) - (a[1].s + a[1].t))) {
+        lines.push(`${line} — in ${n.s} of your ${sg.length} best-performing videos, `
+          + `and ${n.t} of your ${tg.length} typical ones.`)
       }
     } else {
       const all = read.filter((p) => p.observations[dim] !== undefined)
@@ -120,7 +103,6 @@ export function ownVisualShape(posts: readonly OwnPostVisual[]): OwnVisualShape 
       }
     }
   }
-
   if (lines.length === 0) return null
   return {
     postsRead: read.length,

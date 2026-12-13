@@ -357,7 +357,7 @@ describe('the rules kept on purpose live in the plan and the check', () => {
     expect(at).toBeGreaterThanOrEqual(0)
     expect(at).toBeLessThan(lines.length - 1)
     // The edge names the required lines from the written script, before the check, and hands them to both passes and the worker.
-    expect(EDGE).toContain("(fwRel === 'AFFILIATE' || fwRel === 'SPONSOR') && textDisclosesInline(x)")
+    expect(EDGE).toContain("(fwRel === 'AFFILIATE' || fwRel === 'SPONSOR') && textDiscloses(x)")
     expect(EDGE).toContain('requiredLines: fwRequired')
     expect(EDGE).toContain('final_required: fwRequired')
   })

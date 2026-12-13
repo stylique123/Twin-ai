@@ -58,7 +58,7 @@ export const BANNED = [
 export const RATCHETS = {
   // Re-implementations of shared code inside the writer edge function, kept in
   // line by parity tests. Keeper: import the generated _shared copy instead.
-  blueprintInlineCopies: 147,
+  blueprintInlineCopies: 95,
   // Behaviour switches the writer still reads: each is a hidden second path.
   blueprintEnvSwitches: 7,
   // `trialOn` is true for every account since #1460; each use is a dead branch.
