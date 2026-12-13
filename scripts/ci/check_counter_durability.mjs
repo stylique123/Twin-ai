@@ -873,6 +873,8 @@ const EVENTS = {
   spec_question_skipped: { kind: 'counter_ephemeral', why: 'The wording call failed or was slow; no question shown.' },
   recently_said: { kind: 'counter_ephemeral', why: 'How many lines her last scripts repeat; the lines go to the writer, not a table.' },
   her_cta_picked: { kind: 'counter_ephemeral', why: 'Which of her CTAs (by job) a video got; the CTA itself ships in the script.' },
+  her_cta_resolved: { kind: 'counter_ephemeral', why: 'How many CTAs of hers a request had and whether she picked one, chose No ask, or left it to Twin; the chosen CTA ships in the script.' },
+  her_cta_added: { kind: 'counter_ephemeral', why: 'Her next-step answer joined her CTAs; the CTA itself is stored in brand_voices.profile.recurring_ctas.' },
   board_traced: { kind: 'counter_ephemeral', why: 'How many lines of one script trace to audience, niche or world material; durable on generations.blueprint.board_trace.' },
   self_review: { kind: 'counter_ephemeral', why: 'How many weak lines the self-review rewrote in one script and why others were rejected; the result ships in generations.blueprint.script and its cost in blueprint.ai_usage.' },
   drafts_picked: { kind: 'counter_ephemeral', why: 'Which of 2-3 drafts the picker kept (test account only); the picked script ships in generations.blueprint and the extra cost shows in blueprint.ai_usage.' },

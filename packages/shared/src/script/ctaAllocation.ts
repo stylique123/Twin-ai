@@ -134,9 +134,9 @@ const WANTS: Record<string, CtaJob[]> = {
 export interface CtaPick { text: string; job: CtaJob }
 
 /**
- * Her CTA for this video: the typed one when it is a real ask that fits the
- * goal, else the first of her recurring CTAs whose job the goal wants. Null
- * when none of hers fits — the writer then closes under the goal's own rule.
+ * Her CTA for this video: the one she chose in Create, else the first of her
+ * own CTAs (heard by the scan, confirmed by her) whose job the goal wants. Null
+ * when she chose "No ask" or none of hers fits.
  */
 const TOPIC_STOP = new Set('if your you are the and for with this that just here dream around stick follow more like love would absolutely link bio site website check out find'.split(' '))
 const topicWords = (t: string) => (t.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => !TOPIC_STOP.has(w))
@@ -174,18 +174,17 @@ export function ctaFitsVideo(cta: string, topic: string): boolean {
 
 export function pickHerCta(
   goal: unknown,
-  opts: { typed?: unknown; recurring?: readonly unknown[] | null; topic?: string },
+  opts: { chosen?: string | null; recurring?: readonly unknown[] | null; topic?: string },
 ): CtaPick | null {
+  // HER PICK IN CREATE (owner, 13 Dec): the CTA she chose for this video ends it, whatever the goal; null = "No ask".
+  if (opts.chosen === null) return null
+  const chosen = typeof opts.chosen === 'string' ? opts.chosen.replace(/\s+/g, ' ').trim() : ''
+  if (chosen) return { text: chosen, job: ctaJob(chosen) === 'other' ? 'shop' : ctaJob(chosen) }
   const wants = WANTS[String(goal ?? '').toLowerCase()] ?? []
   if (!wants.length) return null
   const topic = opts.topic ?? ''
-  const typed = looksLikeCta(opts.typed) && ctaFitsVideo(String(opts.typed).trim(), topic) ? String(opts.typed).trim() : ''
-  // Her typed CTA is the commercial one unless its words say otherwise.
-  const typedJob: CtaJob | null = typed ? (ctaJob(typed) === 'other' ? 'shop' : ctaJob(typed)) : null
-  const pool: CtaPick[] = [
-    ...(typed && typedJob ? [{ text: typed, job: typedJob }] : []),
-    ...(opts.recurring ?? []).filter(isAsk).filter((c) => ctaFitsTopic(String(c), topic) && ctaFitsVideo(String(c), topic)).map((c) => ({ text: String(c).trim(), job: ctaJob(String(c)) })),
-  ]
+  // Her CTAs, as the scan heard them and she confirmed them: the first whose job the goal wants.
+  const pool: CtaPick[] = (opts.recurring ?? []).filter(isAsk).filter((c) => ctaFitsTopic(String(c), topic) && ctaFitsVideo(String(c), topic)).map((c) => ({ text: String(c).trim(), job: ctaJob(String(c)) }))
   for (const job of wants) {
     const hit = pool.find((c) => c.job === job)
     if (hit) return { text: hit.text, job }

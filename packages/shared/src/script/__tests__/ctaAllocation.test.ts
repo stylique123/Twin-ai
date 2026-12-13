@@ -23,12 +23,13 @@ describe('her CTAs, each in its place', () => {
     expect(pickHerCta('followers', { recurring: HERS })?.text).toBe(HERS[2])
     expect(pickHerCta('entertain', { recurring: HERS })?.job).toBe('follow')
   })
-  it('a typed ask with no action word is still her commercial CTA', () => {
-    expect(pickHerCta('sell', { typed: 'Try Twin free', recurring: HERS })?.text).toBe('Try Twin free')
+  it('her pick in Create ends the video, whatever the goal; "No ask" ends it on none (owner, 13 Dec)', () => {
+    expect(pickHerCta('sell', { chosen: 'Try Twin free', recurring: HERS })?.text).toBe('Try Twin free')
+    expect(pickHerCta('teach', { chosen: 'Book a planning call from my bio', recurring: HERS })?.text).toBe('Book a planning call from my bio')
+    expect(pickHerCta('sell', { chosen: null, recurring: HERS })).toBeNull()
   })
-  it('the typed CTA wins when it is a real ask for this goal; nothing invented when none fits', () => {
-    expect(pickHerCta('leads', { typed: 'Book a planning call from my bio', recurring: HERS })?.text).toBe('Book a planning call from my bio')
-    expect(pickHerCta('sell', { typed: '12oz bag — $18\n5lb — $65', recurring: [] })).toBeNull()
+  it('nothing invented when none of hers fits', () => {
+    expect(pickHerCta('sell', { recurring: [] })).toBeNull()
     expect(pickHerCta('conversations', { recurring: HERS })).toBeNull()
   })
 })
@@ -40,16 +41,12 @@ describe('batch part-14: a CTA about one subject never closes a video about anot
     expect(ctaFitsTopic(HERS[0]!, 'anything at all')).toBe(true)
     expect(pickHerCta('followers', { recurring: HERS, topic: 'my morning routine at the roastery' })).toBeNull()
   })
-  it('a typed sign-off with no ask in it closes only a video about what it names (test account, 6 Dec)', () => {
+  it('a sign-off with no ask in it closes only a video about what it names (test account, 6 Dec)', () => {
     const signOff = 'Go clean your machine, okay?'
     const craftFair = 'I bring these 5 craft fair essentials to every single market. A prepared booth gives you an easy, profitable day.'
     // Its "?" reads as a comment ask, so a comment-goal video took it as the close.
-    expect(pickHerCta('conversations', { typed: signOff, topic: craftFair })).toBeNull()
-    expect(pickHerCta('conversations', { typed: signOff, recurring: [signOff], topic: craftFair })).toBeNull()
-    expect(pickHerCta('conversations', { typed: signOff, topic: 'descaling my espresso machine every Sunday' })?.text).toBe(signOff)
-    expect(pickHerCta('sell', { typed: 'Try Twin free', topic: 'how Twin writes my scripts' })?.text).toBe('Try Twin free')
-    // A real ask is not topic-checked: "Book a call" stays on any leads video.
-    expect(pickHerCta('leads', { typed: 'Book a planning call from my bio', topic: craftFair })?.text).toBe('Book a planning call from my bio')
+    expect(pickHerCta('conversations', { recurring: [signOff], topic: craftFair })).toBeNull()
+    expect(pickHerCta('conversations', { recurring: [signOff], topic: 'descaling my espresso machine every Sunday' })?.text).toBe(signOff)
   })
 })
 
