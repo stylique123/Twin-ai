@@ -23,7 +23,6 @@ import { extractVisualProfile } from './generated/visualExtraction.js'
 import { geminiJson } from './gemini.js'
 import { redact, errorText } from './sanitizeError.js'
 import { modelForTask } from './modelRouting.js'
-import { persistFrames } from './referenceFrames.js'
 import { ffmpegPresent } from './frameSample.js'
 import { classifyDownloadFailure, phaseOf } from './downloadFailure.js'
 import { runTierZeroPass, type TierZeroPassResult } from './referenceTierZeroPass.js'
@@ -179,20 +178,8 @@ export async function runVisualPass(
       return NOT_RUN(haveFfmpeg ? 'NO_FRAMES_SAMPLED' : 'FFMPEG_MISSING', 'media_download', tierZero)
     }
 
-    // ⚠️ THE FRAMES ARE KEPT BEFORE THEY ARE SHOWN. This pass used to sample
-    // into a temp directory, send the frames to the model, and delete the
-    // directory below — so the profile came back citing `frame 2` and frame 2
-    // no longer existed. Every visual field was an assertion nobody could
-    // check.
-    //
-    // ⚖️ AND BEFORE THE CALL, NOT AFTER IT. Uploading afterwards spends the call
-    // first and only then discovers the evidence could not be kept, which
-    // leaves exactly the unverifiable claims this is here to prevent. A frame
-    // we cannot store is a claim we cannot check, and a claim nobody can check
-    // is worse than no claim: it reads like a finding.
-    const kept = await persistFrames(rawUrl, sample)
-    if (kept.failure !== null) return NOT_RUN('FRAMES_NOT_PERSISTED', 'media_download', tierZero)
-
+    // Frames are no longer stored (reference_frames, 13 Dec clean-up U3): the only
+    // readers were the removed visual pilot. Field citations still name frame numbers.
     let raw: unknown
     try {
       raw = await geminiJson(
