@@ -978,6 +978,12 @@ jobs:
           supabase secrets set EDITOR_V2_START_ENABLED=true --project-ref otgzjsagybpgtwweuptj
           sleep 20
 
+      - name: Purge probe (deleted recordings' files really go)
+        # Runs first (right after the worker build) so a failure shows in minutes, and it never depends on Gemini. Proves the purge_media
+        # job behind the privacy notice's deletion promise (hard, soft, missing,
+        # still-in-use). It uses the same STAGING_* env as the phases.
+        run: node scripts/staging-integration/purgeProbe.mjs
+
       - name: Run Phase 1 integration matrix (source-asset chain)
         run: node scripts/staging-integration/run.mjs
 
@@ -998,12 +1004,6 @@ jobs:
         # opencv-python-headless is installed by the pinned requirements step
         # above; the YuNet .onnx + vision manifest are committed in-repo.
         run: node scripts/staging-integration/phase6.mjs
-
-      - name: Purge probe (deleted recordings' files really go)
-        # Before Phase 7 so it never depends on Gemini. Proves the purge_media
-        # job behind the privacy notice's deletion promise (hard, soft, missing,
-        # still-in-use). It uses the same STAGING_* env as the phases.
-        run: node scripts/staging-integration/purgeProbe.mjs
 
       - name: Run Phase 7 integration matrix (real directing — Director call, decision, filler guards)
         # Requires migration 0088 (edit_director_calls/decisions + RPCs) applied

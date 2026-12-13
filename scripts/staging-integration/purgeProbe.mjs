@@ -32,7 +32,7 @@ const genId = randomUUID()
 { const { error } = await admin.from('generations').insert({ id: genId, user_id: owner, blueprint: {} }); if (error) { console.error(error.message); process.exit(1) } }
 
 async function put(path) {
-  const { error } = await admin.storage.from(BUCKET).upload(path, new Blob([`purge-probe ${path}`]), { contentType: 'video/webm', upsert: true })
+  const { error } = await admin.storage.from(BUCKET).upload(path, Buffer.from(`purge-probe ${path}`), { contentType: 'video/webm', upsert: true })
   if (error) throw new Error(`upload ${path}: ${error.message}`)
 }
 async function exists(path) {
