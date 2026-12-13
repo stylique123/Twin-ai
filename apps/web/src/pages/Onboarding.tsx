@@ -1253,9 +1253,25 @@ function StoryStep({
   const [youDone, setYouDone] = useState(!(draft.profile?.niche || draft.profile?.sub_niche))
   const [youEdit, setYouEdit] = useState(false)
   const [youText, setYouText] = useState(worded)
-  const saveYou = () => {
+  // HOW SHE ENDS HER VIDEOS (owner, 13 Dec): the 2-3 CTAs the scan heard in her videos, confirmed with her topic in one tap.
+  // Saved as profile.recurring_ctas + ctas_confirmed; the writer ends her scripts on them, said her way. None heard: one line.
+  const heardCtas = (Array.isArray((draft.profile as { recurring_ctas?: unknown } | null)?.recurring_ctas) ? (draft.profile as { recurring_ctas: unknown[] }).recurring_ctas : [])
+    .filter((c): c is string => typeof c === 'string' && !!c.trim()).map((c) => c.trim()).slice(0, 3)
+  const [ctas, setCtas] = useState<string[]>(heardCtas)
+  const [ctaAt, setCtaAt] = useState<number | null>(null) // the chip being edited; ctas.length = a new one
+  const [ctaText, setCtaText] = useState('')
+  const putCta = () => {
+    const v = ctaText.replace(/\s+/g, ' ').trim().slice(0, 160)
+    if (ctaAt != null) setCtas((xs) => (v ? (ctaAt < xs.length ? xs.map((x, i) => (i === ctaAt ? v : x)) : [...xs, v]) : xs.filter((_, i) => i !== ctaAt)).slice(0, 3))
+    setCtaAt(null); setCtaText('')
+  }
+  const saveYou = (endings: readonly string[] = ctas) => {
     const v = youText.trim().slice(0, 120)
-    if (v && v !== worded && draft.voiceId && draft.profile) void saveVoiceProfile(draft.voiceId, { ...draft.profile, niche: v, sub_niche: v }).catch((e) => console.warn('niche save failed', e))
+    const list = endings.map((c) => c.trim()).filter(Boolean).slice(0, 3)
+    if (draft.voiceId && draft.profile) {
+      const next = { ...draft.profile, ...(v && v !== worded ? { niche: v, sub_niche: v } : {}), recurring_ctas: list, ctas_confirmed: true } as typeof draft.profile
+      void saveVoiceProfile(draft.voiceId, next).catch((e) => console.warn('this-is-you save failed', e))
+    }
     setYouDone(true)
   }
   // OWNER, 11 DEC (approved plan, Persona §4 Q3): for a seller, one of the three after-scan questions is what stops
@@ -1300,19 +1316,47 @@ function StoryStep({
               <div className="flex items-center gap-[10px]">
                 <button type="button" onClick={() => { setYouText(worded); setYouEdit(false) }} className="btn-outline">Cancel</button>
                 <span className="flex-grow" />
-                <button type="button" disabled={!youText.trim()} onClick={saveYou} className="btn-light !px-6">Save</button>
+                <button type="button" disabled={!youText.trim()} onClick={() => setYouEdit(false)} className="btn-light !px-6">Save</button>
               </div>
             </>
           ) : (
             <>
               <div className="rounded-[14px] border border-white/[0.09] bg-[#17171D] px-4 py-4">
-                <b className="block text-[20px] leading-[1.25] text-cream">{draft.profile?.niche || worded}</b>
-                {draft.profile?.sub_niche && draft.profile.sub_niche !== draft.profile.niche && <span className="mt-1 block text-[14.5px] text-sand-muted">{draft.profile.sub_niche}</span>}
+                <b className="block text-[20px] leading-[1.25] text-cream">{youText.trim() && youText.trim() !== worded ? youText.trim() : draft.profile?.niche || worded}</b>
+                {!(youText.trim() && youText.trim() !== worded) && draft.profile?.sub_niche && draft.profile.sub_niche !== draft.profile.niche && <span className="mt-1 block text-[14.5px] text-sand-muted">{draft.profile.sub_niche}</span>}
               </div>
+              {heardCtas.length ? (
+                <div className="flex flex-col gap-[10px]">
+                  <span className="text-[13px] font-bold text-sand-muted">How you usually end your videos</span>
+                  <div className="flex flex-wrap gap-2">
+                    {ctas.map((c, i) => ctaAt === i ? null : (
+                      <span key={`${i}-${c}`} className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/[0.12] bg-[#17171D] py-[7px] pl-[14px] pr-[6px] text-[14px] text-cream">
+                        <button type="button" className="min-w-0 truncate text-left" aria-label={`Edit: ${c}`} onClick={() => { setCtaAt(i); setCtaText(c) }}>{c}</button>
+                        <button type="button" aria-label={`Remove: ${c}`} className="grid h-6 w-6 place-items-center rounded-full text-sand-muted hover:text-cream" onClick={() => setCtas((xs) => xs.filter((_, j) => j !== i))}>×</button>
+                      </span>
+                    ))}
+                    {ctaAt == null && ctas.length < 3 && <button type="button" onClick={() => { setCtaAt(ctas.length); setCtaText('') }} className="rounded-full border border-dashed border-white/[0.18] px-[14px] py-[7px] text-[14px] text-sand-muted">+ Add one</button>}
+                  </div>
+                  {ctaAt != null && (
+                    <div className="flex items-center gap-[10px]">
+                      <input className="ob-fld flex-grow" type="text" aria-label="How you end a video" maxLength={160} autoFocus value={ctaText}
+                        placeholder="e.g. Link in bio for the full guide" onChange={(e) => setCtaText(e.target.value.slice(0, 160))} onKeyDown={(e) => { if (e.key === 'Enter') putCta() }} />
+                      <button type="button" onClick={putCta} className="btn-light !px-5">Done</button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-[8px]">
+                  <span className="text-[13px] font-bold text-sand-muted">How do you usually end a video?</span>
+                  <input className="ob-fld" type="text" aria-label="How do you usually end a video?" maxLength={160} value={ctaText}
+                    placeholder="e.g. Link in bio for the full guide" onChange={(e) => setCtaText(e.target.value.slice(0, 160))} />
+                  <span className="text-[13px] text-sand-muted">Optional. Twin ends your scripts this way, in your words.</span>
+                </div>
+              )}
               <div className="flex items-center gap-[10px]">
                 <button type="button" onClick={() => setYouEdit(true)} className="btn-outline">Change</button>
                 <span className="flex-grow" />
-                <button type="button" onClick={() => setYouDone(true)} className="ob-gbtn cursor-pointer rounded-[13px] border-0 px-[22px] py-[12px] text-[15px] font-bold text-ink">Yes, that’s me</button>
+                <button type="button" onClick={() => saveYou(heardCtas.length ? (ctaAt != null && ctaText.trim() ? (ctaAt < ctas.length ? ctas.map((x, i) => (i === ctaAt ? ctaText.trim() : x)) : [...ctas, ctaText.trim()]) : ctas) : (ctaText.trim() ? [ctaText.trim()] : []))} className="ob-gbtn cursor-pointer rounded-[13px] border-0 px-[22px] py-[12px] text-[15px] font-bold text-ink">Yes, that’s me</button>
               </div>
             </>
           )}
