@@ -12,7 +12,8 @@ describe('checkPostLink', () => {
   it('accepts one post on the platform she marked', () => {
     expect(checkPostLink('https://www.tiktok.com/@maria.k/video/7301234567890123456', 'tiktok'))
       .toEqual({ ok: true, url: 'https://www.tiktok.com/@maria.k/video/7301234567890123456' })
-    expect(checkPostLink('https://vm.tiktok.com/ZMabc123/', 'tiktok').ok).toBe(true)
+    // A short share link names no video, so the view checks could never match it (one rule with I posted it).
+    expect(checkPostLink('https://vm.tiktok.com/ZMabc123/', 'tiktok').ok).toBe(false)
     expect(checkPostLink('https://www.instagram.com/reel/C1a2B3c4D5e/?igsh=xyz', 'instagram').ok).toBe(true)
     expect(checkPostLink('https://youtube.com/shorts/abcDEF12345', 'youtube').ok).toBe(true)
     expect(checkPostLink('https://www.youtube.com/watch?v=abcDEF12345', 'youtube').ok).toBe(true)
