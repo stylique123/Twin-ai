@@ -20,7 +20,7 @@ const draftOf = (patch: Partial<OnboardingDraft> = {}): OnboardingDraft => ({
   profile: null, audience: '', product: '', goal: '', workKind: null,
   ...emptyProfileAnswers(),
   workKindOther: null, forbiddenClaims: null, q4: null, ownsEntity: null,
-  offerFromCreator: false, canRecordScreen: null, canFilmObjects: null,
+  offerFromCreator: false, canFilmObjects: null,
   ...patch,
 } as OnboardingDraft)
 
@@ -148,7 +148,7 @@ describe('the step count is what the change claims', () => {
   it('the merged screen carries all four of its questions', () => {
     renderSells()
     expect(screen.getByText('What best describes what you do?')).toBeTruthy()
-    expect(screen.getByText('Who do you mainly want to reach?')).toBeTruthy()
+    expect(screen.getByText('Who are your videos mostly for?')).toBeTruthy()
     expect(screen.getByText('How much do they already know?')).toBeTruthy()
     expect(screen.getByText('Do you sell or promote anything in your videos?')).toBeTruthy()
   })

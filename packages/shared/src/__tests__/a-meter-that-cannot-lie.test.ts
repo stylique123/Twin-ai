@@ -200,7 +200,7 @@ describe('unrecorded is not none', () => {
     //  meter that stayed at 100 for one and dropped for the other would be the
     //  same silent lie in half the cases.
     const unanswered = contentProfile({
-      answers: full({ canShowProduct: null, canRecordScreen: null }),
+      answers: full({ canShowProduct: null }),
       dnaReady: true, cta: 'follow',
     })
     expect(unanswered.percent).toBe(100)

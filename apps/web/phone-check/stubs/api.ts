@@ -9,4 +9,7 @@ export const loadProductEntities = async () => [
 ]
 export const loadBrands = async () => [{ id: 'b1', name: 'Test Roasters', confirmed: true }] as never
 export const listGenerations = async () => [] as never
-export const listBrandVoices = async () => [] as never
+// Her endings, as the scan stores them (profile.recurring_ctas), for "End this video with".
+export const listBrandVoices = async () => [{ id: 'v1', is_default: true, status: 'ready', profile: { recurring_ctas: [
+  'Comment BREW and I’ll send you my brew guide', 'Follow for more coffee tips', 'Grab a bag at the link in my bio',
+] } }] as never

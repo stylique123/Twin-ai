@@ -2437,7 +2437,6 @@ export async function claimProductEntity(
       // ⚖️ `?? null` RATHER THAN `?? false`. Absent is not a denial — that is the
       // trap 0103 names, and `inferShowability` already reads null as UNKNOWN.
       flags = {
-        canRecordScreen: account.can_record_screen ?? null,
         canFilmObjects: account.can_film_objects ?? null,
       }
     } catch {
