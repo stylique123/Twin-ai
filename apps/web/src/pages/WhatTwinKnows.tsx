@@ -19,38 +19,9 @@ interface Note {
   times_seen: number; total_views: number | string; owner_id: string | null
 }
 interface Moment { name?: string; when?: string | null; angle?: string | null }
-interface Topic { text: string; times_seen: number; covered: boolean }
 interface OpenQuestion { id: string; kind: string; text: string; times_asked: number; likes: number; post_url: string | null }
 interface MyProduct { id: string; name: string | null }
 
-// ── YOUR TOPIC MAP (24-ideas #6): what she keeps coming back to, with how many
-// of her videos said it, and whether she has already made the video. Read from
-// her own knowledge (RLS: only her rows). A count is how many videos, never a
-// score.
-export function topicMap(rows: ReadonlyArray<{ kind: string; text: string; times_seen: number | null }>): Topic[] {
-  const covered = rows.filter((r) => r.kind === 'covered').map((r) => r.text.toLowerCase())
-  const seen = new Map<string, Topic>()
-  for (const r of rows) {
-    if (r.kind !== 'topic') continue
-    const key = r.text.trim().toLowerCase()
-    if (!key || seen.has(key)) continue
-    const words = key.split(/\s+/).filter((w) => w.length > 3)
-    // ⚠️ AUDIT 2026-09-30: two near-identical "what you talk about" topics
-    // showed side by side. A topic sharing most of its words with one already
-    // listed is the same topic; the higher count stands.
-    const twin = [...seen.values()].find((t) => {
-      const tw = new Set(t.text.toLowerCase().split(/\s+/).filter((w) => w.length > 3))
-      const shared = words.filter((w) => tw.has(w)).length
-      return shared > 0 && shared / Math.min(words.length || 1, tw.size || 1) >= 0.6
-    })
-    if (twin) { twin.times_seen = Math.max(twin.times_seen, Math.max(1, Number(r.times_seen) || 1)); continue }
-    seen.set(key, {
-      text: r.text.trim(), times_seen: Math.max(1, Number(r.times_seen) || 1),
-      covered: covered.some((c) => words.length > 0 && words.filter((w) => c.includes(w)).length >= Math.ceil(words.length / 2)),
-    })
-  }
-  return [...seen.values()].sort((a, b) => b.times_seen - a.times_seen).slice(0, 16)
-}
 
 const KIND_LABEL: Record<string, string> = {
   topic: 'Topics', hook: 'Openings that work', angle: 'How the argument runs',
@@ -114,7 +85,6 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
   const [captions, setCaptions] = useState<Record<string, string>>({})
   const [moments, setMoments] = useState<Moment[]>([])
   const [loaded, setLoaded] = useState(false)
-  const [topics, setTopics] = useState<Topic[]>([])
   const [asked, setAsked] = useState<OpenQuestion[]>([])
   const [lessons, setLessons] = useState<number | null>(null)
   const onLessons = useCallback((n: number) => setLessons(n), [])
@@ -130,7 +100,7 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
         const b = nicheBucket(p.niche ?? '')
         if (!alive) return
         setBucket(b); setSubNiche(p.sub_niche ?? null)
-        const [own, shared, mom, know, qs] = await Promise.all([
+        const [own, shared, mom, qs] = await Promise.all([
           supabase.from('brain_notes').select('id, kind, title, body, sub_niche, times_seen, total_views, owner_id, sources')
             .not('owner_id', 'is', null).order('total_views', { ascending: false }).limit(60),
           b ? supabase.from('brain_notes').select('id, kind, title, body, sub_niche, times_seen, total_views, owner_id')
@@ -138,8 +108,6 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
             : Promise.resolve({ data: [] as Note[] }),
           b ? supabase.from('brain_moments').select('moments, day').eq('bucket', b).order('day', { ascending: false }).limit(1)
             : Promise.resolve({ data: [] as { moments: Moment[] }[] }),
-          supabase.from('creator_knowledge').select('kind, text, times_seen')
-            .in('kind', ['topic', 'covered']).order('times_seen', { ascending: false }).limit(200),
           // ⚖️ OWNER BRIEF 2026-10-01: real comments under her posts, as CANDIDATES.
           // Nothing here reaches a script until she says it is real.
           supabase.from('comment_candidates').select('id, kind, text, times_asked, likes, post_url')
@@ -162,7 +130,6 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
         setNiche((shared.data ?? []) as Note[])
         const m = (mom.data ?? [])[0] as { moments?: Moment[] } | undefined
         setMoments(Array.isArray(m?.moments) ? m!.moments : [])
-        setTopics(topicMap((know.data ?? []) as Array<{ kind: string; text: string; times_seen: number | null }>))
         setAsked((qs.data ?? []) as OpenQuestion[])
         if ((qs.data ?? []).length) {
           const { data: ps } = await supabase.from('product_entities').select('id, name').is('archived_at', null).limit(40)
@@ -222,7 +189,7 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
 
   const index: Array<[string, string, string, boolean]> = [
     ['1', 'What Twin learned', 'twin-learned', lessons !== null],
-    ['2', 'What you talk about', 'twin-topics', topics.length > 0],
+    ['2', 'What Twin knows', 'twin-topics', true],
     ['3', 'Asked, not answered', 'twin-asked', asked.length > 0],
     ['4', 'Your patterns', 'twin-patterns', minePats.length > 0],
     ['5', 'Happening now', 'twin-now', moments.length > 0],
@@ -298,31 +265,22 @@ export default function WhatTwinKnows({ view = 'you' }: { view?: 'you' | 'niche'
 
           <LearnedFromYou onLoaded={onLessons} />
 
-          {topics.length > 0 && (
-            <MyTwinSection id="twin-topics" n={2} tone="about" testId="topic-map" title="What you talk about"
-              sub="Topics from your own videos. Near-duplicates are merged."
-              mobileSub={['From your own videos.', 'Steers ideas toward your topics, away from repeats.']}
-              uses="Steers ideas toward what you already talk about, and away from repeating what you’ve made.">
-              <div className="flex flex-wrap items-center gap-[7px] md:gap-[10px] md:rounded-[16px] md:border md:border-white/[0.07] md:bg-card md:p-[22px]">
-                {topics.map((t) => {
-                  const big = t.times_seen >= 9, mid = t.times_seen >= 5
-                  return (
-                    <span key={t.text} className={cn('ob-lift inline-flex items-center gap-[7px] rounded-full border px-3 py-2 md:gap-[10px]',
-                      big ? 'md:px-[18px] md:py-3' : 'md:px-[14px] md:py-[9px]',
-                      t.covered ? 'border-white/[0.08] bg-white/[0.03]' : 'border-teal/35 bg-teal/[0.07]')}>
-                      <span className={cn('text-[13.5px] font-semibold', big ? 'md:text-[17px]' : mid ? 'md:text-[15.5px]' : 'md:text-[14px]')}>{t.text}</span>
-                      <span className="text-[12px] font-medium text-label md:font-normal">{t.times_seen > 1 ? `${t.times_seen} videos` : '1 video'}</span>
-                      {t.covered && <>
-                        <span className="text-[12px] font-semibold text-stone-dim md:hidden">· made</span>
-                        <span className="hidden rounded-full bg-white/[0.07] px-[7px] py-[2px] text-[12px] font-semibold text-sand-muted md:inline">already made</span>
-                      </>}
-                    </span>
-                  )
-                })}
-                <span className="mt-[6px] hidden basis-full text-[12px] text-stone-dim md:block">Teal = room for a new video.</span>
-              </div>
-            </MyTwinSection>
-          )}
+          {/* SECOND BRAIN (owner, 12 Dec): 7.1's "What you talk about" became
+              "What Twin knows" (phone 7.6, laptop D15): her stories, beliefs and
+              offers, editable, on their own page. */}
+          <MyTwinSection id="twin-topics" n={2} tone="about" testId="what-twin-knows" title="What Twin knows"
+            sub="Your stories, beliefs and offers, in your own words."
+            mobileSub={['Your stories, beliefs and offers.', 'Change or hide anything; Twin picks your unused stories first.']}
+            uses="Twin picks your strongest unused stories first. Change or hide anything.">
+            <Link to="/brain/knows" data-testid="what-twin-knows-link"
+              className="ob-lift flex items-center justify-between gap-3 rounded-[14px] border border-white/[0.1] bg-card px-4 py-[14px] text-cream no-underline md:rounded-[16px] md:px-6 md:py-5">
+              <span className="flex flex-col gap-[3px]">
+                <span className="text-[15.5px] font-bold md:text-[17px]">Open what Twin knows</span>
+                <span className="text-[13px] text-sand-muted md:text-[14px]">See every story and how often Twin has used it.</span>
+              </span>
+              <span aria-hidden="true" className="text-[20px] text-sand">→</span>
+            </Link>
+          </MyTwinSection>
 
           {asked.length > 0 && (
             <div className="grid items-start gap-[30px] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-7">

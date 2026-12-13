@@ -3,11 +3,10 @@
 import { describe, it, expect } from 'vitest'
 import { buildLedger } from '../inventionGate'
 import {
-  factsOnlyWriterOn, factsOnlyKeepsRow, writerItems, renderFactsOnlyBlock, resolveSourceIds,
+  factsOnlyKeepsRow, writerItems, renderFactsOnlyBlock, resolveSourceIds,
   needsFor, decideFactsOnly, closedKeysFrom, bestItem, addedBeyond, GENERAL_MAX, traceAndCut, statesAFact, suppliedCounts, styleItems, backgroundItems, layerCounts,
 } from '../factsOnly'
 import { answersForThisVideo, pillarsFrom, sampleLinesFrom, renderWriterLoop } from '../planner/writerLoop'
-import { pickTwo } from '../questionEngine'
 
 const signal = buildLedger({
   knowledge: [
@@ -28,14 +27,6 @@ const ref = (id: string) => items.find((i) => i.id === id)!.ref
 const beats = (...l: Array<[string, string[]?, string?]>) => l.map(([line, ids, tag], i) => ({ section: i === 0 ? 'Hook' : i === l.length - 1 ? 'CTA' : `Beat ${i}`, line, source_ids: ids ?? [], ...(tag ? { layer_tag: tag } : {}) }))
 const style = styleItems(['So here is the thing.', 'Anyway, that is the whole trick.', 'Real talk:'])
 const background = backgroundItems(['Audience: newsletter writers who use AI tools daily', 'Reddit theme: AI tools invent quotes and people get burned publishing them'], 3)
-
-describe('the flag', () => {
-  it('is on only for the exact value "on", and only on test/panel accounts', () => {
-    expect(factsOnlyWriterOn('on', true)).toBe(true)
-    expect(factsOnlyWriterOn('on', false)).toBe(false)
-    for (const v of [undefined, '', 'true', '1', 'ON', 'off', 'all']) expect(factsOnlyWriterOn(v, true)).toBe(false)
-  })
-})
 
 describe('1. the writer is handed her whole material', () => {
   it('keeps every row except ones she excluded or sensitive ones', () => {
@@ -233,17 +224,6 @@ describe('3. stop and ask', () => {
   it('enough material: writes', () => {
     const d = decideFactsOnly({ note: 'Why you should not trust AI answers without checking sources', product: { id: 'nl', name: 'Signal Daily' } }, items, { ledger: signal })
     expect(d.action).toBe('write')
-  })
-  it('the question engine: with factsOnly, up to 3 gap questions, no pain question, no profile question, no sharpeners', () => {
-    const input = { door: 'idea', angleNeeds: ['story', 'proof', 'process'] as never, material: [], ideaText: 'Cold brew at home', painThemes: [{ id: 'p', text: 'Cold brew tastes sour' }], profileMissing: true }
-    const before = pickTwo(input)
-    expect(before).toHaveLength(2)
-    expect(before[0].key).toMatch(/^mn:pain:/)
-    const fo = pickTwo({ ...input, factsOnly: true })
-    expect(fo).toHaveLength(3)
-    for (const q of fo) expect(q.key).toMatch(/^mn:gap:/)
-    const nothingMissing = pickTwo({ ...input, factsOnly: true, angleNeeds: ['story'] as never, material: [{ slot: 'story', text: 'x', source: 'her_material' }, { slot: 'hook', text: 'y', source: 'her_material' }, { slot: 'proof', text: 'z', source: 'her_material' }] as never })
-    expect(nothingMissing).toEqual([])
   })
 })
 

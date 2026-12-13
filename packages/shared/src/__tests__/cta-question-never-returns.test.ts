@@ -23,7 +23,8 @@ describe('the CTA question is never asked when a CTA is on record (§2.5)', () =
     expect(brandCtaOnRecord(null, products)).toBeNull()
   })
 
-  it('the server gate counts the product CTA and a typed answer', () => {
-    expect(EDGE).toMatch(/readyCommercial && !readyPresent\(answers\.cta \?\? brief\.defaultCta \?\? brief\.cta \?\? readyProductCta\)/)
+  it('the generic CTA question is gone from the server (owner, 13 Dec: her CTAs come from her videos)', () => {
+    expect(EDGE).not.toMatch(/question: 'What should viewers do after watching\?'/)
+    expect(EDGE).not.toMatch(/brief\.defaultCta/)
   })
 })

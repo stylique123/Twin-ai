@@ -51,11 +51,14 @@ export default function V2Flow() {
   const [picked, setPicked] = useState<string | null>(null)
   const [pct, setPct] = useState(6)
   const [active, setActive] = useState(0)
+  // Owner 12 Dec: never write with zero answers from her. Skip with nothing
+  // answered opens "Your twin needs a little context" instead (server: 409 NEEDS_ANSWER).
+  const [contextAsk, setContextAsk] = useState(false)
   const transcriptRef = useRef<string | null>(null)
   const answersRef = useRef(answers)
   answersRef.current = answers
   const alive = useRef(true)
-  useEffect(() => () => { alive.current = false }, [])
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
   const handle = async (call: FlowCall, from: FlowStepName, onRetry: () => void, writeKeyUsed?: string) => {
     if (!alive.current) return
@@ -240,7 +243,14 @@ export default function V2Flow() {
   if (phase.kind === 'question') {
     const q = phase.questions[phase.at]
     const last = phase.at === phase.questions.length - 1
-    const save = () => setAnswers((a) => (draft.trim() ? { ...a, [q.key]: draft.trim() } : a))
+    const answered = Object.values(answersRef.current).filter((v) => v.trim()).length
+    // Write the typed answer into the ref too, so the very next call carries it.
+    const save = () => {
+      if (!draft.trim()) return
+      const merged = { ...answersRef.current, [q.key]: draft.trim() }
+      answersRef.current = merged
+      setAnswers(merged)
+    }
     const next = () => {
       const merged = draft.trim() ? { ...answersRef.current, [q.key]: draft.trim() } : answersRef.current
       answersRef.current = merged
@@ -263,8 +273,30 @@ export default function V2Flow() {
       </label>
       <div className="flex flex-col gap-3">
         <button type="button" className={btnMain} data-testid="question-next" disabled={!draft.trim()} onClick={next}>{last ? 'Continue' : 'Next question'}</button>
-        <button type="button" className={btnGhost} data-testid="skip-and-write" onClick={() => { save(); void step('directions', true) }}>Skip and write</button>
+        {(q.canSkip || answered > 0) && (
+          <button type="button" className={btnGhost} data-testid="skip-and-write"
+            onClick={() => {
+              if (answered === 0 && !draft.trim()) { setContextAsk(true); return }
+              save(); void step('directions', true)
+            }}>{answered > 0 ? 'Skip the rest and write' : 'Skip and write'}</button>
+        )}
       </div>
+      {contextAsk && (
+        <div role="dialog" aria-modal="true" aria-labelledby="ctx-title" data-testid="needs-context"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
+          <div className="flex w-full max-w-[420px] flex-col gap-4 rounded-[24px] border border-white/[0.12] bg-[#121216] p-6">
+            <h2 id="ctx-title" className="m-0 text-[22px] font-extrabold leading-[1.2] tracking-[-0.02em]">Your twin needs a little context.</h2>
+            <p className="m-0 text-[15px] leading-[1.5] text-sand">Even your own team couldn’t film this without knowing the story. One quick answer, and the script sounds like you.</p>
+            <ul className="m-0 flex flex-col gap-2 p-0 text-[14.5px] [list-style:none]">
+              <li className="flex items-center gap-2 text-sand-soft"><span className="text-teal">✓</span>Your idea</li>
+              <li className="flex items-center gap-2 text-sand-soft"><span className="text-teal">✓</span>What the video should do</li>
+              <li className="flex items-center gap-2 font-semibold text-amber"><span>•</span>1 answer only you know</li>
+            </ul>
+            <button type="button" className={btnMain} data-testid="context-answer" autoFocus onClick={() => setContextAsk(false)}>Answer this one</button>
+            <button type="button" className={btnGhost} data-testid="context-later" onClick={() => nav('/v2')}>Leave it for now</button>
+          </div>
+        </div>
+      )}
     </>, 'flow-questions')
   }
 

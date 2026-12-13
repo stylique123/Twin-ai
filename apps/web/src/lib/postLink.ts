@@ -27,12 +27,19 @@ function platformOf(url: URL): string | null {
   return platformFromUrl(url.href)
 }
 
+// Short share links name no video id, so the 1/3/7-day view check could never
+// match them (#1492). One rule for the Post screen and the "I posted it" box
+// (12 Dec: the two used to disagree).
+const SHORT = /^(?:https?:\/\/)?(?:vm|vt)\.tiktok\.com\/|^(?:https?:\/\/)?(?:www\.)?tiktok\.com\/t\/|^(?:https?:\/\/)?instagr\.am\//i
+export const SHORT_LINK_REASON = 'That is a share link, so Twin cannot find the video. Open the video and copy its full link (it has /video/ in it).'
+
 export type PostLinkCheck = { ok: true; url: string | null } | { ok: false; reason: string }
 
 /** Check a pasted post link for the platform she is marking as posted. */
 export function checkPostLink(raw: string, platform: string): PostLinkCheck {
   let text = raw.trim()
   if (!text) return { ok: true, url: null }
+  if (SHORT.test(text)) return { ok: false, reason: SHORT_LINK_REASON }
   if (!/^https?:\/\//i.test(text)) text = 'https://' + text
   let url: URL
   try { url = new URL(text) } catch { return { ok: false, reason: 'That doesn’t look like a link. Paste the link to your post.' } }
