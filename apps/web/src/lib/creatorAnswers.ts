@@ -49,6 +49,11 @@ import { answerToKnowledge, type CreatorQuestion, type StoredKnowledgeItem } fro
  * Its absence understates the denominator, which is the honest direction to
  * fail: it can only make the answer rate look BETTER than it is, never worse.
  */
+/** Answered elsewhere (My Twin story question): never ask this id twice. */
+export async function markQuestionAnswered(questionId: string): Promise<boolean> {
+  return markPut(questionId, 'answered')
+}
+
 export async function markQuestionShown(questionId: string): Promise<void> {
   try { await markPut(questionId, 'shown') } catch { /* an unrecorded impression is not the creator's problem */ }
 }

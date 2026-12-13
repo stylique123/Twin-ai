@@ -38,7 +38,7 @@ import { IDEA_Q_SYSTEM, IDEA_Q_SCHEMA, cleanIdeaRead, angleBrief } from '../_sha
 import { purposeOfGoal, PURPOSE_LABEL } from '../_shared/factPurpose.ts'
 import { arcFor, arcCheck, nameTheProduct } from '../_shared/arcShape.ts'
 import { keepLateSafe, spokenWords, type LateGuardContext } from '../_shared/lateGuards.ts'
-import { routeKnowledge, renderRoute, SOURCE_USE as SOURCE_USE_INLINE, type SourceId as KnowledgeSource, type Mode as KnowledgeMode } from '../_shared/knowledgeRouter.ts'
+import { routeKnowledge, renderRoute, type SourceId as KnowledgeSource, type Mode as KnowledgeMode } from '../_shared/knowledgeRouter.ts'
 import { installUsageTracking, trackUsage, currentUsage } from '../_shared/aiUsage.ts'
 import { hookPayoff, payoffRepairPrompt, newNumbers, ensureGoalClose } from '../_shared/blueprintFinish.ts'
 import {
@@ -89,7 +89,6 @@ import { dropInventedEvents } from '../_shared/noStoryEvents.ts'
 import { deadlineTimeout, optionalPassAllowed, failureReason } from '../_shared/writerDeadline.ts'
 import { asyncDeadlineTimeout, isDeferredStep, runHedged, ASYNC_WRITER_END_MS } from '../_shared/asyncPolish.ts'
 import { pickEligible, BEST_OF_N_GRACE_MS, type BestOfNFlagCtx, type CandidateCheck } from '../_shared/craftJudge.ts'
-import { degradedBlueprint } from '../_shared/writerTimeout.ts'
 import { isPanelAccount, gateModeLabel } from '../_shared/testAccount.ts'
 import { resolveCostMode, usablePainMap, buildRealisticContext, withRealisticContext, type PanelExtras, type RealisticContext } from '../_shared/realisticPanel.ts'
 // WRITER RAW (record only, test accounts; kill WRITER_RAW_RECORD=off) — see _shared/writerRaw.ts.
@@ -128,7 +127,6 @@ import { dropNovelSentences, findNovelDetails } from '../_shared/novelDetail.ts'
 import { blueprintCompliance } from '../_shared/blueprintCompliance.ts'
 import { restRepeatedLines } from '../_shared/lineRepeat.ts'
 import { budgetExtendDecision, budgetPromptLine } from '../_shared/scriptIntegrity.ts'
-import { assemblePlanB, planBScript, planBInputFromLedger, planBEligible } from '../_shared/planBAssembly.ts'
 import { moveCtaLast, completeSpine, missingProblemQuestion, problemAnswerItem, SPINE_PROBLEM_KEY } from '../_shared/spineComplete.ts'
 import { qualityLevers, type QualityLever } from '../_shared/qualityProfile.ts'
 import { QC_STORY_KEY, QC_PRODUCT_KEY, qcProfileForSeconds, qcAnswersToStore } from '../_shared/qualityController.ts'
@@ -5029,6 +5027,8 @@ function repairFor(strength: ClaimStrength, available: string | null): string {
 /** The repair call returns line rewrites, NOT a blueprint — so it needs its own
  *  schema. `required` keeps a rewrite from arriving without the index that says
  *  which beat it replaces. */
+// The writing call failed or ran out of time: the request stops, refunds and asks her to try again.
+const WRITER_UNAVAILABLE = 'writer_unavailable'
 const DRAFT_PICK_SCHEMA = {
   type: 'OBJECT',
   properties: { best: { type: 'STRING' }, why: { type: 'STRING' } },
@@ -7684,20 +7684,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     herOn.length ? admin.from('creator_knowledge').update({ creator_excluded_at: null })
       .eq('owner_id', ownerId).in('id', herOn).not('creator_excluded_at', 'is', null) : null,
   ].map((q) => (q ? Promise.resolve(q).then(() => {}, () => {}) : null)))
-  // ⚖️ HER CHOICES TEACH WHAT A FACT IS FOR (0268): a fact she switched off
-  // for a video with this objective is a vote against that objective; one she
-  // switched ON although it was not labeled for it is a vote for. The worker
-  // learns from them; a failure costs only the vote.
-  {
-    const g = purposeOfGoal(body.goal)
-    const onByHer = uuidList((body as { on_by_her_ids?: unknown }).on_by_her_ids)
-    const votes = g ? [...herOff.map((id) => ({ id, vote: -1 })), ...onByHer.map((id) => ({ id, vote: 1 }))] : []
-    if (votes.length) {
-      await admin.from('fact_purpose_votes').upsert(votes.map((v) => ({
-        owner_id: ownerId, knowledge_id: v.id, goal: g, vote: v.vote, generation_key: String(body.idempotency_key ?? '').slice(0, 120) || null,
-      })), { onConflict: 'knowledge_id,goal,generation_key', ignoreDuplicates: true }).then(() => {}, () => {})
-    }
-  }
   // ⚖️ FACT-SCOPING (0252): the writer reads the view that holds no private
   // row. A private fact reaches a script only when she switched it on for this
   // video (the opt-in read below), never by default.
@@ -13011,79 +12997,25 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // ONE FLOW (owner 10 Dec): every account gets the close_up shot type.
     const writerSystemOld = SYSTEM.replace(SHOT_TYPE_LINE_INLINE, CLOSE_UP_SHOT_RULE).replace(SHOT_LIST_LINE_INLINE, CLOSE_UP_SHOT_LIST_RULE)
     const writerSystem = finalWriterSystem(writerSystemOld)
-    // C8.54: no "write a different version" drafts on the final path (one plan, one script).
-    const draftCount: number = 1
+    // C8.54: one plan, one script (no extra drafts).
     let raw: string
-    if (draftCount > 1) {
-      const hookSources = knowledgeRoute?.hookSources ?? []
-      const variants = Array.from({ length: draftCount }, (_, k) => k === 0 ? userPrompt
-        : `${userPrompt}\n\nDRAFT ${k + 1}: write a genuinely different version — a different hook and a different way into the same material${hookSources[k] ? `; open from ${SOURCE_USE_INLINE[hookSources[k]] ?? hookSources[k]}` : ''}. Same facts, same rules.`)
-      const drafts = await Promise.allSettled(variants.map((v, k) => callModel(apiKey, writerSystem, v, blueprintSchema,
-        k === 0 ? attemptRecorder(admin, ownerId, scriptRunId) : undefined, k === 0 ? writerLadder : undefined)))
-      const ok = drafts.map((d) => (d.status === 'fulfilled' ? d.value : null))
-      const usable = ok.map((t, k) => ({ t, k })).filter((x): x is { t: string; k: number } => typeof x.t === 'string')
-      if (!usable.length) throw (drafts[0] as PromiseRejectedResult).reason
-      let pick = usable[0]
-      let pickSaid = ''
-      if (usable.length > 1) {
-        try {
-          const show = usable.map(({ t, k }) => {
-            const bp = JSON.parse(t) as { script?: Array<{ section?: unknown; line?: unknown }> }
-            return `DRAFT ${k + 1}:\n${(bp.script ?? []).map((b) => `[${String(b.section ?? '')}] ${String(b.line ?? '')}`).join('\n')}`
-          }).join('\n\n')
-          const verdict = await callModel(apiKey,
-            'You are a top short-form editor choosing which draft she films. You return JSON only.',
-            `Pick the ONE draft a real viewer from her audience would stop for, watch to the end and act on: the hook stops and is paid off, it sounds like a person talking (not a profile), it uses her own stories and facts, and the close follows from the hook.\n\n${show}\n\nReturn {"best":"<draft number>","why":"<one sentence>"}.`,
-            DRAFT_PICK_SCHEMA)
-          // ⚠️ BATCH PART-13 (2026-10-04): the pick was draft one on 14 of 14
-          // scripts — the answer came back as "DRAFT 2" / "2" against drafts
-          // numbered from 0, and Number("DRAFT 2") is NaN. Drafts are shown
-          // from 1 and the first number in the answer is read.
-          const said = String((JSON.parse(verdict) as { best?: unknown }).best ?? '')
-          const best = Number(said.match(/\d+/)?.[0] ?? NaN) - 1
-          pick = usable.find((u) => u.k === best) ?? pick
-          pickSaid = said.slice(0, 20)
-        } catch (e) { pickSaid = `failed: ${String((e as Error)?.message ?? e).slice(0, 60)}` }
-      }
-      console.log(JSON.stringify({ event: 'drafts_picked', drafts: draftCount, usable: usable.length, picked: pick.k, said: pickSaid }))
-      raw = pick.t
-    } else {
-      try {
-        const writerCall = callModel(apiKey, writerSystem, userPrompt, blueprintSchema,
-          attemptRecorder(admin, ownerId, scriptRunId), writerLadder)
-        if (fwOn && fwPlan) {
-          // THE TIME GUARD (owner, 4 Dec): at about 110 s the writing call is no longer waited for; the plan-built
-          // script is delivered instead, so the 150 s gateway never cuts a request off with no output.
-          writerCall.catch(() => {})
-          raw = await withDeadline(Math.max(1_000, FINAL_DELIVER_BY_MS - (Date.now() - reqStartedAt)), writerCall)
-        } else raw = await writerCall
-      } catch (writerErr) {
-        // ⚖️ A SLOW WRITER NEVER 500s (panel-current-9; trial + async polish;
-        // kill WRITER_TIMEOUT_FALLBACK=off). No writer result by the 125 s end:
-        // ship a degraded but valid blueprint, Plan B from her items when she
-        // has material, else the general version. Marked and counted.
-        // FINAL_WRITER: a failed or late writing call (both attempts of the ladder) never ends the request:
-        // the script is the plan's own lines, through the same check and finish below.
-        const fwPlanLines = fwOn && fwPlan ? scriptFromPlan(fwPlan) : null
-        let planBLines: Array<{ section: string; line: string; source_ids?: string[] }> = fwPlanLines ?? []
-        if (!fwPlanLines) try {
-          const tgt = (ownedEntity as { id?: unknown } | null)?.id ? String((ownedEntity as { id?: unknown }).id) : null
-          const storyItem = storyFirstPick ?? (() => { const st = templateLedger.find((it) => it.origin === 'her_story' && it.first_party && it.text.trim()); return st ? { id: st.id, text: st.text } : null })()
-          const inB = planBInputFromLedger(templateLedger, storyItem, tgt, profileForSeconds(body.target_seconds, softwareTargetSec != null))
-          if (templateLedger.length && planBEligible(inB)) planBLines = planBScript(assemblePlanB(inB).lines, storyItem?.text ?? null).script
-        } catch { /* no Plan B: the general version */ }
-        const deg = degradedBlueprint({ planB: planBLines, subject: String((ownedEntity as { name?: unknown } | null)?.name ?? reference_note ?? ''), offer: typeof readyOffer === 'string' ? readyOffer : null })
-        if (fwPlanLines) {
-          deg.blueprint.script = fwPlanLines
-          deg.blueprint.shot_list = fwPlanLines.map((b, i) => ({ shot: i === 0 ? 'Opening line, straight to camera' : 'Straight to camera', spoken_text: b.line }))
-          fwFallback(/^deadline \d+ms$/.test(String((writerErr as Error)?.message ?? '')) ? 'time_guard' : 'writer_failed', { code: classifyModelFailure(writerErr).code, attempts_failed: writerLadder?.failed ?? 0, plan_beats: fwPlanLines.length })
-        }
-        raw = JSON.stringify(deg.blueprint)
-        console.warn(JSON.stringify({ event: 'writer_degraded', source: deg.record.source, lines: deg.record.lines, elapsed_ms: Date.now() - reqStartedAt, code: classifyModelFailure(writerErr).code }))
-        void admin.from('ops_events').insert({ kind: 'writer_degraded', severity: 'warn', user_id: user.id,
-          detail: { fn: 'generate-blueprint', run_id: scriptRunId, source: deg.record.source, lines: deg.record.lines, hedge_calls: writerLadder?.hedgeCalls ?? 0, elapsed_ms: Date.now() - reqStartedAt } })
-          .then(() => {}, () => {})
-      }
+    try {
+      const writerCall = callModel(apiKey, writerSystem, userPrompt, blueprintSchema,
+        attemptRecorder(admin, ownerId, scriptRunId), writerLadder)
+      if (fwOn && fwPlan) {
+        // THE TIME GUARD (owner, 4 Dec): at about 110 s the writing call is no longer waited for; the plan-built
+        // script is delivered instead, so the 150 s gateway never cuts a request off with no output.
+        writerCall.catch(() => {})
+        raw = await withDeadline(Math.max(1_000, FINAL_DELIVER_BY_MS - (Date.now() - reqStartedAt)), writerCall)
+      } else raw = await writerCall
+    } catch (writerErr) {
+      // ⚖️ A FAILED OR LATE WRITER IS A CLEAR STOP (owner rules: only a real write is charged; never a short
+      // or no-AI script). No plan-built or Plan B stand-in: the request ends in the catch below, which refunds
+      // and tells her the writer is unavailable and to try again.
+      const code = classifyModelFailure(writerErr).code
+      const late = /^deadline \d+ms$/.test(String((writerErr as Error)?.message ?? ''))
+      console.warn(JSON.stringify({ event: 'writer_failed_stop', reason: late ? 'time_guard' : 'writer_failed', code, attempts_failed: writerLadder?.failed ?? 0, elapsed_ms: Date.now() - reqStartedAt }))
+      throw new Error(`${WRITER_UNAVAILABLE}: ${late ? 'time_guard' : code}`)
     }
     writerReturned = true
     // RECORD ONLY: a capped copy of the writer's draft for the offline replay
@@ -18518,7 +18450,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // ⚖️ A DEFINITIVE ANSWER CARRIES A CODE, so the client shows it instead of
     // polling for a script that does not exist (see GENERATION_FAILED_CODE).
     // A provider refusal (bad key, quota, outage) gets its own honest sentence.
-    const providerDown = /Gemini (4\d\d|5\d\d)|API key|quota|RESOURCE_EXHAUSTED|UNAVAILABLE/i.test(failDetail)
+    const providerDown = failDetail.startsWith(WRITER_UNAVAILABLE) || /Gemini (4\d\d|5\d\d)|API key|quota|RESOURCE_EXHAUSTED|UNAVAILABLE/i.test(failDetail)
     const emptied = failDetail.startsWith(SCRIPT_EMPTIED)
     return json({
       error: providerDown

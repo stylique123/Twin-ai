@@ -312,11 +312,11 @@ describe('Phase 2 on the edge: plan once, ask up to 3, never a dead end', () => 
     expect(EDGE).toContain("fwFallback('empty_after_check'")
     expect(EDGE).toContain("fwFallback('check_failed'")
   })
-  it('the writing call is not waited for past 110 s, and a failed call falls back to the plan-built script', () => {
+  it('the writing call is not waited for past 110 s, and a failed or late call is a clear stop (no plan-built script)', () => {
     expect(EDGE).toContain('const FINAL_DELIVER_BY_MS = 110_000')
     expect(EDGE).toContain('raw = await withDeadline(Math.max(1_000, FINAL_DELIVER_BY_MS - (Date.now() - reqStartedAt)), writerCall)')
-    expect(EDGE).toContain("const fwPlanLines = fwOn && fwPlan ? scriptFromPlan(fwPlan) : null")
-    expect(EDGE).toContain("'time_guard' : 'writer_failed'")
+    expect(EDGE).not.toContain("const fwPlanLines = fwOn && fwPlan ? scriptFromPlan(fwPlan) : null")
+    expect(EDGE).toContain("reason: late ? 'time_guard' : 'writer_failed'")
   })
   it('every fallback is logged with its reason and carried on the blueprint', () => {
     expect(EDGE).toContain("console.log(JSON.stringify({ event: 'final_fallback', reason, elapsed_ms: Date.now() - reqStartedAt, ...extra }))")
