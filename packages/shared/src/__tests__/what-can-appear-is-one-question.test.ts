@@ -39,7 +39,8 @@ describe('the three are asked while the scan is running', () => {
     // this line protects — but it asks only whether a commercial thing exists,
     // because the kind and the relationship belong to the Product Library.
     expect(BUILDING).toMatch(/Do you sell or promote anything in your videos\?/)
-    expect(BUILDING).toMatch(/Can you record your screen when Twin needs it\?/)
+    // Talking-head only (owner, 13 Dec): the screen-recording question is gone.
+    expect(BUILDING).not.toMatch(/Can you record your screen when Twin needs it\?/)
     expect(BUILDING).toMatch(/Can you usually show the product on camera\?/)
   })
 
@@ -70,11 +71,9 @@ describe('the three are asked while the scan is running', () => {
     // ⚠️ `can_record_screen = false` PERMANENTLY HIDES A SURFACE. "They never
     // said" must never become "they said no", so tapping the chosen answer again
     // clears it — the property a screen without a toggle-off would destroy.
-    expect(BUILDING).toMatch(/draft\.screenCapability === v \? null : v/)
     expect(BUILDING).toMatch(/draft\.productCapability === v \? null : v/)
     // ⚖️ AND THE DERIVED BOOLEANS FOLLOW IT. "Sometimes" must land as null in
     // the fields every existing reader consults, never as false.
-    expect(BUILDING).toMatch(/canRecordScreen: next === 'yes' \? true : next === 'no' \? false : null/)
     expect(BUILDING).toMatch(/canFilmObjects: next === 'yes' \? true : next === 'no' \? false : null/)
   })
 })

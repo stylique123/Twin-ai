@@ -9,7 +9,7 @@ import { pollDna, saveCapabilityDefaults, savePreScriptBrief, saveDNA, saveVoice
 import type { Platform, Profile, VoiceProfile } from '../lib/types'
 import { asksForbiddenClaims, BRIEF_GOALS, type BriefWorkKind, type BriefGoal } from '../lib/api'
 import {
-  profileQuestionsFor, asksScreenCapability, asksProductCapability,
+  profileQuestionsFor, asksProductCapability,
   ONBOARDING_SELLS_ANSWERS, sellsAnswerOf, SELLS_ANSWER_TO_TIES, handleShapeError, NOT_A_HANDLE,
   type OnboardingSellsAnswer,
   AUDIENCE_KNOWLEDGE, goalFromCtas, goalConfirmationLine,
@@ -935,7 +935,6 @@ function BuildingStep({
   const set = (patch: Partial<OnboardingDraft>) => onDraftChange({ ...draft, ...patch })
   const shownSells = sellsAnswerWithLibrary(draft.commercialTies, library)
   const [roleModelSlots, setRoleModelSlots] = useState(1)
-  const answers = profileAnswersOf(draft)
   const answered = [
     draft.workKind != null || draft.commercialTies.length > 0,
     draft.audienceFace != null || draft.audienceSeg != null || !!draft.audience.trim(),
@@ -1023,19 +1022,6 @@ function BuildingStep({
         </div>
         {shownSells.reason && <p className="m-0 text-[12px] text-label">{shownSells.reason}</p>}
       </div>
-      {asksScreenCapability(answers) && (
-        <div className={`ob-pop ${divider}`}>
-          <QHead n={3} title="Can you record your screen when Twin needs it?" hint="You picked software. Say no and we stop suggesting shots you can’t film." />
-          <div className="grid grid-cols-3 gap-2">
-            {CAPABILITY_ANSWERS.map((v) => (
-              <Opt key={v} center pad="px-[6px] py-[9px]" on={draft.screenCapability === v} onClick={() => {
-                const nx = draft.screenCapability === v ? null : v
-                set({ screenCapability: nx, canRecordScreen: nx === 'yes' ? true : nx === 'no' ? false : null })
-              }}>{CAPABILITY_LABEL[v]}</Opt>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   )
   const audience = (
@@ -2741,21 +2727,6 @@ export function ProfileQuestion({ id, draft, onDraftChange, library = null }: {
   const answers = profileAnswersOf(draft)
   return (
     <>
-      {asksScreenCapability(answers) && (
-        <Field label="Can you record your screen when Twin needs it?">
-          <Chips
-            values={CAPABILITY_ANSWERS} label={CAPABILITY_LABEL} chosen={draft.screenCapability}
-            onPick={(v) => {
-              const next = draft.screenCapability === v ? null : v
-              // ⚠️ THE BOOLEAN IS DERIVED, NEVER TYPED TWICE. Every existing
-              // reader is written against `canRecordScreen`, and "sometimes"
-              // becomes null there: no scene may depend on it, and nothing is
-              // hidden — which is exactly what null already meant.
-              set({ screenCapability: next, canRecordScreen: next === 'yes' ? true : next === 'no' ? false : null })
-            }}
-          />
-        </Field>
-      )}
       {asksProductCapability(answers) && (
         <Field label="Can you usually show the product on camera?">
           <Chips
