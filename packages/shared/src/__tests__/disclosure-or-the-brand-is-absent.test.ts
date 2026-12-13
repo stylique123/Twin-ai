@@ -149,8 +149,10 @@ describe('the obligation is reachable, and it is checked', () => {
     // named, so an affiliate or sponsored one is choosable.
     expect(EDGE).toMatch(/\.in\('relationship', \['OWN_PRODUCT', 'OWN_SERVICE', 'AFFILIATE', 'SPONSOR'\]\)/)
     expect(CREATE).toMatch(/const others = pickable\.filter\(\(p\) => !own\.includes\(p\)\)/)
-    expect(CREATE).toMatch(/p\.relationship === 'SPONSOR' \? 'SPONSORED' : p\.relationship === 'AFFILIATE' \? 'AFFILIATE'/)
-    expect(CREATE).toMatch(/\{others\.map\(\(p\) => productRow\(/)
+    // 13 Dec: grouped picker ("You promote"); each paid tie still names itself.
+    expect(CREATE).toMatch(/\{others\.map\(\(p\) => p\.relationship === 'SPONSOR'/)
+    expect(CREATE).toMatch(/'sponsor', 'SPONSORED'\)/)
+    expect(CREATE).toMatch(/'affiliate', 'AFFILIATE'\)/)
   })
   it('and NOTHING auto-selects one, because nothing auto-selects at all', () => {
     // ⚠️ THE ASYMMETRY THIS ASSERTED IS NOW MOOT, AND IN THE SAFE DIRECTION. It
