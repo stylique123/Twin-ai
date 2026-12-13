@@ -13,9 +13,8 @@ refer to the fictional panel only. The page includes no creator text, no server 
 `index.ts` means `supabase/functions/generate-blueprint/index.ts`. `recheck.ts` means
 `worker/src/jobs/inventionRecheck.ts`. Line numbers are taken from `main` at 9cad9d60 (#1293).
 
-**Kill switches.** Every name in the *Kill switch* column is an env var. `scripts/ci/check_kill_switches.mjs`
-checks that each one is still read in non-test code (`Deno.env.get('X')`, `env.get('X')` or `process.env.X`).
-If a switch is renamed or deleted without updating this page, CI fails. `trial_off` (request body) turns
+**Kill switches.** Every name in the *Kill switch* column is an env var. (The guard that checked this page,
+`check_kill_switches.mjs`, was never wired into CI and was removed 13 Dec 2026; most switches are gone, one flow.) `trial_off` (request body) turns
 off every trial component for a test account. `release_off: [component]` turns off one registry
 component for one request.
 

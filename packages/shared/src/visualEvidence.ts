@@ -42,8 +42,8 @@
 // distinction `creativeTransferRows` refuses to collapse: "only the platform and
 // language are `observed`... collapsing it back would UPGRADE 'a model read the
 // transcript this way' to 'we observed this'." Same rule, same reason, one
-// medium over. `creativeTransferPlan` still refuses to let an `interpreted` row
-// carry a transfer on its own, which is correct and unchanged.
+// medium over. (The transfer-plan validator that applied the same rule to
+// `interpreted` rows was removed 13 Dec 2026: it had no caller and 0 rows.)
 
 import type { EvidenceItem, EvidenceType } from './referenceEvidence'
 

@@ -11,8 +11,9 @@
 // defines a four-kind taxonomy and lists the nine things we never look at
 // (`MISSING_EVIDENCE_TYPES` — shot semantics, camera movement, framing, caption
 // layout, transitions, b-roll function, zoom, music, visual waste), emitting
-// each as `unknown` with a reason. `creativeTransferPlan.ts` refuses to let an
-// `unknown` support a transfer. What did not exist is anything that SHOWS it.
+// each as `unknown` with a reason. (The old plan validator that refused to let an
+// `unknown` support a transfer was removed 13 Dec: no writer, 0 rows.) What did
+// not exist is anything that SHOWS it.
 //
 // It also found that nothing produces a `creative_transfer_plans` row — the
 // table, the contract and the validator all ship with no writer. So these rows
