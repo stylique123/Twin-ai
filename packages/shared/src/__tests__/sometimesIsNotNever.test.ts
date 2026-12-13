@@ -46,7 +46,7 @@ describe('the answer reaches the entity', () => {
   })
 
   it('NO answer leaves the pre-fill alone', () => {
-    const e = attestedEntity({ ...base, type: 'SAAS', flags: { canRecordScreen: true } })
+    const e = attestedEntity({ ...base, type: 'PHYSICAL_PRODUCT', flags: { canFilmObjects: true } })
     expect(e.showability).toBe('ALWAYS')
   })
 
@@ -58,14 +58,14 @@ describe('the answer reaches the entity', () => {
 
 describe('answeredShowability', () => {
   it('UNKNOWN is the absence of an answer, so it does not overwrite the pre-fill', () => {
-    expect(answeredShowability('SAAS', 'UNKNOWN', { canRecordScreen: true })).toBe('ALWAYS')
+    expect(answeredShowability('PHYSICAL_PRODUCT', 'UNKNOWN', { canFilmObjects: true })).toBe('ALWAYS')
   })
 
   it('a non-string is not an answer', () => {
     // ⚠️ `String(7)` IS `'7'` AND MATCHES NOTHING, so a coercion here would look
     // green while accepting junk. The guard is `isShowability`, and this pins it.
-    expect(answeredShowability('SAAS', 7, { canRecordScreen: true })).toBe('ALWAYS')
-    expect(answeredShowability('SAAS', null, { canRecordScreen: false })).toBe('NEVER')
+    expect(answeredShowability('PHYSICAL_PRODUCT', 7, { canFilmObjects: true })).toBe('ALWAYS')
+    expect(answeredShowability('PHYSICAL_PRODUCT', null, { canFilmObjects: false })).toBe('NEVER')
     expect(answeredShowability('SAAS', 'sometimes', {})).toBe('UNKNOWN')
   })
 
@@ -88,11 +88,9 @@ describe('answeredShowability', () => {
 })
 
 describe('capabilityAnswerIsUsed', () => {
-  it('agrees with inferShowability rather than re-deriving a list', () => {
+  it('every type but SERVICE and COMMUNITY takes the creator\'s answer', () => {
     for (const t of ENTITY_TYPES) {
-      const moves = inferShowability(t, { canRecordScreen: true, canFilmObjects: true })
-        !== inferShowability(t, { canRecordScreen: false, canFilmObjects: false })
-      expect(capabilityAnswerIsUsed(t)).toBe(moves)
+      expect(capabilityAnswerIsUsed(t)).toBe(t !== 'SERVICE' && t !== 'COMMUNITY')
     }
   })
 

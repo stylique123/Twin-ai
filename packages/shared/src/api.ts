@@ -2414,7 +2414,7 @@ export async function claimProductEntity(
   // ⚖️ THIS READS AN ANSWER, IT DOES NOT INVENT ONE. The account default is what
   // the creator told us about their setup; applying it here is the same
   // derivation the onboarding mint already does (`mintFromWorkKind` passes
-  // `{ canRecordScreen, canFilmObjects }`). An unanswered flag stays unanswered
+  // `{ canFilmObjects }`; screen products take only their own answer). An unanswered flag stays unanswered
   // and showability stays UNKNOWN — silence must never become permission any
   // more than it becomes refusal.
   //

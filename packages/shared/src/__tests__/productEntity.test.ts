@@ -10,7 +10,7 @@
 //   3. REVIEW_ONLY CARRIES NO MARKETING CLAIM. A reviewer repeating a vendor's
 //      copy is an advertisement wearing a review's clothes.
 import { describe, expect, it } from 'vitest'
-import {
+import { answeredShowability,
   ENTITY_TYPES, ENTITY_RELATIONSHIPS, PERSONAL_USE_STATES, Q4_ANSWERS,
   WORK_KIND_MINT, mintsOwnedEntity, q4AsksOwnership, mintFromWorkKind,
   relationshipForNonOwned, readLegacyPromotes, claimRulesFor, isOwned,
@@ -337,11 +337,11 @@ describe('nothing outside the vocabulary reaches a prompt', () => {
 
 
 describe('showability — derived from the capability answers, never asked again', () => {
-  it('software and digital read the SCREEN flag', () => {
-    // Showing software means capturing a screen. There is no object to hold.
-    expect(inferShowability('SAAS', { canRecordScreen: true })).toBe('ALWAYS')
-    expect(inferShowability('SAAS', { canRecordScreen: false })).toBe('NEVER')
-    expect(inferShowability('DIGITAL_PRODUCT', { canRecordScreen: true })).toBe('ALWAYS')
+  it('software and digital read no account flag: only their own answer decides', () => {
+    // The shot is the phone pointed at a screen (talking-head only).
+    expect(inferShowability('SAAS', { canFilmObjects: true })).toBe('UNKNOWN')
+    expect(inferShowability('DIGITAL_PRODUCT', {})).toBe('UNKNOWN')
+    expect(answeredShowability('SAAS', 'ALWAYS', {})).toBe('ALWAYS')
   })
 
   it('a physical product reads the OBJECT flag', () => {
@@ -376,8 +376,6 @@ describe('showability — derived from the capability answers, never asked again
   })
 
   it('the mint pre-fills showability instead of asking for it', () => {
-    expect(mintFromWorkKind('saas', { flags: { canRecordScreen: true }, now: NOW })!.showability)
-      .toBe('ALWAYS')
     expect(mintFromWorkKind('ecommerce', { flags: { canFilmObjects: false }, now: NOW })!.showability)
       .toBe('NEVER')
     // A licensed professional sells a service, which cannot be shown at all.

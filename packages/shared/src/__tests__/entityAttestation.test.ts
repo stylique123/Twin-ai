@@ -50,8 +50,9 @@ describe('attestedEntity records what was asserted, and nothing more', () => {
   it('leaves showability UNKNOWN when the capability answers are absent', () => {
     // Unanswered is not a denial and not a permission.
     expect(attestedEntity(base).showability).toBe('UNKNOWN')
-    expect(attestedEntity({ ...base, flags: { canRecordScreen: true } }).showability).toBe('ALWAYS')
-    expect(attestedEntity({ ...base, flags: { canRecordScreen: false } }).showability).toBe('NEVER')
+    // The account's old screen flag no longer pre-fills a screen product
+    // (talking-head only, 13 Dec 2026); only its own answer decides.
+    expect(attestedEntity({ ...base, flags: { canRecordScreen: true } } as never).showability).toBe('UNKNOWN')
   })
 
   it('never invents an affiliate link from an affiliate relationship', () => {

@@ -3411,10 +3411,10 @@ function StartFromLink({ onCancel, onClaim, busy, initialUrl, initialName, initi
             // reads a BUSINESS through `canFilmObjects` — what is filmed is
             // the room, which is the same permission as holding a thing up.
             // A third flag would be a second authority on one fact.
+            // A screen answer needs no flag: `showability` above carries it.
             flags: capability === 'physical' || capability === 'place'
               ? { canFilmObjects: capabilityFlag(showability) }
-              : capability === 'screen' ? { canRecordScreen: capabilityFlag(showability) }
-                : undefined,
+              : undefined,
           })}
           className="btn-gradient rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
         >{busy ? 'Adding…' : submitLabel ?? ((link || imagePaths.length > 0) ? 'Add it and take a look' : 'Add it')}</button>
