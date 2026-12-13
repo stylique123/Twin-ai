@@ -2,7 +2,6 @@
 // REAL (non-test) account that is the canary. Fictional data, no network: an
 // in-memory table stands in for creator_knowledge / brand_voices, and every
 // step runs the same pure functions the edge function and the web call.
-// docs/release/owner-account-setup.md is the click-by-click version of this.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'

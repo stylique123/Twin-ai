@@ -24,7 +24,7 @@ export function trialUser(userId: string | null | undefined): boolean {
  * `VITE_CANARY_ACCOUNT_ID`, sees the same trial screens as the test account
  * (angle cards' panel, check this line, the general-version banner, the Using
  * list). `VITE_CANARY_KILL=1` hides them. The WRITER's kill switch is the
- * server's `CANARY_KILL` (docs/release/canary.md); this one only hides screens.
+ * server's `CANARY_KILL`; this one only hides screens.
  */
 export function canaryUser(userId: string | null | undefined): boolean {
   if (['1', 'true'].includes(String(import.meta.env.VITE_CANARY_KILL ?? '').trim().toLowerCase())) return false
