@@ -9,6 +9,7 @@ import {
   type OwnServiceKind, type CapabilityAnswer,
 } from './api'
 import type { Platform, VoiceProfile } from './types'
+import { AUDIENCE_FACES, type AudienceFace } from '@twinai/shared'
 import type { CreatorProfileAnswers } from '@twinai/shared'
 
 export const ONBOARDING_DRAFT_VERSION = 2
@@ -64,6 +65,13 @@ export interface OnboardingDraft {
   /** Plan v3.10: 2 to 3 content pillars and her background, in her words (trial only). */
   contentPillars: string[]
   background: string
+  /** Owner, 11 Dec (Persona §4): who her videos are mostly for, one line describing them is `audience`, and what stops them (if she sells). */
+  audienceFace: AudienceFace | null
+  audienceBlocker: string
+  /** Owner, 12 Dec: one moment from her work she still tells people about (asked while the scan runs; saved as her story). */
+  storyMoment: string
+  /** Owner, 11 Dec (Idol): up to 2 creators she wants to be like (@handle or profile link). Optional. */
+  roleModels: string[]
   /** Up to two, and `[]` is a real answer meaning "asked, chose nothing". */
   contentGoals: BriefGoal[]
   /**
@@ -81,15 +89,8 @@ export interface OnboardingDraft {
   commercialTies: CommercialTie[]
   ownProductKind: OwnProductKind | null
   ownServiceKind: OwnServiceKind | null
-  // ⚠️ THREE-STATE, WHERE `canRecordScreen` AND `canFilmObjects` BELOW ARE
-  // BOOLEANS. "Sometimes" is what most people mean and neither boolean could
-  // hold it. The booleans are kept and DERIVED from these, because every
-  // existing reader — the director's shot gate, the capability rows, the
-  // brief — is written against them, and a rename that touches all of those in
-  // one change is how a capability quietly flips for somebody who never
-  // answered. yes → true, no → false, sometimes → null: no dependency, still
-  // suggestible, which is exactly what null already meant.
-  screenCapability: CapabilityAnswer | null
+  // ⚠️ THREE-STATE, WHERE `canFilmObjects` BELOW IS A BOOLEAN. "Sometimes" is what most people mean.
+  // yes → true, no → false, sometimes → null. (The screen-recording question is gone: talking-head only.)
   productCapability: CapabilityAnswer | null
   // The sentence a creator types when no chip describes them. The contract has
   // required it for `other` since the brief was written and the UI never had a
@@ -130,14 +131,6 @@ export interface OnboardingDraft {
   // video shipped. The value alone cannot tell those apart — this can, and
   // `dnaProvenance` needs it to decide whether the field may DECIDE anything.
   offerFromCreator: boolean
-  // §2.2's `can_record_screen`, asked for the first time. THREE STATES, and the
-  // draft has to carry all three: `true`, `false`, and `null` = not answered.
-  //
-  // A boolean here would make "skipped the question" indistinguishable from
-  // "said no", and `can_record_screen = false` is what permanently hides a
-  // capture surface from a creator who never said anything. See
-  // packages/shared/src/editor/capabilities.ts — unset is not false.
-  canRecordScreen: boolean | null
 }
 
 export function onboardingDraftKey(userId: string): string {
@@ -159,11 +152,16 @@ export function onboardingDraftKey(userId: string): string {
 export function emptyProfileAnswers(): Pick<OnboardingDraft,
   'audienceSeg' | 'audienceKnowledge' | 'contentGoals' | 'contentGoalsTouched' | 'desiredFormats' |
   'formatExploration' | 'commercialTies' | 'ownProductKind' | 'ownServiceKind' |
-  'screenCapability' | 'productCapability' |
-  'confirmedAudiencePain' | 'confirmedDreamOutcome' | 'contentPillars' | 'background'> {
+  'productCapability' |
+  'confirmedAudiencePain' | 'confirmedDreamOutcome' | 'contentPillars' | 'background' |
+  'audienceFace' | 'audienceBlocker' | 'roleModels' | 'storyMoment'> {
   return {
     contentPillars: [],
     background: '',
+    audienceFace: null,
+    audienceBlocker: '',
+    storyMoment: '',
+    roleModels: [],
     audienceSeg: null,
     confirmedAudiencePain: null,
     confirmedDreamOutcome: null,
@@ -175,7 +173,6 @@ export function emptyProfileAnswers(): Pick<OnboardingDraft,
     commercialTies: [],
     ownProductKind: null,
     ownServiceKind: null,
-    screenCapability: null,
     productCapability: null,
   }
 }
@@ -235,6 +232,10 @@ function parseDraft(raw: string | null, userId: string): OnboardingDraft | null 
       contentPillars: Array.isArray(value.contentPillars)
         ? value.contentPillars.filter((x): x is string => typeof x === 'string').slice(0, 3).map((x) => x.slice(0, 80)) : [],
       background: typeof value.background === 'string' ? value.background.slice(0, 400) : '',
+      audienceFace: oneOf(value.audienceFace, AUDIENCE_FACES),
+      audienceBlocker: typeof value.audienceBlocker === 'string' ? value.audienceBlocker.slice(0, 300) : '',
+      storyMoment: typeof value.storyMoment === 'string' ? value.storyMoment.slice(0, 600) : '',
+      roleModels: Array.isArray(value.roleModels) ? value.roleModels.filter((x): x is string => typeof x === 'string').slice(0, 2).map((x) => x.slice(0, 80)) : [],
       audienceKnowledge: oneOf(value.audienceKnowledge, AUDIENCE_KNOWLEDGE),
       contentGoals: manyOf(value.contentGoals, BRIEF_GOALS),
       contentGoalsTouched: value.contentGoalsTouched === true,
@@ -243,7 +244,6 @@ function parseDraft(raw: string | null, userId: string): OnboardingDraft | null 
       commercialTies: manyOf(value.commercialTies, COMMERCIAL_TIES),
       ownProductKind: oneOf(value.ownProductKind, OWN_PRODUCT_KINDS),
       ownServiceKind: oneOf(value.ownServiceKind, OWN_SERVICE_KINDS),
-      screenCapability: oneOf(value.screenCapability, CAPABILITY_ANSWERS),
       productCapability: oneOf(value.productCapability, CAPABILITY_ANSWERS),
       workKindOther: typeof value.workKindOther === 'string' ? value.workKindOther : null,
       forbiddenClaims: value.forbiddenClaims ?? null,
@@ -264,18 +264,13 @@ function parseDraft(raw: string | null, userId: string): OnboardingDraft | null 
         // it actually bought. Every other legacy value leaves this unanswered so
         // Q3's mint stands.
         : readLegacyPromotes((value as { promotes?: string }).promotes)?.ctaSuppressed ? false : null,
-      // A REAL boolean or nothing — the same rule `canRecordScreen` follows one
-      // line down. A draft written before the question existed has no opinion,
+      // A REAL boolean or nothing. A draft written before the question existed has no opinion,
       // and `?? false` would manufacture one.
       canFilmObjects: typeof value.canFilmObjects === 'boolean' ? value.canFilmObjects : null,
       // Absent in a v2 draft written before the brief existed. FALSE is the
       // honest default: a draft that never recorded the distinction cannot
       // claim the creator typed it.
       offerFromCreator: value.offerFromCreator === true,
-      // A REAL boolean or nothing. A draft written before the question existed
-      // has no answer, and neither does one carrying `"yes"` from a hand-edited
-      // sessionStorage entry — both are unanswered, never `false`.
-      canRecordScreen: value.canRecordScreen === true ? true : value.canRecordScreen === false ? false : null,
     }
   } catch {
     return null
@@ -317,7 +312,6 @@ export function readOnboardingDraft(storage: Storage, userId: string): Onboardin
     ownsEntity: null,
     canFilmObjects: null,
     offerFromCreator: false,
-    canRecordScreen: null,
     goal: '',
   }
   writeOnboardingDraft(storage, migrated)
@@ -354,7 +348,6 @@ export function profileAnswersOf(draft: OnboardingDraft): CreatorProfileAnswers 
     commercialTies: draft.commercialTies,
     ownProductKind: draft.ownProductKind,
     ownServiceKind: draft.ownServiceKind,
-    canRecordScreen: draft.screenCapability,
     canShowProduct: draft.productCapability,
     // ⚠️ THE SCAN'S SIGN-OFFS, CARRIED SO THE SELECTOR CAN SEE THEM. Without
     // this, `profileQuestionsFor` cannot tell whether the goal question has

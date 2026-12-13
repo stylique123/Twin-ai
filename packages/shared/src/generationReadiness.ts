@@ -312,11 +312,9 @@ export function assessReadiness(input: ReadinessInputs): ReadinessVerdict {
     ? 'RESOLVED'
     : RELATIONSHIPS.has(String(input.relationship ?? '')) ? 'RESOLVED' : 'MISSING_REQUIRED')
 
-  // CTA — for a commercial video the ask IS the video, so a guess is a guess at
-  // the point of it. Otherwise engagement is a safe, honest default.
-  put('cta', present(input.cta)
-    ? 'RESOLVED'
-    : commercial ? 'MISSING_REQUIRED' : 'INFERRED_BUT_SAFE')
+  // CTA — never a question (owner, 13 Dec). Her CTAs come from her own videos and her confirm after the scan; in
+  // Create she picks one or "No ask". A leads video with none of hers is asked for its next step by the final writer.
+  put('cta', present(input.cta) ? 'RESOLVED' : 'INFERRED_BUT_SAFE')
 
   // CLAIMS — what the script may say about the offer. `[]` is a real answer
   // ("nothing was supplied") and it is NOT sufficient to promote something:

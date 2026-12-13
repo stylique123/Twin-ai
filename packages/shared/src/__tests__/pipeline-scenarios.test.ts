@@ -773,7 +773,8 @@ describe('Scenario 11 — the override reaches this video and stops there', () =
     // reader goes through, so merging there is what makes an answer load-bearing
     // rather than merely stored.
     expect(BLUEPRINT).toMatch(/brief\.offer = String\(answers\.offer\)/)
-    expect(BLUEPRINT).toMatch(/brief\.defaultCta = String\(answers\.cta\)/)
+    // Owner, 13 Dec: no per-video CTA answer any more; her CTAs come from her videos and her Create pick (body.cta).
+    expect(BLUEPRINT).toMatch(/chosenCtaOf\(\(body as \{ cta\?: unknown \}\)\.cta\)/)
   })
 
   it('PROFILE — only stable facts are written back to the creator', () => {
@@ -805,9 +806,7 @@ describe('Scenario 11 — the override reaches this video and stops there', () =
     expect(BLUEPRINT).toMatch(/sellWithoutCommercialTarget\(\{ goal: String\(body\.goal/)
   })
 
-  it('SCRIPT — and a CTA typed at the remix card carries the creator\'s authority', () => {
-    // ⚠️ THE PROVENANCE RULE IS ABOUT WHO WROTE THE SENTENCE, not which screen
-    // it was typed on. A generated line never reaches this path.
-    expect(BLUEPRINT).toMatch(/A CTA TYPED HERE IS STILL THE CREATOR'S OWN WORDING/)
+  it('SCRIPT — the CTA she picks in Create ends this video only (never written back)', () => {
+    expect(BLUEPRINT).not.toMatch(/stable\.defaultCta|stable\.cta\b/)
   })
 })

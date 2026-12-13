@@ -26,15 +26,15 @@ describe('productCtaOnRecord', () => {
 
 describe('the generic CTA question', () => {
   const base = { goal: 'sell', angle: 'x', offer: 'The Serum', relationship: 'OWN_PRODUCT', productFacts: ['a'] }
-  it('is asked on a commercial video with nothing on record', () => {
+  it('is never asked, even on a commercial video with nothing on record (owner, 13 Dec)', () => {
     const v = assessReadiness({ ...base, cta: null } as never)
-    expect(v.fields.find((f) => f.field === 'cta')?.state).toBe('MISSING_REQUIRED')
+    expect(v.fields.find((f) => f.field === 'cta')?.state).toBe('INFERRED_BUT_SAFE')
   })
   it('is not asked when the product CTA is supplied', () => {
     const v = assessReadiness({ ...base, cta: productCtaOnRecord({ offer: 'Shop the spring drop' }) } as never)
     expect(v.fields.find((f) => f.field === 'cta')?.state).toBe('RESOLVED')
   })
-  it('the server gate counts the product CTA too', () => {
-    expect(EDGE).toMatch(/brief\.cta \?\? readyProductCta\)/)
+  it('the server never asks the generic CTA question (owner, 13 Dec)', () => {
+    expect(EDGE).not.toMatch(/readyMissing\.push\(\{ field: 'cta'/)
   })
 })
