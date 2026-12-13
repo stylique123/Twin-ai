@@ -51,41 +51,16 @@ import { DirectorDecisionError, type DirectorDecision } from '../generated/direc
 import { canonicalJson, sha256Hex } from './editorManifest.js'
 
 /** Bounds. Deliberately small: a review is edits, and a "review" that rewrites everything is a re-record. */
-export const MAX_REMOVE_RANGES = 200
-export const MAX_KEEP_SELECTIONS = 200
-export const MAX_RESPELLINGS = 200
-export const MAX_DROPPED_ZOOMS = 64
-export const MAX_RESPELL_CHARS = 120
+export {
+  MAX_REMOVE_RANGES, MAX_KEEP_SELECTIONS, MAX_RESPELLINGS, MAX_DROPPED_ZOOMS, MAX_RESPELL_CHARS,
+  type ReviewRemoveRange, type ReviewRespelling, type ReviewOverlayV1,
+} from '../generated/reviewOverlay.js'
+import {
+  MAX_REMOVE_RANGES, MAX_KEEP_SELECTIONS, MAX_RESPELLINGS, MAX_DROPPED_ZOOMS, MAX_RESPELL_CHARS,
+  EMPTY_REVIEW_OVERLAY, type ReviewOverlayV1, type ReviewRemoveRange, type ReviewRespelling,
+} from '../generated/reviewOverlay.js'
 
-export interface ReviewRemoveRange {
-  /** Inclusive spoken-word indices. A range is a STRUCK SENTENCE expressed in the only units the transcript has. */
-  startWordIndex: number
-  endWordIndex: number
-}
-
-export interface ReviewRespelling {
-  wordIndex: number
-  /** The letters the caption should show. Never a different word — see `assertRespellingIsSpellingOnly`. */
-  text: string
-}
-
-export interface ReviewOverlayV1 {
-  schemaVersion: 1
-  removeWordRanges: ReviewRemoveRange[]
-  /** Director selection indices the creator RESTORED. */
-  keepSelections: number[]
-  respellWords: ReviewRespelling[]
-  /** `anchorWordIndex` values whose zoom the creator dismissed. */
-  dropZoomAnchors: number[]
-}
-
-export const EMPTY_OVERLAY: ReviewOverlayV1 = {
-  schemaVersion: 1,
-  removeWordRanges: [],
-  keepSelections: [],
-  respellWords: [],
-  dropZoomAnchors: [],
-}
+export const EMPTY_OVERLAY: ReviewOverlayV1 = EMPTY_REVIEW_OVERLAY
 
 function bad(message: string, code = 'review_overlay_invalid'): never {
   throw new DirectorDecisionError(`review overlay: ${message}`, code)

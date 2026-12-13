@@ -373,6 +373,10 @@ const SOURCES = [
   ['packages/shared/src/editor/director.ts', 'worker/src/generated/director.ts'],
   ['packages/shared/src/editor/brandSnapshot.ts', 'worker/src/generated/brandSnapshot.ts'],
   ['packages/shared/src/editor/glossary.ts', 'worker/src/generated/glossary.ts'],
+  ['packages/shared/src/editor/contracts.ts', 'worker/src/generated/contracts.ts'],
+  ['packages/shared/src/editor/scriptSnapshot.ts', 'worker/src/generated/scriptSnapshot.ts'],
+  ['packages/shared/src/editor/capture.ts', 'worker/src/generated/capture.ts'],
+  ['packages/shared/src/editor/reviewOverlay.ts', 'worker/src/generated/reviewOverlay.ts'],
   // The reference/visual extraction rules and everything they import (replaces referenceProfileTypes, referenceExtraction, visualExtractionRules hand copies).
   ['packages/shared/src/referenceExtraction.ts', 'worker/src/generated/referenceExtraction.ts'],
   ['packages/shared/src/visualExtraction.ts', 'worker/src/generated/visualExtraction.ts'],
