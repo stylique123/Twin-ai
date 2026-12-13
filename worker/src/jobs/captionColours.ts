@@ -148,3 +148,37 @@ export function resolveCaptionColours(
     rejected,
   }
 }
+
+// #rrggbb (the brand snapshot's format) -> ASS &H00BBGGRR: opaque alpha, bytes
+// reversed. The ONE copy: the compiler and the brand-colour picker both use it.
+export function hexToAssColour(hex: string): string {
+  const r = hex.slice(1, 3).toUpperCase(), g = hex.slice(3, 5).toUpperCase(), b = hex.slice(5, 7).toUpperCase()
+  return `&H00${b}${g}${r}`
+}
+
+export interface BrandHexes { primaryHex: string | null; secondaryHex: string | null; highlightHex: string | null }
+
+/**
+ * WHICH OF HER COLOURS THE CAPTIONS USE (owner, 13 Dec).
+ *
+ * Before this, a primary too dark to read against the outline fell straight
+ * back to the preset's white, so her palette changed nothing on screen (prod's
+ * only edit: primary rejected at 1.75:1, no highlight shown). Now every colour
+ * she has is tried before the preset:
+ *   text      = the first legible of primary, secondary, highlight
+ *   emphasis  = the first legible of highlight, secondary, primary that differs
+ *               from the text colour (same colour would make emphasis invisible)
+ * Only her own colours are ever chosen, never a derived or invented one.
+ */
+export function pickBrandCaptionHexes(c: BrandHexes, outlineColourAss: string | null): { primaryHex: string | null; highlightHex: string | null } {
+  if (!outlineColourAss) return { primaryHex: c.primaryHex, highlightHex: c.highlightHex }
+  const legible = (hex: string | null): hex is string => {
+    if (!hex) return false
+    const ratio = contrastRatioMilli(hexToAssColour(hex), outlineColourAss)
+    return ratio !== null && ratio >= MIN_CONTRAST_RATIO_MILLI
+  }
+  const primaryHex = [c.primaryHex, c.secondaryHex, c.highlightHex].find(legible) ?? null
+  const highlightHex = [c.highlightHex, c.secondaryHex, c.primaryHex]
+    .find((h) => legible(h) && h !== primaryHex) ?? null
+  return { primaryHex, highlightHex }
+}

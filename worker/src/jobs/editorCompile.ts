@@ -24,6 +24,7 @@
 // Where the frozen contract is silent the compiler always resolves toward
 // KEEPING the creator's content and recording a warning. A cut is never forced.
 import { createHash } from 'node:crypto'
+import { hexToAssColour } from './captionColours.js'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -1038,15 +1039,6 @@ function resolveRemovals(
 }
 
 // ---- compile ----------------------------------------------------------------
-// #rrggbb (the brand snapshot's format) -> ASS &H00BBGGRR: opaque alpha, bytes
-// reversed. Pure and total for any string matching HEX_COLOUR_RE in
-// editorCompileInput.ts, which is the only caller this ever sees, so it never
-// needs to fail.
-function hexToAssColour(hex: string): string {
-  const r = hex.slice(1, 3).toUpperCase(), g = hex.slice(3, 5).toUpperCase(), b = hex.slice(5, 7).toUpperCase()
-  return `&H00${b}${g}${r}`
-}
-
 export function compileEditPlan(input: CompileInput): CompileResult {
   // PACING IS RESOLVED HERE, ONCE, INTO THE POLICY OBJECT ITSELF — rather than
   // read at the three call sites it affects. Every `policy.cuts.*` read below
