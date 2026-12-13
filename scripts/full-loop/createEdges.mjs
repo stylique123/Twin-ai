@@ -69,10 +69,10 @@ async function scanQuestions() {
   const qs = Array.isArray(r.json?.questions) ? r.json.questions : null
   check('after a scan: a list comes back', r.status === 200 && qs !== null, `${r.status} ${r.text.slice(0, 200)}`)
   console.log(`    scan questions built: ${qs?.length ?? 0}${r.json?.reason ? ` (reason ${r.json.reason})` : ''}`)
-  check('never exactly one question (0 = keep the bank three, else 2+)', qs !== null && qs.length !== 1, qs?.length)
+  check('at most three questions', qs !== null && qs.length <= 3, qs?.length)
   const byId = new Map(scanned.map((x) => [x.id, x.text]))
   for (const q of qs ?? []) {
-    const m = /^scan_([a-f0-9]{12})_(more|result|why)$/.exec(q.id ?? '')
+    const m = /^scan_([a-f0-9]{12})_[a-z]+$/.exec(q.id ?? '')
     const row = m ? scanned.find((x) => x.id.replace(/-/g, '').slice(0, 12) === m[1]) : null
     check(`question ${q.id} is built from one of HER scanned lines`, !!row && byId.get(row.id).startsWith(String(q.from ?? '').slice(0, 40)) && String(q.ask ?? '').trim().length > 0, JSON.stringify(q).slice(0, 240))
   }
@@ -81,7 +81,7 @@ async function scanQuestions() {
 
   // Answered once = never asked again. Mark every possible scan question for
   // her lines as answered; nothing is left to ask, so no model call is made.
-  const all = scanned.flatMap((x) => ['more', 'result', 'why'].map((p) => `scan_${x.id.replace(/[^a-f0-9]/gi, '').slice(0, 12).toLowerCase()}_${p}`))
+  const all = scanned.flatMap((x) => ['more', 'result', 'why', 'lesson', 'story'].map((p) => `scan_${x.id.replace(/[^a-f0-9]/gi, '').slice(0, 12).toLowerCase()}_${p}`))
   chk('answered', await admin.from('creator_questions_put').insert(all.map((question_id) => ({ owner_id: s.owner, question_id, outcome: 'answered' }))))
   const again = await fn('scan-questions', token, { voice_id: s.voiceId })
   check('an answered scan question is never asked again', again.status === 200 && Array.isArray(again.json?.questions) && again.json.questions.length === 0, `${again.status} ${again.text.slice(0, 200)}`)
