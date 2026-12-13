@@ -109,13 +109,12 @@ describe('canary owner walk: onboarding -> first Create', () => {
     expect(src).not.toMatch(/trialOn[^\n]{0,40}spend_credits/)
   })
 
-  it('6. the web screens: the canary sees the trial screens', () => {
-    const gate = read('apps/web/src/components/ProductDetailsByKind.tsx')
-    expect(gate).toMatch(/return canaryUser\(userId\)/)
-    for (const f of ['CheckThisLine', 'GeneralVersionBanner', 'UsingList']) {
-      expect(read(`apps/web/src/components/${f}.tsx`), f).toMatch(/trialUser\(userId\)/)
+  it('6. the web screens: one flow, no account-named screens', () => {
+    for (const f of ['CheckThisLine', 'GeneralVersionBanner', 'UsingList', 'VoiceCardPanel', 'NeedsAnswerGate', 'ProductDetailsByKind']) {
+      expect(read(`apps/web/src/components/${f}.tsx`), f).not.toMatch(/trialUser|canaryUser|VITE_TRIAL_USER_ID|VITE_CANARY/)
     }
-    // The pillars question on onboarding is behind the same gate.
-    expect(read('apps/web/src/pages/Onboarding.tsx')).toMatch(/trialUser\(trialId\) && \(/)
+    for (const f of ['Onboarding', 'ProductLibrary', 'Result', 'Settings']) {
+      expect(read(`apps/web/src/pages/${f}.tsx`), f).not.toMatch(/trialUser|canaryUser|VITE_MANUAL_VOICE_CARD/)
+    }
   })
 })

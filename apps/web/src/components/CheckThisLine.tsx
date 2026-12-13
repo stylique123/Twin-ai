@@ -1,15 +1,11 @@
 import { useState } from 'react'
-import { trialUser } from './ProductDetailsByKind'
 import { checkLine, type CheckLineDecision } from '../lib/api'
 
 /**
  * CHECK THIS LINE (backlog d). A gate REVIEW line ships as written; she is
  * asked to check it: "It's true" (saved as her fact), "Edit" or "Remove".
  *
- * ⚖️ BEHIND THE TRIAL: only the account in `VITE_TRIAL_USER_ID` sees it, and
- * `VITE_CHECK_LINE_KILL=1` hides it for everyone. Every other account gets
- * `null` — no change at all. The server enforces the same (test accounts only,
- * CHECK_LINE_KILL).
+ * ONE FLOW: every account sees it (owner rule, 10 Dec).
  */
 
 export interface CheckLineView { line_index: number; reason: string; span: { start: number; end: number }; decision?: string }
@@ -60,14 +56,9 @@ export function reasonText(reason: string | null | undefined): string {
   return REASON_TEXT[String(reason ?? '')] ?? "Twin isn't sure this is true for you."
 }
 
-export function checkLineVisible(userId: string | null | undefined): boolean {
-  return trialUser(userId) && String(import.meta.env.VITE_CHECK_LINE_KILL ?? '').trim() !== '1'
-}
-
 type Send = (generationId: string, lineIndex: number, decision: CheckLineDecision, text?: string) => Promise<{ ok: boolean }>
 
-export function CheckThisLine({ userId, generationId, blueprint, onDone, send = checkLine }: {
-  userId: string | null | undefined
+export function CheckThisLine({ generationId, blueprint, onDone, send = checkLine }: {
   generationId: string
   blueprint: { check_lines?: unknown; script?: Array<{ line?: unknown } | null> | null } | null | undefined
   onDone?: () => void
@@ -77,7 +68,6 @@ export function CheckThisLine({ userId, generationId, blueprint, onDone, send = 
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  if (!checkLineVisible(userId)) return null
   const script = Array.isArray(blueprint?.script) ? blueprint!.script : []
   const seen = new Set<number>()
   const open = checkLinesOf(blueprint).filter((c) => !c.decision && !seen.has(c.line_index) && seen.add(c.line_index) && typeof script[c.line_index]?.line === 'string')

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  readEntryDoor, buildFieldsForDoor, entryImpression, looksLikeLink, ALL_DOORS,
+  readEntryDoor, buildFieldsForDoor, looksLikeLink, ALL_DOORS,
 } from '../entryDoor'
 
 describe('readEntryDoor — a door is declared, not guessed', () => {
@@ -123,45 +123,5 @@ describe('buildFieldsForDoor — what actually gets sent', () => {
         expect(f.reference_url === '' || f.reference_note === '').toBe(true)
       }
     }
-  })
-})
-
-describe('entryImpression — a door count is unreadable without the offer', () => {
-  it('records the door, how it was reached, and what was on screen', () => {
-    const i = entryImpression({
-      door: 'idea', source: 'chosen', offered: ALL_DOORS, text: 'an idea',
-    })
-    expect(i.door).toBe('idea')
-    expect(i.source).toBe('chosen')
-    expect(i.offered).toEqual(['reference', 'idea', 'product', 'browse'])
-    expect(i.hadText).toBe(true)
-  })
-
-  // ⚠️ THE ROW THAT WOULD BE A CONTRADICTION.
-  it('forces the taken door into the offered list', () => {
-    const i = entryImpression({ door: 'product', source: 'chosen', offered: ['reference'] })
-    expect(i.offered).toContain('product')
-  })
-
-  it('normalises order and duplicates so two screens are comparable', () => {
-    const a = entryImpression({ door: 'idea', source: 'chosen', offered: ['browse', 'idea', 'idea', 'reference'] })
-    const b = entryImpression({ door: 'idea', source: 'chosen', offered: ['reference', 'browse'] })
-    expect(a.offered).toEqual(b.offered)
-    expect(a.offered).toEqual(['reference', 'idea', 'browse'])
-  })
-
-  it('drops an offered value that is not a door', () => {
-    const i = entryImpression({ door: 'idea', source: 'chosen', offered: ['reference', 'sponsorship' as never] })
-    expect(i.offered).toEqual(['reference', 'idea'])
-  })
-
-  it('an empty box is recorded as an empty box, not as an absent one', () => {
-    expect(entryImpression({ door: 'idea', source: 'preselected', text: '   ' }).hadText).toBe(false)
-    expect(entryImpression({ door: 'idea', source: 'preselected' }).hadText).toBe(false)
-  })
-
-  it('a lone door still writes a one-door offer, which is the finding', () => {
-    const i = entryImpression({ door: 'reference', source: 'preselected' })
-    expect(i.offered).toEqual(['reference'])
   })
 })

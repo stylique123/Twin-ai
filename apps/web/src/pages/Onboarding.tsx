@@ -4,13 +4,12 @@ import { useNavigate, Navigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { trialUser } from '../components/ProductDetailsByKind'
 import { pollDna, saveCapabilityDefaults, savePreScriptBrief, saveDNA, saveVoiceProfile, startDna, startManualVoice } from '../lib/api'
 import type { Platform, Profile, VoiceProfile } from '../lib/types'
 import { asksForbiddenClaims, BRIEF_GOALS, type BriefWorkKind, type BriefGoal } from '../lib/api'
 import {
   profileQuestionsFor, asksScreenCapability, asksProductCapability,
-  ONBOARDING_SELLS_ANSWERS, sellsAnswerOf, SELLS_ANSWER_TO_TIES, handleShapeError, NOT_A_HANDLE,
+  ONBOARDING_SELLS_ANSWERS, SELLS_ANSWER_TO_TIES, handleShapeError, NOT_A_HANDLE,
   type OnboardingSellsAnswer,
   AUDIENCE_SEGMENTS, AUDIENCE_KNOWLEDGE, goalFromCtas, goalConfirmationLine,
   scannedAudienceFacts, audienceFactConfirmed,
@@ -157,7 +156,6 @@ import { EASE } from '../components/motion'
 import { cn } from '../lib/cn'
 import type { SellsKind, CreatorQuestion } from '@twinai/shared'
 import { loadProductEntities, sellsAnswerWithLibrary, type LibraryProductView } from '@twinai/shared'
-import { manualVoiceCardOn, sanitizeManualVoiceAnswers, MANUAL_VOICE_KEY } from '@twinai/shared'
 import { otherPlatforms } from '@twinai/shared'
 import { StoryInterview } from '../components/StoryInterview'
 import { loadScanQuestions } from '../lib/scanQuestions'
@@ -200,35 +198,6 @@ const PLACEHOLDER: Record<Platform, string> = {
 // the flow is passed through, not visited — which is the difference between this
 // and the Product Library, a finished feature with zero rows because it waits.
 type Mode = 'handle' | 'building' | 'stories' | 'confirm'
-
-/** VITE_MANUAL_VOICE_CARD: default OFF; only 'true' / 'on' / '1' turns it on. */
-export function manualVoiceCardFlag(): boolean {
-  return manualVoiceCardOn(import.meta.env.VITE_MANUAL_VOICE_CARD as string | undefined)
-}
-
-/**
- * The profile to save, with her typed answers attached as `manual_voice` when
- * she set up by hand and the flag is on. Pure apart from the flag read: no
- * model call, nothing inferred. Every value is something she typed.
- */
-export function withManualVoiceAnswers(
-  vp: VoiceProfile,
-  draft: Pick<OnboardingDraft, 'manual'>,
-  audience: string,
-  product: string,
-  flagOn: boolean = manualVoiceCardFlag(),
-): VoiceProfile {
-  if (!flagOn || draft.manual !== true) return vp
-  const answers = sanitizeManualVoiceAnswers({
-    niche: vp.niche,
-    tone: vp.tone,
-    audience: audience || vp.audience || '',
-    stories: [...(vp.sample_hooks ?? []), ...(vp.pov ?? []), ...(vp.enemy ? [vp.enemy] : [])],
-    products: [product || vp.offer || ''].filter(Boolean),
-  })
-  if (!answers) return vp
-  return { ...vp, [MANUAL_VOICE_KEY]: { source: 'manual', ...answers, saved_at: new Date().toISOString() } } as VoiceProfile
-}
 
 // A blank, editable voice profile — the starting point for the manual path and the
 // scan-failed fallback. Shared so both use the exact same shape.
@@ -495,7 +464,7 @@ async function finish(
   if (!saved?.onboarded) {
     throw new Error("Your Brand DNA was saved, but Twin couldn't verify account setup. Please retry.")
   }
-  navigate('/app')
+  navigate('/v2')
 }
 
 function safeReadDraft(userId: string): OnboardingDraft | null {
@@ -1542,10 +1511,7 @@ export function ConfirmStep({
     setErr(null)
     setBusy(true)
     try {
-      // Plan v6.6 §32: a hand-typed voice also stores her typed answers, labelled
-      // manual, so the server can build a voice card with no model call. Behind
-      // VITE_MANUAL_VOICE_CARD (default off); a later scan replaces it.
-      await saveVoiceProfile(draft.voiceId, withManualVoiceAnswers(vp, draft, audience, product))
+      await saveVoiceProfile(draft.voiceId, vp)
       // The capability answer, stored as this brand's DEFAULT. Written only when
       // there IS one: an unanswered question leaves the column exactly as it was,
       // because `can_record_screen = false` permanently hides a surface and
@@ -1636,8 +1602,6 @@ export function ConfirmStep({
         // a stored empty answer.
         confirmedAudiencePain: draft.confirmedAudiencePain ?? null,
         confirmedDreamOutcome: draft.confirmedDreamOutcome ?? null,
-        contentPillars: draft.contentPillars?.length ? draft.contentPillars : null,
-        background: draft.background?.trim() || null,
       })
       // THE ENTITY Q3 MINTED — written here, not asked anywhere.
       //
@@ -2219,51 +2183,6 @@ const CAPABILITY_LABEL: Record<CapabilityAnswer, string> = {
 /** The answers the adaptive rules read, lifted off the draft. */
 
 /**
- * THE ANSWERS SO FAR, SO NOBODY SCROLLS BACK TO CHECK ONE.
- *
- * ⚠️ AN ANSWERED QUESTION LEAVES THE SCREEN COMPLETELY. Moving to the next
- * question replaces the previous one, so "wait, did I say founders or
- * professionals?" costs a scroll back, a scroll forward, and the risk of
- * changing an answer by mis-tapping a chip on the way past. The common outcome
- * is not checking at all, and then correcting it on the confirm screen — or not.
- *
- * ⚖️ READ-ONLY, AND DELIBERATELY NOT EDITABLE HERE. Making these tappable would
- * put two ways to change one answer on one screen, and the confirm screen
- * already owns editing. This answers "what did I say" and nothing else.
- *
- * ⚖️ IT RENDERS NOTHING WHEN THERE IS NOTHING TO SAY, which is the whole of the
- * first question and every screen for a creator who is skipping. A summary bar
- * that appears empty is a band of chrome charging rent on a phone screen.
- */
-export function AnswerSummary({ draft }: { draft: OnboardingDraft }) {
-  const sells = sellsAnswerOf(draft.commercialTies)
-  const parts: string[] = [
-    draft.workKind ? WORK_KIND_LABEL[draft.workKind] : '',
-    draft.audienceSeg ? AUDIENCE_LABEL[draft.audienceSeg] : '',
-    draft.audienceKnowledge ? KNOWLEDGE_LABEL[draft.audienceKnowledge] : '',
-    ...draft.contentGoals.map((g) => CONTENT_GOAL_LABEL[g]),
-    // ⚠️ A CONFIRMATION THAT NOTHING READS IS THE DEFECT IT WAS BUILT TO FIX.
-    // The chip says the difference out loud: what Twin believed is now what the
-    // creator has agreed to, and the summary is where they can see it stuck.
-    draft.confirmedAudiencePain ? 'Their problem — confirmed' : '',
-    draft.confirmedDreamOutcome ? 'What they want — confirmed' : '',
-    sells ? SELLS_LABEL[sells] : '',
-  ].filter((x) => x !== '')
-
-  if (parts.length === 0) return null
-  return (
-    <div className="mt-3 flex flex-wrap gap-1.5 border-b border-white/10 pb-3">
-      {parts.map((p) => (
-        <span
-          key={p}
-          className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] text-sand"
-        >{p}</span>
-      ))}
-    </div>
-  )
-}
-
-/**
  * A QUESTION AS A TITLED BLOCK, NOT A LINE OF TEXT ABOVE SOME BUTTONS.
  *
  * ⚠️ QUESTIONS AND ANSWERS DID NOT READ AS PAIRS. Every question was one weight
@@ -2356,7 +2275,6 @@ export function ProfileQuestion({ id, draft, onDraftChange, library = null }: {
    *  question (the same `sellsAnswerWithLibrary` Settings uses). Null = unknown. */
   library?: ReadonlyArray<LibraryProductView> | null
 }) {
-  const trialId = useAuth().session?.user.id ?? null
   if (!id) return null
   const set = (patch: Partial<OnboardingDraft>) => onDraftChange({ ...draft, ...patch })
   const note = (text: string) => <p className="mt-2 text-[11px] text-stone">{text}</p>
@@ -2420,36 +2338,6 @@ export function ProfileQuestion({ id, draft, onDraftChange, library = null }: {
             </div>
           )
         })}
-
-        {/* Plan v3.10 (Part 16): profile questions asked once — her pillars and
-            background. Trial account only (VITE_TRIAL_USER_ID). */}
-        {trialUser(trialId) && (
-          <div className="mt-5 rounded-card border border-white/10 bg-white/[0.03] p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-stone">What are the 2 or 3 things you make videos about?</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-3">
-              {[0, 1, 2].map((i) => (
-                <input
-                  key={i}
-                  className="rounded-md border border-white/15 bg-transparent px-2 py-1 text-sm"
-                  placeholder={i === 2 ? 'Optional' : `Topic ${i + 1}`}
-                  value={draft.contentPillars?.[i] ?? ''}
-                  onChange={(ev) => {
-                    const next = [...(draft.contentPillars ?? [])]
-                    next[i] = ev.target.value.slice(0, 80)
-                    set({ contentPillars: next.map((x) => x ?? '').filter((x, j) => x.trim() !== '' || j < next.length - 1) })
-                  }}
-                />
-              ))}
-            </div>
-            <p className="mt-4 text-xs font-medium uppercase tracking-wide text-stone">Your background, in a sentence or two</p>
-            <textarea
-              className="mt-2 w-full rounded-md border border-white/15 bg-transparent px-2 py-1 text-sm"
-              rows={2}
-              value={draft.background ?? ''}
-              onChange={(ev) => set({ background: ev.target.value.slice(0, 400) })}
-            />
-          </div>
-        )}
 
         {/* ⚖️ AUDIENCE AND DEPTH SIT SIDE BY SIDE BECAUSE THEY ARE ONE QUESTION
             IN TWO HALVES, and neither is answerable without the other in view.

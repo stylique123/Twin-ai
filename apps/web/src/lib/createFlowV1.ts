@@ -7,10 +7,12 @@
 //
 // Everything here is pure (no React, no network), so the whole order is tested
 // without the screen. The call itself is `callFlow` at the bottom.
+import type { V1Goal, V1Start } from '@twinai/shared'
 import { supabase } from './supabase'
 
-export type FlowStart = 'idea' | 'reference' | 'gallery' | 'product'
-export type FlowGoal = 'sell' | 'leads' | 'teach' | 'story' | 'conversation' | 'decide'
+// One list of starts and goals: the shared contract's (the edge copy is generated from it).
+export type FlowStart = V1Start
+export type FlowGoal = V1Goal
 export type FlowLength = 30 | 60 | 90 | 'same'
 export type FlowStepName = 'questions' | 'directions' | 'write'
 export type Ingredient = 'hook' | 'problem' | 'proof' | 'payoff'

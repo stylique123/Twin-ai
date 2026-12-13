@@ -30,7 +30,7 @@ export function Nav() {
         </Link>
         <span className="flex items-center gap-[14px] text-[14px]">
           {session ? (
-            <Link to="/app" className={`rounded-full px-4 py-2 font-bold text-ink no-underline ${CTA_BG}`}>Open studio</Link>
+            <Link to="/v2" className={`rounded-full px-4 py-2 font-bold text-ink no-underline ${CTA_BG}`}>Open studio</Link>
           ) : (
             <>
               <Link to="/auth?mode=signin" className={`flex items-center text-sand no-underline ${TAP}`}>Sign in</Link>
@@ -54,7 +54,7 @@ export function Nav() {
           </nav>
           <div className="flex items-center gap-1">
             {session ? (
-              <Link to="/app" className={`inline-flex items-center rounded-full px-[22px] py-2 text-[14px] font-bold text-ink no-underline ${CTA_BG}`}>Open studio</Link>
+              <Link to="/v2" className={`inline-flex items-center rounded-full px-[22px] py-2 text-[14px] font-bold text-ink no-underline ${CTA_BG}`}>Open studio</Link>
             ) : (
               <>
                 <Link to="/auth?mode=signin" className={`${pill} hover:text-cream`}>Sign in</Link>

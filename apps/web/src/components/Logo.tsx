@@ -41,19 +41,3 @@ export function Logo({ className = '', size = 26 }: { className?: string; size?:
   )
 }
 
-// App-icon lockup: the mark centered on the warm ink-black tile (per brand book).
-export function LogoIcon({ size = 56, rounded = 14 }: { size?: number; rounded?: number }) {
-  return (
-    <span
-      className="relative grid place-items-center bg-ink"
-      style={{ width: size, height: size, borderRadius: rounded }}
-    >
-      <span
-        className="absolute inset-0 ring-1 ring-white/10"
-        style={{ borderRadius: rounded }}
-        aria-hidden
-      />
-      <LogoMark size={size * 0.56} />
-    </span>
-  )
-}

@@ -158,7 +158,7 @@ async function checkState(page, url, state, row, isSeed, admin) {
   const card = vis(page, cardSel).first()
   await card.waitFor({ timeout: 45_000 }).catch(() => {})
   if (!await card.isVisible()) {
-    check(`${state}: answer card shown`, false, 'not rendered; is VITE_TRIAL_USER_ID the test account?')
+    check(`${state}: answer card shown`, false, 'not rendered')
     return
   }
   check(`${state}: answer card shown`, true)

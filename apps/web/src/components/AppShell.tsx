@@ -54,7 +54,7 @@ const NAV = [...MAIN, ...BRAND, ...FOOT]
 const TABS = [
   { to: '/dashboard', label: 'Home', d: D.home },
   { to: '/history', label: 'Videos', d: D.scripts },
-  { to: '/app', label: 'Create', d: D.create, raised: true },
+  { to: '/v2', label: 'Create', d: D.create, raised: true },
   { to: '/gallery', label: 'Gallery', d: D.gallery },
   { to: '/brain', label: 'My Twin', d: D.twin },
 ]
@@ -160,9 +160,8 @@ export function AppShell({ children, mobileChrome = true }: { children: React.Re
   const voice = useActiveVoice()
   const isAgency = profile?.plan === 'agency'
   const navItems = NAV.filter((n) => !n.agencyOnly || isAgency)
-  // Create links to /app, which redirects into /v2; both (plus an open result)
-  // count as "in Create".
-  const isActive = (to: string) => to === '/app' ? pathname === '/app' || pathname.startsWith('/v2') : to === '/history' ? pathname.startsWith('/history') || pathname.startsWith('/result') : pathname.startsWith(to)
+  // Create is /v2 (and its sub-routes).
+  const isActive = (to: string) => to === '/v2' ? pathname.startsWith('/v2') : to === '/history' ? pathname.startsWith('/history') || pathname.startsWith('/result') : pathname.startsWith(to)
   // Hard navigation (full reload), not SPA navigate(): a client-side route change
   // here raced the AnimatePresence route exit while `profile` was torn down.
   const doSignOut = async () => { await signOut(); window.location.assign('/') }
@@ -223,7 +222,7 @@ export function AppShell({ children, mobileChrome = true }: { children: React.Re
         {isAgency && <div className="-mx-[14px] -mt-3 pb-2"><BrandSwitcher /></div>}
         {/* ROUND 3 (laptop frames D1–D9): "New video" is the one gradient on
             every app page, so it leads the sidebar instead of a plain row. */}
-        <Link to="/app" aria-current={isActive('/app') ? 'page' : undefined}
+        <Link to="/v2" aria-current={isActive('/v2') ? 'page' : undefined}
           className="ob-gbtn ob-cta mb-4 flex h-[52px] items-center justify-center gap-2 rounded-[18px] text-[16px] font-bold text-ink no-underline">
           <Icon d={D.create} size={18} /> New video
         </Link>
@@ -262,7 +261,7 @@ export function AppShell({ children, mobileChrome = true }: { children: React.Re
       {/* 768-1023: rule B's 72px icon rail. Never a hamburger. */}
       <nav aria-label="Main" className="sticky top-0 hidden h-[100dvh] w-[72px] shrink-0 flex-col items-center overflow-y-auto border-r border-white/[0.06] bg-[#0E0E12] pb-[18px] pt-[22px] text-cream md:flex lg:hidden">
         <Link to="/dashboard" aria-label="TwinAI home" className="mb-5 flex h-11 w-11 items-center justify-center"><BoardLogo /></Link>
-        <Link to="/app" aria-label="New video" title="New video" className="ob-gbtn ob-cta mb-4 flex h-11 w-11 items-center justify-center rounded-[14px] text-ink no-underline"><Icon d={D.create} size={20} /></Link>
+        <Link to="/v2" aria-label="New video" title="New video" className="ob-gbtn ob-cta mb-4 flex h-11 w-11 items-center justify-center rounded-[14px] text-ink no-underline"><Icon d={D.create} size={20} /></Link>
         <div className="flex flex-col items-center gap-[2px]">
           {MAIN.map(railItem)}
           <span className="my-3 h-px w-8 bg-white/[0.08]" aria-hidden="true" />

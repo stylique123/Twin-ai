@@ -99,7 +99,7 @@ export default function Auth() {
         // The recovery link signed the user in; set the new password and go.
         const { error } = await supabase.auth.updateUser({ password })
         if (error) throw error
-        navigate('/app')
+        navigate('/v2')
       } else if (mode === 'signup') {
         const { data, error } = await supabase.auth.signUp({
           email,
@@ -134,7 +134,7 @@ export default function Auth() {
         if (error) throw error
         if (!await refreshSession()) throw new Error("We couldn't verify your sign-in. Please retry.")
         const pendingJoin = (() => { try { return localStorage.getItem('twinai_pending_join') } catch { return null } })()
-        navigate(pendingJoin ? `/join/${pendingJoin}` : '/app')
+        navigate(pendingJoin ? `/join/${pendingJoin}` : '/v2')
       }
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Something went wrong')

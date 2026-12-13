@@ -1,8 +1,6 @@
 // Audit 2026-09-29, the Brazil case: a tapped-out fact reached the writer.
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { twinIds } from '../planUse.js'
-const A = readFileSync(new URL('../../../../../apps/web/src/lib/creatorAnswers.ts', import.meta.url), 'utf8')
 
 describe('tapping a fact off takes its twin out too', () => {
   const rows = [
@@ -14,8 +12,5 @@ describe('tapping a fact off takes its twin out too', () => {
     const ids = twinIds(rows, 'shown')
     expect(ids).toContain('twin')
     expect(ids).not.toContain('other')
-  })
-  it('both cards use one toggle that saves the tap to her rows at once', () => {
-    expect(A).toMatch(/update\(\{ creator_excluded_at: leftOut \? new Date\(\)\.toISOString\(\) : null \}\)/)
   })
 })

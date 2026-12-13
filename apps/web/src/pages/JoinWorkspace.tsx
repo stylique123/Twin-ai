@@ -27,7 +27,7 @@ export default function JoinWorkspace() {
       // app's "not onboarded → /onboarding" gate doesn't bounce them.
       await markOnboarded().catch(() => {})
       await refreshProfile().catch(() => {})
-      setTimeout(() => navigate('/app'), 1200)
+      setTimeout(() => navigate('/v2'), 1200)
     } else {
       setState('error')
       setMsg(r.error || 'Could not join this workspace.')
@@ -36,7 +36,7 @@ export default function JoinWorkspace() {
 
   const decline = () => {
     try { localStorage.removeItem('twinai_pending_join') } catch { /* ignore */ }
-    navigate('/app')
+    navigate('/v2')
   }
 
   // Not signed in → stash the invite and send them to signup; they return here.
@@ -60,7 +60,7 @@ export default function JoinWorkspace() {
           <>
             <p className="mt-4 font-heading text-lg text-cream">Couldn't join</p>
             <p className="mt-1 text-sm text-coral">{msg}</p>
-            <button onClick={() => navigate('/app')} className="btn-ghost mt-5">Go to your studio</button>
+            <button onClick={() => navigate('/v2')} className="btn-ghost mt-5">Go to your studio</button>
           </>
         ) : state === 'joining' ? (
           <>

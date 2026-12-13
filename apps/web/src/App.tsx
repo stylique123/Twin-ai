@@ -42,8 +42,7 @@ const V2Create = lazy(() => import('./pages/v2/V2Create'))
 const V2Flow = lazy(() => import('./pages/v2/V2Flow'))
 const V2Capture = lazy(() => import('./pages/v2/V2Capture'))
 // §4.8's review gate: the transcript IS the editor. Keyed by EDIT PROJECT id,
-// not generation id — the legacy /v2/review/:id link means a generation and
-// still redirects to Result.
+// not generation id.
 const V2EditReview = lazy(() => import('./pages/v2/V2EditReview'))
 
 function Protected({ children }: { children: JSX.Element }) {
@@ -135,20 +134,6 @@ function BootScreen() {
 // Redirect the legacy /app entry point into the V2 flow, PRESERVING the query
 // string so acquisition funnels survive — Gallery's "Remix in my voice" sends
 // /app?ref=<url>, which V2Create reads. A bare <Navigate to="/v2"> would drop it.
-function AppToV2() {
-  const { search } = useLocation()
-  return <Navigate to={`/v2${search}`} replace />
-}
-
-// Redirect a legacy /v2/plan/:id or /v2/capture/:id deep link to its live home.
-function RedirectWithId({ to }: { to: 'result' | 'record' }) {
-  const { id } = useParams()
-  const { search } = useLocation()
-  // Preserve the query string (e.g. ?job=… when an old /v2/review link redirects to
-  // /result) so the destination still picks up the in-flight edit job.
-  return <Navigate to={`/${to}/${id ?? ''}${search}`} replace />
-}
-
 // Smooth cross-fade + lift between routes.
 function Page({ children }: { children: React.ReactNode }) {
   return (
@@ -186,10 +171,6 @@ export default function App() {
   }, [])
 
   const inApp =
-    location.pathname.startsWith('/app') ||
-    // /v2 shares the app key: without it, the dashboard→studio hop was TWO rapid
-    // key changes (/app redirect → /v2) inside AnimatePresence mode="wait", which
-    // can interrupt the exit animation and strand the screen black until a refresh.
     location.pathname.startsWith('/v2') ||
     location.pathname.startsWith('/dashboard') ||
     location.pathname.startsWith('/history') ||
@@ -252,9 +233,6 @@ export default function App() {
             path="/dashboard"
             element={<Protected><AppShell><Page><Dashboard /></Page></AppShell></Protected>}
           />
-          {/* /app is the single entry to the create flow — always the V2 studio
-              (the legacy V1 Studio page was retired; V2 has been the only flow). */}
-          <Route path="/app" element={<AppToV2 />} />
           {/* V2 Creative Studio. The create screen (/v2) is a normal app tab — full
               chrome on phone (top bar + bottom tab bar) exactly like Dashboard or
               Library. Only the transient building screen stays chrome-less: it's a
@@ -267,13 +245,6 @@ export default function App() {
               leave to any tab while it builds in the background — the copy promises
               "leave anytime" and the build already survives in-app navigation. */}
           <Route path="/v2/building" element={<Protected><AppShell><Page><V2Flow /></Page></AppShell></Protected>} />
-          {/* Legacy deep links: the standalone plan/capture/review screens were folded
-              into Result (/result/:id) and the recorder (/record/:id). The finished
-              video + live render progress now live on Result too, so /v2/review
-              redirects there (carrying any ?job=). Redirect, don't 404. */}
-          <Route path="/v2/plan/:id" element={<RedirectWithId to="result" />} />
-          <Route path="/v2/capture/:id" element={<RedirectWithId to="record" />} />
-          <Route path="/v2/review/:id" element={<RedirectWithId to="result" />} />
           {/* The review gate. Full app chrome: the creator can leave and come back —
               the project rests in `awaiting_review` until they submit. */}
           <Route
@@ -303,15 +274,11 @@ export default function App() {
           />
           <Route
             path="/brain"
-            element={<Protected><AppShell><Page><WhatTwinKnows view="you" /></Page></AppShell></Protected>}
+            element={<Protected><AppShell><Page><WhatTwinKnows /></Page></AppShell></Protected>}
           />
           <Route
             path="/brain/knows"
             element={<Protected><AppShell><Page><HerMemory /></Page></AppShell></Protected>}
-          />
-          <Route
-            path="/brain/niche"
-            element={<Protected><AppShell><Page><WhatTwinKnows view="niche" /></Page></AppShell></Protected>}
           />
           <Route
             path="/gallery"

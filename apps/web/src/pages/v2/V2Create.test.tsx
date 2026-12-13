@@ -9,7 +9,6 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({ profile: { id: 'u-test', credits: 1000 }, refreshProfile: async () => {}, session: null }),
 }))
-vi.mock('../../lib/entryDoors', () => ({ recordEntryDoor: async () => {} }))
 const row = (id: string, name: string, relationship: string, offer: string | null = null) => ({ id, name, relationship, offer, archivedAt: null, brandId: null })
 vi.mock('../../lib/api', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),

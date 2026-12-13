@@ -496,7 +496,7 @@ export default function Calendar() {
                   </button>
                 ))}
               </div>
-              <Link to="/app" className="ob-cta ob-gbtn cal-btn rounded-[11px] px-[18px] py-[11px] text-[14px] font-bold text-ink no-underline">+ New video</Link>
+              <Link to="/v2" className="ob-cta ob-gbtn cal-btn rounded-[11px] px-[18px] py-[11px] text-[14px] font-bold text-ink no-underline">+ New video</Link>
             </div>
           </div>
 
@@ -699,7 +699,7 @@ function ScheduleModal({ day, initialGenId, gens, finished, finishedComplete, pl
             gens.length === 0 ? (
               <div className="rounded-card border border-white/8 bg-white/[0.02] p-6 text-center">
                 <p className="text-sm text-sand">You don't have any videos yet.</p>
-                <Link to="/app" className="btn-gradient mt-4 inline-flex">Make your first one</Link>
+                <Link to="/v2" className="btn-gradient mt-4 inline-flex">Make your first one</Link>
               </div>
             ) : (
               <div className="max-h-44 space-y-1.5 overflow-y-auto rounded-card border border-white/8 bg-ink/30 p-1.5">
