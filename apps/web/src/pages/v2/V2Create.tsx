@@ -16,7 +16,7 @@
 // refuses them as a subject.
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Link2, Lightbulb, Package, Compass, ChevronLeft } from 'lucide-react'
+import { Link2, Lightbulb, Package, Compass, ChevronLeft, Store, ShoppingBag, UserRound, Star } from 'lucide-react'
 import { AddProductDialog } from '../../components/CreateProductDialogs'
 import { LogoMark } from '../../components/Logo'
 import { useHideTabBar } from '../../components/tabBar'
@@ -218,15 +218,24 @@ export default function V2Create() {
     on ? 'border-coral bg-[rgba(255,91,123,0.10)]' : 'border-white/10 bg-row')
   const chip = (on: boolean) => cn(tap, 'rounded-[14px] border px-4 py-3 font-[inherit] text-[15px] font-semibold text-cream',
     on ? 'border-coral bg-[rgba(255,91,123,0.10)]' : 'border-white/10 bg-row')
-  const productRow = (id: string, name: string, sub: string, tag?: string) => (
-    <button key={id} type="button" role="radio" aria-checked={productId === id} data-testid={`product-${id}`}
-      onClick={() => setProductId(productId === id && !productRequired ? null : id)} className={row(productId === id)}>
-      <span className="flex min-w-0 flex-grow flex-col gap-[2px]">
-        <span className="break-words font-semibold">{name}{tag && <span className="ml-2 text-[11px] font-bold text-label">{tag}</span>}</span>
-        {sub && <span className="text-[12.5px] text-label">{sub}</span>}
-      </span>
-    </button>
-  )
+  // Owner 13 Dec (canvas frame 4): grouped by what it is, with a type tag and icon.
+  const KIND_ICON = { brand: Store, product: ShoppingBag, service: UserRound, affiliate: Link2, sponsor: Star } as const
+  const productRow = (id: string, name: string, sub: string, kind: keyof typeof KIND_ICON, tag: string, warn = false) => {
+    const Icon = KIND_ICON[kind]
+    const tint = kind === 'brand' ? 'bg-[rgba(101,229,216,0.12)] text-teal' : kind === 'product' || kind === 'service' ? 'bg-[rgba(255,179,71,0.12)] text-amber' : 'bg-white/[0.06] text-sand'
+    return (
+      <button key={id} type="button" role="radio" aria-checked={productId === id} data-testid={`product-${id}`}
+        onClick={() => setProductId(productId === id && !productRequired ? null : id)} className={row(productId === id)}>
+        <span aria-hidden="true" className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-[11px]', tint)}><Icon size={18} /></span>
+        <span className="flex min-w-0 flex-grow flex-col gap-[2px]">
+          <span className="flex min-w-0 items-center gap-2"><span className="truncate font-semibold">{name}</span>
+            <span className="shrink-0 rounded-[6px] bg-white/[0.08] px-[6px] py-[1px] text-[10px] font-bold tracking-[0.06em] text-sand">{tag}</span></span>
+          {sub && <span className={cn('text-[12.5px]', warn ? 'text-amber' : 'text-label')}>{sub}</span>}
+        </span>
+      </button>
+    )
+  }
+  const groupLabel = (t: string) => <span className="mt-1 text-[11px] font-bold uppercase tracking-[0.08em] text-label">{t}</span>
 
   return (
     <div className="page-glow relative min-h-[100dvh] overflow-clip text-cream">
@@ -307,15 +316,24 @@ export default function V2Create() {
             <p className="m-0 text-[14px] text-sand-muted">We could not read your products just now. <button type="button" onClick={() => nav('/products')} className="border-0 bg-transparent p-0 font-[inherit] text-coral-soft underline">Open your library</button></p>
           ) : (
             <div role="radiogroup" aria-label="Which product?" className="flex flex-col gap-2" data-testid="product-list">
-              {brands.map((b) => productRow(`${BRAND_CHOICE_PREFIX}${b.id}`, b.name, 'The whole business'))}
-              {own.map((p) => productRow(p.id, (p.name ?? '').trim(), (p.offer ?? '').trim() || 'Needs a price first'))}
-              {others.map((p) => productRow(p.id, (p.name ?? '').trim(), 'You promote it for another brand', p.relationship === 'SPONSOR' ? 'SPONSORED' : p.relationship === 'AFFILIATE' ? 'AFFILIATE' : undefined))}
+              {brands.length > 0 && groupLabel('Your business')}
+              {brands.map((b) => productRow(`${BRAND_CHOICE_PREFIX}${b.id}`, b.name, 'The whole business, not one item', 'brand', 'BRAND'))}
+              {own.length > 0 && groupLabel('Yours to sell')}
+              {own.map((p) => {
+                const svc = p.relationship === 'OWN_SERVICE'
+                const offer = (p.offer ?? '').trim()
+                return productRow(p.id, (p.name ?? '').trim(), offer || 'No price yet, so Twin can’t say what it costs', svc ? 'service' : 'product', svc ? 'SERVICE' : 'PRODUCT', !offer)
+              })}
+              {others.length > 0 && groupLabel('You promote')}
+              {others.map((p) => p.relationship === 'SPONSOR'
+                ? productRow(p.id, (p.name ?? '').trim(), 'Twin adds #ad', 'sponsor', 'SPONSORED')
+                : productRow(p.id, (p.name ?? '').trim(), 'Twin adds the disclosure line', 'affiliate', 'AFFILIATE'))}
               {pickable.length === 0 && brands.length === 0 && (
                 <p className="m-0 text-[14px] text-sand">Nothing in your library yet. Add it once and Twin knows what it may say about it.</p>
               )}
             </div>
           )}
-          <button type="button" onClick={() => setAddOpen(true)} className={cn(tap, 'rounded-[14px] border border-dashed border-white/20 bg-transparent px-4 font-[inherit] text-[15px] font-semibold text-sand-soft')}>+ Add a product</button>
+          <button type="button" onClick={() => setAddOpen(true)} className={cn(tap, 'rounded-[14px] border border-dashed border-white/20 bg-transparent px-4 font-[inherit] text-[15px] font-semibold text-sand-soft')}>+ Add a product or deal</button>
         </section>
 
         <section className="flex flex-col gap-3" aria-label="How long?">
