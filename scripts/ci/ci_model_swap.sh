@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# CI-ONLY model swap for the FREE test Gemini key (owner "change models", 12 Dec 2026).
+# The free tier allows 20 requests a day PER MODEL, and the app's writer model (gemini-3.8-flash) is used up first.
+# These checks prove plumbing (the writer answers, the editor directs, money moves), not script quality, so in CI
+# only, the checked-out copy is pointed at models that still have quota. Prod and real users never run this: it edits
+# the runner's throwaway checkout, nothing else. Scoring keeps the real writer model.
+# CI_GEMINI_SWAP="from=to,from=to" (repo variable); "off" disables it.
+set -euo pipefail
+swap="${CI_GEMINI_SWAP:-auto}"
+if [ "$swap" = "off" ]; then echo "ci model swap: off"; exit 0; fi
+# auto (owner, 12 Dec: "rotate between these different models for all the tests"): each run takes the next pair from
+# the free models, by run number, so one model's 20 a day are not spent by every run.
+if [ "$swap" = "auto" ]; then
+  # The Director's gemini-3.5-flash is swapped too: it shares the same 20 a day.
+  read -ra pool <<< "${CI_GEMINI_POOL:-gemini-4-hydrogen gemini-3.5-flash-lite}"
+  k=$(( ${GITHUB_RUN_NUMBER:-0} % ${#pool[@]} ))
+  a="${pool[$k]}"; b="${pool[$(( (k + 1) % ${#pool[@]} ))]}"
+  swap="gemini-3.8-flash=$a,gemini-3.7-flash=$b,gemini-3.5-flash=$b"
+fi
+files=$(git ls-files 'supabase/functions/*.ts' 'worker/src/*.ts' 'worker/model_routing_v1.json' | grep -v -e '\.test\.ts$' -e '/__tests__/')
+IFS=',' read -ra pairs <<< "$swap"
+for p in "${pairs[@]}"; do
+  from="${p%%=*}"; to="${p#*=}"
+  [ -n "$from" ] && [ -n "$to" ] || continue
+  n=$(grep -l -- "$from" $files | wc -l || true)
+  # Exact model id only: "gemini-3.8-flash" never touches "gemini-3.8-flash-lite".
+  echo "$files" | xargs sed -i -E "s/${from//./\\.}([\"'\`])/${to}\1/g"
+  echo "ci model swap: $from -> $to in $n files"
+done
+# The Director gets its own model. Phase 8 calls it 2-3 times inside a minute (happy, cancel, flag-off control); on
+# one shared preview model the third call was refused (run 49040126531, C1 director_provider_http) while the first
+# two passed. The lite model has the higher per-minute free limit, so the Director stays on it in every run.
+director="${CI_DIRECTOR_MODEL:-gemini-3.5-flash-lite}"
+if [ -n "$director" ] && [ -f worker/src/jobs/directorContract.ts ]; then
+  sed -i -E "s/(DIRECTOR_MODEL *= *['\"])gemini-[0-9a-z.-]+(['\"])/\1${director}\2/" worker/src/jobs/directorContract.ts
+  echo "ci model swap: Director -> $(grep -oE "DIRECTOR_MODEL *= *['\"][^'\"]+" worker/src/jobs/directorContract.ts | head -1)"
+fi
