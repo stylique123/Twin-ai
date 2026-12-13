@@ -67,7 +67,7 @@ describe('every card actually goes somewhere', () => {
     const go = PAGE.slice(PAGE.indexOf('const goToAction = (action: SetupAction)'))
     expect(go, 'the destination switch could not be located').not.toBe('')
     const body = go.slice(0, go.indexOf('\n  }'))
-    for (const a of ['add_product', 'manage_products', 'setup_brand_kit', 'view_dna', 'edit_profile', 'edit_cta']) {
+    for (const a of ['add_product', 'manage_products', 'setup_brand_kit', 'view_dna', 'edit_profile']) {
       expect(body, a).toContain(`case '${a}'`)
     }
     expect(body).not.toMatch(/default:/)

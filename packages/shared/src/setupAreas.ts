@@ -30,7 +30,6 @@ import {
   contentProfile, brandKitStatus, productDnaStatus,
   type BrandKitLike, type ProfileInput, type ProductDnaStatus,
 } from './profileCompletion'
-import { hasConfirmedCta } from './cta'
 
 /**
  * ⚠️ FIVE STATES, AND NONE OF THEM IS A BOOLEAN IN DISGUISE. `optional` and
@@ -49,7 +48,7 @@ export const SETUP_STATES = [
 export type SetupState = (typeof SETUP_STATES)[number]
 
 export const SETUP_AREA_IDS = [
-  'content_profile', 'creator_dna', 'products', 'default_cta', 'brand_kit',
+  'content_profile', 'creator_dna', 'products', 'brand_kit',
 ] as const
 export type SetupAreaId = (typeof SETUP_AREA_IDS)[number]
 
@@ -57,7 +56,7 @@ export type SetupAreaId = (typeof SETUP_AREA_IDS)[number]
  *  modals; it never invents a destination of its own, because an action with no
  *  destination is the defect this file was written about. */
 export const SETUP_ACTIONS = [
-  'edit_profile', 'view_dna', 'add_product', 'manage_products', 'edit_cta', 'setup_brand_kit',
+  'edit_profile', 'view_dna', 'add_product', 'manage_products', 'setup_brand_kit',
 ] as const
 export type SetupAction = (typeof SETUP_ACTIONS)[number]
 
@@ -91,7 +90,7 @@ export interface SetupInput extends ProfileInput {
   /** ⚠⚠ HOW MANY SENTENCES TWIN WROTE FOR ITSELF AND SHE HAS NOT AGREED TO.
    *  `audience_pain` and `dream_outcome` are READ FROM HER OWN POSTS, which makes
    *  them a good guess and still a guess. A card that says "Ready" over two
-   *  unconfirmed guesses is the exact failure `hasConfirmedCta` exists to stop:
+   *  unconfirmed guesses is the exact failure the old palette meter hit:
    *  "the meter must not tick off a sentence Twin wrote for itself", which is
    *  how the old palette meter came to report brand colours nobody chose.
    *
@@ -200,17 +199,6 @@ export function setupAreas(input: SetupInput): SetupArea[] {
       counts: productsApply,
     },
     {
-      id: 'default_cta',
-      title: 'What viewers should do',
-      // ⚖️ ASKED OF `cta.ts`, so a sentence Twin generated can never mark this
-      // ready. The palette meter learned that lesson the expensive way.
-      state: hasConfirmedCta(input.cta) ? 'ready' : 'needs_setup',
-      detail: 'Your usual ending. Twin can change it for any single video.',
-      actionLabel: hasConfirmedCta(input.cta) ? 'Edit' : 'Add one',
-      action: 'edit_cta',
-      counts: true,
-    },
-    {
       id: 'brand_kit',
       title: 'Logo and colours',
       // ⚠️ `optional` RATHER THAN `needs_setup`, AND THAT IS THE POINT. Nothing
@@ -250,25 +238,8 @@ export function setupAreas(input: SetupInput): SetupArea[] {
  *    `counts: false` keeps it out of the fraction either way, `NEXT_ORDER` never
  *    offers it as the next step, and `setup_brand_kit` still routes to the tab.
  *
- *  · THE CTA, because `ProfileStatus` draws it BELOW this grid with the
- *    creator's actual sentence in an inline editor — and this card cannot.
- *    Counted off a live screen: her CTA appeared TWICE on one tab. The grid
- *    card says "What viewers should do · Your usual ending"; the block beneath
- *    it says "Download the free 3-day sample before you buy the full kit." and
- *    lets her change it in place.
- *
- *    ⚠️ AND IT WAS INVISIBLE UNTIL SHE FINISHED. While the CTA is missing it is
- *    `needs_setup`, so it becomes `next` and the first exclusion already hides
- *    it — the duplicate appears only ONCE SHE HAS ANSWERED, which is the worst
- *    possible time and why this survived a round of duplicate-hunting that
- *    removed the voice teaser, the second products card and the DNA teaser.
- *
- *    ⚖️ THE ONE THAT SURVIVES IS THE ONE THAT SHOWS THE SENTENCE. Between a
- *    status tile and an editor holding her own words, the tile is the copy: a
- *    card that restates what the thing below it already does IS the second
- *    telling, which is the rule this file's own brand-kit note already applies.
- *    `setupAreas` still reports `default_cta` with its state, so the fraction,
- *    the headline and the hero are all untouched.
+ *  (The old CTA tile is gone: her endings live on "This is you" and in
+ *  Settings' own endings editor, 13 Dec 2026.)
  *
  * ⚖️ AND IT NEVER RETURNS EMPTY for a real area list, which is asserted rather
  * than assumed — trading a duplicate for a blank panel is not a fix.
@@ -278,7 +249,7 @@ export function panelAreas(
   next: SetupArea | null,
 ): SetupArea[] {
   return areas.filter((a) =>
-    a.id !== next?.id && a.id !== 'brand_kit' && a.id !== 'default_cta')
+    a.id !== next?.id && a.id !== 'brand_kit')
 }
 
 export interface SetupSummary {
@@ -296,7 +267,7 @@ export interface SetupSummary {
  *  a scan answers several profile questions on its own; products before the CTA
  *  because the CTA's wording depends on what there is to point at. */
 const NEXT_ORDER: readonly SetupAreaId[] = [
-  'creator_dna', 'content_profile', 'products', 'default_cta', 'brand_kit',
+  'creator_dna', 'content_profile', 'products', 'brand_kit',
 ]
 
 /**
@@ -329,10 +300,8 @@ export function setupSummary(areas: readonly SetupArea[]): SetupSummary {
     // creator had filled in completely.
     //
     // ⚖️ THE COUNT WAS ACCURATE. Every state here is derived from the values at
-    // render time; there is no stale flag. It said `needs_setup` because
-    // `hasConfirmedCta` requires a sentence a PERSON typed and, measured
-    // 2026-09-09, 0 of 51 voices had one — nothing had ever offered her a CTA to
-    // confirm. #787 fixed that half.
+    // render time; there is no stale flag. It said `needs_setup` because the
+    // old CTA area wanted a sentence nobody had ever been offered to confirm.
     //
     // ⚠️ BUT A FRACTION IS THE WRONG SHAPE REGARDLESS, and that is the owner's
     // point: "a creator profile is never done. It grows." A denominator promises

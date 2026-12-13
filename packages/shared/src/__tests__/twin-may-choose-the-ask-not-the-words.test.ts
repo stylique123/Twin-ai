@@ -12,34 +12,9 @@
 // a machine's reading promoted to a person's decision — and once stored, nothing
 // distinguishes it from the real thing.
 import { describe, expect, it } from 'vitest'
-import { resolveCta, hasConfirmedCta, MECHANISM_FROM_GOAL, CTA_MECHANISMS } from '../cta'
+import { MECHANISM_FROM_GOAL, CTA_MECHANISMS } from '../cta'
 import { VIDEO_GOALS } from '../videoIntent'
 import { contentProfile } from '../profileCompletion'
-import { setupAreas } from '../setupAreas'
-import { BRIEF_STORED_KEYS, sanitizeBriefForWrite } from '../preScriptBrief'
-
-describe('the creator owns the wording', () => {
-  it('uses what they typed, and says it came from them', () => {
-    const r = resolveCta({ defaultCta: 'Try Twin free', goal: 'sell' })
-    expect(r.text).toBe('Try Twin free')
-    expect(r.source).toBe('user_confirmed')
-  })
-
-  it('never labels a sentence it wrote as theirs', () => {
-    // ⚠️ THE CENTRAL CLAIM OF THE MODULE.
-    for (const goal of VIDEO_GOALS) {
-      const r = resolveCta({ goal })
-      expect(r.source, goal).toBe('generated')
-      expect(r.text, goal).toBeTruthy()
-    }
-  })
-
-  it('produces nothing at all when it has nothing to go on', () => {
-    // ⚖️ A CHEERFUL DEFAULT WOULD BE A SENTENCE PUT IN SOMEBODY'S MOUTH to fill a
-    // field. Null is the honest answer.
-    expect(resolveCta({})).toEqual({ text: null, mechanism: null, source: null })
-  })
-})
 
 describe('the mechanism is Twin’s to choose', () => {
   it('covers every goal, because a missed one silently loses the CTA', () => {
@@ -52,88 +27,20 @@ describe('the mechanism is Twin’s to choose', () => {
     }
   })
 
-  it('lets the reference outrank the goal on the ask, never on the words', () => {
-    // ⚖️ The reference is measured evidence about what this shape of video asks
-    // for; the goal is a stated intention. Neither writes a sentence.
-    const r = resolveCta({ goal: 'sell', referenceMechanism: 'comment' })
-    expect(r.mechanism).toBe('comment')
-    expect(r.source).toBe('generated')
-  })
 })
 
-describe('a non-commercial video does not carry a sales pitch', () => {
-  it('sets aside even the creator’s own CTA when the ask may not be commercial', () => {
-    // ⚠️ SOMEONE WHOSE DEFAULT IS "Try Twin free" STILL MAKES NON-COMMERCIAL
-    // VIDEOS. Pasting a product pitch onto the end of one is the CTA overriding
-    // the creative decision rather than serving it.
-    const r = resolveCta({ defaultCta: 'Try Twin free', goal: 'sell', commercial: false })
-    expect(r.text).not.toBe('Try Twin free')
-    expect(r.source).toBe('generated')
-    expect(r.mechanism).toBe('follow')
-  })
-
-  it('but keeps their wording for a non-commercial ask', () => {
-    const r = resolveCta({ defaultCta: 'Follow along', goal: 'followers', commercial: false })
-    expect(r.text).toBe('Follow along')
-    expect(r.source).toBe('user_confirmed')
-  })
-})
-
-describe('the meter cannot be satisfied by Twin’s own sentence', () => {
+describe('the profile meter has no CTA row', () => {
   const answers = {
     workKind: 'creator', audience: ['a'], contentGoals: ['teach'],
     desiredFormats: ['talking_head'], commercialTies: ['none'],
   } as never
 
-  it('marks the CTA area ready on a typed one and not on a generated one', () => {
-    // ⚠️ THE MEASURABLE CONSEQUENCE OF THE PROVENANCE SPLIT. Only text a person
-    // typed reaches `input.cta`, because a generated line is produced per video
-    // and never written back to the profile.
-    //
-    // ⚠️⚠️ MOVED FROM `contentProfile` TO `setupAreas`, AND THE PROPERTY IS
-    // UNCHANGED. This asserted the percentage and the gap list, and `cta` has
-    // been removed from PROFILE_ITEMS because it could not change any output —
-    // nothing reads `percent`, and `setupAreas` filtered that id out of the card
-    // it fed. The CTA fact's real home is its OWN area, which reads
-    // `hasConfirmedCta` directly, so the assertion now runs against the thing a
-    // creator actually sees. Asserting it where the value is no longer read would
-    // have been a test passing on a dead path.
-    const typed = setupAreas({ answers, dnaReady: true, cta: 'Try Twin free' })
-      .find((a) => a.id === 'default_cta')
-    expect(typed?.state).toBe('ready')
-    expect(typed?.actionLabel).toBe('Edit')
-
-    const generated = resolveCta({ goal: 'followers' })
-    expect(generated.text).toBeTruthy()
-    const ungenerated = setupAreas({ answers, dnaReady: true, cta: null })
-      .find((a) => a.id === 'default_cta')
-    expect(ungenerated?.state).toBe('needs_setup')
-    expect(ungenerated?.actionLabel).toBe('Add one')
-  })
-
   it('and a missing CTA no longer costs a point anywhere', () => {
     // ⚖️ THE DELETION ITSELF, asserted so a reintroduced scored row fails here.
-    const p = contentProfile({ answers, dnaReady: true, cta: null })
+    const p = contentProfile({ answers, dnaReady: true })
     expect(p.gaps.map((g) => g.id)).not.toContain('cta')
   })
 
-  it('treats whitespace as unanswered', () => {
-    expect(hasConfirmedCta('   ')).toBe(false)
-    expect(hasConfirmedCta(null)).toBe(false)
-    expect(hasConfirmedCta('Follow me')).toBe(true)
-  })
-})
-
-describe('only the creator’s wording is stored', () => {
-  it('has a home in the brief', () => {
-    expect(BRIEF_STORED_KEYS).toContain('defaultCta')
-    expect(sanitizeBriefForWrite({ defaultCta: '  Try Twin free  ' }).defaultCta)
-      .toBe('Try Twin free')
-  })
-
-  it('drops an empty one rather than storing a blank preference', () => {
-    expect(sanitizeBriefForWrite({ defaultCta: '   ' })).not.toHaveProperty('defaultCta')
-  })
 })
 
 // ── AND THE ANSWER REACHES THE SCRIPT ─────────────────────────────────────

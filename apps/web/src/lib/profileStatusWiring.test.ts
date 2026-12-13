@@ -50,7 +50,7 @@ describe('the meter is fed only creative answers', () => {
   // it immune to the next rename.
   it('reports brand kit and product DNA as states, not as score', () => {
     const areas = setupAreas({
-      answers: { commercialTies: ['own_product'] }, dnaReady: true, cta: null,
+      answers: { commercialTies: ['own_product'] }, dnaReady: true,
       productCount: 0, brandKit: null,
     })
     const kit = areas.find((a) => a.id === 'brand_kit')
@@ -81,7 +81,7 @@ describe('the meter is fed only creative answers', () => {
   // made in the area's own detail text in shared, which is the one place that
   // survives whichever surface renders it.
   it('says out loud that visuals do not change a script', () => {
-    const areas = setupAreas({ answers: null, dnaReady: true, cta: null, productCount: 0, brandKit: null })
+    const areas = setupAreas({ answers: null, dnaReady: true, productCount: 0, brandKit: null })
     const kit = areas.find((a) => a.id === 'brand_kit')
     expect(kit, 'the brand kit area disappeared entirely').toBeTruthy()
     expect(kit!.detail).toMatch(/does not change what your scripts say/i)
@@ -122,8 +122,8 @@ describe('her endings have one home: profile.recurring_ctas', () => {
     expect(SETTINGS).toMatch(/await saveVoiceProfile\(activeVoice\.id, prof\)/)
   })
 
-  it('every route to the editor reaches it', () => {
-    expect(SETTINGS).toContain("case 'edit_cta': { setTab('twin'); return setCtaOpen(true) }")
+  it('the endings editor opens from its own panel; the old setup-area route is gone', () => {
+    expect(SETTINGS).not.toMatch(/edit_cta/)
     expect(SETTINGS).toMatch(/onOpen=\{\(\) => setCtaOpen\(true\)\}/)
   })
 

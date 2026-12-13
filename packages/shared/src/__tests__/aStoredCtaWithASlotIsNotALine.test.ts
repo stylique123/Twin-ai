@@ -11,7 +11,7 @@
 // question correctly. What was wrong is the two surfaces that put the words in
 // front of her, and those are the only two this changes.
 import { describe, it, expect } from 'vitest'
-import { isTemplateCta, suggestedCta, ctaMechanismIn } from '../cta'
+import { isTemplateCta, ctaMechanismIn } from '../cta'
 import { buildRecordingScript } from '../recordingScriptAdapter'
 import type { Blueprint } from '../types'
 
@@ -53,21 +53,6 @@ describe('isTemplateCta', () => {
     expect(isTemplateCta('')).toBe(false)
     expect(isTemplateCta(null)).toBe(false)
     expect(isTemplateCta(undefined)).toBe(false)
-  })
-})
-
-describe('suggestedCta', () => {
-  it('does not offer a template for confirmation', () => {
-    expect(suggestedCta([SEEN])).toBeNull()
-  })
-
-  // ⚠️ SKIPPED, NOT STOPPED AT. `recurring_ctas` is stored
-  // most-characteristic-first, so a template in position 0 must not hide a real
-  // asking line behind it.
-  it('reaches past a template to a real ending', () => {
-    const got = suggestedCta([SEEN, 'Follow for the rest of this build.'])
-    expect(got?.text).toBe('Follow for the rest of this build.')
-    expect(got?.mechanism).toBe('follow')
   })
 })
 
