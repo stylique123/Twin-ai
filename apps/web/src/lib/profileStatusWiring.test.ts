@@ -108,33 +108,23 @@ describe('nobody is interrupted about a logo again', () => {
   })
 })
 
-describe('the CTA is the creator’s to type, and only theirs', () => {
-  it('reads their stored wording rather than deriving one', () => {
-    // ⚠️ `cta: null` WAS HARDCODED, which made the item permanently unfillable —
-    // an honest gap while no field existed, and a bug the moment one did.
-    expect(SETTINGS).toMatch(/cta: defaultCta/)
-    expect(SETTINGS).toMatch(/readStoredBrief\(def\?\.pre_script_brief\)\.defaultCta/)
-    // ⚠️ THE MAPPING I WAS ASKED NOT TO MAKE. A goal is what the video should
-    // achieve; a CTA is the sentence said at the end. Deriving one from the other
-    // would satisfy the meter with an answer to a different question.
-    expect(SETTINGS).not.toMatch(/cta: dna\.goal|cta: .*goal/)
+describe('her endings have one home: profile.recurring_ctas', () => {
+  // Owner 13 Dec: her own 2-3 endings from her videos, edited in My Twin, picked
+  // per video in Create. The typed pre_script_brief.defaultCta path is removed.
+  it('the old typed usual-ending path is gone from Settings', () => {
+    expect(SETTINGS).not.toMatch(/defaultCta/)
+    expect(SETTINGS).not.toMatch(/suggestedCta/)
+    expect(SETTINGS).not.toMatch(/function ProfileStatus/)
   })
 
-  it('writes only what a person typed, and only when they say so', () => {
-    // ⚖️ EVERY INTERMEDIATE VALUE OF A SENTENCE BEING TYPED would otherwise be
-    // stored as a confirmed preference.
-    //
-    // ⚠️ THIS ASSERTION WAS REWRITTEN, NOT RELAXED. It used to pin an `onBlur`
-    // commit on a naked input; the screen now edits in a dialog with an explicit
-    // Save, which is a STRONGER version of the same property — so the test
-    // follows the property rather than the markup it was first written against.
-    expect(SETTINGS).toMatch(/savePreScriptBrief\(defaultVoiceId, \{ defaultCta: next\.trim\(\) \}\)/)
-    // The box edits a DRAFT; nothing commits from a keystroke.
-    expect(SETTINGS).toMatch(/onChange=\{\(e\) => setCtaDraft\(e\.target\.value\)\}/)
-    expect(SETTINGS).not.toMatch(/onChange=\{[^}]*onCtaCommit/)
-    // And an explicit "I have no usual ending" is storable, which a cleared box
-    // and a walk away is not.
-    expect(SETTINGS).toMatch(/onCtaCommit\(''\)/)
+  it('saves her list on her voice profile, marked as hers', () => {
+    expect(SETTINGS).toMatch(/recurring_ctas: next, ctas_confirmed: true/)
+    expect(SETTINGS).toMatch(/await saveVoiceProfile\(activeVoice\.id, prof\)/)
+  })
+
+  it('every route to the editor reaches it', () => {
+    expect(SETTINGS).toContain("case 'edit_cta': { setTab('twin'); return setCtaOpen(true) }")
+    expect(SETTINGS).toMatch(/onOpen=\{\(\) => setCtaOpen\(true\)\}/)
   })
 
   // ⚠️ ONE HOME PER FACT. The hero's "Next step" block and the card grid below
@@ -160,216 +150,16 @@ describe('the CTA is the creator’s to type, and only theirs', () => {
     expect(SETTINGS).not.toContain('a.id !== summary.next?.id')
     expect(SETTINGS).not.toContain("a.id !== 'brand_kit'")
   })
-
-  // ⚠️⚠️ THE PREFILL EXISTED AND THE CLICK THAT OPENED THE BOX THREW IT AWAY.
-  // `ctaDraft` is initialised to `ctaText || ctaSuggestion?.text` — correct —
-  // and the Add one / Edit handler then overwrote it with `ctaText`, which is ''
-  // for every creator who has never saved an ending. Measured: 0 of 51 voices
-  // had a stored ending and 47 had one extracted, so OPENING THE BOX EMPTIED IT
-  // for everybody who had something to offer. Her own ending survived only as
-  // grey placeholder text, which cannot be saved and is not an answer.
-  //
-  // ⚖️ ASSERTED AS THE EXACT HANDLER, AND THE OLD ONE ASSERTED ABSENT, because
-  // the difference between the two is one token and a reader cannot see it.
-  it('opening the box seeds it with her own ending, by whatever route', () => {
-    // ⚠️ THIS ASSERTION MOVED WITH THE BEHAVIOUR AND GOT STRONGER FOR IT. It
-    // used to pin the seeding to the panel's own button — which meant every
-    // OTHER route into the editor (the setup card, the hero's Next step) opened
-    // an empty box, because `ctaSuggestion` is null at mount and arrives with
-    // `loadVoice`. The seeding is now on the OPEN TRANSITION, so it holds for
-    // all of them.
-    expect(SETTINGS).toContain("if (ctaOpen) setCtaDraft(ctaText || ctaSuggestion?.text || '')")
-    // ⚖️ ON THE OPENING EDGE ONLY, so it cannot overwrite what somebody types.
-    expect(SETTINGS).toContain('if (ctaOpen !== wasCtaOpen)')
-    // ⚠️ THE ORIGINAL DEFECT: the handler that emptied the box on open. It must
-    // not come back, in either spelling.
-    expect(SETTINGS).not.toMatch(/setCtaDraft\(ctaText\); setCtaOpen\(true\)/)
-    // ⚖️ AND ONE HOME PER FACT: the button opens, it does not also seed.
-    expect(SETTINGS).toContain('onClick={() => setCtaOpen(true)}')
-    // ⚖️ THE SUGGESTION IS STILL NOT STORED WITHOUT A TAP, and this assertion had
-    // to be narrowed to say that properly. It banned `onCtaCommit(ctaSuggestion`
-    // ANYWHERE, which also banned the one place it belongs: an explicit
-    // "That's mine" button. The property was never "never commit the
-    // suggestion" — it is "never commit it without the creator pressing
-    // something". A rule stated too broadly forbids its own correct
-    // implementation.
-    //
-    // ⚠️ SO WHAT IS ASSERTED IS THE MOUNT AND OPEN PATHS. Neither the seeding
-    // transition nor the initial state may commit anything.
-    const openBlock = SETTINGS.slice(
-      SETTINGS.indexOf('if (ctaOpen !== wasCtaOpen)'),
-      SETTINGS.indexOf('return (', SETTINGS.indexOf('if (ctaOpen !== wasCtaOpen)')))
-    expect(openBlock, 'the open-transition block could not be located').not.toBe('')
-    expect(openBlock).not.toContain('onCtaCommit')
-    // ⚖️ AND THE COMMIT THAT DOES EXIST IS BEHIND A BUTTON OF ITS OWN, so it
-    // cannot fire except by a press.
-    expect(SETTINGS).toContain('data-testid="cta-accept-suggestion"')
-  })
-
-  // ⚠️⚠️ NOTHING EVER STORED A CTA, AND THE WRITER'S WORDING RULE IS DOWNSTREAM
-  // OF THAT. Measured on the audited account: `pre_script_brief.defaultCta` is
-  // null — the key is not even present — across ten consecutive Product Mode
-  // runs, while two CTAs sit extracted on her profile. `generate-blueprint`
-  // builds "THE CREATOR'S OWN CALL TO ACTION" from `brief.defaultCta`, so that
-  // line never fired once in ten runs. This offer is the only thing on any
-  // screen that turns an extracted ending into a stored one.
-  describe('her own ending is offered inline, and accepting it is one tap', () => {
-    it('the offer is gated on the store having been read', () => {
-      // ⚖️ OFFERING BEFORE THE READ IS HOW A READING OVERWRITES AN ANSWER. A
-      // failed read keeps its retry rather than offering a suggestion over
-      // something we never saw.
-      expect(SETTINGS).toContain(
-        'const canOfferHerEnding = ctaLoaded && !ctaLoadFailed && ctaText === \'\' && !!ctaSuggestion')
-    })
-
-    it('it commits the suggestion’s own text, never the editor draft', () => {
-      // ⚠️ `ctaDraft` IS THE EDITOR'S STATE. Committing it from here would save
-      // whatever was last typed and abandoned.
-      const btn = SETTINGS.slice(SETTINGS.indexOf('data-testid="cta-accept-suggestion"'))
-      const head = btn.slice(0, 500)
-      expect(head).toContain('onCtaCommit(ctaSuggestion!.text)')
-      expect(head).not.toContain('ctaDraft')
-    })
-
-    it('the accept button reads before the change button', () => {
-      // ⚖️ THE ANSWER IN NINE CASES OUT OF TEN COMES FIRST. Order is the whole
-      // affordance: "Change it" first would make accepting look like the
-      // secondary path.
-      const accept = SETTINGS.indexOf('data-testid="cta-accept-suggestion"')
-      const change = SETTINGS.indexOf("canOfferHerEnding ? 'Change it'")
-      expect(accept).toBeGreaterThan(-1)
-      expect(change).toBeGreaterThan(-1)
-      expect(accept).toBeLessThan(change)
-    })
-
-    it('the line shown says where it came from', () => {
-      // ⚠️ UNATTRIBUTED, A SUGGESTION READS AS SOMETHING SHE ALREADY AGREED TO.
-      expect(SETTINGS).toContain('— from your own posts')
-    })
-  })
-
-  // ⚠️⚠️ AND EVERY ROUTE TO THE EDITOR MUST ACTUALLY REACH IT. `edit_cta` was
-  // `setTab('twin')` — dispatched from a card that only ever renders ON the twin
-  // tab, and from the hero's Next step button, so both did nothing at all.
-  // `view_dna` had this exact bug and its comment still describes it: "Not a
-  // broken handler — a no-op, which reads to a creator as 'Twin has nothing to
-  // show me'." It was fixed there by lifting the state to the page. This is the
-  // same fix.
-  it('the edit_cta action opens the editor rather than switching to the tab it is on', () => {
-    expect(SETTINGS).toContain("case 'edit_cta': { setTab('twin'); return setCtaOpen(true) }")
-    expect(SETTINGS).not.toContain("case 'edit_cta': return setTab('twin')")
-    // The state is owned by the page, so the action can reach it.
-    expect(SETTINGS).toMatch(/const \[ctaOpen, setCtaOpen\] = useState\(false\)/)
-  })
-
-  it('distinguishes not-loaded from set-to-nothing', () => {
-    // ⚠️ RENDERING "not loaded" AS "no usual ending" TELLS A CREATOR WHO HAS ONE
-    // THAT THEY DO NOT, and offers to "Add one" over the top of their answer.
-    // `(cta ?? '').trim()` did exactly that until this test caught it.
-    expect(SETTINGS).toMatch(/const ctaLoaded = cta !== null/)
-    expect(SETTINGS).toMatch(/disabled=\{cta === null\}/)
-    expect(SETTINGS).toMatch(/!ctaLoaded\s*\n?\s*\? 'Loading your usual ending/)
-  })
-
-  // ⚠️ THE SAVE THAT NEVER HAPPENED AND NEVER SAID SO. `saveCta` opened with
-  // `if (!defaultVoiceId) return` — a bare early return. The Save button sets the
-  // sentence locally BEFORE committing, so the card showed her CTA, the dialog
-  // closed, and no write was attempted. Identical in shape to the intake bug:
-  // the answer was accepted, discarded, and reported as stored.
-  it('never discards a typed CTA in silence', () => {
-    // ⚖️ ANCHORED ON THE FUNCTION, NOT THE FILE. A `return` guarded by an error
-    // anywhere else in Settings must not satisfy this, and a future early exit
-    // added to THIS function must not slip past it.
-    const at = SETTINGS.indexOf('const saveCta')
-    expect(at).toBeGreaterThan(-1)
-    const end = SETTINGS.indexOf('const saveKit', at)
-    expect(end).toBeGreaterThan(at)
-    const body = SETTINGS.slice(at, end)
-
-    // No exit from this function may be silent.
-    expect(body).not.toMatch(/if \(!defaultVoiceId\) return/)
-
-    // ⚠️ THE FIRST VERSION OF THIS ASSERTION LET A MUTANT THROUGH. It asked
-    // whether `setCtaErr('` appeared ANYWHERE before each return, which the
-    // first guarded return already satisfies for every return after it — so a
-    // newly added silent `if (...) return` passed. Adding one is exactly the
-    // regression this test exists for, so it checks each return against the
-    // line immediately before it instead of against the whole preceding body.
-    const lines = body.split('\n')
-    const returns = lines
-      .map((l, i) => ({ l: l.trim(), i }))
-      .filter(({ l }) => /^return\b/.test(l) || /\breturn$/.test(l))
-    expect(returns.length, 'saveCta should still have its guarded exit').toBeGreaterThan(0)
-    for (const { i } of returns) {
-      let j = i - 1
-      while (j >= 0 && (lines[j].trim() === '' || lines[j].trim().startsWith('//'))) j--
-      expect(
-        lines[j] ?? '',
-        `the exit on line ${i} of saveCta must be preceded by the reason it gives the creator`,
-      ).toMatch(/setCtaErr\('/)
-    }
-  })
-
-  it('tells the two failures apart', () => {
-    // ⚖️ "Try again" IS WRONG ADVICE FOR A SAVE THAT CANNOT BE ATTEMPTED, and a
-    // boolean cannot carry two sentences — so the state holds the reason.
-    expect(SETTINGS).toMatch(/const \[ctaErr, setCtaErr\] = useState<string \| null>\(null\)/)
-    expect(SETTINGS).toMatch(/ctaErr: string \| null/)
-    // The message is rendered, not restated in the markup.
-    expect(SETTINGS).toMatch(/\{ctaErr !== null && <p[^>]*>\{ctaErr\}<\/p>\}/)
-    // ⚠️ `{ctaErr && ...}` WOULD RENDER AN EMPTY STRING AS NOTHING and, worse,
-    // print a bare `0`-style falsy leak for any non-null empty reason.
-    expect(SETTINGS).not.toMatch(/\{ctaErr && </)
-  })
-
-  it('says what happens when it is left blank', () => {
-    // ⚖️ Twin writing one is not a penalty and should not read as a warning.
-    expect(SETTINGS).toMatch(/Twin writes one to fit each video/)
-  })
 })
 
-describe('a field that says "loading" forever is not loading', () => {
-  // ⚠️ REPORTED AS "THE CTA FIELD DOESN'T ACCEPT INPUT". The <input> was always
-  // fine. `defaultCta === null` meant BOTH "still in flight" and "the read
-  // failed" — the catch never touched it — so a failed voice-list read left the
-  // row saying "Loading your usual ending…" beside a button disabled forever.
-  // The door never unlocked, and the page said something false while it stayed
-  // shut. Unknown is not a default in either direction.
-
-  it('a failed load is marked as failed, not left looking like loading', () => {
-    expect(SETTINGS).toMatch(/setCtaLoadFailed\(true\)/)
-    // …and in the SAME catch that already surfaces the voice error, so the two
-    // cannot drift into disagreeing about whether the read worked.
+describe('an unread list is not an empty list', () => {
+  it('a failed load is marked as failed, and a retry clears it first', () => {
     expect(SETTINGS).toMatch(/setVoiceErr\(true\); setCtaLoadFailed\(true\)/)
-  })
-
-  it('a retry clears the failure before it starts', () => {
-    // Otherwise the second attempt renders as failed while it is in flight.
     expect(SETTINGS).toMatch(/setVoiceErr\(false\); setVoiceLoading\(true\); setCtaLoadFailed\(false\)/)
   })
 
-  it('the failed row does NOT claim to be loading', () => {
-    const at = SETTINGS.indexOf('ctaLoadFailed')
-    expect(at).toBeGreaterThan(-1)
-    expect(SETTINGS).toMatch(/could not load your usual ending/)
-    // The loading copy must sit BEHIND the failure branch, not before it.
-    const failIdx = SETTINGS.indexOf('could not load your usual ending')
-    const loadIdx = SETTINGS.indexOf('Loading your usual ending')
-    expect(failIdx).toBeGreaterThan(-1)
-    expect(loadIdx).toBeGreaterThan(-1)
-    expect(failIdx).toBeLessThan(loadIdx)
-  })
-
-  it('the creator gets a retry, not a greyed rectangle', () => {
-    expect(SETTINGS).toMatch(/onClick=\{onCtaRetry\}/)
-    expect(SETTINGS).toMatch(/>Try again</)
-  })
-
-  it('editing stays closed while the stored answer is unread', () => {
-    // ⚖️ THE FIX IS NOT "LET THEM TYPE ANYWAY". Saving from a failed read would
-    // overwrite an answer nobody managed to read — a worse bug than the dead
-    // button, and a silent one.
-    expect(SETTINGS).toMatch(/disabled=\{cta === null\}/)
-    expect(SETTINGS).not.toMatch(/setDefaultCta\(''\)[^\n]*catch/)
+  it('the list is null (editor shut) while loading or after a failed read', () => {
+    expect(SETTINGS).toMatch(/voiceLoading \|\| ctaLoadFailed \? null : cleanEndings/)
+    expect(SETTINGS).toMatch(/ctaOpen && herEndings !== null/)
   })
 })
