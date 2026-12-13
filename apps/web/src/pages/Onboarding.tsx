@@ -291,7 +291,6 @@ export default function Onboarding() {
       // Only their edit flips it.
       offerFromCreator: false,
       // Unanswered until the creator answers. Never seeded, in either direction.
-      canRecordScreen: null,
       canFilmObjects: null,
       audience: profile?.audience ?? '',
       product: profile?.offer ?? '',
@@ -305,8 +304,8 @@ export default function Onboarding() {
     audience: string,
     product: string,
     goal: string,
-    brief: Pick<OnboardingDraft, 'workKind' | 'workKindOther' | 'forbiddenClaims' | 'q4' | 'ownsEntity' | 'offerFromCreator' | 'canRecordScreen' | 'canFilmObjects'>
-      = { workKind: null, workKindOther: null, forbiddenClaims: null, q4: null, ownsEntity: null, offerFromCreator: false, canRecordScreen: null, canFilmObjects: null },
+    brief: Pick<OnboardingDraft, 'workKind' | 'workKindOther' | 'forbiddenClaims' | 'q4' | 'ownsEntity' | 'offerFromCreator' | 'canFilmObjects'>
+      = { workKind: null, workKindOther: null, forbiddenClaims: null, q4: null, ownsEntity: null, offerFromCreator: false, canFilmObjects: null },
   ) => {
     setDraft((current) => {
       if (!current || current.userId !== userId) return current
@@ -1422,7 +1421,7 @@ export function ConfirmStep({
   draft: OnboardingDraft
   onDraftChange: (
     profile: VoiceProfile, audience: string, product: string, goal: string,
-    brief: Pick<OnboardingDraft, 'workKind' | 'workKindOther' | 'forbiddenClaims' | 'q4' | 'ownsEntity' | 'offerFromCreator' | 'canRecordScreen' | 'canFilmObjects'>,
+    brief: Pick<OnboardingDraft, 'workKind' | 'workKindOther' | 'forbiddenClaims' | 'q4' | 'ownsEntity' | 'offerFromCreator' | 'canFilmObjects'>,
   ) => void
   onDone: () => Promise<void>
   onBack: () => void
@@ -1557,10 +1556,6 @@ export function ConfirmStep({
   // and accounts that confirmed an offer before it moved to the Product Library
   // keep theirs. Removing it would promote every old guess into a live CTA.
   const offerTouched: boolean = draft.offerFromCreator
-  // §2.2's `can_record_screen`, ANSWERED DURING THE SCAN (see BuildingStep) and
-  // carried here so the durable save still writes it. Read from the draft rather
-  // than re-asked: two screens asking one question is two places that can
-  // disagree about what a skipped answer means.
   // MOVED HERE FROM THE SCAN SCREEN. These were the ONLY two questions asked
   // while the scan ran, which put the least important answers first: they are
   // about how someone FILMS, and the scan screen is where we are still working
@@ -1620,7 +1615,6 @@ export function ConfirmStep({
   // writes it per product — but nothing here asks for it any more.
   // Read live from the draft: the product-capability question below writes
   // it through `onPatch`, and a copy captured at mount would overwrite that.
-  const canRecordScreen: boolean | null = draft.canRecordScreen
   const canFilmObjects: boolean | null = draft.canFilmObjects
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -1640,10 +1634,10 @@ export function ConfirmStep({
         // creator was never shown the block and has no opinion to record —
         // which is the null this three-state field exists to keep.
         ownsEntity: mintsOwnedEntity(workKind) ? ownsEntity : null,
-        canRecordScreen, canFilmObjects,
+        canFilmObjects,
       })
     }
-  }, [vp, audience, product, goal, workKind, workKindOther, claimsValue, q4, ownsEntity, offerTouched, canRecordScreen, canFilmObjects, onDraftChange])
+  }, [vp, audience, product, goal, workKind, workKindOther, claimsValue, q4, ownsEntity, offerTouched, canFilmObjects, onDraftChange])
 
   // Types the opening line like the board (30ms, two characters a tick).
   const liveHooks = (vp?.sample_hooks ?? []).filter((h) => typeof h === 'string' && h.trim() !== '')
@@ -1720,7 +1714,6 @@ export function ConfirmStep({
       // makes "they never said" survive as its own state rather than collapsing
       // to false.
       const caps: Record<string, boolean> = {}
-      if (canRecordScreen !== null) caps.can_record_screen = canRecordScreen
       if (canFilmObjects !== null) caps.can_film_objects = canFilmObjects
       if (Object.keys(caps).length > 0) {
         await saveCapabilityDefaults(draft.voiceId, caps)
@@ -1843,7 +1836,7 @@ export function ConfirmStep({
               // A split names each entity by its own item — she chose the list.
               name: items ? items[0].name : (product.trim() || null),
               offerConfirmed: items ? true : offerTouched,
-              flags: { canRecordScreen, canFilmObjects },
+              flags: { canFilmObjects },
               // ⚠️ THE FINER ANSWER, WHICH REACHED NOTHING UNTIL NOW. The scan
               // step asks "What kind of thing do you sell?" and the entity was
               // minted from workKind alone -- so a creator selling a course
@@ -1868,7 +1861,7 @@ export function ConfirmStep({
                 : (minted.type === 'SERVICE' || minted.type === 'COURSE' ? 'PHYSICAL_PRODUCT' : minted.type)
               await claimProductEntity(draft.userId, draft.voiceId, {
                 relationship: minted.relationship, personalUse: 'NOT_CONFIRMED',
-                type, name: it.name, flags: { canRecordScreen, canFilmObjects },
+                type, name: it.name, flags: { canFilmObjects },
               })
             }
           }

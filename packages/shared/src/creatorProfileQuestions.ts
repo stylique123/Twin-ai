@@ -225,7 +225,6 @@ export interface CreatorProfileAnswers {
   commercialTies?: readonly CommercialTie[] | null
   ownProductKind?: OwnProductKind | null
   ownServiceKind?: OwnServiceKind | null
-  canRecordScreen?: CapabilityAnswer | null
   canShowProduct?: CapabilityAnswer | null
   /**
    * The creator's own sign-offs, as extracted by the scan.
@@ -468,7 +467,7 @@ export function compileCreatorProfile(a: CreatorProfileAnswers): CreatorProfileD
     goals,
     prefersFormats: picked,
     exploresBeyondObserved,
-    screen: a.canRecordScreen ?? null,
+    screen: null, // talking-head only: the screen-recording question is gone
     product: a.canShowProduct ?? null,
     resolutions,
   }
