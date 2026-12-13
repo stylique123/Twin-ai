@@ -14,7 +14,7 @@
 //   JS     scripts/staging-integration/phase6.mjs   digest-component expectations
 //   TS     worker/src/jobs/editorAnalyze.ts         digest-keyed union
 //   TS     worker/src/jobs/editorDirector.ts        digest-keyed iteration
-//   TS     worker/src/jobs/directorContract.ts      componentDigests requireKeys
+//   TS     worker/src/generated/director.ts      componentDigests requireKeys
 //   TS     packages/shared/src/editor/director.ts   componentDigests requireKeys
 //
 // Nothing compared them. Every disagreement therefore surfaced ~40 minutes into
@@ -62,7 +62,7 @@ export const PHASE6 = 'scripts/staging-integration/phase6.mjs'
 export const TS_SITES = [
   'worker/src/jobs/editorAnalyze.ts',
   'worker/src/jobs/editorDirector.ts',
-  'worker/src/jobs/directorContract.ts',
+  'worker/src/generated/director.ts',
   'packages/shared/src/editor/director.ts',
 ]
 
@@ -365,7 +365,7 @@ function selftest() {
     [PHASE6]: `['visual', 'audio', 'hook'].every((c) => x)\nrecEv.length === 3\nreused.length === 3\n['visual', 'audio', 'hook'].every((c) => y)`,
     'worker/src/jobs/editorAnalyze.ts': `component: 'visual' | 'audio' | 'hook', schemaVersion: number`,
     'worker/src/jobs/editorDirector.ts': `for (const [name, comp] of [['visual', visual], ['audio', audio], ['hook', hook]] as const) {`,
-    'worker/src/jobs/directorContract.ts': `requireKeys(cd, ['visual', 'audio', 'hook'], 'identity.componentDigests')`,
+    'worker/src/generated/director.ts': `requireKeys(cd, ['visual', 'audio', 'hook'], 'identity.componentDigests')`,
     'packages/shared/src/editor/director.ts': `requireKeys(cd, ['visual', 'audio', 'hook'], 'identity.componentDigests')`,
   })
 
@@ -437,7 +437,7 @@ function selftest() {
       .replace(/=== 3/g, '=== 4')
     for (const p of TS_SITES) f[p] = f[p].replace(/'hook'/, "'hook' | 'alignment'").replace(/\['hook', hook\]/, "['hook', hook], ['alignment', alignment]")
     // directorContract/director use a plain list, editorAnalyze a union
-    f['worker/src/jobs/directorContract.ts'] = `requireKeys(cd, ['visual', 'audio', 'hook', 'alignment'], 'x')`
+    f['worker/src/generated/director.ts'] = `requireKeys(cd, ['visual', 'audio', 'hook', 'alignment'], 'x')`
     f['packages/shared/src/editor/director.ts'] = `requireKeys(cd, ['visual', 'audio', 'hook', 'alignment'], 'x')`
     f['worker/src/jobs/editorDirector.ts'] = `for (const [name, comp] of [['visual', visual], ['audio', audio], ['hook', hook], ['alignment', alignment]] as const) {`
     ok(evaluate(c, f, m).length === 0,
@@ -465,7 +465,7 @@ function selftest() {
     f[PHASE5] = f[PHASE5].replace("'hook'", "'hook', 'alignment'")
     f[PHASE6] = f[PHASE6].replace(/'visual', 'audio', 'hook'/g, "'visual', 'audio', 'hook', 'alignment'").replace(/=== 3/g, '=== 4')
     f['worker/src/jobs/editorAnalyze.ts'] = `component: 'visual' | 'audio' | 'hook' | 'alignment', schemaVersion: number`
-    f['worker/src/jobs/directorContract.ts'] = `requireKeys(cd, ['visual', 'audio', 'hook', 'alignment'], 'x')`
+    f['worker/src/generated/director.ts'] = `requireKeys(cd, ['visual', 'audio', 'hook', 'alignment'], 'x')`
     f['packages/shared/src/editor/director.ts'] = `requireKeys(cd, ['visual', 'audio', 'hook', 'alignment'], 'x')`
     // editorDirector deliberately UNCHANGED — alignment is stored, not consumed.
     ok(evaluate(c, f, m).length === 0,

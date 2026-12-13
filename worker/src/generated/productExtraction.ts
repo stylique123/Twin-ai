@@ -1,18 +1,6 @@
-// MIRROR of `packages/shared/src/productExtraction.ts`.
-//
-// ⚠️ THE WORKER HAS NO RUNTIME DEPENDENCY ON @twinai/shared — same arrangement as
-// `scanTarget.ts`, `transcriptSelection.ts` and `brandSnapshot.ts`. It ships as
-// its own Docker image built from `worker/` alone, so an import would either
-// pull the whole package into the image or break the build.
-//
-// ⚖️ SO THIS FILE IS A COPY, AND A PARITY TEST READS BOTH. The rule that matters
-// is that the CLASSIFIER cannot drift: if the shared side tightens what counts
-// as a measured number and this side does not, the worker grades a claim
-// `usable` that the rest of the system would have held — and the grade is
-// STORED, so the disagreement outlives the deploy that caused it.
-//
-// Everything below this line is copied verbatim. Change the shared file first.
-
+// GENERATED FROM packages/shared/src/productExtraction.ts — DO NOT EDIT.
+// Run: node scripts/ci/generate_shared_pilot_core.mjs
+// Edit the source instead. CI regenerates this file and fails on a diff.
 // WHAT A PRODUCT PAGE MAY TELL TWIN, AND WHAT IT MAY NOT TELL A SCRIPT.
 //
 // ── THE PROBLEM EXTRACTION CREATES ────────────────────────────────────────

@@ -11,7 +11,7 @@
 //
 // ⚠️ IT OBSERVES; IT DOES NOT DECIDE. The verdict and every word a creator reads
 // live in @twinai/shared's talkingHeadFit, and the worker has NO runtime
-// dependency on @twinai/shared — which is why visualExtractionRules.ts exists as
+// dependency on @twinai/shared — which is why generated/visualExtraction.ts exists as
 // a byte-parity copy with a test to keep it honest. Rather than mint a SECOND
 // thing needing parity, this returns the three raw answers and lets the caller,
 // which does have shared, judge them. There is nothing here to drift.

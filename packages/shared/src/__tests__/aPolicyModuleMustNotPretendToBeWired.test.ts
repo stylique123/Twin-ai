@@ -32,6 +32,8 @@ function sourceFiles(dir: string): string[] {
   const out: string[] = []
   for (const e of entries) {
     if (e === 'node_modules' || e === 'dist' || e === '.turbo') continue
+    // A generated copy of a shared module is not a reader of it (worker/src/generated).
+    if (e === 'generated' && dir.endsWith(join('worker', 'src'))) continue
     const full = join(dir, e)
     if (statSync(full).isDirectory()) { out.push(...sourceFiles(full)); continue }
     if (!/\.tsx?$/.test(e)) continue

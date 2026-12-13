@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readExtractedFact, EXTRACTED_FIELDS } from '../jobs/productExtractionContract.js'
+import { readExtractedFact, EXTRACTED_FIELDS } from '../generated/productExtraction.js'
 
 // Plan v3 1.1 — fictional FlowDesk / Maya's Coffee pages.
 const read = (field: string, value: string) =>

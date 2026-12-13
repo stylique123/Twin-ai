@@ -1,7 +1,46 @@
+// GENERATED FROM packages/shared/src/transcriptSelection.ts — DO NOT EDIT.
+// Run: node scripts/ci/generate_shared_pilot_core.mjs
+// Edit the source instead. CI regenerates this file and fails on a diff.
 // WHICH VIDEOS ARE WORTH PAYING TO TRANSCRIBE?
-// Inlined from `packages/shared/src/transcriptSelection.ts` (the worker has no
-// runtime dep on @twinai/shared — see directorContract.ts), where the rationale
-// and 9 tests live. `transcriptSelectionParity.test.ts` fails if they drift.
+//
+// ⚠️ CAPTIONS CANNOT CARRY A BELIEF, AND THAT IS THE WHOLE REASON THIS MATTERS.
+// A caption reads "iPhone camera settings 🔥 #iphone". It cannot tell Twin what
+// the creator ARGUES for 45 seconds. Measured over the 8-creator corpus, caption
+// extraction produced 479 knowledge items and ZERO opinions and ZERO
+// experiences — because `clampCaptionBasis` correctly forces every caption item
+// to `demonstrated`, which resolves to COVERAGE. A title proves a video was
+// made, not what it concluded.
+//
+// Transcripts are the only source that can produce `stated` positions, and
+// therefore the only source that can ever license an opinion or experience beat.
+//
+// ⚖️ BREADTH FROM CAPTIONS, DEPTH FROM TRANSCRIPTS. Every post's caption is
+// already scraped and free; transcription is paid and slow. So the question is
+// not "how many" but "WHICH FEW".
+//
+// ── WHY NOT TOP-N BY VIEWS ────────────────────────────────────────────────
+//
+// Both callers sorted by plays and took five. That samples one thing — what
+// went viral — and viral videos are systematically the LEAST representative
+// source of belief: they skew to spectacle, to older uploads that had time to
+// accumulate reach, and to whatever the algorithm rewarded that month. A
+// creator's actual positions are as likely to sit in a normal recent upload.
+//
+// So the set is picked along three axes that disagree with each other on
+// purpose:
+//
+//   performance  what worked. 2 slots.
+//   recency      what they make NOW, which is what the creator wants copied.
+//                An 18-month-old viral hit is a different person. 2 slots.
+//   density      the longest caption still unpicked — the best available proxy
+//                for "this video has an argument in it" without transcribing
+//                first to find out. 1 slot.
+//
+// ⚖️ THE PROXY IS ADMITTED AS A PROXY. Caption length is a weak signal for
+// content density and will sometimes pick a video that is merely wordy. It
+// costs one slot of five, it beats picking a sixth viral clip, and it is
+// replaceable the moment a better signal exists (duration, retention, a
+// transcript we already hold).
 
 export interface TranscriptCandidate {
   url: string

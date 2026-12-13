@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { geminiJson } from '../../worker/src/gemini.js'
 import { modelForTask } from '../../worker/src/modelRouting.js'
 import { SCHEMA, SYSTEM } from '../../worker/src/jobs/extractPrompt.js'
-import { readExtractedFact } from '../../worker/src/jobs/productExtractionContract.js'
+import { readExtractedFact } from '../../worker/src/generated/productExtraction.js'
 import { withoutSiteButtons, labelUnlabeledPrices } from '../../worker/src/pageFactHygiene.js'
 
 const TARGET = ['problem', 'process_step', 'screen', 'comparison', 'show_action', 'urgency']

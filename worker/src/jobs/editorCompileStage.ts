@@ -27,7 +27,7 @@ import { compileEditPlan, type CompileCutStats, type CompileClip } from './edito
 import { buildCompileInput, assertNoCentisecondLeak, composeReviewedDecision } from './editorCompileInput.js'
 import { recordEditPlan, type Fence } from './editorComplete.js'
 import { EditPlanError, editPlanSha256, type EditPlanV1 } from './editPlanContract.js'
-import type { DirectorDecision } from './directorContract.js'
+import type { DirectorDecision } from '../generated/director.js'
 import { watchCancellation } from './editorCancel.js'
 import { env } from '../env.js'
 

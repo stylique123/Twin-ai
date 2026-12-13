@@ -8,7 +8,7 @@
 // which is what keeps a recorded Director decision reproducible.
 import { describe, expect, it } from 'vitest'
 import { loadModelRouting, modelForTask, taskClassIds } from '../modelRouting.js'
-import { DIRECTOR_MODEL } from '../jobs/directorContract.js'
+import { DIRECTOR_MODEL } from '../generated/director.js'
 
 const ROUTING = loadModelRouting()
 

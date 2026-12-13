@@ -22,6 +22,10 @@ import { createHash } from 'node:crypto'
 import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { PermanentJobError } from '../errors.js'
+import {
+  buildRecordingScriptSnapshot, buildNoCapturedScriptSnapshot as sharedNoCapturedScriptSnapshot,
+  reCanonicalizeBoundSnapshot as sharedReCanonicalizeBoundSnapshot, type SnapshotSceneInput,
+} from '../generated/scriptSnapshot.js'
 import { ALIGNMENT_EVIDENCE_VERSION, ALIGNMENT_TIMINGS_MAX_BYTES, ALIGNMENT_RESULT_MAX_BYTES } from './editorAlignment.js'
 
 // Analyzer bundle versions — frozen constants, never env-driven. Bumping one
@@ -47,7 +51,7 @@ export const HOOK_COMPONENT_MAX_BYTES = 16384
 // truncation bound cannot drift into disagreeing — which is exactly how the
 // MAX_CUES defect happened.
 export const ALIGNMENT_COMPONENT_MAX_BYTES = ALIGNMENT_RESULT_MAX_BYTES
-export const SCRIPT_SNAPSHOT_MAX_BYTES = 65536
+export { SCRIPT_SNAPSHOT_MAX_BYTES } from '../generated/contracts.js'
 
 // The worker root (dist/jobs/editorManifest.js -> ../../ == /app), both in the
 // Docker image and when CI runs the built worker in-tree.
@@ -321,27 +325,21 @@ export async function buildBootManifest(opts: {
 }
 
 // ---- recording-script snapshot ----------------------------------------------
-// String normalization used when BUILDING the snapshot: NFC + collapse all
-// whitespace runs to one space + trim. Applied to every string field.
-export function normalizeSnapshotString(s: string): string {
-  return s.normalize('NFC').replace(/\s+/g, ' ').trim()
-}
+// The snapshot rules are GENERATED from packages/shared/src/editor/scriptSnapshot.ts
+// (one source; deep audit N1). The worker adds only what is Node-side: the sync
+// sha256 it pins, and PermanentJobError so a bad snapshot fails the job closed.
+export {
+  normalizeSnapshotString, SNAPSHOT_MAX_SCENES, SNAPSHOT_MAX_SCENE_NUMBER,
+  SNAPSHOT_MAX_HOOK_CHARS, SNAPSHOT_MAX_DIALOGUE_CHARS, SNAPSHOT_MAX_SCENETYPE_CHARS,
+} from '../generated/scriptSnapshot.js'
 
 interface SceneTimelineShape {
   hook?: unknown
-  scenes?: Array<{
-    scene_number?: unknown
-    scene_type?: unknown
-    dialogue?: unknown
-    show_in_teleprompter?: unknown
-  }>
+  scenes?: SnapshotSceneInput[]
 }
 
 interface GenerationScriptRow {
   id: string
-  // The caller selects these columns EXPLICITLY (a missing column fails closed
-  // upstream as a schema-drift error). The VALUES may still be null — a null
-  // scene_timeline yields the documented empty-scenes snapshot below.
   selected_hook: string | null
   scene_timeline: unknown
 }
@@ -352,107 +350,42 @@ export interface BuiltSnapshot {
   canonicalBytes: number
 }
 
-// Deterministic snapshot of what the creator was prompted to speak:
-//  * scene_timeline present -> its hook + every scene's (number, type,
-//    dialogue, teleprompter flag). Scenes are NEVER dropped or truncated.
-//  * scene_timeline absent  -> hook = selected_hook (or null), scenes = [].
-// Fails closed (`script_snapshot_too_large`) when the canonical form exceeds
-// SCRIPT_SNAPSHOT_MAX_BYTES.
-//
-// This is the ONE canonical Recording-Script snapshot — byte-identical to shared
-// buildRecordingScriptSnapshot (@twinai/shared editor/scriptSnapshot) and the DB
-// editor_recording_script_canonical (0091). The worker can't import shared at
-// runtime, so this is a pinned mirror; script-snapshot-parity.test.ts fails if it
-// drifts. Capture computes the same SHA, so a take binds to exactly its script.
+/** Shared rules throw a plain Error carrying `code`; the job needs a PermanentJobError. */
+function permanent<T>(run: () => T): T {
+  try {
+    return run()
+  } catch (e) {
+    const code = (e as { code?: unknown }).code
+    if (typeof code === 'string') throw new PermanentJobError((e as Error).message, code)
+    throw e
+  }
+}
+
+function built(canonical: string): BuiltSnapshot {
+  return {
+    snapshot: JSON.parse(canonical) as Record<string, unknown>,
+    snapshotSha: sha256Hex(canonical),
+    canonicalBytes: Buffer.byteLength(canonical, 'utf8'),
+  }
+}
+
 export function buildScriptSnapshot(gen: GenerationScriptRow): BuiltSnapshot {
   const tl = (gen.scene_timeline && typeof gen.scene_timeline === 'object'
     ? gen.scene_timeline as SceneTimelineShape
     : null)
-  const rawHook = tl && typeof tl.hook === 'string' ? tl.hook : gen.selected_hook ?? null
-  const hook = typeof rawHook === 'string' && normalizeSnapshotString(rawHook) !== ''
-    ? normalizeSnapshotString(rawHook)
-    : null
-  const scenes = (tl?.scenes ?? []).map((s, i) => ({
-    sceneNumber: Number.isInteger(s.scene_number) ? (s.scene_number as number) : i + 1,
-    sceneType: typeof s.scene_type === 'string' ? normalizeSnapshotString(s.scene_type) : 'talking_head',
-    dialogue: typeof s.dialogue === 'string' ? normalizeSnapshotString(s.dialogue) : null,
-    showInTeleprompter: s.show_in_teleprompter !== false,
-  }))
-  const snapshot: Record<string, unknown> = {
-    schemaVersion: 1,
+  const b = permanent(() => buildRecordingScriptSnapshot({
     generationId: gen.id,
-    hook,
-    scenes,
-  }
-  const canonical = canonicalJson(snapshot)
-  const canonicalBytes = Buffer.byteLength(canonical, 'utf8')
-  if (canonicalBytes > SCRIPT_SNAPSHOT_MAX_BYTES) {
-    throw new PermanentJobError(
-      `script snapshot canonical form is ${canonicalBytes} bytes (cap ${SCRIPT_SNAPSHOT_MAX_BYTES})`,
-      'script_snapshot_too_large',
-    )
-  }
-  return { snapshot, snapshotSha: sha256Hex(canonical), canonicalBytes }
+    hook: tl?.hook,
+    selectedHook: gen.selected_hook,
+    scenes: tl?.scenes ?? [],
+  }))
+  return built(b.canonical)
 }
 
-// UPLOAD provenance — the explicit NO-CAPTURED-SCRIPT form (mirror of shared
-// buildNoCapturedScriptSnapshot). An uploaded file was not recorded against a script,
-// so it gets a distinct, deterministic snapshot (discriminated by capturedScript:false)
-// — NEVER a script snapshot and NEVER derived from the live generation.
 export function buildNoCapturedScriptSnapshot(generationId: string): BuiltSnapshot {
-  const snapshot: Record<string, unknown> = { schemaVersion: 1, capturedScript: false, generationId }
-  const canonical = canonicalJson(snapshot)
-  return { snapshot, snapshotSha: sha256Hex(canonical), canonicalBytes: Buffer.byteLength(canonical, 'utf8') }
+  return built(sharedNoCapturedScriptSnapshot(generationId).canonical)
 }
 
-// Strictly re-validate + re-canonicalize a SOURCE-BOUND recording-script snapshot read
-// back at Boot (mirror of shared reCanonicalizeBoundSnapshot). Trusts NOTHING about the
-// stored jsonb: checks the exact keyset/types/bounds and re-serializes canonically so
-// Boot recomputes the SHA from CONTENT. Any violation throws a PermanentJobError with a
-// stable code (fail closed). jsonb key ordering is not proof — only the bytes are.
-// Frozen value bounds — identical to shared scriptSnapshot (parity-pinned).
-export const SNAPSHOT_MAX_SCENES = 500
-export const SNAPSHOT_MAX_SCENE_NUMBER = 9007199254740991
-export const SNAPSHOT_MAX_HOOK_CHARS = 4096
-export const SNAPSHOT_MAX_DIALOGUE_CHARS = 4096
-export const SNAPSHOT_MAX_SCENETYPE_CHARS = 64
 export function reCanonicalizeBoundSnapshot(raw: unknown, expectedGenerationId: string): BuiltSnapshot {
-  const bad = (m: string): never => { throw new PermanentJobError(`script_binding_shape: ${m}`, 'script_binding_shape') }
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) bad('not an object')
-  const o = raw as Record<string, unknown>
-  if (Object.keys(o).sort().join(',') !== 'generationId,hook,scenes,schemaVersion') bad('unexpected keys')
-  if (o.schemaVersion !== 1) bad('bad schemaVersion')
-  if (typeof o.generationId !== 'string' || o.generationId !== expectedGenerationId) bad('generationId does not match the bound source')
-  if (o.hook !== null) {
-    if (typeof o.hook !== 'string') bad('bad hook')
-    if ((o.hook as string).length > SNAPSHOT_MAX_HOOK_CHARS) bad('hook too long')
-    if (normalizeSnapshotString(o.hook as string) !== o.hook) bad('hook is not in normalized form')
-  }
-  if (!Array.isArray(o.scenes)) bad('scenes not an array')
-  if ((o.scenes as unknown[]).length > SNAPSHOT_MAX_SCENES) bad('too many scenes')
-  const seen = new Set<number>()
-  const scenes = (o.scenes as unknown[]).map((s) => {
-    if (s === null || typeof s !== 'object' || Array.isArray(s)) bad('scene not an object')
-    const sc = s as Record<string, unknown>
-    if (Object.keys(sc).sort().join(',') !== 'dialogue,sceneNumber,sceneType,showInTeleprompter') bad('bad scene keys')
-    if (!Number.isInteger(sc.sceneNumber) || (sc.sceneNumber as number) < 1 || (sc.sceneNumber as number) > SNAPSHOT_MAX_SCENE_NUMBER) bad('bad sceneNumber')
-    if (seen.has(sc.sceneNumber as number)) bad('duplicate sceneNumber')
-    seen.add(sc.sceneNumber as number)
-    if (typeof sc.sceneType !== 'string' || sc.sceneType === '' || (sc.sceneType as string).length > SNAPSHOT_MAX_SCENETYPE_CHARS) bad('bad sceneType')
-    if (normalizeSnapshotString(sc.sceneType as string) !== sc.sceneType) bad('sceneType is not in normalized form')
-    if (sc.dialogue !== null) {
-      if (typeof sc.dialogue !== 'string') bad('bad dialogue')
-      if ((sc.dialogue as string).length > SNAPSHOT_MAX_DIALOGUE_CHARS) bad('dialogue too long')
-      if (normalizeSnapshotString(sc.dialogue as string) !== sc.dialogue) bad('dialogue is not in normalized form')
-    }
-    if (typeof sc.showInTeleprompter !== 'boolean') bad('bad showInTeleprompter')
-    return { sceneNumber: sc.sceneNumber, sceneType: sc.sceneType, dialogue: sc.dialogue, showInTeleprompter: sc.showInTeleprompter }
-  })
-  const snapshot: Record<string, unknown> = { schemaVersion: o.schemaVersion, generationId: o.generationId, hook: o.hook, scenes }
-  const canonical = canonicalJson(snapshot)
-  const canonicalBytes = Buffer.byteLength(canonical, 'utf8')
-  if (canonicalBytes > SCRIPT_SNAPSHOT_MAX_BYTES) {
-    throw new PermanentJobError(`bound script snapshot is ${canonicalBytes} bytes (cap ${SCRIPT_SNAPSHOT_MAX_BYTES})`, 'script_snapshot_too_large')
-  }
-  return { snapshot, snapshotSha: sha256Hex(canonical), canonicalBytes }
+  return built(permanent(() => sharedReCanonicalizeBoundSnapshot(raw, expectedGenerationId)).canonical)
 }
