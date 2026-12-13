@@ -32,7 +32,7 @@ const genId = randomUUID()
 { const { error } = await admin.from('generations').insert({ id: genId, user_id: owner, blueprint: {} }); if (error) { console.error(error.message); process.exit(1) } }
 
 async function put(path) {
-  const { error } = await admin.storage.from(BUCKET).upload(path, new Blob([`purge-probe ${path}`]), { contentType: 'application/octet-stream', upsert: true })
+  const { error } = await admin.storage.from(BUCKET).upload(path, new Blob([`purge-probe ${path}`]), { contentType: 'video/webm', upsert: true })
   if (error) throw new Error(`upload ${path}: ${error.message}`)
 }
 async function exists(path) {
@@ -50,7 +50,7 @@ async function jobFor(path) {
 }
 
 const base = `${owner}/purge-probe/${randomUUID()}`
-const p1 = `${base}/hard.bin`, p2 = `${base}/soft.bin`, p3 = `${base}/never-uploaded.bin`, p4 = `${base}/shared.bin`
+const p1 = `${base}/hard.webm`, p2 = `${base}/soft.webm`, p3 = `${base}/never-uploaded.webm`, p4 = `${base}/shared.webm`
 await put(p1); await put(p2); await put(p4)
 const a1 = await asset(p1); const a2 = await asset(p2); await asset(p3)
 const a4 = await asset(p4)
