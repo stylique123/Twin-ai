@@ -62,7 +62,7 @@ jobs:
             # named container is removed so a timed-out run leaves nothing behind.
             docker rm -f twinai-discovery-verify >/dev/null 2>&1 || true
             rc=0
-            timeout --kill-after=30 600 docker run --rm --name twinai-discovery-verify \
+            timeout --kill-after=30 600 docker run --rm --shm-size=1g --name twinai-discovery-verify \
               -e SUPABASE_URL="$SUP_URL" -e SUPABASE_SERVICE_ROLE_KEY="$SUP_KEY" \
               -e DISCOVERY_NICHES='[]' -e DISCOVERY_YT_LIMIT=4 -e DISCOVERY_TT_LIMIT=4 \
               -e DISCOVERY_ONLY_NICHE="${ONLY_NICHE:-}" \
