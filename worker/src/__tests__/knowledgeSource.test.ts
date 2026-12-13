@@ -54,10 +54,10 @@ describe('each pipeline tags its own rows', () => {
     expect(SCAN).toMatch(/source: 'caption'/)
   })
 
-  it('the audio job distinguishes transcript items from caption items', () => {
-    // They are merged one line later and become indistinguishable.
+  it('the audio job tags its items as transcript', () => {
+    // (12 Dec: build_voice no longer reads captions; scrape_dna stores those.)
     expect(VOICE).toMatch(/__source: 'transcript' as const/)
-    expect(VOICE).toMatch(/__source: 'caption' as const/)
+    expect(VOICE).not.toMatch(/__source: 'caption' as const/)
     // ⚠️ AND THE TAG IS STILL WHAT REACHES THE COLUMN — in `knowledgeRows.ts`
     // since the normalisation was lifted there for `remine_knowledge` to share.
     // Tagging without carrying, or carrying a guess, is the defect this pair of
