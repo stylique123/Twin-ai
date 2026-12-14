@@ -1543,18 +1543,22 @@ export function goalEnding(goal: string | null, hasCta: boolean): string {
  * and her planned lines; the closest few become the words her fact-free craft lines (the hook frame, the line to the viewer,
  * a bridge) may use. Never a fact about her: her facts still come word for word from her items only.
  */
+/** At most this many outside audience phrases reach one script, hook and bridge lines only (second brain, owner 12 Dec). */
+export const MAX_AUDIENCE_PHRASES = 2
 const AUDIENCE_ORIGINS = new Set(['background', 'outside_research', 'outside_moment', 'niche_note', 'audience_question', 'outside', 'audience', 'niche', 'world'])
 const AUDIENCE_PREFIX = /^(?:Her audience says \(outside research, never her experience\):|Her audience:|Her niche:|Her content pillar:|Reddit \w*:|Niche \w*:)\s*/i
-export function audienceWordsFrom(items: readonly WriterItem[], plan: BeatPlan, note: string, max = 6): string[] {
+export function audienceWordsFrom(items: readonly WriterItem[], plan: BeatPlan, note: string, max = 1 + MAX_AUDIENCE_PHRASES): string[] {
   const want = craftTopic([note, ...plan.beats.filter((b) => !b.optional).map((b) => b.text)])
   const seen = new Set<string>()
   // A question a TEST viewer asked (the old viewer panel filed them as niche objections, body 'asked by a test viewer') is not her audience.
   const rows = items.filter((it) => it.layer === 'background' && !it.opinion && !it.profile && AUDIENCE_ORIGINS.has(String(it.origin)) && !/asked by a test viewer/i.test(String(it.text ?? '')))
     .map((it, i) => ({ t: String(it.text ?? '').replace(AUDIENCE_PREFIX, '').replace(/\s+/g, ' ').trim(), i, aud: /^Her audience:/i.test(String(it.text ?? '')) }))
     .filter((r) => r.t.length >= 8 && r.t.length <= 240 && !seen.has(r.t.toLowerCase()) && (seen.add(r.t.toLowerCase()), true))
+    // An outside phrase is a short line in THEIR words: never first person (it would read as her claim), at most 14 words.
+    .filter((r) => r.aud || (r.t.split(/\s+/).length <= 14 && !/\b(?:I|my|me|we|our)\b/.test(r.t)))
     .map((r) => ({ ...r, s: tok(r.t).map(stemW).filter((w) => w.length > 2 && !COMMON.has(w) && want.has(w)).length }))
   const aud = rows.filter((r) => r.aud).slice(0, 1)
-  const rest = rows.filter((r) => !r.aud).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, Math.max(0, max - aud.length))
+  const rest = rows.filter((r) => !r.aud).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, Math.min(MAX_AUDIENCE_PHRASES, Math.max(0, max - aud.length)))
   return [...aud, ...rest].map((r) => r.t)
 }
 /** The words her audience's own lines add to a craft line's topic: never a word about other people, never a number or a quantity. */
@@ -3807,3 +3811,4 @@ export function directionCards(i: { note: string; items: readonly WriterItem[]; 
   out.push(card('result_first', result, 'A result you saw, with a number if you have one.', 'Lead with what changed.'))
   return i.all ? out : out.slice(0, 3)
 }
+
