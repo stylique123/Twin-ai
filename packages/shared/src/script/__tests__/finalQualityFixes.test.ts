@@ -82,12 +82,12 @@ describe('2. story rotation and no word-for-word repeat', () => {
 })
 
 describe('3. length floor: the lower band of the requested length', () => {
-  it('2 words a second: 30 s → 60, 60 s → 120, 90 s → 180; no length → 120', () => {
+  it('the one word band\'s floor: 30 s → 60, 60 s → 119, 90 s → 179; no length → 119', () => {
     expect(finalFloorWords(30)).toBe(60)
-    expect(finalFloorWords(60)).toBe(120)
-    expect(finalFloorWords(90)).toBe(180)
-    expect(finalFloorWords(undefined)).toBe(120)
-    expect(finalFloorWords(38, true)).toBe(120)
+    expect(finalFloorWords(60)).toBe(119)
+    expect(finalFloorWords(90)).toBe(179)
+    expect(finalFloorWords(undefined)).toBe(119)
+    expect(finalFloorWords(38, true)).toBe(119)
   })
   it('under the floor asks for more while asking is allowed; at or over it, writes', () => {
     expect(finalAfterCheckAsk({ words: 70, thin: false, offRequest: false, floor: 120, mayAsk: true })).toBe('under_floor')

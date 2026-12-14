@@ -143,7 +143,7 @@ describe('pacing', () => {
     expect(pacing([words(10), words(41), words(10)]).reason).toBe('long_line')
     expect(pacing([words(10), words(31), words(31), words(31)]).reason).toBe('long_run')
     expect(pacing([words(10), words(20)]).reason).toBe('too_short')
-    expect(pacing([words(10), ...Array.from({ length: 6 }, () => words(28))]).reason).toBe('too_long')
+    expect(pacing([words(10), ...Array.from({ length: 9 }, () => words(28))]).reason).toBe('too_long')
     expect(pacing([]).reason).toBe('empty')
   })
 })

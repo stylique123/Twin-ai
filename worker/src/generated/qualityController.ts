@@ -39,21 +39,23 @@
 import { contentWords, dedupeStoryHook, nearDuplicate, relevantRefillUnits, storiesToldV2, refillRelevance, type LedgerItem, type RefillContext } from './inventionGate.js'
 import { blockingFlags, scoreCraft, repeatedSentence, type BestOfNFlagCtx } from './craftJudge.js'
 import { isCtaLine, isProblemLine, isHerTruth } from './spineComplete.js'
-import { BEAT_WORD_BUDGETS, type BeatId } from './beatBudgets.js'
+import { BEAT_WORD_BUDGETS, wordBand, bandSeconds, WORD_BAND_CEIL, type BeatId } from './beatBudgets.js'
 import { runStructureChecks, hookPaysOff, type CheckResult } from './structureChecks.js'
 import { sentenceMatch } from './urlSafe.js'
 
 export const QC_VERSION = 'qc-v1'
 
 export type QcProfile = 'sprint' | 'standard' | 'deep'
-/** Word ranges per duration profile; `target` is where extension stops. */
+/** Word ranges per duration profile; `target` is where extension stops. The one word band (beatBudgets, owner 14 Dec):
+ *  the same range the final writer is told, so the QC never pads toward a different length. */
+const qcBand = (sec: number) => { const b = wordBand(sec); return { floor: b.min, max: b.max, target: b.words } }
 export const QC_TARGETS: Record<QcProfile, { floor: number; max: number; target: number }> = {
-  sprint: { floor: 55, max: 80, target: 65 },
-  standard: { floor: 90, max: 145, target: 110 },
-  deep: { floor: 130, max: 190, target: 160 },
+  sprint: qcBand(30),
+  standard: qcBand(60),
+  deep: qcBand(90),
 }
-/** Never extend past 110% of the target. */
-export const QC_CEILING = 1.1
+/** Never extend past the band's ceiling (110% of the target). */
+export const QC_CEILING = WORD_BAND_CEIL
 
 /** The beats and their budgets come from beatBudgets.ts (shared with the beat-based writer). */
 export type QcBeat = BeatId
@@ -163,11 +165,8 @@ const isOpinionItem = (it: LedgerItem | undefined, text: string) => it?.field ==
 
 /** Profile from requested seconds (Sprint <= 40 s, Deep >= 75 s), as the templates do. */
 export function qcProfileForSeconds(sec: unknown): QcProfile {
-  const s = Number(sec)
-  if (!Number.isFinite(s) || s <= 0) return 'standard'
-  if (s <= 40) return 'sprint'
-  if (s >= 75) return 'deep'
-  return 'standard'
+  const s = bandSeconds(sec)
+  return s === 30 ? 'sprint' : s === 90 ? 'deep' : 'standard'
 }
 
 /** Near-duplicate sentence pairs (the replay guard's measure plus the judge's 0.6 Jaccard). */

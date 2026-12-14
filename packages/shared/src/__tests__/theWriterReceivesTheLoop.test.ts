@@ -6,10 +6,11 @@
 // the rendered block and the edge wiring, including the retry.
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { profileForSeconds } from '../script/templates/scriptTemplates'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import {
-  HOUSE_STRUCTURE, answersForThisVideo, pillarsFrom, profileForSeconds, renderHouseStructure, renderWriterLoop,
+  HOUSE_STRUCTURE, answersForThisVideo, pillarsFrom, renderHouseStructure, renderWriterLoop,
 } from '../script/planner/writerLoop'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
@@ -29,7 +30,7 @@ describe('the house structure', () => {
     expect(s).toMatch(/ends with a pull into the next/)
     expect(s).toMatch(/exactly one, and it is the last line/)
   })
-  it('maps seconds to profiles', () => {
+  it('maps seconds to profiles with the one picker the word band uses (scriptTemplates)', () => {
     expect(profileForSeconds(30)).toBe('sprint')
     expect(profileForSeconds(60)).toBe('standard')
     expect(profileForSeconds(90)).toBe('deep')

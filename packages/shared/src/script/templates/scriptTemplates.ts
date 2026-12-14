@@ -22,6 +22,7 @@ import {
 } from './templateData.js'
 import { hasEventDate } from '../writerGuards.js'
 import { sentenceMatch } from '../urlSafe.js'
+import { WORD_BAND_FLOOR, WORD_BAND_CEIL, bandSeconds } from '../beatBudgets.js'
 
 export const SCRIPT_TEMPLATES_VERSION = 'templates-v1'
 
@@ -166,8 +167,7 @@ export function chooseTemplates(i: ChooseInput): TemplatePlan[] {
 
 /** The profile for this video: from the requested seconds, limited to what the template allows. */
 export function pickProfile(t: ScriptTemplate, targetSeconds: unknown, software = false): DurationProfile {
-  const sec = Number(targetSeconds)
-  const want: DurationProfile = !Number.isFinite(sec) || sec <= 0 ? 'standard' : sec <= (software ? 35 : 40) ? 'sprint' : sec >= 75 ? 'deep' : 'standard'
+  const want = profileForSeconds(targetSeconds, software)
   if (t.duration_profiles.includes(want)) return want
   return t.duration_profiles.includes('standard') ? 'standard' : t.duration_profiles[0]!
 }
@@ -400,18 +400,15 @@ export function trimToBudget(script: readonly ScriptBeat[], profile: DurationPro
 // supply is written; short with nothing left on file stays short and is
 // recorded as `short_no_material`.
 
-/** Lower edge of the budget band: under this, the script is lengthened. */
-export const WORD_BUDGET_FLOOR = 0.85
+/** Lower edge of the budget band: under this, the script is lengthened (the one word band, beatBudgets). */
+export const WORD_BUDGET_FLOOR = WORD_BAND_FLOOR
 /** Upper edge (matches `checkWordBudget`): over this, the script is trimmed. */
-export const WORD_BUDGET_CEIL = 1.1
+export const WORD_BUDGET_CEIL = WORD_BAND_CEIL
 
 /** The profile for a requested length, with no template involved. */
 export function profileForSeconds(targetSeconds: unknown, software = false): DurationProfile {
-  const sec = Number(targetSeconds)
-  if (!Number.isFinite(sec) || sec <= 0) return 'standard'
-  if (sec <= (software ? 35 : 40)) return 'sprint'
-  if (sec >= 75) return 'deep'
-  return 'standard'
+  const s = bandSeconds(targetSeconds, software)
+  return s === 30 ? 'sprint' : s === 90 ? 'deep' : 'standard'
 }
 
 export interface WordBand { words: number; budget: number; min: number; max: number; under: boolean; over: boolean }

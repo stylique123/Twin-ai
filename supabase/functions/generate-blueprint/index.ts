@@ -95,6 +95,7 @@ import { resolveCostMode, usablePainMap, buildRealisticContext, withRealisticCon
 import { captureWriterRaw } from '../_shared/writerRaw.ts'
 import { buildLedger as buildInventionLedger, uncheckedRecord as inventionUncheckedRecord, compactLedger as compactInventionLedger, resolveTargetProduct as resolveInventionTarget, writerSupply as buildWriterSupply, blockSpokenPlaceholders, dedupeSpokenLines, dedupByStoryItem, holdSpokenFloor, refillContextFor, refillArmOf, type RefillArm, type RefillContext, type UncheckedReason, type LedgerItem as InventionLedgerItem } from '../_shared/inventionGate.ts'
 import { checkWordBand, profileForSeconds, templateIdOf } from '../_shared/scriptTemplates.ts'
+import { wordBand } from '../_shared/beatBudgets.ts'
 import { mergeQuestions } from '../_shared/spinePlanner.ts'
 import { unsupportedComparatives } from '../_shared/comparativeClaim.ts'
 import { voiceMetricsPromptLine, type VoiceMetrics } from '../_shared/voiceMetrics.ts'
@@ -116,7 +117,7 @@ import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSe
 import { NEXT_STEP_KEY, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
-import { renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
+import { renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom } from '../_shared/writerLoop.ts'
 import { enforcePackagingPromise } from '../_shared/packagingPromise.ts'
 import { DURATION_PROFILES } from '../_shared/templateData.ts'
 import { chooseDuration, countsFromLedger, type DurationChoice } from '../_shared/durationFromMaterial.ts'
@@ -4786,7 +4787,6 @@ function scriptDisclosesInline(script: unknown): boolean {
 // A parity test holds the constants together.
 const MIN_TARGET_SEC_INLINE = 15
 const MAX_TARGET_SEC_INLINE = 90
-const DURATION_TOLERANCE_INLINE = 0.2
 const FALLBACK_TARGET_SEC_INLINE = 60
 const PICKABLE_SECONDS_INLINE: readonly number[] = [30, 60, 90]
 
@@ -4811,10 +4811,6 @@ function resolveTargetInline(
   }
   return { targetSec: FALLBACK_TARGET_SEC_INLINE, source: 'fallback' }
 }
-/** ⚖️ THE WORD COUNT COMES FROM THE RECORDER'S OWN RATE — `NATURAL_WPM_INLINE`
- *  above, the same 150 wpm `estimateDurationSecInline` measures with. A second
- *  rate here would let the brief ask for a length the teleprompter then reports
- *  as a different one. */
 /** What the finished script actually did with the budget.
  *
  *  ⚖️ COUNTED BEFORE IT IS ENFORCED, in that order and for the reason this
@@ -4832,9 +4828,8 @@ function durationAuditInline(
     words += line.trim() === '' ? 0 : line.trim().split(/\s+/).length
   }
   const { targetSec, source } = resolveTargetInline(picked, storedDefault)
-  const budget = Math.round((targetSec / 60) * NATURAL_WPM_INLINE)
-  const min = Math.round(budget * (1 - DURATION_TOLERANCE_INLINE))
-  const max = Math.round(budget * (1 + DURATION_TOLERANCE_INLINE))
+  // The one word band (beatBudgets, owner 14 Dec), the same range the writer is told.
+  const { min, max } = wordBand(targetSec)
   return {
     target_sec: targetSec,
     // ⚠️ WHICH RUNG ANSWERED, RECORDED. "60 because she picked 60" and "60
@@ -4861,9 +4856,8 @@ function durationBriefInline(
   picked: unknown, storedDefault: number | null, availableBeats: number | null,
 ): string {
   const { targetSec, source } = resolveTargetInline(picked, storedDefault)
-  const words = Math.round((targetSec / 60) * NATURAL_WPM_INLINE)
-  const minWords = Math.round(words * (1 - DURATION_TOLERANCE_INLINE))
-  const maxWords = Math.round(words * (1 + DURATION_TOLERANCE_INLINE))
+  // The one word band (beatBudgets, owner 14 Dec): the same numbers as the WORD BUDGET line beside it.
+  const { words, min: minWords, max: maxWords } = wordBand(targetSec)
   const minBeats = Math.max(3, Math.floor(targetSec / 12))
   const maxBeats = Math.max(4, Math.ceil(targetSec / 5))
   let line = `- LENGTH IS DECIDED, NOT DISCOVERED. This video runs ${targetSec} seconds, because ${becauseOfInline(source)}.`
@@ -12821,7 +12815,7 @@ This is the video's position. Every field below must serve it. If the reference'
           uncapped: true,
           // FINAL_WRITER: her answers are planned beats and her audience's themes are
           // in LAYER 3; the beat plan sets the order, so no house structure.
-          pillars, profile: loopProfileForSeconds(lengthTarget ?? body.target_seconds),
+          pillars, profile: profileForSeconds(lengthTarget ?? body.target_seconds, softwareTargetSec != null),
           answers: [], painThemes: [], noStructure: true,
           voice: { cardBlock: voiceCard ? voiceCardBrief(voiceCard) : null, styleNote: typeof pr.style_note === 'string' ? pr.style_note : null, sampleLines },
         })
