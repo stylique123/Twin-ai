@@ -228,7 +228,6 @@ export interface CreatorProfileAnswers {
   commercialTies?: readonly CommercialTie[] | null
   ownProductKind?: OwnProductKind | null
   ownServiceKind?: OwnServiceKind | null
-  canRecordScreen?: CapabilityAnswer | null
   canShowProduct?: CapabilityAnswer | null
   /**
    * The creator's own sign-offs, as extracted by the scan.
@@ -248,23 +247,6 @@ export const MAX_CONTENT_GOALS = 2
 const has = <T,>(list: readonly T[] | null | undefined, v: T): boolean =>
   Array.isArray(list) && list.includes(v)
 
-/**
- * Does the screen-recording question apply to this person?
- *
- * ⚠️ NOT ASKED OF EVERYONE, WHICH IS THE DEFECT THIS FIXES. It was asked of
- * every creator including ones with nothing to demonstrate, and a question with
- * no possible bearing on someone's videos is how they learn to skip the set.
- *
- * ⚖️ IT APPLIES WHEN SOMETHING ON A SCREEN COULD BE SHOWN: software they own, or
- * formats that demonstrate or compare things. Both routes matter — a reviewer of
- * apps owns no software and still needs to record a screen.
- */
-export function asksScreenCapability(_a: CreatorProfileAnswers): boolean {
-  // ⚖️ NEVER ASKED (owner rule, 10 Dec: talking-head only, everything is filmed on the phone, no screen
-  // recording). "Can you record your screen when Twin needs it?" was an old question; software is shown
-  // on a second device held up to the camera (product shots plan), so nobody is asked this any more.
-  return false
-}
 
 /**
  * Does the show-the-product question apply?
@@ -384,7 +366,8 @@ export function profileQuestionsFor(a: CreatorProfileAnswers): ProfileQuestionId
   return PROFILE_QUESTION_IDS.filter((id) => {
     if (id === 'contentGoals') return asksContentGoal(a)
     if (id !== 'capabilities') return true
-    return asksScreenCapability(a) || asksProductCapability(a)
+    // Talking-head only (owner): the screen-recording question is gone; only the product half remains.
+    return asksProductCapability(a)
   })
 }
 
@@ -487,7 +470,7 @@ export function compileCreatorProfile(a: CreatorProfileAnswers): CreatorProfileD
     goals,
     prefersFormats: picked,
     exploresBeyondObserved,
-    screen: a.canRecordScreen ?? null,
+    screen: null, // talking-head only: the screen-recording question is gone
     product: a.canShowProduct ?? null,
     resolutions,
   }
