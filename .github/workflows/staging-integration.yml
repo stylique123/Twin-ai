@@ -983,6 +983,12 @@ jobs:
           supabase secrets set EDITOR_V2_START_ENABLED=true --project-ref otgzjsagybpgtwweuptj
           sleep 20
 
+      - name: Purge probe (deleted recordings' files really go)
+        # Runs first (right after the worker build) so a failure shows in minutes, and it never depends on Gemini. Proves the purge_media
+        # job behind the privacy notice's deletion promise (hard, soft, missing,
+        # still-in-use). It uses the same STAGING_* env as the phases.
+        run: node scripts/staging-integration/purgeProbe.mjs
+
       - name: Run Phase 1 integration matrix (source-asset chain)
         run: node scripts/staging-integration/run.mjs
 

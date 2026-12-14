@@ -223,6 +223,22 @@ export async function removeObject(bucket: string, path: string): Promise<{ remo
     headers: auth,
   })
   if (res.status === 404) return { removed: false }
-  if (!res.ok) throw new Error(`storage delete ${res.status}: ${(await res.text()).slice(0, 160)}`)
+  if (!res.ok) {
+    const body = await res.text()
+    // Supabase Storage answers a missing object with HTTP 400 and a JSON body
+    // {"statusCode":"404","error":"not_found","code":"NoSuchKey"}. All 3 prod
+    // purge_media jobs (Aug) dead-lettered on exactly that, so read the body too.
+    if (isMissingObject(body)) return { removed: false }
+    throw new Error(`storage delete ${res.status}: ${body.slice(0, 160)}`)
+  }
   return { removed: true }
+}
+
+export function isMissingObject(body: string): boolean {
+  try {
+    const j = JSON.parse(body) as { statusCode?: unknown; error?: unknown; code?: unknown }
+    return String(j.statusCode) === '404' || j.code === 'NoSuchKey' || j.error === 'not_found'
+  } catch {
+    return false
+  }
 }

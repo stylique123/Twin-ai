@@ -37,6 +37,10 @@ export async function handlePurgeMedia(job: Job): Promise<Record<string, unknown
     .select('id')
     .eq('bucket', bucket)
     .eq('storage_path', path)
+    // A soft-deleted row (status 'deleted', the 0099 soft-delete trigger) keeps
+    // its path. Counting it as "in use" meant a soft delete never removed the
+    // bytes, so only LIVE rows protect a file.
+    .neq('status', 'deleted')
     .limit(1)
   if (refErr) throw new Error(`purge_media: reference check failed: ${refErr.message}`)
   if (stillReferenced && stillReferenced.length > 0) {
