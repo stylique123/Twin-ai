@@ -130,7 +130,7 @@ describe('the playbook', () => {
   it('writes niche, niche+goal, bucket and bucket+goal rows, each only with enough videos', () => {
     const rows = [...inputs(12), ...inputs(4, { goal: 'sell' })].map((r) => ({ ...r, niche_key: 'bookkeeping for freelancers', niche: 'Bookkeeping for freelancers business' }))
     const out = playbookRows(rows, 'T')
-    expect(out.map((o) => o.key).sort()).toEqual([
+    expect(out.filter((o) => !(o.playbook as { pooled?: boolean }).pooled).map((o) => o.key).sort()).toEqual([
       'bookkeeping for freelancers', 'bookkeeping for freelancers#educate', 'bucket:business', 'bucket:business#educate',
     ])
     const all = out.find((o) => o.key === 'bookkeeping for freelancers')!
