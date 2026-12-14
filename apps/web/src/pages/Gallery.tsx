@@ -471,7 +471,6 @@ export default function Gallery() {
               // PersonalUse bug that compiled and then failed a CHECK
               // constraint in production.
               answers: briefToProfileAnswers(brief),
-              defaultCta: brief.defaultCta ?? null,
               now: new Date().toISOString(),
             })))
             .catch(() => {})

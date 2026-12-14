@@ -19,7 +19,7 @@ export function MyTwinQuestions({ voiceId }: { voiceId: string | null }) {
     return () => { alive = false }
   }, [voiceId])
   if (qs === undefined) return <p className="text-sm text-stone" aria-live="polite">Reading your posts for questions…</p>
-  if (!qs || done) {
+  if (!qs || !qs.length || done) {
     return (
       <p className="text-sm text-sand-muted">
         {done ? 'Saved. Twin uses these in your next scripts.' : 'Nothing to ask right now.'} Twin asks one to three questions about each video when you create it.

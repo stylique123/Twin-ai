@@ -115,11 +115,13 @@ describe('editing is deliberate, and the record is folded', () => {
     expect(PAGE).toMatch(/role="dialog"/)
   })
 
-  it('and "I have no usual ending" is storable as an answer', () => {
-    // ⚖️ CLEARING A BOX AND LEAVING IS AMBIGUOUS; THIS IS NOT. Plenty of
-    // creators do not want every video to end with an ask.
-    expect(PAGE).toMatch(/I don't have a usual ending/)
-    expect(PAGE).toMatch(/No usual ending — Twin writes one to fit each video/)
+  it('and "No ask" is an answer, per video', () => {
+    // ⚖️ Plenty of creators do not want every video to end with an ask. Since
+    // 13 Dec that is chosen per video in Create ("No ask" → cta: null), and she
+    // can remove every ending in My Twin.
+    const CREATE = readFileSync(join(WEB, 'pages', 'v2', 'V2Create.tsx'), 'utf8')
+    expect(CREATE).toMatch(/e \?\? 'No ask'/)
+    expect(readFileSync(join(WEB, 'components', 'HerEndings.tsx'), 'utf8')).toMatch(/aria-label="Remove"/)
   })
 
   it('the full DNA record is folded behind a summary', () => {
