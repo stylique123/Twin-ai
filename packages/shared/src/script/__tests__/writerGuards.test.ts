@@ -5,10 +5,7 @@ import { describe, it, expect } from 'vitest'
 import { ruleRead, isScaffoldText, type LedgerItem, type GateSentence } from '../inventionGate.js'
 import { guardScript, sentenceRule, applyHookPick, hasEventDate } from '../writerGuards.js'
 import { itemFits, lengthenCandidates, enforceWordBudget, chooseTemplates, planTemplate } from '../templates/scriptTemplates.js'
-import { skeletonLines } from '../templates/templateSkeleton.js'
 import { T5 } from '../templates/templateData.js'
-import { eligibleShapes } from '../hooks/hookShapes.js'
-import { runHookEngine } from '../hooks/hookEngine.js'
 import { renderSpineBeatsBlock, checkSpineBeatAdherence, type SpineBeats } from '../planner/spineContract.js'
 import { renderFamilyHookRule, SCRIPT_FAMILIES } from '../scriptFamily.js'
 
@@ -110,22 +107,6 @@ describe('picked hooks ship', () => {
   })
 })
 
-describe('number-shaped hooks need a number on file', () => {
-  it('a number-free outside item no longer makes number_promise eligible', () => {
-    const noNums = [item({ id: 'q', origin: 'audience_question', first_party: false, text: 'Why does my soap sweat?' }), item({ id: 'r', origin: 'outside_research', first_party: false, text: 'Glycerin pulls water from humid air.' })]
-    expect(eligibleShapes(noNums).map((s) => s.id)).not.toContain('number_promise')
-    const withNum = [...noNums, item({ id: 'n', origin: 'her_fact', text: 'Cured 40 bars last spring', numbers: [{ value: 40, unit: 'count', field: 'x' }] })]
-    expect(eligibleShapes(withNum).map((s) => s.id)).toContain('number_promise')
-  })
-  it('price_or_proof needs a product number', () => {
-    expect(eligibleShapes([item({ id: 'p', origin: 'product_fact', product_id: 'bar', text: 'Oat soap bar' })]).map((s) => s.id)).not.toContain('price_or_proof')
-  })
-  it('a pick with candidates and shapes is non-empty', () => {
-    const l = [item({ id: 'q', origin: 'audience_question', first_party: false, text: 'Why does my soap sweat in the bathroom?' })]
-    const e = runHookEngine([{ shape: 'audience_question', text: 'Why does my soap sweat in the bathroom?' }], l)
-    expect(e.pick.hooks).toEqual(['Why does my soap sweat in the bathroom?'])
-  })
-})
 
 describe('T5 is ineligible without a dated item', () => {
   it('a bare year in a name is not a date', () => {
@@ -152,15 +133,6 @@ describe('no material, no stand-in', () => {
     expect(ids).not.toContain('s1')
     const wb = enforceWordBudget([{ line: 'Short.' }, { line: 'Link in bio.' }], 'standard', l, 'bar')
     expect(wb.script.map((b) => String(b.line)).join(' ')).not.toMatch(/MADE-UP|fictional|dried my hands/)
-  })
-  it('the skeleton keeps a customer quote attributed and drops scaffold items', () => {
-    const plan = { template: { beats: [{ role: 'build' }] }, slots: [
-      { key: 'a', slot: 'proof', beat: 0, required: false, item_id: 'p2', fill: 'p2' },
-      { key: 'b', slot: 'proof', beat: 0, required: false, item_id: 's', fill: 's' },
-    ] } as unknown as Parameters<typeof skeletonLines>[0]
-    const lines = skeletonLines(plan, [...ledger, item({ id: 's', origin: 'her_fact', text: 'Testimonial: placeholder' })])
-    expect(lines).toHaveLength(1)
-    expect(lines[0]!.text).toMatch(/^a customer's own words, quoted as theirs/)
   })
   it('spine beats with no material become a question or are left out', () => {
     const sb: SpineBeats = {

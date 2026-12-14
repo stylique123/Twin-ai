@@ -17,7 +17,7 @@ Branch: `rebuild/one-click-ai-editor`
 pipeline — worker ffmpeg engine, Gemini "Director", EDL data structures, Revideo
 premium renderer, the `enqueue-autoedit` edge function, and every UI action that
 triggered an edit — has been removed. The full classified checklist of what was
-removed vs. kept is in `docs/ai-editor-removal-inventory.md`.
+removed vs. kept is in git history (`docs/ai-editor-removal-inventory.md`, removed 12 Dec).
 
 ## What was removed
 

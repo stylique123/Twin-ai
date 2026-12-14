@@ -24,7 +24,7 @@ export const ASYNC_WRITER_PRIMARY_MS = 60_000
 /** Every writer attempt must end by this much of the request. Panel-current-9:
  *  84 s killed both hedged calls on 6 of 24 (GENERATION_FAILED at 85-88 s) while
  *  the edge allows ~150 s; polish is async, so the writer may run to 125 s
- *  (writerTimeout.ts WRITER_TOTAL_END_MS) and a request with no writer result by
+ *  (125 s, ASYNC_WRITER_END_MS) and a request with no writer result by
  *  then returns a degraded blueprint, never a 500. */
 export const ASYNC_WRITER_END_MS = 125_000
 /** The first draft is returned by about this much of the request (worst case). */

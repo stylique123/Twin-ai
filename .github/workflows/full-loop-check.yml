@@ -116,7 +116,7 @@ jobs:
       # call can succeed (so nothing is spent on Gemini) and a write fails AFTER
       # the credits are reserved, which is the stop-and-refund path. The Stripe
       # values are throwaway test values that exist only inside this runner.
-      - name: Suite 4 - money (stop and refund; Stripe test-signed webhook adds credits once)
+      - name: Suite 4 - money (writer down = 503 + full refund; Stripe test-signed webhook adds credits once)
         if: success() || failure()
         env:
           FL_STRIPE_SECRET: whsec_full_loop_test_only

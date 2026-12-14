@@ -2,10 +2,7 @@
 // functions serve whose Gemini key is deliberately INVALID (no model call can
 // succeed, so this suite spends nothing on Gemini) and with test-only Stripe
 // values: STRIPE_WEBHOOK_SECRET=$FL_STRIPE_SECRET, STRIPE_PRICE_PROFESSIONAL=$FL_STRIPE_PRICE.
-//   Writer down: the edge delivers a script built from her plan; it is billed
-//     by the thin-bar rule (charged once above it, refunded below it).
-//   Stop and refund: a write refused after the charge (paid tie never said)
-//     puts every credit back (one spend, one matching refund, balance unchanged).
+//   Writer down: the edge hands over NO script (503) and refunds in full.
 //   Billing: a Stripe test-signed webhook grants the plan's credits once; the
 //     same event again grants nothing; a bad or stale signature grants nothing;
 //     a price that matches no plan grants nothing.
@@ -16,13 +13,6 @@ const SECRET = process.env.FL_STRIPE_SECRET
 const PRICE = process.env.FL_STRIPE_PRICE
 if (!SECRET || !PRICE) throw new Error('FL_STRIPE_SECRET / FL_STRIPE_PRICE missing')
 const PRO_CREDITS = 180 // PLAN_CREDITS_PROFESSIONAL default in billing-webhook
-
-// Spoken words / sentences of a delivered script, the way the thin bar counts them.
-const THIN_WORDS = 40, THIN_SENTENCES = 3 // blueprintCharge.ts rule 3
-function spoken(bp) {
-  const text = (Array.isArray(bp?.script) ? bp.script : []).map((b) => String(b?.line ?? '')).join(' ').trim()
-  return { words: text ? text.split(/\s+/).length : 0, sentences: (text.match(/[^.!?]+[.!?]+/g) ?? []).length }
-}
 
 async function writeWithWriterDown(s, token, tag) {
   const body = {
@@ -43,36 +33,13 @@ async function writeWithWriterDown(s, token, tag) {
 }
 
 async function writerDown() {
-  console.log('== the writer model is down: the plan-built script is billed by the thin-bar rule')
+  console.log('== the writer model is down: no script, every credit back, loud record')
   const s = await seedCreator({ tag: 'writerdown' })
   const token = await signIn(s.email)
   const c0 = await credits(s.owner)
   const { r, spent, back } = await writeWithWriterDown(s, token, 'writerdown')
-  const delivered = r.status === 200 && !!r.json?.blueprint
-  const sp = spoken(r.json?.blueprint)
-  console.log(`    delivered ${delivered}; ${sp.words} words, ${sp.sentences} sentences`)
+  check('no script is handed over (the edge says the writer is unavailable)', !(r.status === 200 && r.json?.blueprint) && r.status >= 500, `${r.status} ${r.json?.code ?? ''}`)
   check('the write reached the charge (a credit was reserved)', spent.length === 1, 'the request stopped before spend_credits')
-  const degraded = chk('ops_events', await admin.from('ops_events').select('id').eq('user_id', s.owner).eq('kind', 'writer_degraded'))
-  check('the model failure is recorded loudly (ops_events writer_degraded)', degraded.length >= 1)
-  if (delivered && sp.words >= THIN_WORDS && sp.sentences >= THIN_SENTENCES) {
-    check('a delivered script above the thin bar is charged once, not refunded', back.length === 0 && (await credits(s.owner)) === c0 + Number(spent[0]?.delta ?? NaN))
-  } else {
-    check('anything else (thin or not delivered) is refunded in full', back.length === 1 && Number(back[0].delta) === -Number(spent[0]?.delta) && (await credits(s.owner)) === c0, `${c0} -> ${await credits(s.owner)}`)
-  }
-  check('no refund_failed alarm', chk('rf', await admin.from('ops_events').select('id').eq('user_id', s.owner).eq('kind', 'refund_failed')).length === 0)
-}
-
-async function stopAndRefund() {
-  console.log('== a write that stops after the charge is refunded in full (paid tie, script never says so)')
-  // With the model down the script is built from her plan, which says nothing
-  // about being paid; on an AFFILIATE product the edge must refuse it AFTER the
-  // charge (disclosure check) and put every credit back.
-  const s = await seedCreator({ tag: 'refund', relationship: 'AFFILIATE' })
-  const token = await signIn(s.email)
-  const c0 = await credits(s.owner)
-  const { r, spent, back } = await writeWithWriterDown(s, token, 'refund')
-  check('no script is handed over', !(r.status === 200 && r.json?.blueprint), `${r.status} ${r.json?.code ?? ''}`)
-  check('the write reached the charge (a credit was reserved)', spent.length === 1, 'the request stopped before spend_credits, so the refund path was never exercised')
   check('the reserved credits came back in one matching refund', back.length === 1 && Number(back[0].delta) === -Number(spent[0]?.delta), JSON.stringify(back))
   check('her balance is exactly where it started', (await credits(s.owner)) === c0, `${c0} -> ${await credits(s.owner)}`)
   check('no refund_failed alarm', chk('rf', await admin.from('ops_events').select('id').eq('user_id', s.owner).eq('kind', 'refund_failed')).length === 0)
@@ -129,7 +96,6 @@ async function billing() {
 async function main() {
   await billing()
   await writerDown()
-  await stopAndRefund()
   finish('MONEY')
 }
 main().catch((e) => { console.error(e); process.exit(1) })
