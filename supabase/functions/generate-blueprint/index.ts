@@ -7599,7 +7599,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         knowledge: [...rankedRead.rows, ...askedRows].map(asMemoryRow),
         passages: rows.map((r) => ({ id: String(r.id ?? ''), text: String(r.text), kind: 'story', complete: true, created_at: String(r.created_at ?? '') })),
       })
-      const passages = pickStories(mem, mem.stories.length).filter((st) => st.origin === 'passage').slice(0, 2)
+      const passages = pickStories(mem, 1).filter((st) => st.origin === 'passage') // one spine (13 Dec): only when a passage IS her single best story
         .map((st) => byId.get(st.id)).filter((r): r is NonNullable<typeof r> => !!r)
       for (const r of passages) {
         const text = String(r.text).replace(/\s+/g, ' ').trim()

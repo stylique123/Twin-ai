@@ -228,24 +228,9 @@ export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: 
   const best = [...sameAsLead].filter((r) => (leads?.get(String(r.id)) ?? 0) === 0 || String(r.id) === lead)
     .sort((a, b) => (byStrength ? strongerStory(a.text, b.text) : 0) || richerTelling(String(a.text ?? ''), String(b.text ?? '')) || String(a.id).localeCompare(String(b.id)))[0]
   if (best && String(best.id) !== lead && eventFit(String(best.text ?? ''), note) > 0 && eventFit(String(best.text ?? ''), note) >= eventFit(String(leadRow0.text ?? ''), note) - 1) lead = String(best.id)
-  const leadRow = rows.find((r) => String(r?.id ?? '') === lead)!
-  const leadText = String(leadRow.text ?? '')
-  const sameEventIds = new Set(sameAsLead.map((r) => String(r.id)))
-  const cands = rows.filter((r) => String(r?.id ?? '') && String(r.id) !== lead && !sameEventIds.has(String(r.id)) && (recent.get(String(r.id)) ?? 0) < restAfter)
-    .map((r) => {
-      const text = String(r.text ?? '')
-      // The same story told twice (a rambling duplicate, or the same event in other words) is not a second story.
-      if (overlap(text, leadText) >= 0.6 || sameEvent(text, leadText, common)) return null
-      // A SECOND STORY IS A DIFFERENT EVENT THAT FITS THE REQUEST (owner, 10 Dec). It used to be chosen for sharing the lead's
-      // event words, which picked the same event told again; now it must fit the request itself, or be about the same product.
-      const byProduct = productLinked(r, opts.product) && productLinked(leadRow, opts.product)
-      const byEvent = eventFit(text, note) >= 2
-      if (!byProduct && !byEvent) return null
-      return { id: String(r.id), link: (byEvent ? 'event' : 'product') as 'event' | 'product', score: eventFit(text, note) * 2, used: recent.get(String(r.id)) ?? 0 }
-    }).filter((x): x is NonNullable<typeof x> => !!x)
-    .sort((a, b) => a.used - b.used || b.score - a.score || a.id.localeCompare(b.id))
-  const support = cands[0] ?? null
-  return { lead, support: support?.id ?? null, link: support?.link ?? null, others: ids.filter((id) => id !== lead && id !== support?.id) }
+  // ONE SPINE (owner, 13 Dec "yes plan", one-loop audit cause 1): never a second story. A support story opened a second
+  // loop the script never closed (12 of 18 low scripts "wander"); her one best story is the whole thread.
+  return { lead, support: null, link: null, others: ids.filter((id) => id !== lead) }
 }
 
 // ── HER STRONGEST STORY FIRST (owner, 11 Dec: "pick the best story, not the first one") ──
@@ -364,7 +349,8 @@ export function emphasise(items: readonly WriterItem[], sel: StorySelection, opt
   const out: WriterItem[] = []
   for (const it of items) {
     if (opts.targetProductId && it.productId && it.productId !== opts.targetProductId && (it.origin === 'product_fact' || it.origin === 'offer' || it.origin === 'urgency')) continue
-    if (others.has(it.id) && it.layer === 'fact') { out.push({ ...it, ref: `S${++b}`, layer: 'background', text: `Another story of hers (context only, not told in this script): ${it.text}` }); continue }
+    // One spine (cause 3): her other stories are not in the prompt at all, not even as "context only".
+    if (others.has(it.id) && it.layer === 'fact') continue
     out.push(it)
   }
   return out
@@ -1489,6 +1475,8 @@ export function widenPlan(plan: BeatPlan, items: readonly WriterItem[], opts: { 
     if (!productAllowed(it, allowedIds, prods)) return false
     // Another story's answer is a detail of THAT event: never offered on its own.
     if (/(?:^|:)mn:fo:piece:/.test(it.id)) return false
+    // One spine (owner 13 Dec, cause 2): with a lead story, another story of hers is never offered as a choice.
+    if (it.origin === 'her_story' && plan.lead && it.id !== plan.lead) return false
     if (said(it.text) || texts.some((t) => t === normT(it.text))) return false
     return true
   })
@@ -1600,11 +1588,15 @@ export function renderWidePlan(plan: BeatPlan): string {
     pk
       ? `- LINE 1 IS THE HOOK: one full spoken sentence of 6 to 14 words, never a fragment: the most concrete, surprising moment of the thread (a failure, a number, a result, a reaction), e.g. [${pk.ref}] cut to its sharpest words, moved to the front. Or a craft line naming the viewer\'s specific pain in the request\'s own words. Never a general statement, a title, a setup or background line, "In this video" or "Did you know". After the hook, tell the story from its start without repeating the hook\'s words.`
       : '- LINE 1 IS THE HOOK: one full spoken sentence of 6 to 14 words: her most concrete line, cut to its sharpest words. Never a setup line, "In this video" or "Did you know".',
-    '- ONE THREAD: the lead story, told in order (setup, what happened, the turn), with her answers about it. Add an item from MORE OF HERS only when it serves the same point.',
+    '- ONE THREAD: the lead story, told in order (setup, what happened, the turn), with her answers about it. Add an item from MORE OF HERS only when it serves the same point. Never a second story or event with its own setup, and never an opinion of hers that is not about the same point.',
+    '- ONE LOOP: line 1 is her concrete moment, never a question to the viewer (never "Have you ever wondered"). The ending answers what line 1 raised, in words that call back to it.',
+    '- FIRST VALUE EARLY: by about a third of the way in, the viewer already has the first useful thing (the turn, her result or her rule), not more setup.',
+    '- ONE PEAK: one line is the high point (the turn or the result). Her lesson or the call to action comes right after it, and nothing comes after the call to action.',
+    ...(plan.budget.max >= 120 ? ['- MIDDLE PULL (longer video): one short fact-free line near the middle that opens what comes next ("But that was not the worst part."), only when the same thread has more to tell.'] : []),
     '- Her answers that are only a time, a place or who was there are context: never a line of their own ("It was that winter.").',
     ...(plan.audience?.length ? ['- YOUR CRAFT LINES SPEAK HER AUDIENCE\'S LANGUAGE: the line to the viewer, a craft hook and a bridge name the pain or question in the words of HER AUDIENCE above when one fits this request, never a generic line. They still carry no fact, number, result or promise.'] : []),
     '- Every line is a full spoken sentence (or two short ones); no fragments. Plain spoken connectors between lines. Say each thing once. Remove her filler ("mind you", "in my experience", "honestly", "kind of"); her signature word ("look") at most once.',
-    '- TALK, DON\'T LIST: say it the way she would tell one person, in connected sentences with plain links (so, because, then, that is why). Her short sayings may stay short, but never three short lines in a row, and never a string of sayings with nothing between them.',
+    '- TALK, DON\'T LIST: say it the way she would tell one person, in connected sentences with plain links that turn or follow (but, so, because, that is why); never an "and then" chain. Her short sayings may stay short, but never three short lines in a row, and never a string of sayings with nothing between them.',
     goalEnding(plan.goal ?? null, hasCta),
     hasCta ? '- End on the call to action on file, word for word, after the goal\'s ending. Never say a URL.' : '- There is no call to action on file: never invent an offer, a link or a "DM me".',
     '- Set `source_ids` to the item\'s ref, and `layer_tag` to "fact" (or "opinion" for her stated opinion).',
