@@ -4,11 +4,11 @@
 // The reader below is the part with all the traps in it — "unsure" surviving as
 // null, a missing key not becoming false — so it is the part that most needs
 // testing, and it cannot be tested through a module that reads SUPABASE_URL at
-// import time. Same separation as visualExtractionRules.ts and visualPass.ts.
+// import time. Same separation as generated/visualExtraction.ts and visualPass.ts.
 //
 // ⚠️ IT OBSERVES; IT DOES NOT DECIDE. The verdict and every word a creator reads
 // live in @twinai/shared's talkingHeadFit, and the worker has NO runtime
-// dependency on @twinai/shared — which is why visualExtractionRules.ts exists as
+// dependency on @twinai/shared — which is why generated/visualExtraction.ts exists as
 // a byte-parity copy with a test to keep it honest. Rather than mint a SECOND
 // thing needing parity, this returns the three raw answers and lets the caller,
 // which does have shared, judge them. There is nothing here to drift.

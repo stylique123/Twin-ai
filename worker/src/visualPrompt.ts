@@ -21,7 +21,7 @@
 // two here would make `visualPassRan` mean "something produced these fields"
 // rather than "frames were read".
 
-import { NOT_DETERMINED } from './referenceExtraction.js'
+import { NOT_DETERMINED } from './generated/referenceExtraction.js'
 
 // ⚠️ DERIVED FROM `packages/shared/src/visualExtraction.ts` — the paths only.
 // The worker has NO runtime dependency on @twinai/shared (see

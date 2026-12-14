@@ -17,7 +17,7 @@ import {
   assertNoCentisecondLeak, readComponentBrandColors,
 } from '../jobs/editorCompileInput.js'
 import { EditPlanError } from '../jobs/editPlanContract.js'
-import type { DirectorDecision } from '../jobs/directorContract.js'
+import type { DirectorDecision } from '../generated/director.js'
 
 function codeOf(fn: () => unknown): string {
   try { fn() } catch (e) { return (e as EditPlanError).code }

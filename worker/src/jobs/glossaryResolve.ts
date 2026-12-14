@@ -17,11 +17,9 @@ import { canonicalJson, sha256Hex } from './editorManifest.js'
 import { foldGlossaryKey } from './editorCompile.js'
 import { UNDEFINED_TABLE } from './editorCompileStage.js'
 
-/** Mirrors `packages/shared/src/editor/glossary.ts`. A test compares the two
- *  folding functions directly — a term folded two ways is a term the two halves
- *  of the product disagree about. */
-export const MAX_GLOSSARY_TERMS = 200
-export const MAX_GLOSSARY_TERM_CHARS = 64
+// The limits come from the one source (packages/shared/src/editor/glossary.ts, generated copy).
+export { MAX_GLOSSARY_TERMS, MAX_GLOSSARY_TERM_CHARS } from '../generated/glossary.js'
+import { MAX_GLOSSARY_TERMS, MAX_GLOSSARY_TERM_CHARS } from '../generated/glossary.js'
 
 export interface PinnedGlossary {
   terms: string[]

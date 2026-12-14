@@ -38,7 +38,7 @@ import { fileURLToPath } from 'node:url'
 
 export const CATALOG = 'worker/model_routing_v1.json'
 export const LOADER = 'worker/src/modelRouting.ts'
-export const CONTRACT_WORKER = 'worker/src/jobs/directorContract.ts'
+export const CONTRACT_WORKER = 'worker/src/generated/director.ts'
 export const CONTRACT_SHARED = 'packages/shared/src/editor/director.ts'
 /** A model literal is legitimate ONLY in these. Everything else routes. */
 export const MODEL_LITERAL_ALLOWED = new Set([CATALOG, CONTRACT_WORKER, CONTRACT_SHARED])

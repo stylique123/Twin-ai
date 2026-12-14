@@ -48,7 +48,8 @@ describe('shared contracts <-> worker runtime constants', () => {
     expect(Number(grab('VISUAL_COMPONENT_MAX_BYTES'))).toBe(VISUAL_COMPONENT_MAX_BYTES)
     expect(Number(grab('AUDIO_COMPONENT_MAX_BYTES'))).toBe(AUDIO_COMPONENT_MAX_BYTES)
     expect(Number(grab('HOOK_COMPONENT_MAX_BYTES'))).toBe(HOOK_COMPONENT_MAX_BYTES)
-    expect(Number(grab('SCRIPT_SNAPSHOT_MAX_BYTES'))).toBe(SCRIPT_SNAPSHOT_MAX_BYTES)
+    // SCRIPT_SNAPSHOT_MAX_BYTES is re-exported from the generated contracts copy (one source).
+    expect(src).toMatch(/export \{ SCRIPT_SNAPSHOT_MAX_BYTES \} from '\.\.\/generated\/contracts\.js'/)
   })
 
   it('the DB migration enforces the same per-component caps', () => {

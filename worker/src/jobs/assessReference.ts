@@ -20,15 +20,14 @@ import { env } from '../env.js'
 import { transcribeFromUrl } from '../media.js'
 import { geminiJson } from '../gemini.js'
 import { modelForTask } from '../modelRouting.js'
-import { parseContentExtraction, NOT_DETERMINED, NO_REHOOK } from '../referenceExtraction.js'
-import { frameSampleTargets } from '../referenceProfileTypes.js'
+import { parseContentExtraction, NOT_DETERMINED, NO_REHOOK } from '../generated/referenceExtraction.js'
+import { frameSampleTargets } from '../generated/referenceContentProfile.js'
 import { runVisualPass } from '../visualPass.js'
 import { tierZeroColumns } from '../referenceTierZeroPass.js'
 import { speechActiveMs } from '../referenceTierZero.js'
 import { readCachedTranscript, writeCachedTranscript } from '../transcriptCache.js'
 import { decideRouting, goesToFrames } from '../transcriptRouting.js'
 import { classifyReferenceFailure, isFetchDefect } from './referenceOutcome.js'
-import { recordRoutingDecision } from '../transcriptRoutingRecord.js'
 import { tierZeroSilence } from '../tierZeroSilence.js'
 
 /** How much transcript the model is shown.
@@ -517,7 +516,7 @@ export async function handleAssessReference(job: Job): Promise<Record<string, un
   // stored transcript_chars does not predict a fresh acquisition — 133 stored
   // came back as 5, and a stored-"substantial" reference also fell under the
   // floor. So the routing decision is computed from what we actually have, and
-  // the disagreement with the stored figure is RECORDED rather than swallowed.
+  // the disagreement with the stored figure is kept on the assessment row (stored_chars, delta_chars).
   const routing = decideRouting({
     url,
     transcriptText: full,
@@ -527,10 +526,6 @@ export async function handleAssessReference(job: Job): Promise<Record<string, un
     source: transcript.source ?? null,
     thresholdChars: MIN_TRANSCRIPT_CHARS,
   })
-  // ⚖️ BEST EFFORT, LIKE EVERY OTHER MEASUREMENT ON THIS PATH. A drift record
-  // that could fail an assessment would make the diagnostic more dangerous than
-  // the defect it diagnoses.
-  await recordRoutingDecision(routing)
 
   // ⚠️ A SILENT VIDEO IS A FINDING, NOT A QUESTION FOR A MODEL. The pilot's
   // first results included transcripts of three and five characters — music-led
