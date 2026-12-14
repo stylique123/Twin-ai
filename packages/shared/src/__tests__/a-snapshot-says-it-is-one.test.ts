@@ -32,20 +32,9 @@ const LEDGER = 'docs/twinai-open-items-ledger.md'
  *  work queues — banner-ing those would train readers to ignore the banner. */
 const SNAPSHOTS = [
   'BUILD_PLAN.md',
-  'docs/twinai-master-build-plan.md',
-  'docs/twinai-one-build-plan.md',
   'docs/twinai-build-state.md',
   'docs/twinai-defects-found-on-real-data.md',
   'docs/INTELLIGENCE_ARCHITECTURE_AUDIT.md',
-  'docs/audits/complete-ground-reality-audit.md',
-  'docs/audits/full-system-audit-and-build-plan.md',
-  'docs/audits/production-readiness-audit.md',
-  'docs/audits/scripting-deep-audit.md',
-  'docs/audits/scripting-fix-specs.md',
-  'docs/audits/second-system-audit.md',
-  'docs/audits/unblock-instructions.md',
-  'docs/audits/unconnected-systems-audit.md',
-  'docs/audits/writer-voice-creativity-audit.md',
 ]
 
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8')

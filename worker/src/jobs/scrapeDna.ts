@@ -749,7 +749,7 @@ export async function handleScrapeDna(job: Job): Promise<Record<string, unknown>
         // calls; default 5 attempts could mean up to 25 paid calls) (#10).
         max_attempts: 1,
         // A re-scan's follow-ups are background too (backgroundJob.ts): batch caps.
-        payload: { brand_voice_id: voiceId, handle, platform, urls, captions: posts.map((x) => x.text).filter(Boolean).slice(0, 120), ...(isBackgroundJob(job) ? { background: true } : {}) },
+        payload: { brand_voice_id: voiceId, handle, platform, urls, ...(isBackgroundJob(job) ? { background: true } : {}) },
       })
       stage('transcripts_enqueued', 'ok', `${urls.length} queued`)
 

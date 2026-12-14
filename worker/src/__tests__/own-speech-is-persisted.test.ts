@@ -61,7 +61,7 @@ describe('storing must never cost the thing the job exists to do', () => {
     // — which is exactly the vacuous pass a source anchor fails open into. The
     // slice is asserted non-empty first for that reason.
     const from = VOICE.indexOf('const transcribeOne')
-    const to = VOICE.indexOf('const settled = await mapWithConcurrency')
+    const to = VOICE.indexOf('const firstSettled = await mapWithConcurrency')
     expect(from, 'transcribeOne is gone — re-anchor, do not delete').toBeGreaterThan(-1)
     expect(to).toBeGreaterThan(from)
     const body = VOICE.slice(from, to)
@@ -85,7 +85,7 @@ describe('storing must never cost the thing the job exists to do', () => {
     // asserted directly: that return sits AFTER the store's try/catch, so it is
     // reached whether the insert threw or not, and the catch does not short out.
     const from = VOICE.indexOf('const transcribeOne')
-    const to = VOICE.indexOf('const settled = await mapWithConcurrency')
+    const to = VOICE.indexOf('const firstSettled = await mapWithConcurrency')
     const body = VOICE.slice(from, to)
     const store = body.indexOf("from('transcripts')")
     const ret = body.indexOf('return text')
@@ -115,7 +115,7 @@ describe('storing must never cost the thing the job exists to do', () => {
   // creator's scan.
   it('a transcript failure costs one video, never the scan', () => {
     const from = VOICE.indexOf('const transcribeOne')
-    const to = VOICE.indexOf('const settled = await mapWithConcurrency')
+    const to = VOICE.indexOf('const firstSettled = await mapWithConcurrency')
     const body = VOICE.slice(from, to)
     // The body is wrapped, and the wrapper's catch resolves to a value.
     expect(body).toMatch(/=>\s*\{\s*try\s*\{/)

@@ -9,7 +9,6 @@ import {
   buildCreatorVoiceCard, richSamples, rhythmOf, voiceRhythmRules, voicePolishBrief, voicePolishSamples,
   voicePolishVerdict, polishFactChecks, verbatimSignatures, type VoiceCard,
 } from '../voice/voiceCard'
-import { planBPolishPrompt } from '../planner/planBAssembly'
 import { polishEditorPrompt, applyPolishRewrites, POLISH_VOICE_MAX_REWRITES } from '../asyncPolish'
 
 const FIXTURE = join(fileURLToPath(import.meta.url), '..', '..', '..', '..', '..', '..', 'scripts', 'ops', 'fixtures', 'fictional-panel.json')
@@ -72,11 +71,6 @@ describe('the polish prompts carry the voice', () => {
     expect(p).toContain(v.style_note)
     expect(p).toMatch(/EXCLAMATIONS/)
     expect(polishEditorPrompt([{ line: 'x' }], 'm')).not.toMatch(/HER VOICE/)
-  })
-  it('Plan B polish prompt', () => {
-    const p = planBPolishPrompt([{ section: 'body', line: 'Do ten sit-to-stands slowly.', source_ids: ['f1'] } as never], { styleNote: v.style_note, rhythm: brief })
-    expect(p).toMatch(/SENTENCE LENGTH/)
-    expect(p).toContain(voicePolishSamples(v.samples)[0])
   })
   it('with a voice the editor may fix up to four lines', () => {
     const beats = ['Hook line here now.', 'one two three four', 'five six seven eight', 'nine ten eleven twelve', 'thirteen fourteen fifteen sixteen', 'Close line here now.'].map((line) => ({ line }))
