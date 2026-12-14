@@ -59,9 +59,9 @@ try {
   })
   await step('My idea + goal + length enables Continue', async () => {
     await page.getByTestId('start-idea').click()
-    await page.getByTestId('idea-box').fill('Why your coffee beans go flat in the fridge and where to keep them instead.')
-    await page.getByTestId('goal-list').getByRole('radio', { name: 'Teach' }).click()
-    await page.getByRole('radio', { name: '30s' }).click()
+    await page.getByTestId('idea-box').fill('The first batch I ever roasted in my garage set off the smoke alarm twice, and what I learned from it.')
+    await page.getByTestId('goal-list').getByRole('radio', { name: 'Tell my story' }).click()
+    await page.getByRole('radio', { name: '60s' }).click()
     const cont = page.getByTestId('create-continue')
     await cont.scrollIntoViewIfNeeded()
     if (await cont.isDisabled()) throw new Error('Continue is still disabled after idea, goal and length')
@@ -101,10 +101,15 @@ try {
     // The writer may stop once for "one more thing from you" (409 + a story
     // question). A creator answers it and the write goes on: so does the test.
     for (let round = 0; round < 3 && !/\/result\//.test(page.url()); round++) {
-      const done = page.waitForURL(/\/result\//, { timeout: 300_000 }).then(() => 'result')
-      const asked = page.getByTestId('question-text').waitFor({ timeout: 300_000 }).then(() => 'question')
-      const dir = page.getByRole('radiogroup', { name: 'Pick a direction' }).waitFor({ timeout: 300_000 }).then(() => 'direction')
-      const what = await Promise.race([done, asked, dir])
+      const done = page.waitForURL(/\/result\//, { timeout: 300_000 }).then(() => 'result', () => new Promise(() => {}))
+      const asked = page.getByTestId('question-text').waitFor({ timeout: 300_000 }).then(() => 'question', () => new Promise(() => {}))
+      const dir = page.getByRole('radiogroup', { name: 'Pick a direction' }).waitFor({ timeout: 300_000 }).then(() => 'direction', () => new Promise(() => {}))
+      const answerBtn = page.getByRole('button', { name: /^Answer (it|them)$/ }).waitFor({ timeout: 300_000 }).then(() => 'answer', () => new Promise(() => {}))
+      const stopped = page.waitForFunction(() => /Your video was put back|script writer is unavailable|That didn.t work/.test(document.body.innerText), null, { timeout: 300_000 })
+        .then(async () => { await page.waitForTimeout(2000); return (await page.getByRole('button', { name: /^Answer (it|them)$/ }).count()) ? new Promise(() => {}) : 'stop' }, () => new Promise(() => {}))
+      const what = await Promise.race([done, asked, dir, answerBtn, stopped, new Promise((r) => setTimeout(() => r('timeout'), 310_000))])
+      if (what === 'stop' || what === 'timeout') { if (await stopShown()) putBack = true; if (putBack) return; throw new Error(`no way forward on ${page.url()}`) }
+      if (what === 'answer') { await page.getByRole('button', { name: /^Answer (it|them)$/ }).click(); continue }
       if (what === 'result') break
       if (what === 'question') {
         console.log(`  info  writer asked one more thing: ${(await page.getByTestId('question-text').innerText()).slice(0, 120)}`)
