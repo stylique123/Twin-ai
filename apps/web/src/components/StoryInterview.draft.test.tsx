@@ -30,7 +30,9 @@ import { readStoryDraft, STORY_DRAFT_IS_PER_DEVICE } from '../lib/storyDraft'
 // writes nothing" — so they now count `OPENING_THREE`, the same source the
 // component renders from. A count changed by decision must not read as a
 // regression.
-import { OPENING_THREE } from '@twinai/shared'
+import { CREATOR_QUESTIONS, OPENING_THREE } from '@twinai/shared'
+// Fixed fixture: three scan-style questions (the production source is scan-questions; there is no bank fallback).
+const THREE = CREATOR_QUESTIONS.filter((q) => OPENING_THREE.includes(q.id))
 const SET = OPENING_THREE.length
 
 
@@ -63,7 +65,7 @@ const boxes = () => screen.queryAllByPlaceholderText(/A couple of sentences is p
 
 describe('what she typed survives the tab closing', () => {
   it('is saved as she types, before any Continue', async () => {
-    render(<StoryInterview voiceId={null} onDone={() => {}} />)
+    render(<StoryInterview voiceId={null} fromScan={THREE} onDone={() => {}} />)
     await waitFor(() => expect(boxes()).toHaveLength(SET))
     fireEvent.change(boxes()[0], { target: { value: HERS } })
 
@@ -74,13 +76,13 @@ describe('what she typed survives the tab closing', () => {
   })
 
   it('comes back on a remount, which is what a closed tab is', async () => {
-    const first = render(<StoryInterview voiceId={null} onDone={() => {}} />)
+    const first = render(<StoryInterview voiceId={null} fromScan={THREE} onDone={() => {}} />)
     await waitFor(() => expect(boxes()).toHaveLength(SET))
     fireEvent.change(boxes()[0], { target: { value: HERS } })
     await waitFor(() => expect(Object.values(readStoryDraft())).toContain(HERS))
     first.unmount()
 
-    render(<StoryInterview voiceId={null} onDone={() => {}} />)
+    render(<StoryInterview voiceId={null} fromScan={THREE} onDone={() => {}} />)
     await waitFor(() => expect(
       boxes().some((b) => (b as HTMLTextAreaElement).value === HERS),
     ).toBe(true))
@@ -104,7 +106,7 @@ describe('what she typed survives the tab closing', () => {
       'twinai.storyDraft.v1', JSON.stringify({ best_result: HERS }),
     )
     loadExtractedKnowledge.mockResolvedValue([RESULT_ROW])
-    render(<StoryInterview voiceId={null} onDone={() => {}} />)
+    render(<StoryInterview voiceId={null} fromScan={THREE} onDone={() => {}} />)
     await waitFor(() => expect(loadExtractedKnowledge).toHaveBeenCalled())
 
     await waitFor(() => expect(
@@ -116,7 +118,7 @@ describe('what she typed survives the tab closing', () => {
 describe('the draft is cleared only once the answer is safe', () => {
   it('is gone after Continue stores it', async () => {
     const onDone = vi.fn()
-    render(<StoryInterview voiceId={null} onDone={onDone} />)
+    render(<StoryInterview voiceId={null} fromScan={THREE} onDone={onDone} />)
     await waitFor(() => expect(boxes()).toHaveLength(SET))
     fireEvent.change(boxes()[0], { target: { value: HERS } })
     await waitFor(() => expect(Object.values(readStoryDraft())).toContain(HERS))
@@ -132,7 +134,7 @@ describe('the draft is cleared only once the answer is safe', () => {
     // answer with the words still on screen; clearing before that check would
     // mean the next visit shows an empty box for a sentence she never withdrew.
     const onDone = vi.fn()
-    render(<StoryInterview voiceId={null} onDone={onDone} />)
+    render(<StoryInterview voiceId={null} fromScan={THREE} onDone={onDone} />)
     await waitFor(() => expect(boxes()).toHaveLength(SET))
     const tooLong = 'x'.repeat(5000)
     fireEvent.change(boxes()[0], { target: { value: tooLong } })
@@ -148,7 +150,7 @@ describe('the draft is cleared only once the answer is safe', () => {
     // ⚖️ Every question is marked skipped, so nothing will ask again — restoring
     // declined sentences on the next visit would strand them forever.
     const onDone = vi.fn()
-    render(<StoryInterview voiceId={null} onDone={onDone} />)
+    render(<StoryInterview voiceId={null} fromScan={THREE} onDone={onDone} />)
     await waitFor(() => expect(boxes()).toHaveLength(SET))
     fireEvent.change(boxes()[0], { target: { value: HERS } })
     await waitFor(() => expect(Object.values(readStoryDraft())).toContain(HERS))
@@ -181,7 +183,7 @@ describe('a blocked store costs the draft and never the screen', () => {
       get() { throw new Error('access denied') },
     })
     try {
-      render(<StoryInterview voiceId={null} onDone={() => {}} />)
+      render(<StoryInterview voiceId={null} fromScan={THREE} onDone={() => {}} />)
       await waitFor(() => expect(boxes()).toHaveLength(SET))
       fireEvent.change(boxes()[0], { target: { value: HERS } })
       expect((boxes()[0] as HTMLTextAreaElement).value).toBe(HERS)

@@ -126,17 +126,15 @@ describe('3. the three story questions are one screen, same three rows', () => {
     // ANSWERED ("0 of 3 answered · all optional") — a tally of what she gave,
     // not a queue position. Any other "of {length}" counter still fails.
     expect(STORY.replace('{filled} of {questions.length} answered', '')).not.toMatch(/\bof \{[A-Za-z_.]*\blength\}/)
-    expect(STORY).toMatch(/questionIds\s*\n?\s*\.map/)
-    expect(STORY).toMatch(/questionIds = OPENING_THREE/)
-    expect(STORY).toMatch(/anchorAllToSubNiche\(/)
+    // Only her own-post questions (fromScan); the generic bank is gone (owner, 12-14 Dec).
+    expect(STORY).toMatch(/\[\.\.\.fromScan\]/)
+    expect(STORY).not.toMatch(/OPENING_THREE|CREATOR_QUESTIONS/)
   })
 
   it('still calls answerQuestion / skipQuestion per field, same source_refs', () => {
     expect(STORY).toMatch(/answerQuestion/)
     expect(STORY).toMatch(/skipQuestion/)
     // The ids are untouched — data model unchanged.
-    // The bank is still the single source the screen words from.
-    expect(STORY).toMatch(/CREATOR_QUESTIONS, OPENING_THREE/)
   })
 
   it('still calls onDone exactly once, after all three are resolved', () => {

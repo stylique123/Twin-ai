@@ -29,7 +29,9 @@ import { StoryInterview } from './StoryInterview'
 // writes nothing" — so they now count `OPENING_THREE`, the same source the
 // component renders from. A count changed by decision must not read as a
 // regression.
-import { OPENING_THREE } from '@twinai/shared'
+import { CREATOR_QUESTIONS, OPENING_THREE } from '@twinai/shared'
+// Fixed fixture: three scan-style questions (the production source is scan-questions; there is no bank fallback).
+const THREE = CREATOR_QUESTIONS.filter((q) => OPENING_THREE.includes(q.id))
 const SET = OPENING_THREE.length
 
 
@@ -65,7 +67,7 @@ const boxes = () => screen.queryAllByPlaceholderText(/A couple of sentences is p
 
 describe('every slot keeps its blank box — the question is never consumed', () => {
   it('shows all three boxes when nothing was extracted', async () => {
-    render(<StoryInterview voiceId={null} onDone={() => {}} />)
+    render(<StoryInterview voiceId={null} fromScan={THREE} onDone={() => {}} />)
     await waitFor(() => expect(loadExtractedKnowledge).toHaveBeenCalled())
     expect(boxes()).toHaveLength(SET)
     expect(screen.queryByText(/We already heard you say/)).toBeNull()
@@ -78,7 +80,7 @@ describe('every slot keeps its blank box — the question is never consumed', ()
     // scan could therefore add nothing at all, which is the opposite of what
     // these three questions are for.
     loadExtractedKnowledge.mockResolvedValue([RESULT_ROW])
-    render(<StoryInterview voiceId={null} onDone={() => {}} />)
+    render(<StoryInterview voiceId={null} fromScan={THREE} onDone={() => {}} />)
     await waitFor(() => expect(screen.getByText(/We already heard you say/)).toBeTruthy())
     expect(boxes()).toHaveLength(SET)
   })
@@ -87,7 +89,7 @@ describe('every slot keeps its blank box — the question is never consumed', ()
     // Asking flat for a best result straight after showing her hers reads as
     // not having listened — and invites the answer we already hold.
     loadExtractedKnowledge.mockResolvedValue([RESULT_ROW])
-    render(<StoryInterview voiceId={null} onDone={() => {}} />)
+    render(<StoryInterview voiceId={null} fromScan={THREE} onDone={() => {}} />)
     await waitFor(() => expect(screen.getByText(/We already heard you say/)).toBeTruthy())
     expect(screen.getByText(/Something different from those/)).toBeTruthy()
   })
@@ -97,7 +99,7 @@ describe('⚠️ confirming is NOT answering', () => {
   it('marks the existing row and writes no answer at all', async () => {
     loadExtractedKnowledge.mockResolvedValue([RESULT_ROW])
     const onDone = vi.fn()
-    render(<StoryInterview voiceId="v1" onDone={onDone} />)
+    render(<StoryInterview voiceId="v1" fromScan={THREE} onDone={onDone} />)
     await waitFor(() => expect(screen.getByText(/We already heard you say/)).toBeTruthy())
 
     fireEvent.click(screen.getByText('Yes, that is right'))
@@ -115,7 +117,7 @@ describe('⚠️ confirming is NOT answering', () => {
     // confirmation that resolved the slot would end this creator's chance of
     // ever giving us that story.
     loadExtractedKnowledge.mockResolvedValue([RESULT_ROW])
-    render(<StoryInterview voiceId="v1" onDone={() => {}} />)
+    render(<StoryInterview voiceId="v1" fromScan={THREE} onDone={() => {}} />)
     await waitFor(() => expect(screen.getByText(/We already heard you say/)).toBeTruthy())
     fireEvent.click(screen.getByText('Yes, that is right'))
     await waitFor(() => expect(confirmExtractedRow).toHaveBeenCalled())
@@ -127,7 +129,7 @@ describe('⚠️ confirming is NOT answering', () => {
 
   it('a NEW story typed beside a confirmation is what actually gets stored', async () => {
     loadExtractedKnowledge.mockResolvedValue([RESULT_ROW])
-    render(<StoryInterview voiceId="v1" onDone={() => {}} />)
+    render(<StoryInterview voiceId="v1" fromScan={THREE} onDone={() => {}} />)
     await waitFor(() => expect(screen.getByText(/We already heard you say/)).toBeTruthy())
     fireEvent.click(screen.getByText('Yes, that is right'))
 
@@ -149,7 +151,7 @@ describe('silence is not confirmation', () => {
   it('writes nothing for a card the creator never acted on', async () => {
     loadExtractedKnowledge.mockResolvedValue([RESULT_ROW])
     const onDone = vi.fn()
-    render(<StoryInterview voiceId={null} onDone={onDone} />)
+    render(<StoryInterview voiceId={null} fromScan={THREE} onDone={onDone} />)
     await waitFor(() => expect(screen.getByText(/We already heard you say/)).toBeTruthy())
 
     fireEvent.click(screen.getByText('Continue'))
@@ -163,7 +165,7 @@ describe('silence is not confirmation', () => {
 
   it('writes nothing for a shown card when they skip all', async () => {
     loadExtractedKnowledge.mockResolvedValue([RESULT_ROW])
-    render(<StoryInterview voiceId={null} onDone={() => {}} />)
+    render(<StoryInterview voiceId={null} fromScan={THREE} onDone={() => {}} />)
     await waitFor(() => expect(screen.getByText(/We already heard you say/)).toBeTruthy())
 
     fireEvent.click(screen.getByText('Skip all'))
@@ -177,7 +179,7 @@ describe('silence is not confirmation', () => {
     // the button: it tells her we recorded something we did not.
     confirmExtractedRow.mockResolvedValue(false)
     loadExtractedKnowledge.mockResolvedValue([RESULT_ROW])
-    render(<StoryInterview voiceId={null} onDone={() => {}} />)
+    render(<StoryInterview voiceId={null} fromScan={THREE} onDone={() => {}} />)
     await waitFor(() => expect(screen.getByText(/We already heard you say/)).toBeTruthy())
     fireEvent.click(screen.getByText('Yes, that is right'))
     await waitFor(() => expect(confirmExtractedRow).toHaveBeenCalled())
@@ -188,7 +190,7 @@ describe('silence is not confirmation', () => {
 describe('hiding the card leaves the question exactly as it was', () => {
   it('keeps every box, because the box was never the card', async () => {
     loadExtractedKnowledge.mockResolvedValue([RESULT_ROW])
-    render(<StoryInterview voiceId={null} onDone={() => {}} />)
+    render(<StoryInterview voiceId={null} fromScan={THREE} onDone={() => {}} />)
     await waitFor(() => expect(screen.getByText(/We already heard you say/)).toBeTruthy())
     expect(boxes()).toHaveLength(SET)
     fireEvent.click(screen.getByText('Hide these'))
