@@ -157,8 +157,8 @@ export const REGISTRY = {
       + 'Only its vitest reads it. Changes when a pack loader is wired into the writer.',
   },
   'creator/auditSetV2.ts': {
-    symbols: ['loadAuditSetV2'],
-    why: 'Audit Set v2 offline fixture format and loader over FICTIONAL HTML. Test tooling by design. '
+    symbols: ['loadAuditSetV2', 'extractPageFacts', 'deidentificationProblems', 'validateAuditSetV2Manifest', 'fieldFillByKind'],
+    why: 'Audit Set v2 offline fixture format and loader over FICTIONAL HTML. Test tooling by design (its CLI scripts/audit/field_fill_by_kind.mjs, never run, was removed 13 Dec). '
       + 'Changes when an offline page-read audit runner consumes the set.',
   },
   'script/templates/templateCoverage.ts': {
@@ -178,7 +178,7 @@ export const REGISTRY = {
     // explained the module by naming the functions it calls — and this guard
     // greps source, so a NAME IN THIS FILE'S STRING LITERALS became a reader.
     // It reported five symbols as newly read and demanded their entries be
-    // deleted. The `creativeTransferPlan` entry below warns of exactly this:
+    // deleted. The old transfer-plan entry (removed 13 Dec) warned of exactly this:
     // two debt registers that can read each other are two guards that excuse
     // each other. Comment-stripping does not help — a `why` string is code.
     why: 'Stage 3/4 of the classification engine: the selector that decides '
@@ -278,22 +278,6 @@ export const REGISTRY = {
       + 'through the inlined mirror rather than imported. '
       + 'WHAT WOULD CHANGE THIS: a caller that genuinely has one niche and '
       + 'accepts a spread-only list. If none appears, delete the singular.',
-  },
-  'creativeTransferPlan.ts': {
-    symbols: ['TransferPlanError', 'computePlanSha256', 'finalizeTransferPlan',
-      'validateCreativeTransferPlan', 'canonicalTransferPlan'],
-    // ⚠️ THE TWO COLUMNS OF THIS LINEAGE ARE NAMED IN `check_column_readers`'s
-    // OWN REGISTRY AND MUST NOT BE SPELLED OUT HERE. Naming them made that
-    // guard see a reader for columns it had registered as unread, and it failed
-    // the build — this file mentioning a column is not code consuming it. The
-    // same self-reference this guard asserts against for its own symbols, caused
-    // one guard over, in the commit that added the assertion. Two debt registers
-    // that can read each other are two guards that excuse each other.
-    why: 'The whole CreativeTransferPlan lineage is measured dead: 0 rows in '
-      + 'production and no caller for any of its exported functions. Its two '
-      + 'dead columns are already registered on the column side, in '
-      + 'check_column_readers\'s own registry — deliberately not repeated here. '
-      + 'DECIDE as one unit — wire the lineage or drop it — not one symbol at a time.',
   },
   'script/durationContract.ts': {
     symbols: ['durationMiss'],
@@ -693,7 +677,7 @@ const unregistered = orphans.filter((o) =>
 // unregistered 146 -> 145. The ceiling follows a measurement that already
 // happened; lowering it on an expectation is how a ratchet starts failing
 // honest branches.
-const MAX_UNREGISTERED = 145
+const MAX_UNREGISTERED = 128
 
 console.log(`symbol-readers: unregistered ${unregistered.length} of ceiling ${MAX_UNREGISTERED}`)
 console.log(`symbol-readers: ${symbols.length} exported symbols, ${reached.size} reached, `
