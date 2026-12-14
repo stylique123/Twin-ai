@@ -1,5 +1,5 @@
 /* ── edt- : the AI edit screen (/edit/:projectId/review) ─────────────────────
-   Built from design-handoff/boards/Edit.dc.html and MEdit.dc.html. Every rule
+   Built from design handoff (kept outside the repo, project files design/handoff-from-repo/)boards/Edit.dc.html and MEdit.dc.html. Every rule
    here is scoped to an `edt-` class so nothing leaks into other screens. Hover
    rules sit only inside `@media (hover: hover)`; every control gets a visible
    :focus-visible ring; buttons get touch-action: manipulation. */

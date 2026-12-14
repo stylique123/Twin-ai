@@ -1,7 +1,7 @@
 // Landing page. Built from the Landing (>=768) and MLanding (<768) boards: each
 // width shows its own board's layout and words (owner decision). The two
 // layouts are generated one for one from the boards by
-// design-handoff/tools/board2tsx.py; state is ported in useLandingState.
+// design handoff (kept outside the repo, project files design/handoff-from-repo/)tools/board2tsx.py; state is ported in useLandingState.
 import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { Navigate } from 'react-router-dom'

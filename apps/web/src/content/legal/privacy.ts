@@ -1,4 +1,4 @@
-// Generated from design-handoff/boards/Privacy.dc.html (the board's copy, verbatim).
+// Generated from design handoff (kept outside the repo, project files design/handoff-from-repo/)boards/Privacy.dc.html (the board's copy, verbatim).
 // [bracketed] runs marked `placeholder` are legal facts the owner must supply;
 // they render highlighted until filled in. `contact` runs render the contact email.
 import type { LegalDoc } from './types'
