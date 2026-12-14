@@ -52,11 +52,12 @@ describe('assessReadiness — "make a video selling this"', () => {
     expect(v.blocked).toBe(true)
   })
 
-  it('asks for the offer, the relationship and the CTA — the three it named', () => {
+  it('asks for the offer and the relationship; the CTA is never asked (owner, 13 Dec)', () => {
     const v = assessReadiness(BARE_SELL)
     expect(state(v, 'offer')).toBe('MISSING_REQUIRED')
     expect(state(v, 'relationship')).toBe('MISSING_REQUIRED')
-    expect(state(v, 'cta')).toBe('MISSING_REQUIRED')
+    // Owner, 13 Dec: the CTA is never a question; her CTAs come from her videos and her pick in Create.
+    expect(state(v, 'cta')).toBe('INFERRED_BUT_SAFE')
   })
 
   it('asks AT MOST THREE, most decisive first', () => {

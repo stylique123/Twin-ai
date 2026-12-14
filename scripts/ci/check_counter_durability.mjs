@@ -873,6 +873,8 @@ const EVENTS = {
   spec_question_skipped: { kind: 'counter_ephemeral', why: 'The wording call failed or was slow; no question shown.' },
   recently_said: { kind: 'counter_ephemeral', why: 'How many lines her last scripts repeat; the lines go to the writer, not a table.' },
   her_cta_picked: { kind: 'counter_ephemeral', why: 'Which of her CTAs (by job) a video got; the CTA itself ships in the script.' },
+  her_cta_resolved: { kind: 'counter_ephemeral', why: 'How many CTAs of hers a request had and whether she picked one, chose No ask, or left it to Twin; the chosen CTA ships in the script.' },
+  her_cta_added: { kind: 'counter_ephemeral', why: 'Her next-step answer joined her CTAs; the CTA itself is stored in brand_voices.profile.recurring_ctas.' },
   board_traced: { kind: 'counter_ephemeral', why: 'How many lines of one script trace to audience, niche or world material; durable on generations.blueprint.board_trace.' },
   self_review: { kind: 'counter_ephemeral', why: 'How many weak lines the self-review rewrote in one script and why others were rejected; the result ships in generations.blueprint.script and its cost in blueprint.ai_usage.' },
   knowledge_route: { kind: 'counter_ephemeral', why: 'Which source the knowledge router picked for each role of one script; durable on generations.blueprint.knowledge_route.' },
@@ -1126,6 +1128,12 @@ const EVENTS = {
   cdp_refused: { kind: 'incident', why: 'A goal and a library that contradict each other, refused before the charge. Per occurrence, because each one is a creator who set out to sell and was stopped — if the rate is high the answer is a better Product Library, not a softer rule.' },
   readiness_answers_not_persisted: { kind: 'incident', why: 'Brief answers that did not survive the write.' },
   knowledge_insert_failed: { kind: 'incident', why: 'A knowledge write that did not land.' },
+  first_wave_knowledge_stored: {
+    kind: 'counter',
+    stored: 'jobs.result',
+    why: 'Rows build_voice wrote from her top videos while the rest were still transcribing. build_voice writes `early_knowledge` to the job result, and the rows themselves are in creator_knowledge with their created_at, which is what the scan-timing check reads.',
+  },
+  first_wave_knowledge_failed: { kind: 'incident', why: 'The early read of her top videos threw. Per occurrence: those videos are read again by the full pass, so nothing is lost, but the after-scan questions get caption facts only.' },
   knowledge_kind_rejected: { kind: 'incident', why: 'An extracted item whose kind the schema refuses.' },
   targeted_knowledge_extracted: {
     kind: 'counter',

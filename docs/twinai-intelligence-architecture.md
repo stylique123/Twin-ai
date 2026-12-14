@@ -4,8 +4,8 @@
 >
 > The layer specifications and the build order have moved to
 > **`docs/twinai-content-intelligence-system.md`**, which is canonical. The
-> running order across BOTH tracks (this one and the editor's Phases 9–13) is
-> **`docs/twinai-unified-build-plan.md`**, which is where to start.
+> current state of the product is in ARCHITECTURE.md (the old unified build
+> plan was removed 12 Dec as out of date).
 >
 > This file is kept because it is the record of when these decisions were first
 > made, and its §2 mapping of spec-onto-repo is what established that most of

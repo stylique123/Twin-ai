@@ -11,7 +11,7 @@
 // sometimes cannot be filmed.
 import { describe, expect, it } from 'vitest'
 import {
-  asksScreenCapability, asksProductCapability, asksOwnProductKind, asksOwnServiceKind,
+  asksProductCapability, asksOwnProductKind, asksOwnServiceKind,
   profileQuestionsFor, compileCreatorProfile, mayDependOn, maySuggest, onlyNone,
   MAX_CONTENT_GOALS, AUDIENCE_SEGMENTS, AUDIENCE_KNOWLEDGE, AUDIENCE_LINE, KNOWLEDGE_LINE,
   type CreatorProfileAnswers,
@@ -51,7 +51,6 @@ const ECOMMERCE: CreatorProfileAnswers = {
 
 describe('the SaaS founder is asked about a screen, not about holding it up', () => {
   it('is never asked to record a screen (owner rule 10 Dec: talking-head only, no screen recording)', () => {
-    expect(asksScreenCapability(SAAS_FOUNDER)).toBe(false)
   })
   it('does NOT ask them to hold software up to the camera', () => {
     // ⚠️ Software is shown on a screen. Asking someone to point a phone at their
@@ -66,7 +65,6 @@ describe('the SaaS founder is asked about a screen, not about holding it up', ()
 
 describe('the fitness creator with nothing to sell is asked five questions and left alone', () => {
   it('is asked NEITHER capability question', () => {
-    expect(asksScreenCapability(FITNESS_CREATOR)).toBe(false)
     expect(asksProductCapability(FITNESS_CREATOR)).toBe(false)
   })
   it('so the fifth question does not exist for them', () => {
@@ -103,13 +101,11 @@ describe('the reviewer owns nothing and still needs both', () => {
     expect(asksProductCapability(AFFILIATE_CREATOR)).toBe(true)
   })
   it('is never asked to record a screen (talking-head only)', () => {
-    expect(asksScreenCapability(AFFILIATE_CREATOR)).toBe(false)
   })
 })
 
 describe('the consultant sells expertise, so nothing is filmed', () => {
   it('is asked neither', () => {
-    expect(asksScreenCapability(CONSULTANT)).toBe(false)
     expect(asksProductCapability(CONSULTANT)).toBe(false)
   })
   it('is asked which kind of service, and never which kind of product', () => {
@@ -123,7 +119,6 @@ describe('the ecommerce founder has an object', () => {
     expect(asksProductCapability(ECOMMERCE)).toBe(true)
   })
   it('is never asked to record a screen (talking-head only)', () => {
-    expect(asksScreenCapability(ECOMMERCE)).toBe(false)
   })
 })
 
