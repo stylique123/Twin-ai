@@ -54,7 +54,7 @@ describe('finishing is something the creator does', () => {
   })
 
   it('and only Done or Skip all sets it', () => {
-    // ⚖️ UPDATED FOR THE READING BOARD (design-handoff Part 2): three fixed steps
+    // ⚖️ UPDATED FOR THE READING BOARD (design handoff Part 2): three fixed steps
     // (About you, Your audience, More about them) replace the one-at-a-time queue.
     // Owner, 11 Dec: the depth question left this screen (the after-scan questions from her posts ask it).
     // Finishing is still only ever a tap: Next off the last step, or Skip all. No timer or comparison sets it.
