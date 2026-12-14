@@ -110,9 +110,7 @@ import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
 import { attachSceneSetups, type NicheSet } from '../_shared/sceneSetup.ts'
 import { referenceTopicNote, referenceLead } from '../_shared/referenceShape.ts'
 import { sharpenQuestions, playbookMoves, buyerLines as qBuyerLines } from '../_shared/questionSharpen.ts'
-import { nicheKeyOf as qNicheKeyOf } from '../_shared/nicheLabels.ts'
-import { playbookKeys as qPlaybookKeys, pickPlaybook as qPickPlaybook, type PlaybookRow as QPlaybookRow } from '../_shared/createFlowV1.ts'
-import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, playbookKeys, pickPlaybook, type PlaybookRow, type WriterGoal, createModeOf } from '../_shared/createFlowV1.ts'
+import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, type PlaybookRow, type WriterGoal, createModeOf } from '../_shared/createFlowV1.ts'
 import { NEXT_STEP_KEY, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, spokenCta, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
@@ -9392,14 +9390,8 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         const niche = String((vp as { sub_niche?: unknown; niche?: unknown } | null)?.sub_niche ?? (vp as { niche?: unknown } | null)?.niche ?? '').trim() || null
         let nicheMoves: string[] = []
         try {
-          const pbKeys = niche ? [...new Set(qPlaybookKeys(qNicheKeyOf(niche), String(foReq.goal ?? '') || null, null))].filter(Boolean) : []
-          if (pbKeys.length) {
-            const pbCtrl = new AbortController()
-            const pbTimer = setTimeout(() => pbCtrl.abort(), 1200)
-            const { data: pbRows } = await admin.from('niche_playbooks').select('key, videos, playbook').in('key', pbKeys).abortSignal(pbCtrl.signal)
-            clearTimeout(pbTimer)
-            nicheMoves = playbookMoves(qPickPlaybook((pbRows ?? []) as QPlaybookRow[], pbKeys))
-          }
+          const qpb = niche ? await herPlaybook(String(foReq.goal ?? '') || null, 'questions') : null
+          nicheMoves = qpb ? playbookMoves(qpb) : []
         } catch { /* no playbook yet: questions are still written from her material */ }
         // PRODUCT RESEARCH (connection map row 17: built weekly, read by nothing): what buyers of products like hers ask,
         // complain about or miss chooses which detail of HER product a question asks for. Never her facts; 0.8 s, fail-open.
