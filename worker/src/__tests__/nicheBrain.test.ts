@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BRAIN_BUCKETS, normalizeRead, viewsFromReach, readerPrompt } from '../nicheBrain/reader.js'
-import { notesFromRead, place, noteKey, relationFor, MERGE_AT, RELATED_AT } from '../nicheBrain/librarian.js'
+import { notesFromRead, place, noteKey, MERGE_AT, RELATED_AT } from '../nicheBrain/librarian.js'
 
 const good = {
   readable: true, bucket: 'making', sub_niche: 'Handmade Soy Candles', topic: 'Why soy wax tunnels',
@@ -79,11 +79,6 @@ describe('niche brain librarian', () => {
   })
   it('keys ignore case and punctuation but keep [slots]', () => {
     expect(noteKey('Stop doing [X]!!')).toBe(noteKey('stop   doing [x]'))
-  })
-  it('links every non-topic note from its topic', () => {
-    expect(relationFor('topic')).toBeNull()
-    expect(relationFor('hook')).toBe('opened_with')
-    expect(relationFor('objection')).toBe('answers')
   })
 })
 

@@ -20,7 +20,9 @@ export const BRAIN_BUCKETS = [
 ] as const
 
 export const MODES = ['educate', 'entertain', 'teach', 'inspire', 'sell'] as const
-export const GOALS = ['views', 'leads', 'sales', 'authority', 'community'] as const
+/** What a stranger's corpus video was FOR, as the reader labels it (stored on
+ *  corpus_reads). Not the Create goal list: that is V1_GOALS in createFlowV1. */
+export const CORPUS_VIDEO_GOALS = ['views', 'leads', 'sales', 'authority', 'community'] as const
 
 /** Kept in step with HOOK_MOVES in packages/shared/src/script/scriptFamily.ts
  *  (owner brief 2026-10-01): "bold claim" was 42–73% of every family, so the
@@ -83,7 +85,7 @@ export const READER_SCHEMA = {
     bucket: { type: 'STRING', nullable: true, enum: [...BRAIN_BUCKETS] },
     sub_niche: S, topic: S,
     mode: { type: 'STRING', nullable: true, enum: [...MODES] },
-    goal: { type: 'STRING', nullable: true, enum: [...GOALS] },
+    goal: { type: 'STRING', nullable: true, enum: [...CORPUS_VIDEO_GOALS] },
     language: S, hook_type: S, hook_pattern: S,
     hook_move: { type: 'STRING', nullable: true, enum: [...HOOK_MOVE_IDS] },
     hook_gap: { type: 'STRING', nullable: true, enum: [...HOOK_GAPS] },
@@ -132,7 +134,7 @@ export function normalizeRead(raw: unknown): CorpusRead {
     sub_niche: txt(r.sub_niche, 60)?.toLowerCase() ?? null,
     topic,
     mode: pick(r.mode, MODES),
-    goal: pick(r.goal, GOALS),
+    goal: pick(r.goal, CORPUS_VIDEO_GOALS),
     language: txt(r.language, 30),
     hook_type: txt(r.hook_type, 40)?.toLowerCase() ?? null,
     hook_pattern: txt(r.hook_pattern, 200),
