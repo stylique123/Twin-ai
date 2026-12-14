@@ -9365,10 +9365,19 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // choosing what to ask. One model call, 9 s; a refused or slow rewrite keeps the old sentence.
     if (d.action === 'ask' && d.questions.length && apiKey) {
       try {
-        const niche = String((vp as { sub_niche?: unknown; niche?: unknown } | null)?.sub_niche ?? (vp as { niche?: unknown } | null)?.niche ?? '').trim() || null
+        // SAME LABELS AND SAME KEYS AS THE WRITE STEP'S PLAYBOOK READ (full-path harness 14 Dec: questions logged niche:false and
+        // playbook:false with playbooks seeded, because this read used the scrubbed voice only and never the bucket fallback).
+        const qLabels = resolveNicheLabels({
+          scrubbedVoice: vp as { niche?: unknown; sub_niche?: unknown } | null, scrubbedDna: dna as { niche?: unknown; sub_niche?: unknown },
+          rawVoice: (voice?.profile ?? null) as { niche?: unknown; sub_niche?: unknown } | null,
+          rawDna: (profile?.dna ?? null) as { niche?: unknown; sub_niche?: unknown } | null,
+          bucketOf: nicheBucketInline, isSensitive: (t) => isPrivate(t),
+        })
+        const niche = (qLabels.promptSubNiche || (qLabels.promptNiche !== 'unspecified' ? qLabels.promptNiche : '')).trim() || null
         let nicheMoves: string[] = []
         try {
-          const pbKeys = niche ? [...new Set(qPlaybookKeys(qNicheKeyOf(niche), String(foReq.goal ?? '') || null, null))].filter(Boolean) : []
+          const qGoal = String(foReq.goal ?? '') || null
+          const pbKeys = [...new Set([...qPlaybookKeys(qLabels.lookupKey, qGoal, null), ...qPlaybookKeys(qNicheKeyOf(qLabels.lookupNiche), qGoal, qLabels.lookupBucket)])].filter(Boolean)
           if (pbKeys.length) {
             const pbCtrl = new AbortController()
             const pbTimer = setTimeout(() => pbCtrl.abort(), 1200)
