@@ -6,7 +6,9 @@
 # Suites: (1) all migrations build; (2) core loop: questions -> direction ->
 # write, charged once, on a real (non-test) creator, with the real writer;
 # (3) Create edges: answer-beat-ask, scan-questions; (4) money: a write that
-# stops after the charge is refunded, Stripe test-signed webhook grants once.
+# stops after the charge is refunded, Stripe test-signed webhook grants once;
+# (5) worker jobs on recorded fixtures (scan -> voice -> knowledge, Reddit);
+# (6) Create driven in a real browser (Playwright) through to her script.
 name: full-loop-check
 
 on:
@@ -24,19 +26,11 @@ on:
         default: '0'
   push:
     branches: ['claude/full-loop-*']
-  # Runs on every PR that touches what the risky-path gate guards, so the gate
-  # can accept it in place of the ~70-min shared staging run.
+  # Runs on EVERY PR (owner goal 12 Dec: staging tests the whole creator loop,
+  # for everything). No paths filter: a screen-only or writer-only change can
+  # break the loop just as well, and the throwaway stack costs no shared slot.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - 'worker/**'
-      - 'supabase/**'
-      - 'scripts/full-loop/**'
-      - 'scripts/staging-integration/**'
-      - 'scripts/ci/**'
-      - '.github/workflows/full-loop-check.yml'
-      - '.github/workflows/staging-integration.yml'
-      - '.github/workflows/risky-path-gate.yml'
 
 concurrency:
   group: full-loop-check-${{ github.event.pull_request.number || github.ref }}
@@ -134,6 +128,47 @@ jobs:
           set -a; . /tmp/local.env; set +a
           SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
             node scripts/full-loop/money.mjs
+      # Worker jobs on fixtures: the real worker build runs scrape_dna ->
+      # build_voice and its brain sweep (Reddit) with every vendor faked by
+      # scripts/full-loop/fixtures/netstub.mjs. No live Apify/Gemini/yt-dlp,
+      # no spend, and the suite fails if any call tries to leave the runner.
+      - name: Build worker (for suite 5)
+        if: success() || failure()
+        run: (cd worker && npm ci && npm run build)
+      - name: Suite 5 - worker jobs on fixtures (scan, voice, transcripts, knowledge, Reddit)
+        if: success() || failure()
+        run: |
+          set -a; . /tmp/local.env; set +a
+          SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+            node scripts/full-loop/workerJobs.mjs
+      # Create in a real browser, back on the REAL-key serve (suite 4 left an
+      # invalid key in place): the write must reach her script on the Result
+      # page. Vite serves the production web build against the throwaway stack.
+      - name: Suite 6 - Create in a real browser (Playwright)
+        if: success() || failure()
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          echo "--- functions log (suite 4 serve) ---" >> /tmp/functions.all.log; cat /tmp/functions.log >> /tmp/functions.all.log || true
+          bash scripts/full-loop/serve.sh
+          set -a; . /tmp/local.env; set +a
+          mkdir -p /tmp/pw /tmp/pw-shots && (cd /tmp/pw && npm init -y >/dev/null && npm i --no-save --no-audit --no-fund playwright@1.49.1 >/dev/null)
+          (cd /tmp/pw && npx playwright install --with-deps chromium >/dev/null)
+          # A PRODUCTION build, as creators get it (the dev server's StrictMode
+          # double-mount is not what ships).
+          (cd apps/web && VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_ANON_KEY="$ANON_KEY" npx vite build > /tmp/vite-build.log 2>&1) || { tail -40 /tmp/vite-build.log; exit 1; }
+          (cd apps/web && nohup npx vite preview --host 127.0.0.1 --port 5173 --strictPort > /tmp/vite.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5173/ >/dev/null && break; sleep 2; done
+          WEB_URL=http://127.0.0.1:5173 PW_MODULE=/tmp/pw/package.json \
+          SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+            node scripts/full-loop/browserCreate.mjs
+      - name: Browser screenshots (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-loop-browser-shots
+          path: /tmp/pw-shots
+          if-no-files-found: ignore
       - name: Edge function log (on failure)
         if: failure()
         run: |
