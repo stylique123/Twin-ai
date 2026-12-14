@@ -38,12 +38,14 @@ describe('worker, final writer: never restore an unchecked line', () => {
     for (const h of hooks) expect(planText).toContain(h.replace(/\.$/, '').toLowerCase())
     expect((bp.facts_only as { worker: Record<string, unknown> }).worker.hooks_in).toBe(2)
   })
-  it('rule 4: the panel pass and cleanup v1 run after the final check on the final path (clean-up last)', async () => {
+  it('rule 4: the panel pass runs after the final check on the final path (clean-up last), with one repeat check', async () => {
     const src = (await import('node:fs')).readFileSync(new URL('./inventionRecheck.ts', import.meta.url), 'utf8')
     const body = src.slice(src.indexOf('export function applyPasses'), src.indexOf('export function applyFactsOnly'))
     const fin = body.slice(body.indexOf("if (extra.final_writer === true)"), body.indexOf('return'))
     expect(fin.indexOf('applyFactsOnly')).toBeLessThan(fin.indexOf('applyPanelFinalPass'))
-    expect(fin.indexOf('applyPanelFinalPass')).toBeLessThan(fin.indexOf('applyScriptCleanupV1'))
+    // Clean-up step D: finalRepeatCleanup is the one repeat check; the panel pass skips repeats; cleanup v1 is not run.
+    expect(fin).toContain('applyPanelFinalPass(bp, extra, ledger, products, target, generationId, false)')
+    expect(fin).not.toContain('applyScriptCleanupV1(')
   })
   it('worker result shorter than the server script: the server lines are re-checked, the invented line stays out', () => {
     const bp: Record<string, unknown> = { script: [server[0]] }
