@@ -3,7 +3,6 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import * as usefulness from '../../questionUsefulness'
-import * as deficit from '../../../questionDeficit'
 
 const ROOT = join(__dirname, '..', '..', '..', '..', '..', '..')
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
@@ -26,7 +25,8 @@ describe('removed in lane B: no caller left', () => {
     expect(CODE).not.toMatch(/\busefulQuestions\(|\bquestionUse\(|QUESTION_USEFULNESS_KILL|bp\.question_use\b|bp\.question_necessity\b/)
   })
   it('#18 storeGap is gone', () => {
-    expect('storeGap' in deficit).toBe(false)
+    // questionDeficit.ts itself is gone (deep audit N9, 13 Dec).
+    expect(CODE).not.toMatch(/from '[^']*questionDeficit'/)
     expect(CODE).not.toMatch(/\bstoreGap\(/)
   })
   it('what lane B keeps: answerFactRow, the planner and its skip rule', () => {
