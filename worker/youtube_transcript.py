@@ -27,8 +27,16 @@ def main() -> None:
         sys.exit(64)
     vid = video_id(sys.argv[1])
 
+    import os
     from youtube_transcript_api import YouTubeTranscriptApi
-    api = YouTubeTranscriptApi()
+    # YT_TRANSCRIPT_PROXY (set by media.ts only after the direct call was
+    # IP-blocked): route this one request through the residential proxy.
+    proxy = os.environ.get('YT_TRANSCRIPT_PROXY', '').strip()
+    if proxy:
+        from youtube_transcript_api.proxies import GenericProxyConfig
+        api = YouTubeTranscriptApi(proxy_config=GenericProxyConfig(http_url=proxy, https_url=proxy))
+    else:
+        api = YouTubeTranscriptApi()
     fetched = api.fetch(vid)
     rows = fetched.to_raw_data() if hasattr(fetched, 'to_raw_data') else list(fetched)
 
