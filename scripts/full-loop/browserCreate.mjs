@@ -37,6 +37,7 @@ const step = async (name, fn) => {
 }
 let resultId = null
 let putBack = false
+const stopShown = () => page.getByText(/Your video was put back|script writer is unavailable|That didn.t work/).first().isVisible().catch(() => false)
 try {
   await step('sign in through /auth', async () => {
     await page.goto(`${WEB}/auth`)
@@ -58,9 +59,9 @@ try {
   })
   await step('My idea + goal + length enables Continue', async () => {
     await page.getByTestId('start-idea').click()
-    await page.getByTestId('idea-box').fill('Why your coffee beans go flat in the fridge and where to keep them instead.')
-    await page.getByTestId('goal-list').getByRole('radio', { name: 'Teach' }).click()
-    await page.getByRole('radio', { name: '30s' }).click()
+    await page.getByTestId('idea-box').fill('The first batch I ever roasted in my garage set off the smoke alarm twice, and what I learned from it.')
+    await page.getByTestId('goal-list').getByRole('radio', { name: 'Tell my story' }).click()
+    await page.getByRole('radio', { name: '60s' }).click()
     const cont = page.getByTestId('create-continue')
     await cont.scrollIntoViewIfNeeded()
     if (await cont.isDisabled()) throw new Error('Continue is still disabled after idea, goal and length')
@@ -100,10 +101,15 @@ try {
     // The writer may stop once for "one more thing from you" (409 + a story
     // question). A creator answers it and the write goes on: so does the test.
     for (let round = 0; round < 3 && !/\/result\//.test(page.url()); round++) {
-      const done = page.waitForURL(/\/result\//, { timeout: 300_000 }).then(() => 'result')
-      const asked = page.getByTestId('question-text').waitFor({ timeout: 300_000 }).then(() => 'question')
-      const dir = page.getByRole('radiogroup', { name: 'Pick a direction' }).waitFor({ timeout: 300_000 }).then(() => 'direction')
-      const what = await Promise.race([done, asked, dir])
+      const done = page.waitForURL(/\/result\//, { timeout: 300_000 }).then(() => 'result', () => new Promise(() => {}))
+      const asked = page.getByTestId('question-text').waitFor({ timeout: 300_000 }).then(() => 'question', () => new Promise(() => {}))
+      const dir = page.getByRole('radiogroup', { name: 'Pick a direction' }).waitFor({ timeout: 300_000 }).then(() => 'direction', () => new Promise(() => {}))
+      const answerBtn = page.getByRole('button', { name: /^Answer (it|them)$/ }).waitFor({ timeout: 300_000 }).then(() => 'answer', () => new Promise(() => {}))
+      const stopped = page.waitForFunction(() => /Your video was put back|script writer is unavailable|That didn.t work/.test(document.body.innerText), null, { timeout: 300_000 })
+        .then(async () => { await page.waitForTimeout(2000); return (await page.getByRole('button', { name: /^Answer (it|them)$/ }).count()) ? new Promise(() => {}) : 'stop' }, () => new Promise(() => {}))
+      const what = await Promise.race([done, asked, dir, answerBtn, stopped, new Promise((r) => setTimeout(() => r('timeout'), 310_000))])
+      if (what === 'stop' || what === 'timeout') { if (await stopShown()) putBack = true; if (putBack) return; throw new Error(`no way forward on ${page.url()}`) }
+      if (what === 'answer') { await page.getByRole('button', { name: /^Answer (it|them)$/ }).click(); continue }
       if (what === 'result') break
       if (what === 'question') {
         console.log(`  info  writer asked one more thing: ${(await page.getByTestId('question-text').innerText()).slice(0, 120)}`)
@@ -114,9 +120,9 @@ try {
         await page.getByTestId('direction-write').click()
       }
       await page.waitForTimeout(1000)
-      if (await page.getByText('Your video was put back').isVisible().catch(() => false)) { putBack = true; return }
+      if (await stopShown()) { putBack = true; return }
     }
-    if (await page.getByText('Your video was put back').isVisible().catch(() => false)) { putBack = true; return }
+    if (await stopShown()) { putBack = true; return }
     await page.waitForURL(/\/result\//, { timeout: 300_000 })
     resultId = page.url().split('/result/')[1].split(/[?#/]/)[0]
     await page.locator('#script-section').waitFor({ timeout: 30_000 })
@@ -128,24 +134,20 @@ try {
   await browser.close()
 }
 if (putBack) {
-  // The write stopped and her credit went back. Honest only when the writer
-  // was really down (no live Gemini in this run); on a live writer it is a
-  // dead end and fails.
-  const degraded = (await admin.from('ops_events').select('id', { count: 'exact', head: true }).eq('kind', 'writer_degraded').eq('user_id', c.owner)).count ?? 0
+  // The write stopped. A stop must give her credit back (balance unchanged);
+  // but a stop on a LIVE writer means no script was reached, so it fails.
   const after = await credits(c.owner)
   check('a stopped write gives her credit back (balance unchanged)', after === before, { before, after })
-  if (degraded) console.log('::warning::SKIPPED-GEMINI browser write: the writer was down, so the write stopped and refunded instead of reaching her script. NOT green for the Result page.')
-  else check('a live writer reaches her script (no put-back stop)', false, 'stopped with "Your video was put back" while the writer was up')
+  const failed = (await admin.from('ops_events').select('detail').eq('kind', 'generation_failed').eq('user_id', c.owner)).data ?? []
+  check('the live writer reached her script (no stop)', false, `stopped; generation_failed reasons: ${failed.map((f) => f.detail?.reason).join(',') || 'none (a story question stop)'}`)
 }
 if (resultId) {
   const g = chk('generation', await admin.from('generations').select('id,user_id').eq('id', resultId).single())
   check('the Result row is hers', g.user_id === c.owner, g)
   const after = await credits(c.owner)
   const ev = (await creditEvents(c.owner)).filter((e) => e.delta < 0)
-  const degraded = (await admin.from('ops_events').select('id', { count: 'exact', head: true }).eq('kind', 'writer_degraded').eq('user_id', c.owner)).count ?? 0
-  console.log(`  info  writer: ${degraded ? 'writer-down fallback (no live Gemini)' : 'real writer'}`)
   check('never charged twice (<= 1 debit)', ev.length <= 1, { debits: ev.length })
-  if (!degraded) check('real write charged once (1 debit)', ev.length === 1 && after < before, { before, after, debits: ev.length })
+  check('real write charged once (1 debit)', ev.length === 1 && after < before, { before, after, debits: ev.length })
 }
 if (consoleErrors.length) console.log(`  info  browser console errors (${consoleErrors.length}): ${consoleErrors.slice(0, 5).join(' | ')}`)
 finish('Suite 6 - Create in a real browser')
