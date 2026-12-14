@@ -39,9 +39,11 @@
  * collapsing it would either break the product or reintroduce the defect.
  */
 
-/** The three lengths a creator may choose. */
-export const TARGET_SECONDS = [30, 60, 90] as const
-export type TargetSeconds = (typeof TARGET_SECONDS)[number]
+import { PICKABLE_SECONDS, type PickedSeconds } from './durationContract'
+
+/** The three lengths a creator may choose: the one list in durationContract (rule sources, 14 Dec). */
+export const TARGET_SECONDS = PICKABLE_SECONDS
+export type TargetSeconds = PickedSeconds
 
 /**
  * ⚠️ ADDING LENGTH ADDS BEATS, NOT LONGER BEATS. Measured: every beat overshoots

@@ -43,12 +43,6 @@ export const HOUSE_STRUCTURE: readonly HouseBeat[] = [
     words: { sprint: [6, 12], standard: [8, 15], deep: [8, 15] }, rule: 'exactly one, and it is the last line' },
 ]
 
-/** Seconds → duration profile (Sprint ≤ 35 s, Standard ≤ 75 s, Deep above). */
-export function profileForSeconds(sec: unknown): DurationProfile {
-  const n = typeof sec === 'number' && Number.isFinite(sec) ? sec : 60
-  return n <= 35 ? 'sprint' : n <= 75 ? 'standard' : 'deep'
-}
-
 /** The beat order with purposes and budgets. Sprint keeps the re-hook only past 60 words. */
 export function renderHouseStructure(profile: DurationProfile, opts: { noWordBudget?: boolean } = {}): string {
   const beats = HOUSE_STRUCTURE.filter((b) => b.words[profile] !== null)
