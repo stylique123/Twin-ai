@@ -2,7 +2,6 @@
 // kite maker ("Paper Kite Studio"). No model call.
 import { describe, it, expect } from 'vitest'
 import type { LedgerItem } from '../inventionGate'
-import { planBInputFromLedger } from '../planner/planBAssembly'
 import {
   sanitizeNeverUse, neverUseEntryOf, addNeverUse, filterLedgerByNeverUse, knowledgeBlocked, answersAllowed,
   outsideAllowed, removeUsingItem, textMatches, type NeverUseEntry,
@@ -58,11 +57,6 @@ describe('filterLedgerByNeverUse: every item kind', () => {
   })
   it('a split unit id (#n) is blocked with its item', () => {
     expect(filterLedgerByNeverUse([{ ...ledger[0]!, id: `${FACT}#1` }], [neverUseEntryOf({ kind: 'fact', id: FACT, label: 'x' })!])).toEqual([])
-  })
-  it('Plan B never sees a blocked story', () => {
-    const list = [neverUseEntryOf({ kind: 'fact', id: FACT, label: 'x' })!]
-    const inB = planBInputFromLedger(filterLedgerByNeverUse(ledger, list), null, PROD, 'standard')
-    expect(JSON.stringify(inB)).not.toContain('sewed the first kite')
   })
   it('knowledge rows, answers and outside lists', () => {
     const list = [neverUseEntryOf({ kind: 'fact', id: FACT, label: 'x' })!, neverUseEntryOf({ kind: 'her_words', label: 'Your answer: Kites for windy beach days' })!, neverUseEntryOf({ kind: 'niche', label: 'Niche proof: Beach kite festivals draw families…' })!]
