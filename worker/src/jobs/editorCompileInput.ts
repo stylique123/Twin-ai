@@ -44,6 +44,7 @@
 // never read. `assertNoCentisecondLeak` below makes that checkable rather than
 // merely intended.
 import { EditPlanError } from './editPlanContract.js'
+import { pickBrandCaptionHexes } from './captionColours.js'
 import type {
   CompileInput, CompileWord, CompileCandidate, CompileVisualWaste,
   CompileAudioFacts, CompileEvidence, CompileDecision, CompileIdentity, CompileSource,
@@ -306,6 +307,14 @@ export function readDecision(decision: DirectorDecision, counts: { candidates: n
     }
     return { anchorWordIndex: z.anchorWordIndex, intensity: z.intensity, reasonCode: z.reasonCode }
   })
+  // EMPHASIS ALWAYS SHOWS (owner, 13 Dec). Both prod's edit and the real-take
+  // check came back with zero emphasis words, so her highlight colour never
+  // appeared. When the Director names none, the words it already chose to zoom
+  // on FOR emphasis are the emphasis — its own choice, never a guessed word.
+  if (emphasis.length === 0) {
+    const fromZooms = [...new Set(zoomRequests.filter((z) => z.reasonCode === 'emphasis_word').map((z) => z.anchorWordIndex))]
+    emphasis.push(...fromZooms.sort((x, y) => x - y))
+  }
 
   return {
     selections,
@@ -335,6 +344,9 @@ export interface AssembleArgs {
   // existing callers that don't pass one keep compiling unchanged; absent is
   // treated exactly like null, never like "some" brand.
   brand?: Record<string, unknown> | null
+  // Each caption preset's outline colour (render catalog), so her brand colours
+  // are picked for legibility against the outline the render will draw.
+  captionOutlines?: Record<string, string>
   // The pinned alignment component (#242), untyped here for the same reason as
   // `brand`. OPTIONAL, and absent is treated exactly like null: an upload, a
   // take with no captured script, and every project pinned before alignment
@@ -407,12 +419,17 @@ export interface CompileBrandColors { primaryHex: string | null; highlightHex: s
 // a malformed or absent hex is not "use the default," it is "this field does
 // not exist," and the compiler must be able to tell those apart from a real
 // pinned color rather than defaulting silently.
-export function readComponentBrandColors(brand: Record<string, unknown> | null): CompileBrandColors {
+export function readComponentBrandColors(
+  brand: Record<string, unknown> | null,
+  captionOutlineAss: string | null = null,
+): CompileBrandColors {
   const visual = brand && typeof brand === 'object' ? (brand as { visual?: unknown }).visual : null
-  const v = visual && typeof visual === 'object' ? (visual as { primaryHex?: unknown; highlightHex?: unknown }) : {}
-  const primaryHex = typeof v.primaryHex === 'string' && HEX_COLOUR_RE.test(v.primaryHex) ? v.primaryHex.toLowerCase() : null
-  const highlightHex = typeof v.highlightHex === 'string' && HEX_COLOUR_RE.test(v.highlightHex) ? v.highlightHex.toLowerCase() : null
-  return { primaryHex, highlightHex }
+  const v = visual && typeof visual === 'object' ? (visual as { primaryHex?: unknown; secondaryHex?: unknown; highlightHex?: unknown }) : {}
+  const read = (x: unknown) => typeof x === 'string' && HEX_COLOUR_RE.test(x) ? x.toLowerCase() : null
+  return pickBrandCaptionHexes(
+    { primaryHex: read(v.primaryHex), secondaryHex: read(v.secondaryHex), highlightHex: read(v.highlightHex) },
+    captionOutlineAss,
+  )
 }
 
 /**
@@ -466,7 +483,8 @@ export function buildCompileInput(args: AssembleArgs): CompileInput {
   const decision = readDecision(args.decision, {
     candidates: candidates.length, visualWaste: visualWaste.length, words: words.length,
   })
-  const brandColors = readComponentBrandColors(args.brand ?? null)
+  const brandColors = readComponentBrandColors(args.brand ?? null,
+    args.captionOutlines?.[decision.captionPresetId] ?? null)
   return {
     identity: args.identity, source: sourceWithRaster, evidence, decision, brandColors,
     ...(args.review ? { review: args.review } : {}),
