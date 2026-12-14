@@ -106,11 +106,6 @@ export const REGISTRY = {
     why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
       + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
   },
-  'referencePlatform.ts': {
-    symbols: ['isSingleVideoUrl'],
-    why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
-      + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
-  },
   'recognition.ts': {
     symbols: ['recognitionLines'],
     why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
