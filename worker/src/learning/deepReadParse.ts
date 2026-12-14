@@ -35,6 +35,7 @@ export const DEEP_READ_SCHEMA = {
   type: 'OBJECT',
   properties: {
     format: E(FORMATS),
+    spoken_english: B,
     goal: E(PURPOSE_GOALS),
     opening: E(OPENINGS),
     hook_move: E(HOOK_MOVE_IDS),
@@ -48,7 +49,7 @@ export const DEEP_READ_SCHEMA = {
     title_shape: E(TITLE_SHAPES),
     beats: { type: 'ARRAY', items: { type: 'OBJECT', properties: { at_sec: N, move: E(BEAT_MOVES), goal: S }, required: ['at_sec', 'move', 'goal'] } },
   },
-  required: ['format', 'goal', 'opening', 'hook_move', 'hook_sec', 'has_story', 'story_at_sec', 'proof_at_sec', 'cta_type', 'cta_at_sec', 'close', 'title_shape', 'beats'],
+  required: ['format', 'spoken_english', 'goal', 'opening', 'hook_move', 'hook_sec', 'has_story', 'story_at_sec', 'proof_at_sec', 'cta_type', 'cta_at_sec', 'close', 'title_shape', 'beats'],
 }
 
 export const DEEP_READ_SYSTEM = [
@@ -56,6 +57,7 @@ export const DEEP_READ_SYSTEM = [
   'Never repeat its content, names, numbers or claims. Describe moves and timing only.',
   'format: judge from the transcript and title. "talking_head" = one person speaking to the camera in their own words.',
   'A TV or film clip, an interview, a voiceover over footage, a skit, or music is NOT talking_head.',
+  'spoken_english: true only when the speech is mainly in English.',
   'goal: what the video is built to get from the viewer: sell (buy a product), leads (DM, link, sign up), educate (teach how), authority (prove expertise), personal_brand (her story and who she is), conversations (comments, debate), entertain, followers (follow for more). Pick the main one.',
   'opening: how the first sentence works. hook_move: the hook move it uses. hook_sec: when the hook resolves.',
   'has_story / story_at_sec: does a story (something that happened) start, and when; -1 when none.',
@@ -103,6 +105,12 @@ function at(v: unknown, dur: number | null): number | null {
   if (!Number.isFinite(n) || n < 0) return null
   if (dur !== null && dur > 0 && n > dur + 1) return null
   return Math.round(n * 10) / 10
+}
+
+/** Twin's creators script in English, so a playbook learns only from English
+ *  speech. Anything but an explicit true counts as not English. */
+export function spokenEnglish(raw: unknown): boolean {
+  return !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).spoken_english === true
 }
 
 /** Anything the model returns is untrusted: clamp every field, drop the rest. */

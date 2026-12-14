@@ -22,6 +22,17 @@ vi.mock('../../lib/api', async (orig) => ({
   ],
 }))
 
+const ideaCalls: string[] = []
+vi.mock('../../lib/creatorIdeas', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  loadOpenIdeas: async () => [
+    { id: 'i1', title: 'The mistake every roaster makes once', premise: 'A light story about a scorched first batch.', why: 'Everyone has burnt something.', goal: 'community', mode: 'entertain', product_id: null },
+    { id: 'i2', title: 'What makes House Blend taste sweet', premise: 'A close look at the roast.', why: null, goal: 'sales', mode: 'sell', product_id: 'p1' },
+  ],
+  markIdeaUsed: async (id: string) => { ideaCalls.push(`used:${id}`) },
+  dismissIdea: async (id: string) => { ideaCalls.push(`hide:${id}`) },
+}))
+
 import V2Create from './V2Create'
 
 let landed: unknown = null
@@ -35,7 +46,7 @@ const mount = (path = '/v2') => render(
     </Routes>
   </MemoryRouter>,
 )
-afterEach(() => { cleanup(); landed = null })
+afterEach(() => { cleanup(); landed = null; ideaCalls.length = 0 })
 
 describe('Start', () => {
   it('is four big buttons', () => {
@@ -83,6 +94,12 @@ describe('What should it do?', () => {
     expect(within(list).queryByText('Borrowed Kettle')).toBeNull()
     expect(within(list).getByText('Partner Grinder')).toBeTruthy()
     expect(within(list).getByText('Small Batch Co')).toBeTruthy()
+    // Grouped by what it is (owner, 13 Dec): business, yours to sell, you promote.
+    expect(within(list).getByText('Your business')).toBeTruthy()
+    expect(within(list).getByText('Yours to sell')).toBeTruthy()
+    expect(within(list).getByText('You promote')).toBeTruthy()
+    expect(screen.getByTestId('product-p2').textContent).toContain('AFFILIATE')
+    expect(screen.getByTestId('product-p1').textContent).toContain('PRODUCT')
     fireEvent.click(screen.getByTestId('product-p1'))
     fireEvent.click(screen.getByTestId('create-continue'))
     await screen.findByText('flow')
@@ -128,5 +145,44 @@ describe('What should it do?', () => {
     mount('/v2?product=p1')
     expect(screen.getByText('Which product?')).toBeTruthy()
     expect(screen.getByRole('radio', { name: 'Sell' }).getAttribute('aria-checked')).toBe('true')
+  })
+})
+
+describe('Ideas for her on the "My idea" start', () => {
+  it('lists her open ideas; a tap fills the box and the goal, and the idea is marked used on Continue', async () => {
+    mount()
+    fireEvent.click(screen.getByTestId('start-idea'))
+    fireEvent.click(await screen.findByTestId('idea-i1'))
+    expect((screen.getByTestId('idea-box') as HTMLTextAreaElement).value).toBe('The mistake every roaster makes once. A light story about a scorched first batch.')
+    expect(screen.getByRole('radio', { name: 'Start a conversation' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('radio', { name: '60s' }))
+    fireEvent.click(screen.getByTestId('create-continue'))
+    await screen.findByText('flow')
+    expect((landed as { setup: { goal: string } }).setup.goal).toBe('conversation')
+    expect(ideaCalls).toEqual(['used:i1'])
+  })
+
+  it('a product idea picks Sell and its product', async () => {
+    mount()
+    fireEvent.click(screen.getByTestId('start-idea'))
+    await new Promise((r) => setTimeout(r, 0))
+    fireEvent.click(await screen.findByTestId('idea-i2'))
+    expect(screen.getByRole('radio', { name: 'Sell' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByTestId('product-p1').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('× hides an idea for good', async () => {
+    mount()
+    fireEvent.click(screen.getByTestId('start-idea'))
+    fireEvent.click(await screen.findByTestId('idea-hide-i1'))
+    expect(screen.queryByTestId('idea-i1')).toBeNull()
+    expect(ideaCalls).toEqual(['hide:i1'])
+  })
+
+  it('other starts show no ideas', async () => {
+    mount()
+    fireEvent.click(screen.getByTestId('start-video'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(screen.queryByTestId('ideas')).toBeNull()
   })
 })

@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path'
 import { transformSync } from 'esbuild'
 import {
   VIDEO_GOALS, CONTENT_FOCUS, VIEWER_OUTCOMES, REFERENCE_USE,
-  compileVideoIntent, preferKinds, renderVideoIntent, resolveFidelity,
+  compileVideoIntent, preferKinds, resolveFidelity,
 } from '../videoIntent'
 import { SUBSTANCE_FLOOR } from '../knowledgeSelection'
 
@@ -45,13 +45,11 @@ function loadInline() {
   return new Function(`${js}; return {
     compile: compileVideoIntentInline,
     prefer: preferKindsInline,
-    render: renderVideoIntentInline,
     isGoal: isVideoGoalInline,
     resolveFidelity: resolveFidelityInline,
   }`)() as {
     compile: (a: Record<string, unknown>) => Record<string, unknown>
     prefer: (r: readonly { kind: string }[], p: readonly string[]) => { kind: string }[]
-    render: (i: Record<string, unknown>) => string
     isGoal: (v: unknown) => boolean
     resolveFidelity: (referenceUse: string | null, legacyFidelitySlider: string | null) => string
   }
@@ -93,13 +91,6 @@ describe('edge ↔ shared intent parity, executed', () => {
       expect(b.wantsOwnExperience, where).toBe(a.wantsOwnExperience)
       expect(b.prefersKinds, where).toEqual(a.prefersKinds)
       expect(b.resolutions, where).toEqual(a.resolutions)
-    }
-  })
-
-  it('renders the same block, byte for byte — the block IS what reaches the model', () => {
-    for (const answers of ALL) {
-      expect(inline.render(inline.compile(answers as Record<string, unknown>)))
-        .toBe(renderVideoIntent(compileVideoIntent(answers)))
     }
   })
 

@@ -10,6 +10,7 @@ import { BrandSwitcher } from './BrandSwitcher'
 import { BrandReminder } from './BrandReminder'
 import { NotificationBell } from './NotificationBell'
 import { useAuth } from '../context/AuthContext'
+import { TabBarContext } from './tabBar'
 import { videosFromCredits } from '../lib/brand'
 import { loadProductEntities, planFor, productsNeedingAttention, rowIsCreatorSupplied, type ProductEntityRecord } from '@twinai/shared'
 import type { BrandVoice } from '../lib/types'
@@ -36,8 +37,7 @@ type NavItem = { to: string; label: string; d: string; agencyOnly?: boolean }
 // Board order. Routes are the app's existing ones.
 const MAIN: NavItem[] = [
   { to: '/dashboard', label: 'Home', d: D.home },
-  { to: '/app', label: 'Create', d: D.create },
-  { to: '/history', label: 'Scripts', d: D.scripts },
+  { to: '/history', label: 'Your videos', d: D.scripts },
   { to: '/gallery', label: 'Gallery', d: D.gallery },
   { to: '/calendar', label: 'Calendar', d: D.calendar },
 ]
@@ -53,7 +53,7 @@ const NAV = [...MAIN, ...BRAND, ...FOOT]
 // Phone tab bar (MHome board): Home, Scripts, raised Create, Gallery, My Twin.
 const TABS = [
   { to: '/dashboard', label: 'Home', d: D.home },
-  { to: '/history', label: 'Scripts', d: D.scripts },
+  { to: '/history', label: 'Videos', d: D.scripts },
   { to: '/app', label: 'Create', d: D.create, raised: true },
   { to: '/gallery', label: 'Gallery', d: D.gallery },
   { to: '/brain', label: 'My Twin', d: D.twin },
@@ -138,6 +138,9 @@ export function AppShell({ children, mobileChrome = true }: { children: React.Re
   const { profile, signOut } = useAuth()
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
+  // A focused step with its own sticky button hides the tab bar (see tabBar.ts).
+  const [tabBarHidden, setTabBarHidden] = useState(false)
+  const tabBar = mobileChrome && !tabBarHidden
   // Engagement depth: log a page_view per route, and open every page at the top.
   useEffect(() => {
     void logEvent('page_view', { path: pathname })
@@ -213,11 +216,17 @@ export function AppShell({ children, mobileChrome = true }: { children: React.Re
     <div className="flex min-h-[100dvh] bg-ink leading-[normal]">
       {/* >=1024: the Sidebar board, 248px. */}
       <nav aria-label="Main" className="sticky top-0 hidden h-[100dvh] w-[248px] shrink-0 flex-col overflow-y-auto border-r border-white/[0.06] bg-[#0E0E12] px-[14px] pb-[18px] pt-[22px] text-cream lg:flex">
-        <Link to="/dashboard" className="flex items-center gap-[9px] px-[10px] pb-[26px] pt-1 text-cream no-underline">
+        <Link to="/dashboard" className="flex items-center gap-[9px] px-[10px] pb-[18px] pt-1 text-cream no-underline">
           <BoardLogo />
           <span className="text-[16px] font-bold tracking-[-0.01em]">Twin<span className="text-amber">AI</span></span>
         </Link>
         {isAgency && <div className="-mx-[14px] -mt-3 pb-2"><BrandSwitcher /></div>}
+        {/* ROUND 3 (laptop frames D1–D9): "New video" is the one gradient on
+            every app page, so it leads the sidebar instead of a plain row. */}
+        <Link to="/app" aria-current={isActive('/app') ? 'page' : undefined}
+          className="ob-gbtn ob-cta mb-4 flex h-[52px] items-center justify-center gap-2 rounded-[18px] text-[16px] font-bold text-ink no-underline">
+          <Icon d={D.create} size={18} /> New video
+        </Link>
         <div className="flex flex-col gap-[2px]">
           {MAIN.map(row)}
           <span className="px-3 pb-[6px] pt-5 text-[12px] font-bold tracking-[.12em] text-stone-dim">YOUR BRAND</span>
@@ -253,6 +262,7 @@ export function AppShell({ children, mobileChrome = true }: { children: React.Re
       {/* 768-1023: rule B's 72px icon rail. Never a hamburger. */}
       <nav aria-label="Main" className="sticky top-0 hidden h-[100dvh] w-[72px] shrink-0 flex-col items-center overflow-y-auto border-r border-white/[0.06] bg-[#0E0E12] pb-[18px] pt-[22px] text-cream md:flex lg:hidden">
         <Link to="/dashboard" aria-label="TwinAI home" className="mb-5 flex h-11 w-11 items-center justify-center"><BoardLogo /></Link>
+        <Link to="/app" aria-label="New video" title="New video" className="ob-gbtn ob-cta mb-4 flex h-11 w-11 items-center justify-center rounded-[14px] text-ink no-underline"><Icon d={D.create} size={20} /></Link>
         <div className="flex flex-col items-center gap-[2px]">
           {MAIN.map(railItem)}
           <span className="my-3 h-px w-8 bg-white/[0.08]" aria-hidden="true" />
@@ -290,9 +300,9 @@ export function AppShell({ children, mobileChrome = true }: { children: React.Re
             </header>
           </div>
         )}
-        <main className={cn('min-w-0 flex-1', mobileChrome && 'pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-0')}>
+        <main className={cn('min-w-0 flex-1', tabBar && 'pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-0')}>
           <BrandReminder />
-          {children}
+          <TabBarContext.Provider value={setTabBarHidden}>{children}</TabBarContext.Provider>
         </main>
 
         {/* <768: the More sheet (secondary destinations + sign out). Opened from
@@ -321,7 +331,7 @@ export function AppShell({ children, mobileChrome = true }: { children: React.Re
         <ShellMenuBridge onOpen={() => setOpen(true)} />
 
         {/* <768: the MHome tab bar. */}
-        {mobileChrome && (
+        {tabBar && (
           <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex items-start border-t border-white/[0.07] bg-[rgba(11,11,14,0.94)] px-2 pb-[max(26px,env(safe-area-inset-bottom))] pt-[10px] backdrop-blur-[14px] md:hidden">
             {TABS.map((t) => {
               const on = isActive(t.to)

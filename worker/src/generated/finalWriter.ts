@@ -21,24 +21,7 @@ import {
 } from './factsOnly.js'
 import type { LedgerItem } from './inventionGate.js'
 import { normalizeNumbers } from './inventionGate.js'
-
-/** The switch. Default off.
- *  'on'  = test/panel accounts only (trialOn: heartbeat, panel or canary).
- *  'all' = every creator, real ones too. It turns on only the final writer (and QE v2, which runs on its path);
- *          `trialOn` stays as it is, so no other trial-only feature reaches a real creator.
- *  Anything else is off. */
-export function finalWriterOn(flag: unknown, trialOn: boolean): boolean {
-  const v = String(flag ?? '').trim()
-  if (v === 'all') return true
-  return trialOn === true && v === 'on'
-}
-
-/** The rollback (`writer: 'old'` in the request body). Test/panel accounts may ask for it as before; while
- *  FINAL_WRITER is 'all', a real creator may too. It can only turn the new writers OFF, never on. */
-export function writerOldAllowed(flag: unknown, trialOn: boolean, writer: unknown): boolean {
-  if (writer !== 'old') return false
-  return trialOn === true || String(flag ?? '').trim() === 'all'
-}
+import { ANGLE_KINDS } from './ideaQuestions.js'
 
 // ── 1. REQUEST STATE ───────────────────────────────────────────────────────
 export type FlowState = 'first_build' | 'answered' | 'skipped' | 'regenerate'
@@ -203,7 +186,7 @@ export interface StorySelection { lead: string | null; support: string | null; l
  * lead and fits the request); a story used in `restAfter` of her recent
  * scripts never supports. Every other story is listed in `others`.
  */
-export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: { recent?: ReadonlyMap<string, number>; /** Stories that LED one of her recent scripts (story id → times). */ recentLeads?: ReadonlyMap<string, number>; product?: { id: string; name: string } | null; /** Her products: a story of another product never leads or supports a script about `product`. */ products?: ReadonlyArray<{ id: string; name: string }>; restAfter?: number; /** The product a line with no product named belongs to (`productTagger`), or null. */ tagOf?: (text: unknown) => string | null } = {}): StorySelection {
+export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: { recent?: ReadonlyMap<string, number>; /** Stories that LED one of her recent scripts (story id → times). */ recentLeads?: ReadonlyMap<string, number>; product?: { id: string; name: string } | null; /** Her products: a story of another product never leads or supports a script about `product`. */ products?: ReadonlyArray<{ id: string; name: string }>; restAfter?: number; /** The product a line with no product named belongs to (`productTagger`), or null. */ tagOf?: (text: unknown) => string | null; /** The plan follows a list (a list reference): her list leads, the story pick by strength is off. */ listShape?: boolean } = {}): StorySelection {
   const recent = opts.recent ?? new Map<string, number>()
   const restAfter = opts.restAfter ?? 2
   const ids = rowsAll.map((r) => String(r?.id ?? '')).filter(Boolean)
@@ -222,7 +205,9 @@ export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: 
   const leads = opts.recentLeads
   const ledBefore = leads && [...leads.values()].some((n) => n > 0)
   const ledMap = new Map(rows.map((r) => String(r?.id ?? '')).filter((id) => id && (leads?.get(id) ?? 0) > 0).map((id) => [id, (leads!.get(id) ?? 0) * 100 + (recent.get(id) ?? 0)] as [string, number]))
-  let lead = chooseStory(rows, note, ledBefore ? ledMap : recent)?.id ?? null
+  // HER STRONGEST STORY FIRST (chooseStrongStory, below), except for a list request: there her list item that fits leads.
+  const byStrength = !opts.listShape && classifyRequest(note) !== 'list'
+  let lead = chooseStrongStory(rows, note, ledBefore ? ledMap : recent, { strength: byStrength })?.id ?? null
   // NOT THE SAME LEAD AGAIN (owner, 4 Dec; compare-7 requests 35 and 44 both led
   // on "Before we had a shared inbox…"). A story that led one of her recent
   // scripts gives way to any story that fits the request and has not led.
@@ -244,8 +229,8 @@ export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: 
   const leadRow0 = rows.find((r) => String(r?.id ?? '') === lead)!
   const sameAsLead = rows.filter((r) => String(r?.id ?? '') && (String(r.id) === lead || sameEvent(String(r.text ?? ''), String(leadRow0.text ?? ''), common)))
   const best = [...sameAsLead].filter((r) => (leads?.get(String(r.id)) ?? 0) === 0 || String(r.id) === lead)
-    .sort((a, b) => richerTelling(String(a.text ?? ''), String(b.text ?? '')) || String(a.id).localeCompare(String(b.id)))[0]
-  if (best && String(best.id) !== lead && eventFit(String(best.text ?? ''), note) >= eventFit(String(leadRow0.text ?? ''), note) - 1) lead = String(best.id)
+    .sort((a, b) => (byStrength ? strongerStory(a.text, b.text) : 0) || richerTelling(String(a.text ?? ''), String(b.text ?? '')) || String(a.id).localeCompare(String(b.id)))[0]
+  if (best && String(best.id) !== lead && eventFit(String(best.text ?? ''), note) > 0 && eventFit(String(best.text ?? ''), note) >= eventFit(String(leadRow0.text ?? ''), note) - 1) lead = String(best.id)
   const leadRow = rows.find((r) => String(r?.id ?? '') === lead)!
   const leadText = String(leadRow.text ?? '')
   const sameEventIds = new Set(sameAsLead.map((r) => String(r.id)))
@@ -264,6 +249,110 @@ export function selectStories(rowsAll: readonly StoryRow[], note: string, opts: 
     .sort((a, b) => a.used - b.used || b.score - a.score || a.id.localeCompare(b.id))
   const support = cands[0] ?? null
   return { lead, support: support?.id ?? null, link: support?.link ?? null, others: ids.filter((id) => id !== lead && id !== support?.id) }
+}
+
+// ── HER STRONGEST STORY FIRST (owner, 11 Dec: "pick the best story, not the first one") ──
+//
+// Among her saved stories that FIT the request (the event fit in `chooseStory` still decides what is on topic), the
+// lead is the one that is best to tell: a moment with feeling, a turn, and a result. A rambling spoken telling ("um",
+// "no wait", "so yeah") of the same event loses to a clean one. Pure and deterministic: no model call, no I/O, so the
+// question step and the writer agree on the same story.
+//
+// Nothing here adds or changes a word of hers. It only orders stories.
+
+const SS_WORD = (t: string) => String(t ?? '').toLowerCase().replace(/[’]/g, "'")
+
+/** A reaction or a feeling: what makes a moment land (hers, a customer's, a friend's). */
+const SS_EMOTION = /\b(?:swell\w*|flar\w*|peel\w*|sting\w*|burn\w*|itch\w*|red by|cried|cry\w*|tears?|panic\w*|scar\w*|terrif\w*|nervous|embarrass\w*|asham\w*|proud|stubborn\w*|furious|angry|annoy\w*|frustrat\w*|hate[ds]?|loved?|laugh\w*|shock\w*|surpris\w*|gutted|devastat\w*|heartbr\w*|smoke alarm|glued|weld\w*|crack\w*|separat\w*|pilled|tangled|crater|ruin\w*|disaster|threw out|thrown out|binned|lost (?:a|about|the|my|our|whole)\b|refunded|wrong|mistake|worst|tight and squeaky|cardboard|flat|stale|almost quit|quit|gave up|broke(?:n)?\b|failed|fail\w*|cancel\w*|kept answering|by hand|watched|while she watched)/g
+/** A turn: the moment things changed, or what she does differently since. */
+const SS_TURN = /\b(?:until|then\b|but\b|so i\b|so we\b|now i\b|now we\b|now i'm|since then|that was the day|after that|after,|it turned out|turned out|instead|realis\w*|realiz\w*|learn(?:ed|t)\b|taught me|started again|changed|switched|stopped|went back|i thought\b[^.]*\.\s*it was|that is where|that's where|which is how|before (?:we|i)\b[^.]*\. after\b)/g
+/** A result: an outcome she can point to (a count, a sale, a sign-up, a fix, what she does every time now). */
+const SS_RESULT = /\b(?:sold out|sold\b|signed up|bought|ordered|halved|doubled|fixed|cancel\w*|came right|got it right|every (?:scarf|jar|batch|label|mug|tin|step|email|order|foot|time)\b|now i (?:only|always|never|wait|write|tell|explain|wash|check|fix|use)\b|now we\b|from then on|ever since|for good|that afternoon|in the first hour|within (?:the|a|an) (?:hour|day|week|month)|by (?:ten|lunchtime|noon|morning|evening)|overnight)/g
+const SS_NUMBER = /\b(?:\d+(?:[.,]\d+)?%?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|hundred|thousand|half|twice|first)\b/g
+/** Spoken disfluency in a raw telling. Each one is a point against it (the clean telling of the same event wins). */
+const SS_RAMBLE = /\b(?:um+|uh+|erm+|no wait|so yeah|you know|i mean|like,|, like\b|well,|kind of|sort of)\b/g
+
+const ssCount = (re: RegExp, t: string) => { re.lastIndex = 0; return (t.match(re) ?? []).length }
+
+export type StoryStrength = {
+  /** 0–2: a reaction or feeling in the moment. */
+  emotion: number
+  /** 0–2: a turn (until / then / so I / now I / that was the day). */
+  turn: number
+  /** 0–2: a result she can point to. */
+  result: number
+  /** 0–1: a concrete number or time. */
+  concrete: number
+  /** 0–2: spoken disfluency and clipped lines, subtracted. */
+  ramble: number
+  /** emotion + turn + result + concrete − ramble. Higher is stronger. */
+  score: number
+}
+
+/** How strong one of her stories is to lead with. Opinions and rules score low by nature (no moment, no turn). */
+export function storyStrength(text: unknown): StoryStrength {
+  const t = SS_WORD(String(text ?? ''))
+  const emotion = Math.min(2, ssCount(SS_EMOTION, t))
+  const turn = Math.min(2, ssCount(SS_TURN, t))
+  const result = Math.min(2, ssCount(SS_RESULT, t))
+  const concrete = ssCount(SS_NUMBER, t) > 0 ? 1 : 0
+  // A clipped telling ("Look. … Fixed it live.") loses its short lines at the check, so it counts against the story too.
+  const clipped = t.split(/[.!?]+/).map((x) => x.trim()).filter((x) => x && x.split(/\s+/).length <= 3).length
+  const ramble = Math.min(2, (ssCount(SS_RAMBLE, t) + clipped) * 0.5)
+  return { emotion, turn, result, concrete, ramble, score: emotion + turn + result + concrete - ramble }
+}
+
+/**
+ * Strength may decide only among stories that fit about as well as the best: within one point and, once the best fit
+ * is 3 or more, at least three quarters of it. A story that only half fits never wins on drama alone ("what I thought
+ * weaving would be like" keeps the story that says exactly that). The wider one-point window still rotates a story she
+ * used recently (chooseStory).
+ */
+export function competesOnFit(fit: number, best: number): boolean {
+  if (fit <= 0 || fit < best - 1) return false
+  return best < 3 || fit >= best * 0.75
+}
+
+/** Capitalised names in the request ("Calm Cream", "Tide Mug"): the stories that name them compete first. */
+export function namesInRequest(note: unknown): string[] {
+  const words = String(note ?? '').match(/\b[A-Z][a-zA-Z'’-]+\b/g) ?? []
+  return [...new Set(words.filter((w, i) => !(i === 0 && /^(?:I|My|Our|The|A|An|How|Why|What|Use|Copy|Follow|Remix)$/.test(w))).map((w) => w.toLowerCase()))]
+}
+/** True when the story names every capitalised name of the request. */
+export function namesWhatRequestNames(story: unknown, names: readonly string[]): boolean {
+  if (!names.length) return false
+  const t = String(story ?? '').toLowerCase()
+  return names.every((n) => new RegExp(`\\b${n.replace(/[^a-z0-9]/g, '.')}`).test(t))
+}
+
+/** Sort comparator: the stronger story first (score, then feeling, result, turn). 0 when equal. */
+export function strongerStory(a: unknown, b: unknown): number {
+  const x = storyStrength(a), y = storyStrength(b)
+  return y.score - x.score || y.emotion - x.emotion || y.result - x.result || y.turn - x.turn
+}
+
+/**
+ * `chooseStory` with her strongest story first: the same event fit and recent-use rotation, and among stories that fit
+ * about as well, the moment with a feeling, a turn and a result leads. A request that names something ("Calm Cream
+ * launch") is led by a story that names it. Her list, rule or opinion keeps its fit order. Off (plain `chooseStory`)
+ * for a list request.
+ */
+export function chooseStrongStory(rows: ReadonlyArray<{ id?: unknown; text?: unknown; kind?: unknown }>, note: string, recent: ReadonlyMap<string, number> = new Map(), opts: { strength?: boolean } = {}): { id: string; fit: number } | null {
+  if (opts.strength === false) return chooseStory(rows, note, recent)
+  const scored = rows.map((r) => ({ id: String(r?.id ?? ''), fit: eventFit(String(r?.text ?? ''), note) })).filter((x) => x.id && x.fit > 0)
+  if (!scored.length) return null
+  const best = Math.max(...scored.map((x) => x.fit))
+  const textOf = new Map(rows.map((r) => [String(r?.id ?? ''), String(r?.text ?? '')]))
+  // Strength ranks moments only: her list, rule or opinion that fits is never out-ranked by drama.
+  const moment = new Set(rows.filter((r) => !/framework|opinion|rule|list|belief/i.test(String(r?.kind ?? ''))).map((r) => String(r?.id ?? '')))
+  const strength = (a: string, b: string) => (moment.has(a) && moment.has(b) ? strongerStory(textOf.get(a), textOf.get(b)) : 0)
+  const near = scored.filter((x) => x.fit >= best - 1)
+  const names = namesInRequest(note)
+  const named = near.filter((x) => namesWhatRequestNames(textOf.get(x.id), names))
+  const pool = named.length ? named : near
+  const close = (x: { fit: number }) => (competesOnFit(x.fit, best) ? 0 : 1)
+  pool.sort((a, b) => ((recent.get(a.id) ?? 0) > 0 ? 1 : 0) - ((recent.get(b.id) ?? 0) > 0 ? 1 : 0) || close(a) - close(b) || strength(a.id, b.id) || b.fit - a.fit || (recent.get(a.id) ?? 0) - (recent.get(b.id) ?? 0) || a.id.localeCompare(b.id))
+  return pool[0]!
 }
 
 /**
@@ -328,6 +417,9 @@ export const FINAL_ENOUGH_WORDS = 70
 // The payoff first (quality thread, 10 Dec): result and lesson make the ending; when/who made flat lines (70% of run-5 asks).
 export const FINAL_PIECE_ORDER = ['when', 'who', 'number', 'result', 'lesson', 'feeling', 'next'] as const
 export type FinalPiece = typeof FINAL_PIECE_ORDER[number]
+/** The order a piece of her lead story is asked in: what carries a script first. */
+const TEACH_GOAL = /^(?:educate|teach)/i
+export const FINAL_PIECE_BY_VALUE: readonly FinalPiece[] = ['result', 'number', 'lesson', 'feeling', 'when', 'who', 'next']
 const FINAL_PIECE_ASK: Record<FinalPiece, string> = {
   when: 'when did it happen?', who: 'who else was part of it?', number: 'what is the exact number in it (how many, how long, or how much)?',
   result: 'what changed because of it?', lesson: 'what did you learn from it?', feeling: 'how did you feel in that moment?', next: 'what happened next?',
@@ -347,10 +439,13 @@ export function pieceOfQuestion(key: unknown, wording: unknown = ''): FinalPiece
  * the same stem is not asked twice in a row (compare-5: "how did you feel in
  * that moment" was 6 of 7 questions).
  */
-export function finalPieceQuestion(story: { id: string; text: string }, ctx: { closedKeys?: readonly string[]; askedKeys?: readonly string[]; askedTexts?: readonly string[]; savedForStory?: readonly string[]; lastPiece?: string | null } = {}): FoQuestion | null {
+export function finalPieceQuestion(story: { id: string; text: string }, ctx: { closedKeys?: readonly string[]; askedKeys?: readonly string[]; askedTexts?: readonly string[]; savedForStory?: readonly string[]; lastPiece?: string | null; goal?: string | null } = {}): FoQuestion | null {
   const known = knownPieces(story.text, ctx.savedForStory ?? [])
   const anchor = storyAnchor(story.text)
-  for (const p of FINAL_PIECE_ORDER) {
+  // MOST USEFUL PIECE FIRST (owner, 10 Dec): the result and its number carry a script; when and who rarely do (prod 7 days: 63 of 256 asks were when/who).
+  // A TEACH SCRIPT NEEDS HER RULE (Judge, 11 Dec: teach scored 5.7; 5 of 14 told her story and never taught): on teach, the lesson comes first.
+  const order = TEACH_GOAL.test(String(ctx.goal ?? '')) ? (['lesson', ...FINAL_PIECE_BY_VALUE.filter((x) => x !== 'lesson')] as FinalPiece[]) : FINAL_PIECE_BY_VALUE
+  for (const p of order) {
     if (p !== 'next' && known.has(p as StoryPiece)) continue
     if (p === 'next' && !(STORY_PIECES as readonly string[]).every((x) => known.has(x as StoryPiece))) continue
     if (ctx.lastPiece && ctx.lastPiece === p) continue
@@ -396,6 +491,8 @@ function coveredBy(q: FoQuestion, rel: readonly WriterItem[], opinions: readonly
 export interface GapRow { id?: unknown; kind?: unknown; text?: unknown; basis?: unknown; product_entity_id?: unknown; sensitive?: unknown; creator_excluded_at?: unknown }
 export interface GapStepInput {
   req: FoRequest
+  /** Reference topic fallback (referenceShape.ts: referenceTopicNote / referenceLead), passed in by the edge so this file needs no new import. */
+  referenceFallback?: { topicOf: (note: string) => string; lead: (sel: StorySelection, rows: ReadonlyArray<{ id: string; text: string }>, topic: string) => StorySelection }
   /** CREATE v1 Questions step (owner, 10 Dec: "every [script] should ask 1 to 3 questions"): at least one question is asked. */
   questionsStep?: boolean
   /** C14: the requested format (`requestFormat`), handed to the plan. */
@@ -430,6 +527,10 @@ export interface GapStepInput {
   recentLines?: readonly string[]
   /** Sold out, or a review with no commercial tie: no call to action is planned (counted here as it is at the writing call). */
   noOffer?: boolean
+  /** Her own CTA for this video (BeatPlanOpts.herCta). Given, a leads script is never asked for its next step. */
+  herCta?: string | null
+  /** She has CTAs of her own on file (scan + her confirm), even when she chose "No ask" here: never asked for a next step. */
+  hasCtas?: boolean
   /** QE v2 (final path, QUESTION_ENGINE_V2 not off): the request picture, the objective rule and the nag guard. Absent, nothing changes. */
   qe?: QeStepInput
   /** Owner, 8 Dec: the length floor of the requested length (finalFloorWords). Given, the plan is FILLED from her own lines
@@ -444,6 +545,8 @@ export interface GapStepInput {
 }
 export interface GapStepResult {
   sel: StorySelection; plan: FinalPlan; flow: FlowState
+  /** The reference topic the plan was built on, when the topic fallback picked the lead (else absent). */
+  planNote?: string
   /** Saved answer or story-like fact → the story it belongs to. */
   storyOf: Map<string, string>
   /** Words of the plan, counted ONCE, after every cutting rule (product tag, topic fit, repeats). */
@@ -530,7 +633,19 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // (12b, requests 30 and 63: the scarf story told for one request opened the next one too.) Any saved answer that stands as a story counts.
   const savedIds = new Set(i.savedRows.filter((r) => String(r.source_ref ?? '').startsWith('asked:')).map((r) => String(r.id ?? '')).filter(Boolean))
   for (const r of rows) if ((toldStoryIds.has(String(r.id)) || savedIds.has(String(r.id))) && !recentLeads.has(String(r.id)) && saidLately(String(r.text ?? '').split(SENT)[0] ?? '')) recentLeads.set(String(r.id), Math.max(1, ...recentLeads.values()))
-  const sel = selectStories(rows, note, { recent: i.recent, recentLeads, product: i.req.product, products: i.products, restAfter: i.restAfter, tagOf: productTagger(i.items, i.products ?? []) })
+  const selOpts = { recent: i.recent, recentLeads, product: i.req.product, products: i.products, restAfter: i.restAfter, tagOf: productTagger(i.items, i.products ?? []) }
+  let sel = selectStories(rows, note, selOpts)
+  // REFERENCE TOPIC FALLBACK (Mirror, PR 1519): a reference request whose note is mostly format words ("this format for
+  // my skincare routine") finds no lead by the word match. Then the topic alone picks her story that touches it most;
+  // still none → she is asked as before. Only in that case does the plan read the topic instead of the whole note.
+  let planNote = note
+  if (i.reference && i.referenceFallback && !sel.lead) {
+    const topic = i.referenceFallback ? i.referenceFallback.topicOf(note) : ''
+    if (topic && topic !== note) {
+      const s2 = i.referenceFallback!.lead(selectStories(rows, topic, selOpts), rows.map((r) => ({ id: String(r.id ?? ''), text: String(r.text ?? '') })), topic)
+      if (s2.lead) { sel = s2; planNote = topic }
+    }
+  }
   const storyOf = new Map<string, string>()
   const savedByStory = new Map<string, string[]>()
   const thisRequest = foSlug(note)
@@ -564,7 +679,7 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   const gap = need && !answered ? need : null
   // ── THE PLAN, ONCE: the same plan the writing call is given.
   const budget = i.budget ?? { words: 140, min: 119, max: 154 }
-  const build = (allowRepeats: boolean, anyTopic = false) => buildBeatPlan(i.items, { format: i.format ?? i.reference?.format ?? null, reference: i.reference ?? null, sel, storyOf, note, product: i.req.product ?? (anyTopic && (i.products ?? []).length === 1 ? i.products![0]! : null), products: i.products, goal: i.req.goal ?? null, recentLines: i.recentLines, answerIds: i.answerIds, budget, noOffer: i.noOffer, allowRepeats, anyTopic })
+  const build = (allowRepeats: boolean, anyTopic = false) => buildBeatPlan(i.items, { format: i.format ?? i.reference?.format ?? null, reference: i.reference ?? null, sel, storyOf, note: planNote, product: i.req.product ?? (anyTopic && (i.products ?? []).length === 1 ? i.products![0]! : null), products: i.products, goal: i.req.goal ?? null, recentLines: i.recentLines, answerIds: i.answerIds, budget, noOffer: i.noOffer, herCta: i.herCta, allowRepeats, anyTopic })
   // THE ONE COUNT: the plan as it will be said (after the finish step names the product once), so no later step can make it shorter.
   const countOf = (p: BeatPlan) => finalScriptThin(finishScript(scriptFromPlan(p), p, { productName: (i.products ?? []).find((x) => x.id === (p.product ?? i.req.product?.id))?.name ?? null, note, productNames: names }).beats)
   // FILL BEFORE ASKING (owner, 8 Dec): under the floor, more of her own lines that fit the request go in first.
@@ -610,7 +725,7 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   if (leadAgain) { const before = qs.length; push(firstStoryQuestion(i.req), []); if (qs.length === before && i.req.product) push(productMomentQuestion(i.req)) }
   if (under || thin) {
     if (lead) {
-      push(finalPieceQuestion(lead, { ...ctx, savedForStory: savedByStory.get(lead.id) ?? [], lastPiece: lastPieceAsked(i.history) }))
+      push(finalPieceQuestion(lead, { ...ctx, savedForStory: savedByStory.get(lead.id) ?? [], lastPiece: lastPieceAsked(i.history), goal: i.req.goal ?? null }))
       if (under) push({ key: `mn:fo:piece:${lead.id}:more`, kind: 'story', question: `In your story "${storyAnchor(lead.text)}…", tell more of it: what led up to it, what you did, and how it ended.` })
     } else {
       // A story or fact THIS request needs comes first.
@@ -619,7 +734,8 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
     }
     const rel = relevantItems(i.req, i.items, i.ledger ?? []).filter((it) => it.id !== 'note' && !it.profile)
     const opinions = i.items.filter((it) => !!it.opinion && overlap(it.text, `${note} ${i.req.angle ?? ''}`) > 0)
-    const order = ['product_fact', 'story', 'proof', 'number', 'steps', 'opinion']
+    // TEACH = HER METHOD (Judge, 11 Dec: 5 of 14 teach scripts told her story and never taught): on teach, her steps are asked first.
+    const order = TEACH_GOAL.test(String(i.req.goal ?? '')) ? ['steps', 'product_fact', 'story', 'proof', 'number', 'opinion'] : ['product_fact', 'story', 'proof', 'number', 'steps', 'opinion']
     for (const q of [...needsFor(i.req), ...requestKindQuestions(i.req)].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) if (!coveredBy(q, rel, opinions)) push(q, storyTexts)
   }
   if (noLead && !under && !thin) {
@@ -629,14 +745,22 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // TIERS: one gap, 1; thin or under the bar, 2; nothing of her own for this request, up to 3.
   const tierMax = own.length === 0 ? 3 : under || thin || leadAgain ? 2 : 1
   const n = Math.min(left, tierMax, FACTS_ONLY_MAX_QUESTIONS)
-  let askNow = !!qs.length && n > 0 && !!(gap || under || momentMissing || ((thin || leadAgain || noLead) && askedHere === 0 && !i.regenerate))
+  // THIN STORY = ASK AGAIN (owner, 10 Dec, idea 2): after her first answer, a plan still under FINAL_ENOUGH_WORDS whose lead story
+  // has neither its result nor a number is asked about once more (within the 3), never padded. Never on skip or regenerate,
+  // never under the nag guard or after the objective card, and never when the next piece asked would not be the result or number.
+  const leadKnown = lead ? knownPieces(lead.text, savedByStory.get(lead.id) ?? []) : null
+  const leadNoPayoff = !!leadKnown && !leadKnown.has('result') && !leadKnown.has('number')
+  const payoffAsk = qs.find((q) => /^mn:fo:piece:[^:]+:(?:result|number)$/.test(q.key))
+  const thinAgain = thin && leadNoPayoff && !!payoffAsk && askedHere > 0 && !i.skip && !i.regenerate && !i.qe?.nag && !i.qe?.objectiveAskedHere
+  if (thinAgain && qs[0] !== payoffAsk) { qs.splice(qs.indexOf(payoffAsk!), 1); qs.unshift(payoffAsk!) }
+  let askNow = !!qs.length && n > 0 && !!(gap || under || momentMissing || thinAgain || ((thin || leadAgain || noLead) && askedHere === 0 && !i.regenerate))
   let nAsk = n
   // ── QE v2 (design 2, 3 and 4). Blocking: no lead story and under PRODUCT_ASK_UNDER words, up to 3 (story → result → the mode's
   // core slot); a skip writes from what is known with a note (the Phase 2 rule), never the stop screen. Improving: 1 or 2, asked
   // on the first round only, never under the nag guard. Neither when the objective card was on screen.
   const qeTier = i.qe ? questionTier({ lead: !!lead, planWords: count.words }) : null
   const picture = i.qe ? requestPicture({ ...i.qe.request, lead, herTexts: [...i.items.filter((it) => !it.profile && it.id !== 'note' && it.origin !== 'product_fact' && it.origin !== 'offer').map((it) => it.text), ...savedAnswers] }) : undefined
-  const base = { sel, flow, storyOf, lead, gap, ...(picture ? { picture } : {}), ...(fill ? { fill } : {}) }
+  const base = { sel, flow, storyOf, lead, gap, ...(planNote !== note ? { planNote } : {}), ...(picture ? { picture } : {}), ...(fill ? { fill } : {}) }
   if (i.qe && picture && left > 0) {
     const p = picture
     const seen = [...(i.qe.seen ?? []), ...qs.map((q) => q.question)]
@@ -657,7 +781,8 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   }
   // A LEADS SCRIPT NEEDS HER NEXT STEP (coordinator, 10 Dec): with no call to action on file for it, she is asked for one first
   // (the blind grader marked leads scripts with no next step as failing their goal). Her answer is the script's call to action.
-  if (/\blead/i.test(String(i.req.goal ?? '')) && !beatPlan.beats.some((b) => b.role === 'cta') && left > 0 && askedHere === 0 && !i.regenerate && !i.answeredHere && !i.skip && !i.qe?.nag && !i.qe?.objectiveAskedHere) {
+  // Owner, 13 Dec: asked ONLY when she has no CTA of her own (the scan found none and she typed none); her answer joins her CTAs.
+  if (/\blead/i.test(String(i.req.goal ?? '')) && !beatPlan.beats.some((b) => b.role === 'cta') && !i.hasCtas && i.herCta === undefined && left > 0 && askedHere === 0 && !i.regenerate && !i.answeredHere && !i.skip && !i.qe?.nag && !i.qe?.objectiveAskedHere) {
     const q = leadsNextStepQuestion(i.req)
     if (!asked.has(q.key) && !qs.some((x) => x.key === q.key)) { qs.unshift(q); askNow = true; nAsk = Math.max(1, Math.min(Math.max(nAsk, 1), left, FINAL_MAX_QUESTIONS)) }
   }
@@ -676,7 +801,7 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // the most useful one for THIS idea that she has not answered: a piece of her lead story, then what the request still
   // lacks, then a story of hers for it. Never more than 3, and she can still skip in the app.
   if (i.questionsStep && !askNow && left > 0 && askedHere === 0 && !i.answeredHere && !i.regenerate) {
-    if (!qs.length && lead) push(finalPieceQuestion(lead, { ...ctx, savedForStory: savedByStory.get(lead.id) ?? [], lastPiece: lastPieceAsked(i.history) }))
+    if (!qs.length && lead) push(finalPieceQuestion(lead, { ...ctx, savedForStory: savedByStory.get(lead.id) ?? [], lastPiece: lastPieceAsked(i.history), goal: i.req.goal ?? null }))
     if (!qs.length && picture) for (const q of improvingQuestions(picture, { asked, lastKind: lastKindAsked(i.history), seen: [...(i.qe?.seen ?? [])] })) push(q)
     if (!qs.length) push(i.req.product ? productMomentQuestion(i.req) : null)
     if (!qs.length) push(firstStoryQuestion(i.req), storyTexts)
@@ -997,10 +1122,10 @@ export function answerSentence(text: string, key: unknown = ''): string {
   const parts = clean.split(SENT).map((x) => x.trim()).filter(Boolean)
   // "I now cool every batch slowly…": a line that opens on its subject and runs four words or more is a sentence already.
   // "My partner counted." is short and whole: it opens on its subject and has its verb (compare-7 request 71 shipped "It was my partner counted.").
-  const full = (x: string) => (subjectAndVerb(x) && !clippedLine(x)) || (/^(?:I|We|She|He|They|It|You)\b/.test(x) && wc(x) >= 4) || (/^(?:I|We|She|He|They|It|You|My|Our|The|A|An|[A-Z][a-z]+)\s/.test(x) && wc(x) >= 3 && subjectAndVerb(x)) || /^(?:I|We|She|He|They|It|You)\s+(?:(?:never|always|just|still|both|all)\s+)?(?:[a-z]+ed|was|were|did|had|have|do|am|is|are|can|could|will|would|know|knew|think|thought|said|told|went|came|saw|made|took|got|left|lost|won|quit|cried|laughed)\b/.test(x)
+  const full = (x: string) => (subjectAndVerb(x) && !clippedLine(x)) || (/^(?:I|We|She|He|They|It|You)\b/.test(x) && wc(x) >= 4) || (/^(?:I|We|She|He|They|It|You|My|Our|The|A|An|[A-Z][a-z]+|[A-Z][a-z]+[A-Z][A-Za-z]*)\s/.test(x) && wc(x) >= 3 && subjectAndVerb(x)) || /^(?:I|We|She|He|They|It|You)\s+(?:(?:never|always|just|still|both|all)\s+)?(?:[a-z]+ed|was|were|did|had|have|do|am|is|are|can|could|will|would|know|knew|think|thought|said|told|went|came|saw|made|took|got|left|lost|won|quit|cried|laughed)\b/.test(x)
   if (parts.every(full)) return clean
   const piece = pieceOfQuestion(key) ?? (/\b(?:felt|feeling)\b|^(?:[a-z]+ed|sick|proud|scared|happy|tired|angry|stubborn)\b/i.test(clean) ? 'feeling' : null)
-  const lower = (x: string) => (/^(?:I\b|[A-Z][a-z]+ [A-Z]|[A-Z]{2,})/.test(x) && !/^(?:Just|Last|Every|Same|My|Our|The|A|An|One|Two|Three|Week|About|Around|Only|Then|That|This|Late|Early|Almost|Nearly|Over|Under|Maybe|Probably|Mostly)\b/.test(x) ? x : x.charAt(0).toLowerCase() + x.slice(1))
+  const lower = (x: string) => (/^(?:I\b|[A-Z][a-z]+ [A-Z]|[A-Z]{2,}|[A-Z][a-z]+[A-Z])/.test(x) && !/^(?:Just|Last|Every|Same|My|Our|The|A|An|One|Two|Three|Week|About|Around|Only|Then|That|This|Late|Early|Almost|Nearly|Over|Under|Maybe|Probably|Mostly)\b/.test(x) ? x : x.charAt(0).toLowerCase() + x.slice(1))
   const end = (x: string) => (/[.!?]$/.test(x) ? x : `${x}.`)
   // Leading fragments are joined (comma) and framed; full sentences after them stay as they are.
   const firstFull = parts.findIndex(full)
@@ -1034,6 +1159,9 @@ function sentencesOf(text: string): string[] {
 export interface BeatPlanOpts {
   /** Sold out today, or a review with no commercial tie: the plan carries no call to action. */
   noOffer?: boolean
+  /** HER OWN CTA for this video (owner, 13 Dec): the one she picked in Create, else her best fit (pickHerCta). It ends
+   *  the script when no offer or next-step answer does, said her way for this video. Null: she chose "No ask". */
+  herCta?: string | null
   sel: StorySelection
   /** Answers given in this request (ledger ids). */
   answerIds?: readonly string[]
@@ -1290,6 +1418,9 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
     const next = items.find((it) => NEXT_STEP_KEY.test(it.id) && !!it.text.trim() && !metaInstruction(it.text))
     if (next) add('cta', next, next.text.replace(/\s+/g, ' ').trim(), false, null, 5)
   }
+  // HER OWN CTA ENDS IT (owner, 13 Dec): the one she picked in Create, else her best fit for the goal, when no offer or answer did.
+  const herCta = typeof opts.herCta === 'string' ? opts.herCta.replace(/\s+/g, ' ').trim() : ''
+  if (herCta && !(opts.noOffer && SALE_ASK.test(herCta)) && !beats.some((b) => b.role === 'cta')) beats.push({ n: 0, role: 'cta', source: HER_CTA_SOURCE, ref: 'CTA', origin: 'her_cta', text: herCta, story: null, must: false, g: 5 })
   // A "CONVERSATIONS" GOAL ENDS ON ONE QUESTION TO THE VIEWER (owner, 10 Dec). Fact-free, built in code, said last, as the close.
   const convo = conversationQuestion(opts.goal, note, !!lead)
   if (convo && !beats.some((b) => b.role === 'cta')) beats.push({ n: 0, role: 'cta', source: CONVERSATION_SOURCE, ref: 'Q1', origin: 'craft', text: convo, story: null, must: false, g: 5 })
@@ -1417,7 +1548,8 @@ const AUDIENCE_PREFIX = /^(?:Her audience says \(outside research, never her exp
 export function audienceWordsFrom(items: readonly WriterItem[], plan: BeatPlan, note: string, max = 6): string[] {
   const want = craftTopic([note, ...plan.beats.filter((b) => !b.optional).map((b) => b.text)])
   const seen = new Set<string>()
-  const rows = items.filter((it) => it.layer === 'background' && !it.opinion && !it.profile && AUDIENCE_ORIGINS.has(String(it.origin)))
+  // A question a TEST viewer asked (the old viewer panel filed them as niche objections, body 'asked by a test viewer') is not her audience.
+  const rows = items.filter((it) => it.layer === 'background' && !it.opinion && !it.profile && AUDIENCE_ORIGINS.has(String(it.origin)) && !/asked by a test viewer/i.test(String(it.text ?? '')))
     .map((it, i) => ({ t: String(it.text ?? '').replace(AUDIENCE_PREFIX, '').replace(/\s+/g, ' ').trim(), i, aud: /^Her audience:/i.test(String(it.text ?? '')) }))
     .filter((r) => r.t.length >= 8 && r.t.length <= 240 && !seen.has(r.t.toLowerCase()) && (seen.add(r.t.toLowerCase()), true))
     .map((r) => ({ ...r, s: tok(r.t).map(stemW).filter((w) => w.length > 2 && !COMMON.has(w) && want.has(w)).length }))
@@ -1466,7 +1598,7 @@ export function renderWidePlan(plan: BeatPlan): string {
     'THE THREAD (her lead story and her answers about it; tell it):',
     ...must.map((b) => `[${b.ref}] (${role[b.role]}${b.item ? `, item ${b.item}` : ''}) "${b.text}"`),
     ...(more.length ? ['MORE OF HERS (use one only when it serves the SAME point: her rule, her steps, her lesson, another telling of the same moment; leave the rest out, even if true):', ...more.map((b) => `[${b.ref}] (${role[b.role]}) "${b.text}"`)] : []),
-    ...(hasCta ? [`CALL TO ACTION ON FILE: "${plan.beats.find((b) => b.role === 'cta')!.text}"`] : []),
+    ...(hasCta ? [`${plan.beats.find((b) => b.role === 'cta')!.origin === 'her_cta' ? 'HER OWN CALL TO ACTION (how she usually ends her videos)' : 'CALL TO ACTION ON FILE'}: "${plan.beats.find((b) => b.role === 'cta')!.text}"`] : []),
     ...(plan.shape === 'list' ? ['FORMAT (from the reference): a list. Her items marked "item k" are said in that order, each as its own line.'] : []),
     ...(plan.hookPromise ? [`THE REFERENCE'S HOOK PROMISE: ${plan.hookPromise}. Line 1 keeps that promise with her own words.`] : []),
     ...(plan.audience?.length ? ['HER AUDIENCE, IN THEIR OWN WORDS (outside research: her niche\'s top videos, its Reddit, her past results; never her experience, never a fact about her or her product; never quote it as a fact):', ...plan.audience.map((t) => `- ${t}`), '(Lines with [brackets] are hook shapes that work in her niche: a shape only, filled with her own facts.)'] : []),
@@ -1516,6 +1648,7 @@ export function renderBeatPlan(plan: BeatPlan): string {
     goalEnding(plan.goal ?? null, plan.beats.some((b) => b.role === 'cta')),
     '- Set `source_ids` to the planned beat\'s ref, and `layer_tag` to "fact" (or "opinion" for her stated opinion).',
     '- `hook_options`: 3 to 5 different openings, each a different angle (the moment, the result, the contrast), each ONE line of 12 words or fewer: a planned line of hers cut to its sharpest words (her number and result exactly as planned), or a craft line naming the viewer\'s problem in the request\'s words. Never start one with "I think", "In my experience", "Honestly", "So", "Look" or "Did you know". Never a product spec line.',
+    plan.beats.some((b) => b.role === 'cta' && b.origin === 'her_cta') ? '- End on her own call to action, said her way for this video: the same ask and the same place to go, in one short sentence. Add no link, number, name or offer.' :
     plan.beats.some((b) => b.role === 'cta') ? '- End on the planned call to action, word for word, after the goal\'s ending.' : '- There is no call to action on file: never invent an offer, a link or a "DM me".',
     `LENGTH: the plan holds about ${plan.beats.some((b) => b.optional) ? plan.beats.filter((b) => !b.optional && b.role !== 'cta').reduce((n, b) => n + wc(b.text), 0) : plan.words} spoken words; say all of it, plus any optional lines of hers that serve the same point (her rule, her steps, her lesson). Never longer than ${plan.budget.max} words. Craft lines never pad, and never add a line to reach a length: a short true script is right.`,
   ].join('\n')
@@ -1815,6 +1948,9 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
   const namesUnpicked = (t: string) => !productAllowed({ text: t }, allowedIds, opts.products ?? [])
   const ctaPlanned = plan.beats.find((x) => x.role === 'cta') ?? null
   let ctaSaid = false
+  // Her own CTA said her way for this video (owner, 13 Dec: "use them again after changing them up"): the writer's wording is kept when it adds nothing.
+  let ctaSpoken: string | null = null
+  const voicesHerCta = (sentence: string) => { if (!ctaSaid && ctaPlanned?.origin === 'her_cta' && ctaRewordOk(sentence, ctaPlanned.text)) ctaSpoken = sentence }
   const profileTexts = [...items.filter((it) => it.profile).map((it) => it.text), ...(opts.profileTexts ?? [])].filter((t) => t.trim().split(/\s+/).length >= 3)
   const required = new Set((opts.requiredLines ?? []).map((x) => normT(x)).filter(Boolean))
   const allText = items.map((it) => it.text).join(' ')
@@ -1887,7 +2023,7 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
       if (cta === 'not_on_file' && !plannedSentences.has(normT(sentence))) { if (!/\b(?:link|shop|buy|order|get yours|grab|checkout|sign up|trial|dm|discount|code)\b/i.test(sentence) && craft(sentence)) continue; cut(sentence, 'cut_cta_not_on_file'); continue }
       if (cta === 'on_file') {
         // THE CALL TO ACTION is never left where the writer put it: it is said once, last, exactly as on file.
-        if (ctaBeat && overlap(sentence, ctaBeat.text) >= 0.5) { cut(sentence, ctaSaid ? 'cut_repeat' : 'cta_on_file', ctaBeat); ctaSaid = true; continue }
+        if (ctaBeat && overlap(sentence, ctaBeat.text) >= 0.5) { voicesHerCta(sentence); cut(sentence, ctaSaid ? 'cut_repeat' : 'cta_on_file', ctaBeat); ctaSaid = true; continue }
         // A viewer ask that states nothing ("Tell me in the comments.") stays, once.
         // …unless it points at an offer this script does not have ("Tap the link to get yours" with no product).
         if (!ctaBeat && /\b(?:link|shop|buy|order|get yours|grab|checkout|sign up|trial)\b/i.test(sentence)) { cut(sentence, 'cut_cta_not_on_file'); continue }
@@ -1910,7 +2046,7 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
       if (!best) { if (!craft(sentence)) cut(sentence, 'cut_no_plan'); continue }
       const { pb, add } = best
       // A line that voices the offer is the offer: said once, last, exactly as on file (no colon, no added word).
-      if (pb.role === 'cta') { cut(sentence, ctaSaid ? 'cut_repeat' : 'cta_on_file', pb); ctaSaid = true; continue }
+      if (pb.role === 'cta') { voicesHerCta(sentence); cut(sentence, ctaSaid ? 'cut_repeat' : 'cta_on_file', pb); ctaSaid = true; continue }
       // A short sentence is held to the beat's own sentence, not the whole item it came from.
       const strict = wc(sentence) < 7 ? addedToBeat(sentence, [pb.text, targetName]) : add
       const feel = groupFeel(pb)
@@ -1985,13 +2121,15 @@ export function checkAgainstPlan<B extends { section?: unknown; line?: unknown; 
     // own it is a fragment the finish drops; offline real7, request 56: "My friend Noor, who has had eczema since school.").
     for (const pb of plan.beats) if (pb.must && !pb.optional && !(plan.writerOrder && pb.role === 'answer' && DETAIL_PIECE.test(pb.source)) && !covered(pb)) { insert(pb, 'restored'); restored++ }
   }
-  // THE CALL TO ACTION IS ALWAYS LAST, as its own beat, word for word as on file.
+  // THE CALL TO ACTION IS ALWAYS LAST, as its own beat: an offer word for word as on file; her own CTA as the writer said it
+  // for this video when that wording adds nothing (ctaRewordOk), else word for word.
   if (ctaPlanned && (ctaSaid || opts.complete !== false)) {
     if (!ctaSaid) restored++
-    const nb = { section: 'CTA', line: ctaPlanned.text, source_ids: [ctaPlanned.source], layer_tag: 'fact' } as unknown as B
-    out.push({ b: nb, parts: [{ text: ctaPlanned.text, plan: ctaPlanned.n, log: lines.length }], srcs: [ctaPlanned.source], maxPlan: ctaPlanned.n })
+    const ctaLine = ctaSpoken ?? ctaPlanned.text
+    const nb = { section: 'CTA', line: ctaLine, source_ids: [ctaPlanned.source], layer_tag: 'fact' } as unknown as B
+    out.push({ b: nb, parts: [{ text: ctaLine, plan: ctaPlanned.n, log: lines.length }], srcs: [ctaPlanned.source], maxPlan: ctaPlanned.n })
     emitted.add(ctaPlanned.n)
-    lines.push({ beat: out.length - 1, line: ctaPlanned.text, source: ctaPlanned.source, origin: ctaPlanned.origin, plan: ctaPlanned.n, kept: opts.complete !== false, why: ctaSaid ? 'cta_on_file' : 'restored' })
+    lines.push({ beat: out.length - 1, line: ctaLine, source: ctaPlanned.source, origin: ctaPlanned.origin, plan: ctaPlanned.n, kept: opts.complete !== false, why: ctaSaid ? 'cta_on_file' : 'restored' })
   }
   const clean = out.map((o) => (o.parts.length ? { ...o.b, line: o.parts.map((p) => p.text).join(' '), source_ids: [...new Set(o.parts.map((p) => plan.beats.find((x) => x.n === p.plan)?.source).filter((x): x is string => !!x))] } : o.b) as B)
   const thin = scriptThin(clean as Array<{ line?: unknown }>)
@@ -2148,6 +2286,22 @@ export function richerTelling(a: string, b: string): number {
 // ── 8c. WHAT THE REQUEST ASKS FOR (owner, 10 Dec) ─────────────────────────
 /** The source id of the code-built closing question of a "conversations" goal (it traces to no item: it states nothing). */
 export const CONVERSATION_SOURCE = 'craft:viewer_question'
+/** The plan source of her own CTA (scan-heard, confirmed by her, or picked in Create). */
+export const HER_CTA_SOURCE = 'her:cta'
+const CTA_WHERE = /\b(?:link|bio|comments?|dms?|message|follow|save|share|book|call|email|subscribe|join|shop|order|buy|website|site|newsletter|waitlist)\b/gi
+/** Her CTA reworded for this video (owner, 13 Dec): same ask, same place to go, no added number, name, link or handle. */
+export function ctaRewordOk(sentence: string, hers: string): boolean {
+  const s = String(sentence ?? '').trim(); const h = String(hers ?? '').trim()
+  if (!s || !h || wc(s) > Math.max(24, wc(h) + 10)) return false
+  if (/https?:|www\.|[@#]/i.test(s) && !/https?:|www\.|[@#]/i.test(h)) return false
+  const add = addedToBeat(s, [h])
+  if (add.numbers.length || add.quantities.length || add.words.length > 4) return false
+  const where = (t: string) => new Set((t.toLowerCase().match(CTA_WHERE) ?? []).map((w) => w.replace(/s$/, '')))
+  const hw = where(h); const sw = where(s)
+  if (hw.size && ![...hw].some((w) => sw.has(w))) return false
+  return [...sw].every((w) => hw.has(w))
+}
+const SALE_ASK = /\b(?:link|shop|buy|order|get yours|grab|checkout|sign up|trial|discount|code|book)\b/i
 /** "conversations" goal: one fact-free question to the viewer, said last. Null for any other goal. */
 export function conversationQuestion(goal: unknown, note: unknown, hasStory: boolean): string | null {
   if (!/\bconversations?\b/i.test(String(goal ?? ''))) return null
@@ -2453,6 +2607,18 @@ const PROMISED = /\ba few (things|ways|reasons|mistakes|steps|tips|checks|rules|
  * name not repeated line after line, and the ending on her own line, then
  * the call to action.
  */
+/**
+ * OFF-TOPIC LEAD → ASK (Quill fix 2, 12 Dec). Word overlap cannot tell whether her story is about the request (offline: 10 of 38
+ * flagged, most of them good stories), so one tiny yes/no model call decides. A "no" makes the gap step leave that story out as
+ * the lead, and with no fitting story she is asked for one (the existing first-story question). Fail-open: no answer = it fits.
+ * Offline (live-38 + Slice set, flash-lite): 9 of 63 flagged; those scripts averaged 4.4 against ~5.9.
+ */
+export const LEAD_FIT_SYSTEM = 'You check a short-video plan. Given the creator\'s REQUEST (what the video is about) and the STORY of hers picked to lead it, answer whether the story is about the request\'s topic closely enough that a viewer would see the link. Reply ONLY JSON {"fits":true|false,"why":"few words"}.'
+export function leadFitUser(note: unknown, story: unknown): string { return `REQUEST: ${String(note ?? '').trim()}\nSTORY: ${String(story ?? '').trim()}` }
+/** true / false from the model's reply; null when it cannot be read (the caller then keeps the story). */
+export function parseLeadFit(text: unknown): boolean | null {
+  try { const j = JSON.parse(String(text ?? '')) as { fits?: unknown }; return typeof j.fits === 'boolean' ? j.fits : null } catch { return null }
+}
 export function finishScript<B extends { section?: unknown; line?: unknown; source_ids?: unknown }>(beats: readonly B[], plan: BeatPlan, opts: FinishOpts = {}): { beats: B[]; record: FinishRecord } {
   const rec: FinishRecord = { filler_removed: 0, fillers_kept: [], duplicates: 0, broken: 0, clipped_joined: 0, moved: 0, unanswered_dropped: 0, leaks: 0, fragments: 0, opening: 'fresh' }
   // Her own short lines ("Same message, two cards.") may stand without a verb; nothing else may.
@@ -2481,6 +2647,14 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
     prev.sents = [...prev.sents, ...r.sents]
     prev.srcs = [...new Set([...prev.srcs, ...r.srcs])]
     rows.splice(k, 1)
+  }
+  // ...and one that OPENS its story's beats (no beat of that story before it) is said with the beat after it, as its first sentence.
+  for (let k = 0; k < rows.length - 1; k++) {
+    const r = rows[k]!, next = rows[k + 1]!
+    if (!r.story || r.story !== next.story || r.role === 'cta' || next.role === 'cta' || r.item || r.sents.length !== 1 || wc(r.sents[0]!) >= FINAL_MIN_LINE_WORDS) continue
+    next.sents = [...r.sents, ...next.sents]
+    next.srcs = [...new Set([...r.srcs, ...next.srcs])]
+    rows.splice(k, 1); k--
   }
   // 1. Filler: each phrase at most once, never one her last script used.
   const used = new Set<string>()
@@ -3600,10 +3774,24 @@ export function flowStepOf(body: { flow_step?: unknown; angle?: unknown }): Flow
 }
 export type DirectionKind = 'feeling_story' | 'contrarian_claim' | 'result_first' | 'problem_question'
 export interface DirectionCard { kind: DirectionKind; label: string; gist: string; /** The line the script would open on: her own words. */ opening: string | null; /** Her items this direction would use. */ uses: Array<{ id: string; text: string }>; /** What is still missing for it, in plain words (empty: ready). */ needs: string[] }
-const DIRECTION_LABEL: Record<DirectionKind, string> = { feeling_story: 'Tell the moment', contrarian_claim: 'Bust a myth', result_first: 'Show it working', problem_question: 'Answer the question' }
+// B3 (clash map): ANGLE_KINDS is the single source of the direction card labels.
+const DIRECTION_LABEL: Record<DirectionKind, string> = { feeling_story: ANGLE_KINDS.feeling_story.short, contrarian_claim: ANGLE_KINDS.contrarian_claim.short, result_first: ANGLE_KINDS.result_first.short, problem_question: ANGLE_KINDS.problem_question.short }
 const firstSentenceOf = (t: string) => (String(t ?? '').replace(/\s+/g, ' ').trim().split(SENT)[0] ?? '').trim()
-const OPINION_LINE = /\b(?:i think|i believe|i don'?t think|most (?:people|beginners|shops|small)|nobody|everyone|the (?:only|real|best|worst)|is not|isn'?t|not a|never|always|wants?|matters? more)\b/i
-const RESULT_LINE = /\d|\b(?:now|since then|halved|doubled|sold out|every (?:one|time)|no longer|stopped|went from|came right|works?)\b/i
+// Slice 11 Dec: a stance, not a story that happens to say "never"/"always"; a change, not a bare price.
+const STANCE_LINE = /\b(?:i think|i believe|i don'?t think|i'?d rather|most (?:people|beginners|shops|small|of you)|nobody|everyone (?:says|thinks|tells)|the (?:only|real|best|worst|biggest)|(?:is|are) (?:overrated|a myth|wrong)|you don'?t need|stop (?:buying|doing|using)|matters? more|(?:should|shouldn'?t) (?:be|have|use|buy))\b/i
+const TOLD_EVENT = /^(?:so |okay so |real talk,? )?(?:after|when|last|on a|one (?:day|time)|i (?:asked|spent|opened|went|was|had|tried|got|made|lost|found))\b/i
+const CHANGE_LINE = /\b(?:now|since then|halved|doubled|tripled|sold out|no longer|stopped|went from|came right|cut|saved|grew|dropped|down to|up to|from \S+ (?:to|into)|works?|worked)\b/i
+const PRICE_ONLY = /^\s*(?:[$£€]\s?\d[\d.,]*|\d[\d.,]*\s?(?:dollars|usd|pounds|euros))\s+(?:for|per|a|an)\b/i
+const cardSentences = (t: string) => String(t ?? '').replace(/\s+/g, ' ').trim().split(SENT).map((x) => x.trim()).filter(Boolean)
+/** The sentence of hers this card opens on: the first one that passes the card's test, else her first sentence. */
+const openingWhere = (t: string, ok: (s: string) => boolean) => cardSentences(t).find(ok) ?? cardSentences(t)[0] ?? ''
+const isStance = (x: string) => STANCE_LINE.test(x) && !TOLD_EVENT.test(x)
+const isResult = (x: string) => CHANGE_LINE.test(x) && !PRICE_ONLY.test(x)
+/** How/why/what questions get an "answer the question" card too, not only yes-or-no ones (slice 11 Dec). */
+export function questionRequest(note: unknown): boolean {
+  const n = String(note ?? '').replace(/\s+/g, ' ').trim()
+  return yesNoRequest(n) || /^(?:how|why|what|which|when|where|who)\b/i.test(n) || /\?\s*$/.test(n)
+}
 /**
  * THREE DIRECTION CARDS (owner, 10 Dec), built only from her items: each opens on a line of hers, lists what it uses, and says
  * plainly what is missing. No model call; nothing is spent. A yes-or-no request leads with "answer the question".
@@ -3614,17 +3802,21 @@ export function directionCards(i: { note: string; items: readonly WriterItem[]; 
   const fit = usable.filter((it) => fitsTopic(it.text, i.note, names))
   const pool = fit.length ? [...fit, ...usable.filter((it) => !fit.includes(it))] : usable
   const story = i.lead ? (usable.find((it) => it.id === i.lead!.id) ?? { id: i.lead.id, text: i.lead.text }) : pool.find((it) => it.origin === 'her_story') ?? null
-  const opinion = pool.find((it) => it.opinion || (it.origin !== 'product_fact' && OPINION_LINE.test(it.text))) ?? null
-  const result = pool.find((it) => it.id !== story?.id && RESULT_LINE.test(it.text)) ?? null
-  const answer = yesNoRequest(i.note) ? pool.find((it) => answersYesNo(i.note, it.text, names)) ?? null : null
+  // A stance of hers: flagged as an opinion and not told as an event, or a stance sentence in a line of hers.
+  const opinion = pool.find((it) => it.id !== story?.id && it.origin !== 'product_fact' && cardSentences(it.text).some(isStance))
+    ?? pool.find((it) => it.opinion && it.id !== story?.id && !TOLD_EVENT.test(cardSentences(it.text)[0] ?? '')) ?? null
+  // A change she saw: never a bare price or product fact.
+  const result = pool.find((it) => it.id !== story?.id && it.origin !== 'product_fact' && cardSentences(it.text).some(isResult)) ?? null
+  const answer = questionRequest(i.note) ? pool.find((it) => answersYesNo(i.note, it.text, names)) ?? null : null
   const extraNeeds = [...(i.missing ?? [])]
   const card = (kind: DirectionKind, main: { id: string; text: string } | null, need: string, gist: string): DirectionCard => {
     const support = main ? pool.filter((it) => it.id !== main.id && !(kind === 'feeling_story' && it.origin === 'product_fact')).slice(0, 2) : []
     const uses = main ? [main, ...support].map((u) => ({ id: u.id, text: u.text })) : []
-    return { kind, label: DIRECTION_LABEL[kind], gist, opening: main ? firstSentenceOf(main.text) : null, uses, needs: [...(main ? [] : [need]), ...extraNeeds] }
+    const opening = !main ? null : kind === 'result_first' ? openingWhere(main.text, isResult) : kind === 'contrarian_claim' ? openingWhere(main.text, isStance) : firstSentenceOf(main.text)
+    return { kind, label: DIRECTION_LABEL[kind], gist, opening, uses, needs: [...(main ? [] : [need]), ...extraNeeds] }
   }
   const out: DirectionCard[] = []
-  if (yesNoRequest(i.note)) out.push(card('problem_question', answer, 'The answer to this question, in your own words.', 'Answer it plainly, then show why.'))
+  if (questionRequest(i.note)) out.push(card('problem_question', answer, 'The answer to this question, in your own words.', 'Answer it plainly, then show why.'))
   out.push(card('feeling_story', story, 'One real moment of yours this is about.', 'Open on what happened to you.'))
   out.push(card('contrarian_claim', opinion, 'Your own view on this, in one sentence.', 'Say what most people get wrong.'))
   out.push(card('result_first', result, 'A result you saw, with a number if you have one.', 'Lead with what changed.'))

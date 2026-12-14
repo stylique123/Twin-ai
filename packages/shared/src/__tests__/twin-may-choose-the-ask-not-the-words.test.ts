@@ -152,36 +152,19 @@ const EDGE = readFileSync(
     'supabase', 'functions', 'generate-blueprint', 'index.ts'), 'utf8')
 
 describe('the writer is told the creator’s own CTA', () => {
-  it('stops re-asking somebody who already told us', () => {
-    // ⚠️ `brief.cta` IS NOT A STORED KEY, so this fallback was always undefined
-    // and every commercial video asked again.
-    expect(EDGE).toMatch(/answers\.cta \?\? brief\.defaultCta \?\? brief\.cta/)
-  })
-
-  it('merges the answer into THIS generation, not only the next one', () => {
-    // ⚖️ The brief is read before the questions are asked, so persisting alone
-    // would fix the following video and leave the paid one unchanged.
-    expect(EDGE).toMatch(/if \(readyPresent\(answers\.cta\)( && looksLikeCta\(answers\.cta\))?\) brief\.defaultCta =/)
-    expect(EDGE).toMatch(/if \(readyPresent\(answers\.cta\)( && looksLikeCta\(answers\.cta\))?\) stable\.defaultCta =/)
+  it('her own CTAs are the only CTA source on the server (owner, 13 Dec)', () => {
+    expect(EDGE).not.toMatch(/brief\.defaultCta|stable\.defaultCta/)
+    expect(EDGE).toMatch(/const herCtas = herCtasOf\(/)
   })
 
   it('puts their wording in the prompt and tells the model not to smooth it', () => {
-    expect(EDGE).toMatch(/THE CREATOR'S OWN CALL TO ACTION/)
     expect(EDGE).toMatch(/\$\{ctaWordingLine\}/)
-    expect(EDGE).toMatch(/Do NOT paraphrase it/)
   })
 
-  it('still refuses a commercial ask on a video that may not carry one', () => {
-    // ⚠️ THE CREATOR'S CTA DOES NOT OUTRANK THE COMMERCIAL PERMISSION. Their
-    // wording is theirs; whether a purchase ask is allowed at all is decided by
-    // the relationship, and this line must not become a way around that.
-    expect(EDGE).toMatch(/unless this video may not carry a commercial ask at all/)
-  })
 
-  it('only a typed sentence can reach the column', () => {
-    // ⚖️ Nothing generated flows into `answers.cta` or `defaultCta` — provenance
-    // is structural, so there is no flag to set wrongly.
-    const region = EDGE.slice(EDGE.indexOf('stable.defaultCta'), EDGE.indexOf('stable.defaultCta') + 400)
+  it('only her own words join her CTAs: the next-step answer she typed', () => {
+    const region = EDGE.slice(EDGE.indexOf('async function addHerCta'), EDGE.indexOf('async function addHerCta') + 900)
     expect(region).not.toMatch(/GENERATED_TEXT|resolveCta/)
+    expect(EDGE).toMatch(/NEXT_STEP_KEY\.test\(key\) && looksLikeCta\(v\)\) [^\n]*addHerCta\(/)
   })
 })

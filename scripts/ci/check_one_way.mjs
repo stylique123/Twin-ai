@@ -25,6 +25,12 @@ export const BANNED = [
   { needle: "invoke('pilot-review'", why: 'pilot-review edge function removed 2026-12-10 (#1457)' },
   { needle: "invoke('watched-session'", why: 'watched-session edge function removed 2026-12-10 (#1457)' },
   { needle: 'scheduleShadowRun', why: 'shadow runs removed 2026-12-10 (one flow, #1460)' },
+  { needle: 'runMentionFinder', why: 'mentions sweep removed 2026-12-11 (clean-up, unused)' },
+  { needle: 'runShiftFinder', why: 'shifts sweep removed 2026-12-11 (clean-up, unused)' },
+  { needle: 'runFactPurposeLabeler', why: 'fact-purpose labeler removed 2026-12-11 (clean-up, unused)' },
+  { needle: 'mintPostAttribution', why: 'post_attributions writer removed 2026-12-11 (clean-up, unused)' },
+  { needle: 'recordTalkingHeadChoice', why: 'talking_head_overrides writer removed 2026-12-11 (clean-up, unused)' },
+  { needle: "from('lesson_misses')", why: 'lesson_misses screen read removed 2026-12-11 (clean-up, unused)' },
   { needle: 'SHADOW_HEADER', why: 'shadow runs removed 2026-12-10 (one flow, #1460)' },
   { needle: '_shared/readOnlyClient', why: 'shadow runs removed 2026-12-10 (one flow, #1460)' },
   { needle: 'enqueue-autoedit', why: 'old AI editor removed (autoedit is blocked at the database)' },
@@ -37,20 +43,44 @@ export const BANNED = [
   { needle: 'components/v2/', why: 'unused v2 primitives removed 2026-12-10 (old-path sweep)' },
   { needle: 'VideoPlanCard', why: 'old Create plan card removed 2026-12-10 (Create v1 is the one flow)' },
   { needle: "lib/createFlow'", why: 'old Create flow helpers removed 2026-12-10 (Create v1 is the one flow)' },
+  { needle: "invoke('brand-truth'", why: 'brand-truth edge function removed 2026-12-10 (never called, 0 rows)' },
+  { needle: 'CMP_MAGNITUDE', why: 'edge copy of comparativeClaim removed 2026-12-10; import _shared/comparativeClaim.ts' },
+  { needle: 'function packagingPromptLine', why: 'edge copy of voiceMetricsPromptLine removed 2026-12-10; import _shared/voiceMetrics.ts' },
+  { needle: 'cdpHasTarget', why: 'edge copy of the sell-without-target check removed 2026-12-10; import _shared/creativeDecisionPlan.ts' },
+  { needle: 'pilot-core.mjs', why: 'visual pilot CLI removed 2026-12-10 (one flow; its pages and functions went in #1457)' },
+  { needle: '_shared/pilotCore', why: 'visual pilot edge copies removed 2026-12-10 (one flow)' },
+  { needle: 'watched-session.mjs', why: 'watched-session (D1) CLI removed 2026-12-10 (one flow)' },
+  { needle: 'd1-observer', why: 'watched-session (D1) observer removed 2026-12-10 (one flow)' },
+  { needle: 'extraction_parity', why: 'old model-trial jobs removed 2026-12-10 (0 runs since Sep)' },
+  { needle: '/hookEngine', why: 'old hook engine removed 2026-12-12 (no caller; the final writer owns hooks)' },
+  { needle: '/questionEngine', why: 'old question engine removed 2026-12-12 (no caller; Questions step replaced it)' },
+  { needle: '/askRelevance', why: 'unused askRelevance removed 2026-12-12' },
+  { needle: '/canary.ts', why: 'canary trial gate removed 2026-12-12 (one flow)' },
+  { needle: "/canary'", why: 'canary trial gate removed 2026-12-12 (one flow)' },
+  { needle: '/releaseFlags', why: 'release flags code removed 2026-12-12 (one flow; table kept for the owner)' },
+  { needle: '/nichePackRegistry', why: 'empty niche pack registry removed 2026-12-12 (no reader)' },
+  { needle: 'creatorTypeRulesData', why: 'unread edge copy of creatorTypeRules removed 2026-12-12' },
+  { needle: '/templateSkeleton', why: 'old template skeleton removed 2026-12-12 (no caller)' },
+  { needle: '/beatPrompt', why: 'old beat prompt writer removed 2026-12-12 (no caller)' },
+  { needle: '/beatWriterMap', why: 'old beat writer map removed 2026-12-12 (no caller)' },
+  { needle: '/productScenes', why: 'old product scene table removed 2026-12-12 (productShots.ts replaced it)' },
+  { needle: '/planBAssembly', why: 'Plan B fallback writer removed 2026-12-13 (fallbacks retired by #1552)' },
+  { needle: 'writerTimeout.js', why: 'writer-timeout fallback removed 2026-12-13 (fallbacks retired by #1552)' },
+  { needle: "writerTimeout'", why: 'writer-timeout fallback removed 2026-12-13' },
 ]
 
 // Measured on main when this guard landed. Lower them as the copies go.
 export const RATCHETS = {
   // Re-implementations of shared code inside the writer edge function, kept in
   // line by parity tests. Keeper: import the generated _shared copy instead.
-  blueprintInlineCopies: 149,
+  blueprintInlineCopies: 147,
   // Behaviour switches the writer still reads: each is a hidden second path.
-  blueprintEnvSwitches: 62,
+  blueprintEnvSwitches: 7,
   // `trialOn` is true for every account since #1460; each use is a dead branch.
   blueprintTrialOnRefs: 1,
   // isPanel / isHeartbeat reads in the writer: test accounts must run the creator
   // path (one path, 10 Dec); what is left is record-keeping, the daily cap and test viewers.
-  blueprintTestAccountRefs: 13,
+  blueprintTestAccountRefs: 12,
   // _shared files with the same name as a packages/shared file that the one
   // generator (generate_shared_pilot_core.mjs) does not produce.
   handKeptSharedCopies: 1,

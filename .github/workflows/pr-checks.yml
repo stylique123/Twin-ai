@@ -599,11 +599,6 @@ jobs:
         run: |
           node scripts/ci/check_storage_bucket_limits.mjs --selftest
           node scripts/ci/check_storage_bucket_limits.mjs
-      # The pilot's draw decides what the labelling session sees, so a draw
-      # nobody can re-run is a sample nobody can argue with. The selftest needs
-      # no credentials, which is the only reason it can run here at all.
-      - name: Frame-pilot cohort selection (deterministic, one per creator, both bands)
-        run: node scripts/frame-pilot-cohort.mjs --selftest
       # A gate failure asks one question: re-run, or investigate? A staging run
       # died with "PROBE ERROR: Error: Gateway Timeout" and nothing else -- a
       # platform 504 during setup, before any assertion, on a diff that could
@@ -632,12 +627,6 @@ jobs:
       # while still losing frames per zoom.
       - name: Zoom sweep logic (the defect is a slope, not a tolerance)
         run: node scripts/staging-integration/zoomSweep.selftest.mjs
-      # The packet decides which claims a human is ever asked about and when the
-      # accuracy number may be looked at. Both are logic, both are pure, and
-      # both are wrong silently -- a claim path nobody asks about scores the
-      # same as one that passed. The selftest needs no credentials.
-      - name: Label packet (four answers, locked before counted, no field unasked)
-        run: node scripts/label-packet.mjs --selftest
       # The pilot's deciding logic: the frozen sample, the three terminal states,
       # attrition over what was SELECTED, and the #69 brief. Includes the rate
       # that printed 500% when the runner was driven end to end -- a numerator
@@ -663,31 +652,18 @@ jobs:
       # This asserts the property that actually matters: the slope.
       - name: Zoom-delta correlation (the defect is a slope, not a tolerance)
         run: node scripts/ci/check_zoom_delta_correlation.selftest.mjs
-      - name: Pilot core (frozen sample, terminal states, rates that cannot exceed 100%)
-        run: node scripts/pilot-core.selftest.mjs
       # #57's trigger. The properties worth guarding are the EXCLUSIONS: staging
       # rows and uploads are not product recordings, an unrendered attempt is
       # not a video anybody watched, and a control that lands on a real cut is
       # scored against the baseline it exists to provide.
       - name: Cut review (which renders count, and where the controls go)
         run: node scripts/cut-review.selftest.mjs
-      # Every refusal in the start action is proven to fire. The dangerous
-      # failure is not a wrong message — it is a refusal that silently does not
-      # refuse, leaving an action that looks crippled and is not.
-      - name: Pilot start (the action cannot express the dangerous request)
-        run: node scripts/pilot-start.selftest.mjs
       # ⚠️ THE DANGEROUS FAILURE OF A STATUS PAGE IS A CARD THAT LOOKS SETTLED.
       # A probe that could not run must never render as "fine", a blocked card
       # must never be offered as the next thing to do, and rotation must never
       # read as done because a key is absent from a shell.
       - name: Owner console (a card that cannot be checked is not a card that passed)
         run: node scripts/owner-console.selftest.mjs
-      # D1's state machine. The two transitions worth guarding are "watched
-      # without consent" and "locked without asking why" — a session locked
-      # with no observation reads later as "we learned nothing", which is
-      # indistinguishable from "we never asked".
-      - name: Watched session (consent before watching, a reason before locking)
-        run: node scripts/watched-session.selftest.mjs
       # ⚠️ THE GENERATOR SAID "CI REGENERATES THIS FILE AND FAILS ON A DIFF" AND
       # CI DID NOT. --check existed and nothing invoked it, so all the Deno
       # copies could drift from their sources silently — exactly the failure the
@@ -696,33 +672,6 @@ jobs:
       # after the original was fixed, and its selftest passed against stale code.
       - name: Generated Deno copies are not stale
         run: node scripts/ci/generate_shared_pilot_core.mjs --check
-      # The 332 decision rule, committed BEFORE any label exists. A verdict rule
-      # invented after reading a support rate is not a decision procedure, it is
-      # a justification — the trap #72 nearly fell into.
-      - name: Pilot decision (pre-registered 332 rule, thresholds stated not buried)
-        run: node scripts/pilot-decision.selftest.mjs
-      # The control plane. A pilot frozen in one container's .twinai-pilot
-      # directory redrew itself on the next machine and nobody could tell which
-      # eight references a label belonged to. These cases assert the move:
-      # create, then load by id, and never touch the cohort table again.
-      - name: Pilot db (the frozen sample survives the machine it was drawn on)
-        run: node scripts/pilot-db.selftest.mjs
-      # The stored packet. FAILED and UNREADABLE references contribute zero
-      # review claims, and the stored count multiplies out against the
-      # references reported ready -- the invariant a stub once contradicted in
-      # printed output that nobody asserted on.
-      - name: Pilot collect (the packet is stored once, and it multiplies out)
-        run: node scripts/pilot-collect.selftest.mjs
-      # The command the owner actually runs. The defect it guards is a MOVE:
-      # invoke on one machine, resume on another, and get a different eight
-      # references with nobody noticing. Identity comes from the database.
-      - name: Pilot remote (identity by id, the worker does the media work)
-        run: node scripts/pilot-remote.selftest.mjs
-      # The observer packet decides what counts as a blocker, what it may
-      # prefill, and what it must leave blank. A prefilled cause is a cause the
-      # observer accepts, so "prefill contains no cause" is a real assertion.
-      - name: D1 observer (facts prefilled, cause never inferred, blind spots named)
-        run: node scripts/d1-observer.mjs --selftest
       # The staging matrix applies a HAND-MAINTAINED migration list, and it has
       # fallen behind three times. Every time, the symptom was a harness timeout
       # with nothing in the diff mentioning a migration — the gate went green on
@@ -1162,6 +1111,8 @@ jobs:
         run: node scripts/ops/deploy_drift.mjs --selftest
       - name: apply-prod-migrations (offline selftest of plan, dry-run and apply SQL)
         run: node scripts/ops/apply_migrations.mjs --selftest
+      - name: Loop health logic selftest
+        run: node scripts/ops/loop_health.mjs --selftest
 
   # Phase-7 Gate 0 MANDATORY real-token evidence: run the provider countTokens on
   # the EXACT maximum-legal Director envelope and FAIL CLOSED if GEMINI_API_KEY is

@@ -11,13 +11,16 @@ import { PLANS, ADD_ONS, videosFromCredits, PAYMENTS_LIVE } from '../lib/brand'
 import {
   loadProductEntities,
   setupAreas, setupSummary, panelAreas, type SetupArea, type SetupState, type SetupAction,
-  readStoredBrief, savePreScriptBrief, suggestedCta, whatTwinLearned, heardCount, BASIS_LABEL, editTargetOf,
+  readStoredBrief, savePreScriptBrief, whatTwinLearned, heardCount, BASIS_LABEL, editTargetOf,
   SELLS_ANSWER_TO_TIES, sellsAnswerWithLibrary, paletteStanding, type LibraryProductView,
   scannedAudienceFacts, audienceFactConfirmed, saveVoiceProfile,
 } from '@twinai/shared'
 import { readProfileAnswers } from '../lib/profileAnswersRead'
-import { CreatorQuestionCard } from '../components/CreatorQuestionCard'
+import { MyTwinQuestions } from '../components/MyTwinQuestions'
+import { RoleModelsCard } from '../components/RoleModelsCard'
 import { VoiceCardPanel } from '../components/VoiceCardPanel'
+import { HerEndingsRow, HerEndingsEditor } from '../components/HerEndings'
+import { cleanEndings } from '../lib/herEndings'
 import type { CreatorDNA, Platform, VoiceProfile, BrandKit } from '../lib/types'
 import '../styles/onboarding.css'
 import { Reveal } from '../components/motion'
@@ -80,23 +83,10 @@ export default function Settings() {
   // only whether anything has been claimed — and loading the library to render a
   // status word would make an unrelated failure able to blank this card.
   const [entityCount, setEntityCount] = useState<number | null>(null)
-  // ⚠️ null MEANS "NOT LOADED YET", '' MEANS "LOADED AND THEY HAVE NOT SET ONE".
-  // Rendering the second as the first would show an empty box to somebody who
-  // has a CTA, and a save from that box would erase it.
-  const [defaultCta, setDefaultCta] = useState<string | null>(null)
-  const [ctaSaved, setCtaSaved] = useState(false)
-  const [learnedOpen, setLearnedOpen] = useState(false)
-  // ⚠️ A REASON, NOT A BOOLEAN. "Could not save" was shown for a failed write and
-  // for a save that never attempted one, and those need different sentences: one
-  // is worth retrying and the other never will be.
-  const [ctaErr, setCtaErr] = useState<string | null>(null)
-  // ⚠️ `defaultCta === null` MEANT TWO OPPOSITE THINGS AND THE ROW PICKED THE
-  // WRONG ONE. It is null while the voice list is in flight AND after that read
-  // fails, because the catch below never touched it — so a failed load rendered
-  // "Loading your usual ending…" forever, beside a button disabled forever.
-  // Reported as "the CTA field doesn't accept input": the input was fine, the
-  // door never unlocked. Unknown is not a default in either direction.
+  // How she ends her videos (her own, from her videos). null = not read yet; a
+  // failed read is marked so the editor stays shut and offers a retry.
   const [ctaLoadFailed, setCtaLoadFailed] = useState(false)
+  const [learnedOpen, setLearnedOpen] = useState(false)
   const loadVoice = useCallback(() => {
     setVoiceErr(false); setVoiceLoading(true); setCtaLoadFailed(false)
     listBrandVoices()
@@ -105,7 +95,6 @@ export default function Settings() {
         setActiveVoice(def)
         if (def?.id) setDefaultVoiceId(def.id)
         if (def?.brand_kit) setBrandKit(def.brand_kit)
-        setDefaultCta(String(readStoredBrief(def?.pre_script_brief).defaultCta ?? ''))
         if (def?.profile) {
           const vp = def.profile as VoiceProfile
           setVoiceProfile(vp)
@@ -121,9 +110,8 @@ export default function Settings() {
           }))
         }
       })
-      // ⚖️ THE CTA IS MARKED UNREAD, NOT EMPTY. Defaulting it to '' here would
-      // be worse than the dead button: the creator could then "save" over an
-      // answer we never managed to read.
+      // ⚖️ HER ENDINGS ARE MARKED UNREAD, NOT EMPTY: saving over a list we never
+      // read would erase it.
       .catch(() => { setVoiceErr(true); setCtaLoadFailed(true) }) // surface + offer retry — never a silent empty DNA
       .finally(() => setVoiceLoading(false))
   }, [])
@@ -142,26 +130,16 @@ export default function Settings() {
       .catch(() => { if (alive) { setEntityCount(null); setLibrary(null) } })
     return () => { alive = false }
   }, [])
-  // ⚖️ SAVED ON BLUR, NOT PER KEYSTROKE. Every intermediate value of a sentence
-  // somebody is still typing would otherwise be written as their confirmed CTA,
-  // and a half-typed one is exactly the kind of not-quite-an-answer the whole
-  // three-state discipline exists to keep out of the column.
-  const saveCta = async (next: string) => {
-    // ⚠️ THIS RETURNED SILENTLY AND THE SCREEN SAID SHE HAD SAVED. With no voice
-    // loaded there is nothing to write the CTA onto, so the write never
-    // happened — but the dialog closed, the card showed her sentence (the Save
-    // button sets it locally first), and nothing said otherwise. She learns it
-    // was lost on the next reload, which is the intake defect exactly: an answer
-    // accepted, discarded, and reported as stored.
-    if (!defaultVoiceId) {
-      setCtaErr('We could not save that yet — Twin is still reading your account. Reload the page and try again.')
-      return
-    }
-    setCtaErr(null)
-    try {
-      await savePreScriptBrief(defaultVoiceId, { defaultCta: next.trim() })
-      setCtaSaved(true); setTimeout(() => setCtaSaved(false), 1500)
-    } catch { setCtaErr('Could not save that — try again.') }
+  // ⚖️ ONE STORE FOR HER ENDINGS: `profile.recurring_ctas` (max 3), the list the
+  // scan fills and the writer reads. Saving from here marks them hers
+  // (`ctas_confirmed`), so the writer uses every one as written.
+  const herEndings: string[] | null = voiceLoading || ctaLoadFailed ? null : cleanEndings(voiceProfile?.recurring_ctas)
+  const endingsConfirmed = (voiceProfile as { ctas_confirmed?: unknown } | null)?.ctas_confirmed === true
+  const saveEndings = async (next: string[]) => {
+    if (!activeVoice?.id || !voiceProfile) throw new Error('Your Twin is still loading')
+    const prof = { ...voiceProfile, recurring_ctas: next, ctas_confirmed: true } as VoiceProfile
+    await saveVoiceProfile(activeVoice.id, prof)
+    setVoiceProfile(prof)
   }
 
   const saveKit = async (next: BrandKit) => {
@@ -359,7 +337,8 @@ export default function Settings() {
     // actually hold — and it is a reading of real state rather than a flag we set
     // ourselves when the scan finished.
     dnaConfirmed: activeVoice?.status === 'ready' && Boolean(dna?.voice?.trim()),
-    cta: defaultCta,
+    // The retired setup area, fed from her confirmed endings until shared drops it.
+    cta: endingsConfirmed ? (herEndings?.[0] ?? '') : null,
     productCount: entityCount ?? 0,
     brandKit: {
       primaryHex: brandKit.palette?.primary ?? null,
@@ -801,9 +780,9 @@ export default function Settings() {
           <section id="my-twin" className="mt-5 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5 scroll-mt-24">
             <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">My Twin</p>
             <p className="mt-1.5 mb-4 text-xs text-stone">
-              One question at a time. Only you can answer these — your videos cannot.
+              Questions from your own posts. Only you can answer these, and every answer goes into your scripts.
             </p>
-            <CreatorQuestionCard voiceId={defaultVoiceId} />
+            <MyTwinQuestions voiceId={defaultVoiceId} />
             {/* W12.2 creator type, behind VITE_CREATOR_TYPE_RULES (default off). */}
             {activeVoice?.id && voiceProfile && (
               <div className="mt-4">
@@ -819,6 +798,12 @@ export default function Settings() {
             )}
             {/* THIS IS HOW YOU SOUND (plan v5.1 item L): trial user only; null for every other account. */}
             <VoiceCardPanel userId={profile?.id} />
+          </section>
+          {/* IDOL (owner pick 3a, 11 Dec): "Learning from @x" with remove. Designs P8/P8b, D9. */}
+          <section id="role-models" className="mt-5 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5 scroll-mt-24">
+            <p className="text-[13px] font-bold uppercase tracking-[.12em] text-stone">Creators you want to be like</p>
+            <p className="mt-1.5 mb-4 text-xs text-stone">Twin learns their style (pacing, hooks, energy), never their words.</p>
+            <RoleModelsCard voiceId={defaultVoiceId} />
           </section>
         </Reveal>
         )}
@@ -897,20 +882,17 @@ export default function Settings() {
           </div>
         )}
 
+        {ctaOpen && herEndings !== null && (
+          <HerEndingsEditor endings={herEndings} confirmed={endingsConfirmed} onSave={saveEndings} onClose={() => setCtaOpen(false)} />
+        )}
+
         {tab === 'twin' && (
         <Reveal delay={0.04}>
-          <ProfileStatus
-            ctaSuggestion={suggestedCta(
-              (voiceProfile as { recurring_ctas?: unknown[] } | null)?.recurring_ctas)}
-            ctaOpen={ctaOpen}
-            setCtaOpen={setCtaOpen}
-            cta={defaultCta}
-            ctaLoadFailed={ctaLoadFailed}
-            onCtaRetry={loadVoice}
-            onCtaChange={setDefaultCta}
-            onCtaCommit={(v) => void saveCta(v)}
-            ctaSaved={ctaSaved}
-            ctaErr={ctaErr}
+          <HerEndingsRow
+            endings={herEndings}
+            loadFailed={ctaLoadFailed}
+            onRetry={loadVoice}
+            onOpen={() => setCtaOpen(true)}
           />
         </Reveal>
         )}
@@ -1482,255 +1464,6 @@ function TeamSeats() {
           <button aria-label="Copy invite link" title="Copy invite link" onClick={() => { navigator.clipboard.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600) }, () => {}) }} className="shrink-0 rounded text-stone hover:text-cream focus-visible:outline focus-visible:outline-2 focus-visible:outline-coral"><Copy className="h-3.5 w-3.5" /></button>
         </div>
       )}
-    </section>
-  )
-}
-
-/** WHAT TWIN KNOWS, SPLIT BY WHAT IT CONTROLS.
- *
- *  ⚠️ ONE PERCENTAGE AND THREE STATES, AND THE SHAPE IS THE ARGUMENT. Only the
- *  first of these changes a script; the other three change what the editor may
- *  render, what a script may claim about an offer, and what the Director Plan may
- *  ask a person to physically do. Folding them into one number is what let the
- *  old banner tell a fully-answered creator they were 70% known.
- *
- *  ⚖️ AND NOTHING HERE IS WORDED AS A DEFICIENCY. "Not set up" is a true and
- *  unembarrassing state; a percentage attached to it would imply a shortfall that
- *  costs the creator nothing.
- */
-function ProfileStatus({
-  cta, ctaLoadFailed, onCtaRetry, onCtaChange, onCtaCommit, ctaSaved, ctaErr,
-  ctaSuggestion, ctaOpen, setCtaOpen,
-}: {
-  /** ⚖️ OWNED BY THE PAGE, NOT BY THIS COMPONENT. Every route to the CTA editor
-   *  except this panel's own button was a no-op while the state lived here. */
-  ctaOpen: boolean
-  setCtaOpen: (open: boolean) => void
-  /** Her own ending, read from her posts. Null for 18 of 47 accounts, whose
-   *  extracted lines ask for nothing — see `suggestedCta`. */
-  ctaSuggestion: ReturnType<typeof suggestedCta>
-  cta: string | null
-  ctaLoadFailed: boolean
-  onCtaRetry: () => void
-  onCtaChange: (v: string) => void
-  onCtaCommit: (v: string) => void
-  ctaSaved: boolean
-  ctaErr: string | null
-}) {
-  // ⚠️ `null` IS NOT `''`, AND COLLAPSING THEM TELLS A CREATOR SOMETHING FALSE.
-  // Null means the voice has not loaded yet; empty means they said they have no
-  // usual ending. `(cta ?? '').trim()` made the page announce "No usual ending"
-  // to somebody who has one, and offer them "Add one" — and a save from that
-  // state would have overwritten the answer they already gave.
-  const ctaLoaded = cta !== null
-  const ctaText = (cta ?? '').trim()
-  // ⚠️ THE DRAFT IS SEEDED, THE STORED VALUE IS NOT. She still has to press Save,
-  // so `hasConfirmedCta` stays false until a person acts — the rule the palette
-  // meter broke and this field must not.
-  const [ctaDraft, setCtaDraft] = useState(ctaText || (ctaSuggestion?.text ?? ''))
-  // ⚠️⚠️ SEEDED WHEN THE BOX OPENS, IN ONE PLACE, FOR EVERY ROUTE INTO IT.
-  // `useState` above runs at MOUNT, and `ctaSuggestion` is null then —
-  // `voiceProfile` is fetched by `loadVoice`, so her own ending arrives after
-  // this component exists. The panel's own button used to paper over that by
-  // re-seeding on click, which left every OTHER route (the setup card, the
-  // hero's Next step) opening an empty box. Now the transition seeds it and the
-  // button does not have to know.
-  //
-  // ⚖️ ON THE OPENING EDGE ONLY, so it never overwrites what somebody is typing.
-  // Same "adjust state when a prop changes" pattern the onboarding confirm step
-  // uses for the voice profile, and for the same reason: an effect would paint
-  // the empty box first and correct it on a second pass.
-  // ⚠️⚠️ NOTHING EVER STORED A CTA, AND THAT IS WHY THE WRITER NEVER USED ONE.
-  // Measured on the audited account: `pre_script_brief.defaultCta` is null — the
-  // KEY IS NOT EVEN PRESENT — across ten consecutive Product Mode runs, while
-  // two CTAs sit extracted on her profile. `generate-blueprint` builds its
-  // `THE CREATOR'S OWN CALL TO ACTION` line from `brief.defaultCta`, so with that
-  // empty the line NEVER FIRED ONCE in ten runs.
-  //
-  // ⚖️ SO THIS IS NOT A COSMETIC SHORTCUT. It is the only thing on any screen
-  // that turns an extracted ending into a stored one, and the writer's wording
-  // rule is downstream of it. Measured across all voices: 0 of 51 have a stored
-  // ending and 47 have one extracted.
-  //
-  // ⚖️ GATED ON THE STORE HAVING BEEN READ. Offering a suggestion before we know
-  // whether something is saved is how a reading overwrites an answer; `ctaLoaded`
-  // is that distinction, and a failed read keeps its retry instead.
-  //
-  // ⚖️ AND IT IS STILL NOT STORED WITHOUT A TAP. "That's mine" is the tap. The
-  // row stays "needs setup" until she takes it, because a reading is not a
-  // decision — the rule `palette_source: 'manual'` states for colours.
-  const canOfferHerEnding = ctaLoaded && !ctaLoadFailed && ctaText === '' && !!ctaSuggestion
-  const [wasCtaOpen, setWasCtaOpen] = useState(ctaOpen)
-  if (ctaOpen !== wasCtaOpen) {
-    setWasCtaOpen(ctaOpen)
-    if (ctaOpen) setCtaDraft(ctaText || ctaSuggestion?.text || '')
-  }
-  return (
-    <section className="mt-8 rounded-[18px] border border-white/[0.08] bg-[#131318] p-5">
-      {/* ⚠️⚠️ THE 50% METER AND ITS FOUR ROWS ARE DELETED, NOT REWIRED. An hour
-          before this commit I gave those rows working destinations, and the
-          owner's ruling is better: the panel listed four things that were
-          ALREADY on the cards above it, under a percentage nobody set. "What
-          Twin knows about you" and "Your Twin setup" were trying to be
-          different things and were not — a status list and a meter over the
-          same items. Twelve cards for six facts, counted off the live screen.
-          ⚖️ SO THE DESTINATIONS WENT WITH IT. `gapAction` had exactly one
-          consumer and this was it; keeping a mapping whose caller has been
-          deleted is the defect this repo keeps closing, so it is reverted in
-          the same commit rather than left as a tidy-looking orphan.
-          ⚖️ AND THE MEASUREMENT IS NOT LOST. `contentProfile`'s gaps still
-          decide the voice card's state in `setupAreas`, which is where a
-          creator can act on them. What is gone is the second telling. */}
-
-      {/* ⚠️ A PERMANENTLY EDITABLE NAKED INPUT ON A SETTINGS PAGE IS NOT A
-          SETTING, it is a form field somebody has to notice, decide about, and
-          then wonder whether it saved. What a creator wants here is to SEE their
-          answer and change it deliberately.
-          ⚖️ ASKED ONCE, AND ONLY THEIR OWN WORDING IS STORED. Twin writes a CTA
-          when there is none; a generated sentence never becomes their preference. */}
-      <div className="mt-5 rounded-xl border border-white/10 bg-white/[0.02] p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm text-cream">What viewers should do after your videos</p>
-            <p className="mt-1 truncate text-sm text-sand">
-              {ctaLoadFailed
-                // ⚠️ NEVER "LOADING" AFTER A FAILED READ. That sentence is a
-                // claim about the future, and it was false — nothing was still
-                // coming. Plain English, and it names what to do next.
-                ? 'We could not load your usual ending.'
-                : !ctaLoaded
-                ? 'Loading your usual ending…'
-                : ctaText
-                ? `“${ctaText}”`
-                // ⚠️ NOT AN ERROR STATE. Plenty of creators do not want every
-                // video to end with an ask, and saying so plainly is the
-                // difference between a choice and an omission.
-                : canOfferHerEnding
-                // ⚠️ MARKED AS A GUESS, IN HER OWN WORDS. Saying where it came
-                // from is what makes it safe to show; unattributed it reads as
-                // something she already agreed to.
-                ? `“${ctaSuggestion!.text}” — from your own posts`
-                : 'No usual ending — Twin writes one to fit each video.'}
-            </p>
-          </div>
-          {/* ⚖️ RETRY, NOT A DEAD BUTTON. Editing stays closed while the stored
-              answer is unread — saving from here would overwrite something we
-              never saw — but a creator is given the one action that can fix it
-              instead of a greyed rectangle with no explanation. */}
-          {/* ⚖️ ONE TAP TO ACCEPT WHAT SHE ALREADY SAYS, AND IT COMES FIRST
-              because it is the answer in nine cases out of ten. It commits the
-              SUGGESTION'S own text, never `ctaDraft` — the draft is the editor's
-              state and reading it here would save whatever was last typed and
-              abandoned. */}
-          {canOfferHerEnding && !ctaLoadFailed && (
-            <button
-              type="button"
-              data-testid="cta-accept-suggestion"
-              onClick={() => {
-                onCtaChange(ctaSuggestion!.text)
-                onCtaCommit(ctaSuggestion!.text)
-              }}
-              className="btn-gradient shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold"
-            >That&rsquo;s mine</button>
-          )}
-          {ctaLoadFailed ? (
-            <button
-              type="button"
-              onClick={onCtaRetry}
-              className="shrink-0 rounded-lg border border-white/15 px-3 py-1.5 text-xs text-cream"
-            >Try again</button>
-          ) : (
-          <button
-            type="button"
-            disabled={cta === null}
-            // ⚠️⚠️ THIS LINE THREW AWAY THE PREFILL THAT #787 BUILT. `ctaDraft`
-            // is initialised to `ctaText || ctaSuggestion?.text` — correctly —
-            // and then this handler overwrote it with `ctaText`, which is ''
-            // for every creator who has never saved an ending. 0 of 51 voices
-            // had a stored ending and 47 had one extracted, so OPENING THE BOX
-            // EMPTIED IT, every time, for everybody. Her real ending survived
-            // only as grey placeholder text, which is not an answer and cannot
-            // be saved.
-            //
-            // ⚖️ THE SUGGESTION IS STILL NOT A CONFIRMATION. It is offered
-            // pre-typed so that Save is one tap, and Save is the creator's
-            // decision — which is why the status stays "needs setup" until they
-            // take it. A reading must never be stored as though they had agreed
-            // to it; the same rule `palette_source: 'manual'` states for
-            // colours.
-            onClick={() => setCtaOpen(true)}
-            className="shrink-0 rounded-lg border border-white/15 px-3 py-1.5 text-xs text-cream disabled:opacity-40"
-          >{canOfferHerEnding ? 'Change it' : ctaText ? 'Edit' : 'Add one'}</button>
-          )}
-        </div>
-        {ctaSaved && <p className="mt-2 text-xs text-teal">Saved</p>}
-        {ctaErr !== null && <p className="mt-2 text-xs text-coral">{ctaErr}</p>}
-      </div>
-
-      {ctaOpen && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-5" role="dialog" aria-modal>
-          <div className="w-full max-w-md rounded-[20px] border border-white/[0.08] bg-[#131318] p-5">
-            <p className="font-heading text-cream">Your usual ending</p>
-            <p className="mt-1 text-sm leading-relaxed text-sand">
-              What should Twin usually ask viewers to do? You can change it for any
-              single video.
-            </p>
-            {/* ⚠️ HER SENTENCE, MARKED AS A GUESS. 0 of 51 voices had a stored
-                ending and 47 had one extracted, so this box has been empty for
-                every creator Twin has ever had while her real ending sat one
-                field away. Saying where it came from is what makes it safe to
-                show — the same rule as "we guessed this from your posts". */}
-            {ctaSuggestion && ctaText === '' && (
-              <p className="mt-3 text-xs leading-relaxed text-sand/80" data-testid="cta-suggestion-note">
-                We took this from your own posts. Change it if it&rsquo;s wrong.
-              </p>
-            )}
-            <input
-              autoFocus
-              type="text"
-              value={ctaDraft}
-              onChange={(e) => setCtaDraft(e.target.value)}
-              placeholder={ctaSuggestion?.text ?? 'What do you usually ask viewers to do?'}
-              className="mt-3 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-cream outline-none placeholder:text-stone/60 focus:border-signature"
-            />
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => { onCtaChange(ctaDraft); onCtaCommit(ctaDraft); setCtaOpen(false) }}
-                className="btn-gradient rounded-lg px-3.5 py-2 text-sm"
-              >Save</button>
-              {/* ⚖️ AN EXPLICIT "NO" IS AN ANSWER AND MUST BE STORABLE. Clearing
-                  the box and leaving is ambiguous — this is not. */}
-              <button
-                type="button"
-                onClick={() => { onCtaChange(''); onCtaCommit(''); setCtaOpen(false) }}
-                className="btn-ghost rounded-lg px-3.5 py-2 text-sm"
-              >I don't have a usual ending</button>
-              <button
-                type="button"
-                onClick={() => setCtaOpen(false)}
-                className="rounded-lg px-3.5 py-2 text-sm text-stone"
-              >Cancel</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ⚠️⚠️ TWO READ-ONLY STATUS LINES DELETED, BOTH PURE DUPLICATES. "Products
-          you sell" restated the "What you sell" setup card — same fact, and the
-          card is the one with a Manage action. "Brand Kit" was the THIRD place
-          brand appeared on this page, after the setup card (removed earlier on
-          this branch) and the nav tab of the same name.
-          ⚖️ A STATUS LINE THAT RESTATES A CARD IS STRICTLY WORSE THAN THE CARD:
-          it carries the same words with no way to act on them, so a creator
-          reads the state twice and can only do something about it once.
-          ⚖️ AND THE STATE IS STILL COMPUTED — JUST NOT TWICE. An earlier draft of
-          this comment claimed the page's `productDnaStatus` and `brandKitStatus`
-          calls "still feed setupAreas", and that was false: `setupAreas` derives
-          both ITSELF from the raw answers, product count and kit it is already
-          given, so the page's copies existed only for these two lines and go with
-          them. The measurement survives where a creator can act on it; what is
-          gone is the second telling. */}
     </section>
   )
 }

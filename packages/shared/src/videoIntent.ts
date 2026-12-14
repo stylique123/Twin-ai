@@ -791,24 +791,6 @@ export function outcomeEvidenceNeed(outcome: ViewerOutcome | null): EvidenceLeve
   return null
 }
 
-/**
- * The prompt block. Rendered ONLY from compiled fields, never from the raw
- * labels — a paragraph of chip text would be decoration, and this repo has
- * measured that decoration does not change output.
- *
- * ⚖️ EMITS NOTHING WHEN NOTHING WAS ASKED FOR. A block reading "no particular
- * intent" tells the model something nobody said.
- */
-export function renderVideoIntent(intent: VideoIntent): string {
-  // ⚠️ THE GOAL DIRECTIVE IS NOT RENDERED HERE, AND THAT IS THE CONTRACT.
-  // `goalDirective` already has exactly one reader — the `- Goal:` line of the
-  // CREATOR DNA block — and emitting it again would put the same instruction in
-  // two places. Two copies of one instruction is how three copies of the CTA
-  // rule agreed with each other while sixteen purchase CTAs shipped.
-  if (!intent.payoffDirective) return ''
-  return `\nHOW THIS VIDEO MUST END — the creator chose what the viewer should leave with, so this is a decision rather than a suggestion.\n- ${intent.payoffDirective}`
-}
-
 // ── WHAT THE CREATOR ACTUALLY READS ────────────────────────────────────────
 //
 // ⚠️ THE HARD RULE THIS SECTION EXISTS FOR. Every question and option is plain

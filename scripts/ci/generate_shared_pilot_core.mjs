@@ -14,16 +14,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 const SOURCES = [
-  ['scripts/pilot-core.mjs', 'supabase/functions/_shared/pilotCore.ts'],
-  ['scripts/pilot-decision.mjs', 'supabase/functions/_shared/pilotDecision.ts'],
-  ['scripts/pilot-start.mjs', 'supabase/functions/_shared/pilotStart.ts'],
-  // The packet materialiser and the frozen-run reader it depends on. Generated
-  // rather than reimplemented so loadPilotRun stays ONE authority: the digest
-  // check that refuses a sample changed after freeze must not exist twice.
-  ['scripts/pilot-db.mjs', 'supabase/functions/_shared/pilotDb.ts'],
-  ['scripts/pilot-collect.mjs', 'supabase/functions/_shared/pilotCollect.ts'],
-  ['scripts/d1-core.mjs', 'supabase/functions/_shared/d1Core.ts'],
-  ['scripts/watched-session.mjs', 'supabase/functions/_shared/watchedSession.ts'],
   ['scripts/owner-console.mjs', 'supabase/functions/_shared/ownerConsole.ts'],
   // ⚠️ THE HOOK CONTRACT, COPIED RATHER THAN RE-TYPED AS AN `…Inline` HELPER.
   // The writer's ≤12-word hook rule needs a check on BOTH sides: the shared
@@ -42,10 +32,10 @@ const SOURCES = [
   ['packages/shared/src/script/craftBeats.ts', 'supabase/functions/_shared/craftBeats.ts'],
   // The beat writer (plan §33 item 6) and the beat budgets the QC shares.
   ['packages/shared/src/script/beatBudgets.ts', 'supabase/functions/_shared/beatBudgets.ts'],
-  ['packages/shared/src/script/beatWriterMap.ts', 'supabase/functions/_shared/beatWriterMap.ts'],
-  ['packages/shared/src/script/beatPrompt.ts', 'supabase/functions/_shared/beatPrompt.ts'],
   ['packages/shared/src/script/emphasis.ts', 'supabase/functions/_shared/emphasis.ts'],
   ['packages/shared/src/script/beatAsk.ts', 'supabase/functions/_shared/beatAsk.ts'],
+  ['packages/shared/src/script/questionSharpen.ts', 'supabase/functions/_shared/questionSharpen.ts'],
+  ['packages/shared/src/script/scanQuestions.ts', 'supabase/functions/_shared/scanQuestions.ts'],
   ['packages/shared/src/script/shotLabel.ts', 'supabase/functions/_shared/shotLabel.ts'],
   // ⚠️ THE PHYSICAL-DIRECTION TAXONOMY, GENERATED FOR THE REASON THE HOOK
   // CONTRACT IS. This table decides whether a creator is told to hold her own
@@ -108,7 +98,6 @@ const SOURCES = [
   ['packages/shared/src/script/writerDeadline.ts', 'supabase/functions/_shared/writerDeadline.ts'],
   // Async polish (owner decision 2, reliability first): edge deadline + worker polish step.
   ['packages/shared/src/script/asyncPolish.ts', 'supabase/functions/_shared/asyncPolish.ts'],
-  ['packages/shared/src/script/writerTimeout.ts', 'supabase/functions/_shared/writerTimeout.ts'],
   ['packages/shared/src/script/asyncPolish.ts', 'worker/src/generated/asyncPolish.ts'],
   // Views back from the platforms (social function stats sync).
   ['packages/shared/src/socialStats.ts', 'supabase/functions/_shared/socialStats.ts'],
@@ -169,6 +158,13 @@ const SOURCES = [
   // reaches the edge. writerInput stays hand-kept: its edge copy is a
   // deliberate subset (slot machinery only), checked by check_resolver_parity.
   ['packages/shared/src/brandTruth.ts', 'supabase/functions/_shared/brandTruth.ts'],
+  // Clean-up 10 Dec (one copy): these four replaced hand-kept mirrors in
+  // generate-blueprint (CMP_*, packagingPromptLine, the writer-entity rule and
+  // the sell-without-target check).
+  ['packages/shared/src/comparativeClaim.ts', 'supabase/functions/_shared/comparativeClaim.ts'],
+  ['packages/shared/src/voiceMetrics.ts', 'supabase/functions/_shared/voiceMetrics.ts'],
+  ['packages/shared/src/writerEntities.ts', 'supabase/functions/_shared/writerEntities.ts'],
+  ['packages/shared/src/creativeDecisionPlan.ts', 'supabase/functions/_shared/creativeDecisionPlan.ts'],
   ['packages/shared/src/claimStrength.ts', 'supabase/functions/_shared/claimStrength.ts'],
   ['packages/shared/src/containerTemplates.ts', 'supabase/functions/_shared/containerTemplates.ts'],
   ['packages/shared/src/factPlacement.ts', 'supabase/functions/_shared/factPlacement.ts'],
@@ -184,7 +180,6 @@ const SOURCES = [
   ['packages/shared/src/script/questionLadder.ts', 'supabase/functions/_shared/questionLadder.ts'],
   ['packages/shared/src/script/questionUsefulness.ts', 'supabase/functions/_shared/questionUsefulness.ts'],
   // The question engine (plan v7.1 §3): two questions about this request's gaps.
-  ['packages/shared/src/script/questionEngine.ts', 'supabase/functions/_shared/questionEngine.ts'],
   // Advisor labels 28 Oct: copied outside text, repeated stories, spoken filler.
   ['packages/shared/src/script/scriptHygiene.ts', 'supabase/functions/_shared/scriptHygiene.ts'],
   ['packages/shared/src/script/featureClaims.ts', 'supabase/functions/_shared/featureClaims.ts'],
@@ -207,11 +202,6 @@ const SOURCES = [
   // Robot-phrase blacklist + spoken cadence (owner A4), and the outside-item relevance cut.
   ['packages/shared/src/script/robotPhrases.ts', 'supabase/functions/_shared/robotPhrases.ts'],
   ['packages/shared/src/script/outsideSelect.ts', 'supabase/functions/_shared/outsideSelect.ts'],
-  // Release flags (owner rule): per-component stage, rollout and kill switch. Default S0 = today's trialOn.
-  ['packages/shared/src/script/releaseFlags.ts', 'supabase/functions/_shared/releaseFlags.ts'],
-  // The canary switch (Fast Path v1 Track B): one server-side account allowlist + one kill switch.
-  ['packages/shared/src/script/canary.ts', 'supabase/functions/_shared/canary.ts'],
-  // S1 shadow runner (pure part) and the rollback monitor's rules (docs/release/shadow-and-flags.md §3, §6).
   ['packages/shared/src/script/noStoryEvents.ts', 'supabase/functions/_shared/noStoryEvents.ts'],
   // Story first: her named story told verbatim, once (owner, panel-current-5; trial).
   ['packages/shared/src/script/storyFirst.ts', 'supabase/functions/_shared/storyFirst.ts'],
@@ -221,7 +211,6 @@ const SOURCES = [
   ['packages/shared/src/script/blueprintCompliance.ts', 'supabase/functions/_shared/blueprintCompliance.ts'],
   ['packages/shared/src/script/lineRepeat.ts', 'supabase/functions/_shared/lineRepeat.ts'],
   ['packages/shared/src/script/productSlots.ts', 'supabase/functions/_shared/productSlots.ts'],
-  ['packages/shared/src/script/askRelevance.ts', 'supabase/functions/_shared/askRelevance.ts'],
   ['packages/shared/src/script/materialFloor.ts', 'supabase/functions/_shared/materialFloor.ts'],
   ['packages/shared/src/script/factConflicts.ts', 'supabase/functions/_shared/factConflicts.ts'],
   ['packages/shared/src/script/ctaAllocation.ts', 'supabase/functions/_shared/ctaAllocation.ts'],
@@ -296,7 +285,6 @@ const SOURCES = [
   // The sources live one folder down; their `../x.js` imports flatten to the sibling copy.
   ['packages/shared/src/script/templates/templateData.ts', 'supabase/functions/_shared/templateData.ts'],
   ['packages/shared/src/script/templates/scriptTemplates.ts', 'supabase/functions/_shared/scriptTemplates.ts'],
-  ['packages/shared/src/script/templates/templateSkeleton.ts', 'supabase/functions/_shared/templateSkeleton.ts'],
   // Duration profile from how much material is on file (owner, panel-current-5; trial).
   ['packages/shared/src/script/templates/durationFromMaterial.ts', 'supabase/functions/_shared/durationFromMaterial.ts'],
   // The planner: one spine per script (Phase 4.1, trial only). One folder down like the templates;
@@ -308,14 +296,10 @@ const SOURCES = [
   ['packages/shared/src/script/planner/writerLoop.ts', 'supabase/functions/_shared/writerLoop.ts'],
   // Packaging keeps the promise (plan v5.1 item G, trial only): titles/captions inherit the shipped hook.
   ['packages/shared/src/script/planner/packagingPromise.ts', 'supabase/functions/_shared/packagingPromise.ts'],
-  // Plan B (owner decision 5, trial only): the code-assembled, line-sourced script body.
-  ['packages/shared/src/script/planner/planBAssembly.ts', 'supabase/functions/_shared/planBAssembly.ts'],
   // Spine completeness + ending (craft rubric v1 C/F; trial, test accounts, DEFAULT OFF): SPINE_COMPLETE at the edge, POLISH_REORDER in the worker.
   ['packages/shared/src/script/planner/spineComplete.ts', 'supabase/functions/_shared/spineComplete.ts'],
   ['packages/shared/src/script/planner/spineComplete.ts', 'worker/src/generated/spineComplete.ts'],
   // Hook shape library as data (hook-and-spine plan, hook engine step 1). Not wired yet.
-  ['packages/shared/src/script/hooks/hookShapes.ts', 'supabase/functions/_shared/hookShapes.ts'],
-  ['packages/shared/src/script/hooks/hookEngine.ts', 'supabase/functions/_shared/hookEngine.ts'],
   // Deterministic writer guards + picked-hook wiring (panel-current-5, trial only).
   ['packages/shared/src/script/writerGuards.ts', 'supabase/functions/_shared/writerGuards.ts'],
   // CHECK THIS LINE (backlog d, trial only): the worker builds check_lines, the edge applies a decision.
@@ -326,9 +310,6 @@ const SOURCES = [
   ['packages/shared/src/script/craftJudge.ts', 'supabase/functions/_shared/craftJudge.ts'],
   // W12.2 creator type rules and niche packs (CREATOR_TYPE_RULES, NICHE_PACKS; both default off).
   // The rules JSON is rendered as a TS default export so the edge needs no JSON import.
-  ['packages/shared/src/creator/creatorTypeRules.json', 'supabase/functions/_shared/creatorTypeRulesData.ts'],
-  ['packages/shared/src/creator/writerGuidance.ts', 'supabase/functions/_shared/writerGuidance.ts'],
-  ['packages/shared/src/creator/nichePackRegistry.ts', 'supabase/functions/_shared/nichePackRegistry.ts'],
   // ⚖️ THE QUALITY CONTROLLER (plan v6.8 §33) runs last, in the worker, after
   // the gate and the polish; the edge holds the profile switch. The judge it
   // uses for best-of-N is mirrored to the worker beside it.
@@ -366,6 +347,14 @@ const SOURCES = [
   // Hooks and endings from winners (Hook thread, 11 Dec): ~8 hooks from her niche's moves, fact gate, blind pick; the goal's ending.
   ['packages/shared/src/script/hookCraft.ts', 'supabase/functions/_shared/hookCraft.ts'],
   ['packages/shared/src/script/playbookRead.ts', 'supabase/functions/_shared/playbookRead.ts'],
+  // Set up this scene: place, light, phone, wear, what changes (owner, 10 Dec).
+  ['packages/shared/src/script/sceneSetup.ts', 'supabase/functions/_shared/sceneSetup.ts'],
+  // Reference topic fallback (Mirror, PR 1519): edge passes it into finalGapStep.
+  ['packages/shared/src/script/referenceShape.ts', 'supabase/functions/_shared/referenceShape.ts'],
+  // Reference gate (12 Dec): ingest-reference refuses a cached reference that is too long or not a talking head.
+  ['packages/shared/src/script/referenceGate.ts', 'supabase/functions/_shared/referenceGate.ts'],
+  // The worker's ingest refuses a reference with it (it has no runtime @twinai/shared).
+  ['packages/shared/src/script/referenceGate.ts', 'worker/src/generated/referenceGate.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */

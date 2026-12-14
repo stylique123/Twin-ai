@@ -15,6 +15,7 @@ const SWAP: Record<string, string> = {
   [resolve(src, 'lib/api')]: resolve(here, 'stubs/api.ts'),
   [resolve(src, 'lib/createFlowV1')]: resolve(here, 'stubs/flow.ts'),
   [resolve(src, 'lib/entryDoors')]: resolve(here, 'stubs/entryDoors.ts'),
+  [resolve(src, 'lib/creatorIdeas')]: resolve(here, 'stubs/ideas.ts'),
 }
 
 /** Swaps a module only when it is imported by its extension-less name, so a stub can import the real file by its full path. */

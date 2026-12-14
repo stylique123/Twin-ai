@@ -39,6 +39,10 @@ describe('her audience words (owner, 10 Dec: craft lines draw on the corpus, loo
     expect(got[1]).toMatch(/^Glazing can easily ruin/)
     expect(got.join(' ')).not.toMatch(/glaze is everything/)
   })
+  it('never treats a test viewer\'s question as her audience', () => {
+    const got = audienceWordsFrom([...items, { ref: 'B9', id: 'o:9', origin: 'niche_note', text: 'Niche objection: How many kiln loads did you lose before glazing? asked by a test viewer', layer: 'background' }] as any, plan, 'the kiln load I lost', 6)
+    expect(got.join(' ')).not.toMatch(/test viewer/)
+  })
   it('lets a craft line use her audience\'s words, but never a number or other people', () => {
     const p = { ...plan, audience: ['Glazing can easily ruin a piece after weeks of hard work.', 'customers ask why it costs 40 dollars'] }
     const t = audienceTopic(p).join(' ')
@@ -61,5 +65,15 @@ describe('the niche playbook reaches the writer (structure only)', () => {
     const plan = { beats: [{ n: 1, ref: 'P1', role: 'lead', source: 's1', story: 's1', text: 'I threw out a whole kiln load.', must: true }], words: 7, budget: { words: 80, min: 40, max: 120 }, lead: 's1', support: null, writerOrder: true } as any
     expect(renderWidePlan(plan)).not.toMatch(/TOP VIDEOS IN HER NICHE/)
     expect(renderWidePlan({ ...plan, playbook: playbookLines(pb) })).toMatch(/TOP VIDEOS IN HER NICHE ARE BUILT/)
+  })
+})
+
+describe('off-topic lead → ask (Quill fix 2)', () => {
+  it('reads the fit answer and fails open', async () => {
+    const { parseLeadFit, leadFitUser } = await import('../finalWriter')
+    expect(parseLeadFit('{"fits":false,"why":"x"}')).toBe(false)
+    expect(parseLeadFit('{"fits":true}')).toBe(true)
+    expect(parseLeadFit('not json')).toBeNull()
+    expect(leadFitUser(' bike mistakes ', 'my first kiln')).toBe('REQUEST: bike mistakes\nSTORY: my first kiln')
   })
 })

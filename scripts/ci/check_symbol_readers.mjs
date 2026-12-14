@@ -106,11 +106,6 @@ export const REGISTRY = {
     why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
       + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
   },
-  'referencePlatform.ts': {
-    symbols: ['isSingleVideoUrl'],
-    why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
-      + 'Changes when the screens clean-up deletes it with its tests (cleared with the clean-up thread 10 Dec), or a server path reads it: re-register then.',
-  },
   'recognition.ts': {
     symbols: ['recognitionLines'],
     why: 'Its one production reader was the old build screen V2Building.tsx, removed 2026-12-10 with the final Create flow (owner: no old flow; PR after #1467). Still pinned by its own tests. '
@@ -130,16 +125,6 @@ export const REGISTRY = {
     symbols: ['ownSampleCounts'],
     why: 'Its one screen reader was lib/ownSampleLoad.ts, unreached and removed 2026-12-10 (old-path sweep). Pinned by the gate tests. '
       + 'Changes when the own-account sample job is retired or a screen reads it again: delete or wire it then.',
-  },
-  'pilot/claimNote.ts': {
-    symbols: ['claimNote'],
-    why: 'Its one production reader was the visual pilot labelling page, removed 2026-12-10 (clean-up PR 1, one flow). Still pinned by the knownLimitations and fieldMeaningUpgrades tests. '
-      + 'Changes when the pilot CLI scripts and their tests are retired: delete it then.',
-  },
-  'pilot/claimSentence.ts': {
-    symbols: ['claimSentence'],
-    why: 'Its one production reader was the visual pilot labelling page, removed 2026-12-10 (clean-up PR 1, one flow). Still pinned by the knownLimitations and claimNote tests. '
-      + 'Changes when the pilot CLI scripts and their tests are retired: delete it then.',
   },
   'generationReadiness.ts': {
     symbols: ['assessReadiness', 'isCommercialField'],
@@ -186,33 +171,6 @@ export const REGISTRY = {
     symbols: ['LADDER'],
     why: 'Create flow spec v4 Part 7: the story question engine core (ladder, anchored templates, validation). '
       + 'Its only caller (the angle-question ladder, ANGLE_LADDER_ON) was removed in QE v2 lane B (#4); wiring-ledger row 4.3a marks it an orphan. LADDER stays unread by name.',
-  },
-  'outcomeLog.ts': {
-    symbols: ['listPostAttributions', 'mintPostAttribution', 'listDnaClaims'],
-    // ⚠️⚠️ THIS ENTRY MUST NOT NAME THE SYMBOLS IT DISCUSSES IN ITS `why`. This
-    // guard greps source, and a `why` string is code — naming a function there
-    // makes it look READ and demands its own entry be deleted. It has happened
-    // once already, to five symbols at once.
-    //
-    // ⚖️ AND THE TWO CONDITIONS BELOW ARE DELIBERATELY DIFFERENT. One blanket
-    // reason covering both would be a wrong fact in a register whose whole
-    // purpose is to be trustworthy, and the register is read later as if it
-    // were current.
-    why: 'The post-publish learning loop. MEASURED ON PRODUCTION 2026-09-10: '
-      + 'post_attributions 0 rows, post_outcome_observations 0 rows, '
-      + 'generation_outcomes 0 rows, dna_claims 0 rows — and the root cause is '
-      + 'one fact, not four: generations carrying an approved post is also 0. '
-      + 'NOBODY HAS PUBLISHED A VIDEO YET. These are not dead; they are waiting, '
-      + 'and the owner supplied that reason — it is not one this register could '
-      + 'have derived from the code. '
-      + 'WHAT WOULD CHANGE THIS, for the two attribution readers: the first '
-      + 'published video. Delete these entries then, because a real reader will '
-      + 'exist the moment there is a row to read. '
-      + '⚠️ THE THIRD IS A DIFFERENT CASE AND IS NOT PUBLISH-GATED. dna_claims '
-      + 'is READ here and WRITTEN NOWHERE — the inverse of this repository\'s '
-      + 'usual defect, a table with a reader and no producer, across 30 scanned '
-      + 'voices. Its condition is a writer, not a publish, and conflating the '
-      + 'two would hide a gap behind a reason that does not apply to it.',
   },
   'corpus/cohort.ts': {
     symbols: ['FACET_AGREEMENT', 'selectEvidenceCohort', 'shapeBlock'],
@@ -385,14 +343,6 @@ export const REGISTRY = {
       + 'yet. REOPEN with task #117 (acoustically-grounded disfluency detector) — '
       + 'these must be wired BEFORE the flag flips, never after.',
   },
-  'extractionParityDecisions.ts': {
-    symbols: ['downstreamVerdicts', 'downstreamDisagreements', 'hardContradictions'],
-    why: 'The pass criterion for a model swap, computed on DECISIONS rather than '
-      + 'raw field equality. Unreached because the routing decision it exists to '
-      + 'settle is still open: extract stays on Pro until a replacement passes '
-      + 'semantic parity. This is the instrument for that run, not dead code — it '
-      + 'gets its caller when the parity run is executed.',
-  },
   'formatOutcomes.ts': {
     symbols: ['rankFormatsByOutcome', 'outcomeSpread'],
     why: 'Joins posts.views to the generation that produced each post — the join '
@@ -400,29 +350,6 @@ export const REGISTRY = {
       + 'not know whether their listicles beat their storytimes. Both halves have '
       + 'existed for months. BLOCKED ON DATA, not effort: it needs published '
       + 'videos with view counts, which is an owner task.',
-  },
-  'pilot/backlogRuns.ts': {
-    symbols: ['assessedRate', 'lostBeforeLooking', 'backlogBatch'],
-    why: 'Pins what a backlog batch measured so it cannot drift, and so a batch '
-      + 'is never pooled with a labelled pilot run. Deliberately a record rather '
-      + 'than a code path — its job is to be read by a person deciding, which is '
-      + 'why it has no caller. Same shape as knownLimitations.',
-  },
-  'pilot/cutOrder.ts': {
-    symbols: ['presentationOrder', 'presentToReviewer'],
-    why: 'Hides the controls from a reviewer, because a reviewer who can spot the '
-      + 'controls has been told the answer. Unreached because the review queue it '
-      + 'orders does not exist yet. WIRE with the cut-by-cut review queue — and '
-      + 'it must be wired in the same PR as the queue, or the first session is '
-      + 'run unblinded and its labels are worthless.',
-  },
-  'pilot/fieldMeaningUpgrades.ts': {
-    symbols: ['upgradeFor'],
-    why: '#483 put the field question under each claim for the REVIEWER; '
-      + 'FIELD_QUESTIONS in worker/src/visualPrompt.ts still asks the model the '
-      + 'loose original. This is the upgrade for the model side and nothing '
-      + 'applies it, so reviewer and model are answering different questions. '
-      + 'A real gap with a known fix, blocked only on a visual-prompt version bump.',
   },
   'pilot/knownLimitations.ts': {
     symbols: ['openLimitations', 'limitationById'],

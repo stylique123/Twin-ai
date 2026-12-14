@@ -4,7 +4,6 @@ import { DESIRED_FORMATS } from '../creatorProfileQuestions'
 import { PRODUCTION_MODES } from '../referenceProfile'
 import { assembleCreatorProfile } from '../profileAssembler'
 import { galleryCreatorView } from '../galleryCreatorView'
-import { formatStance } from '../formatProfile'
 
 const NOW = '2026-01-01T00:00:00.000Z'
 
@@ -80,34 +79,5 @@ describe('the answer reaches the gallery', () => {
 
   it('an unasked creator still sees the whole gallery', () => {
     expect(view(null).preferredFormats).toEqual([])
-  })
-})
-
-// ⚠️ THESE TWO LITERALS CARRIED `rawValue: null` AND NO `evidence`, WHICH IS
-//  THE ONE COMBINATION `Provenanced<T>` EXISTS TO FORBID. `rawValue` lives only
-//  on the `user_answer` variant, and `observed` REQUIRES an `EvidenceCount` —
-//  the union's own comment says why: "an observation nobody counted is an
-//  inference wearing a better word." Untypechecked, these were observations
-//  nobody counted, in the very tests asserting that history is only evidence.
-describe('preference outranks history, which is the whole point', () => {
-  it('a format they asked for is preferred even when never observed', () => {
-    const p = assembleCreatorProfile({ answers: { desiredFormats: ['pov'] }, now: NOW })
-    const v = formatStance('pov_skit', {
-      observedFormats: { value: ['talking_head'], source: 'observed', evidence: { seen: 40, of: 40 }, updatedAt: NOW },
-      preferredFormats: p.preferredFormats,
-    })
-    expect(v.stance).toBe('preferred')
-  })
-
-  // ⚠️ FORTY TALKING-HEADS IN THE ARCHIVE IS EVIDENCE, NOT A REQUEST. The
-  // creator asked for POV; their history must not promote talking_head back to
-  // a preference.
-  it('a format they only have a history of is familiar, not preferred', () => {
-    const p = assembleCreatorProfile({ answers: { desiredFormats: ['pov'] }, now: NOW })
-    const v = formatStance('talking_head', {
-      observedFormats: { value: ['talking_head'], source: 'observed', evidence: { seen: 40, of: 40 }, updatedAt: NOW },
-      preferredFormats: p.preferredFormats,
-    })
-    expect(v.stance).toBe('familiar')
   })
 })

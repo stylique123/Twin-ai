@@ -1,11 +1,9 @@
-// THE PACKAGING MEASUREMENT EXISTS IN THREE PLACES AND MUST AGREE.
+// THE PACKAGING MEASUREMENT EXISTS IN TWO PLACES AND MUST AGREE.
 //
-// `voiceMetrics` here, `measurePackaging` in the worker (which computes it at
-// scan time, the only place the titles exist), and `packagingPromptLine` in the
-// edge function (which renders what was stored). Both duplicates are deliberate
-// — the worker has no @twinai/shared runtime dep and edge functions cannot
-// import it under Deno deploy — but a deliberate duplicate is only safe while
-// something compares them.
+// `voiceMetrics` here and `measurePackaging` in the worker (which computes it at
+// scan time, the only place the titles exist). The edge renders what was stored
+// with `voiceMetricsPromptLine` itself, imported from the generated _shared copy
+// (one copy since the clean-up of 10 Dec; it used to be an inline mirror).
 //
 // ⚠️ WHAT DRIFT COSTS. If the worker's thresholds diverge from shared's, a
 // creator is measured by one rule and instructed by another. If the edge's
@@ -16,7 +14,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { voiceMetrics } from '../voiceMetrics'
+import { voiceMetrics, voiceMetricsPromptLine } from '../voiceMetrics'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const WORKER = readFileSync(join(REPO, 'worker/src/jobs/scrapeDna.ts'), 'utf8')
@@ -50,23 +48,24 @@ describe('the worker measures what shared defines', () => {
   })
 })
 
-describe('the edge instructs on the same thresholds', () => {
-  it('NEVER and ALWAYS have not drifted', () => {
-    expect(lift(EDGE, 'PACK_NEVER', 'the edge')).toBe(lift(SHARED, 'NEVER', 'shared'))
-    expect(lift(EDGE, 'PACK_ALWAYS', 'the edge')).toBe(lift(SHARED, 'ALWAYS', 'shared'))
+describe('the edge instructs with the shared function itself', () => {
+  it('imports voiceMetricsPromptLine from the generated copy and keeps no thresholds of its own', () => {
+    expect(EDGE).toContain("import { voiceMetricsPromptLine, type VoiceMetrics } from '../_shared/voiceMetrics.ts'")
+    expect(EDGE).not.toMatch(/const PACK_(?:NEVER|ALWAYS)\b/)
+    expect(EDGE).not.toContain('function packagingPromptLine')
   })
 
-  it('refuses to instruct below the same sample floor', () => {
-    expect(EDGE).toMatch(/minSample = 20/)
+  it('refuses to instruct below the sample floor, and keeps the caveat', () => {
     expect(SHARED).toMatch(/minSample = 20/)
+    expect(SHARED).toMatch(/NOT rules about body prose/)
   })
 
-  it('carries the same caveat about what it does NOT govern', () => {
-    // Titles are packaging, not speech. Losing this line is how a hook rule
-    // silently becomes a rule about body prose.
-    for (const [src, where] of [[EDGE, 'edge'], [SHARED, 'shared']] as const) {
-      expect(src, where).toMatch(/NOT rules about body prose/)
-    }
+  it('reads the STORED JSON safely: a partial or empty record adds nothing it cannot back', () => {
+    expect(voiceMetricsPromptLine(null)).toBe('')
+    expect(voiceMetricsPromptLine({ sampled: 30 })).toBe('')
+    const line = voiceMetricsPromptLine({ sampled: 30, questionOpenRate: 5 })
+    expect(line).toMatch(/almost NEVER package a video as a question \(5% of 30\)/)
+    expect(line).not.toMatch(/median packaging length/)
   })
 })
 
@@ -90,18 +89,18 @@ describe('the chain is actually connected', () => {
   it('the edge reads it and puts it in the prompt', () => {
     // A block computed and never interpolated is the defect this whole file
     // exists to prevent, one level down.
-    expect(EDGE).toMatch(/const packagingBlock = packagingPromptLine\(/)
+    expect(EDGE).toMatch(/const packagingBlock = voiceMetricsPromptLine\(/)
     expect(EDGE).toMatch(/\$\{evidenceBlock\}\$\{packagingBlock\}/)
   })
 
-  it('shared still produces the shape the edge expects to read', () => {
+  it('shared still produces every field its prompt line reads', () => {
     // The contract between the two ends of the chain: field names.
     const m = voiceMetrics(['Is this real?', 'Stop doing this', 'The best phone', 'I bought one'])
     for (const k of ['sampled', 'questionOpenRate', 'medianWords', 'numberRate',
       'firstPersonRate', 'secondPersonRate', 'shoutRate', 'emojiRate',
       'imperativeOpenRate', 'topOpener']) {
       expect(m, `missing ${k}`).toHaveProperty(k)
-      expect(EDGE, `edge never reads ${k}`).toMatch(new RegExp(k))
+      expect(SHARED, `the prompt line never reads ${k}`).toMatch(new RegExp(`p\\.${k}`))
     }
   })
 })

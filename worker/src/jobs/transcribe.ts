@@ -14,6 +14,9 @@ import {
 } from '../referenceMetrics.js'
 import { deriveStructure } from '../structure.js'
 import { writeCachedTranscript } from '../transcriptCache.js'
+import { classifyTranscriptFailure } from '../transcriptFailure.js'
+import { refuseReference, judgeFit, type ReferenceRefusal } from '../generated/referenceGate.js'
+import type { ReferenceVideoFacts } from '../media.js'
 
 // Normalized cache key for a reference URL: host (minus www) + path, plus the
 // YouTube ?v= id (which lives in the query). Drops other query/hash noise so the
@@ -38,23 +41,27 @@ export async function handleTranscribe(job: Job): Promise<Record<string, unknown
   if (!url) throw new Error('payload.url is required')
   const platform = (job.payload as Record<string, unknown>).platform as string | undefined
 
-  // ⚠️ THE TALKING-HEAD CHECK RUNS FIRST, AND THAT IS THE WHOLE POINT. TwinAI is
-  // talking-head only, and the requirement is that a creator hears "this won't
-  // work well" in seconds rather than after a full analysis. Transcription is
-  // the slow part, so the check goes in front of it and publishes its answer to
-  // the job row on the way past — the screen is polling that row already.
+  // ⚠️ THE REFERENCE GATE (owner, 12 Dec): a pasted or gallery reference is used
+  // only when it is ≤90 s, a talking head and in English. Each refusal is a
+  // FINISHED job with `refused: <reason>` (not a failure): the Create screen
+  // shows that reason's screen (script/referenceGate.ts, phone canvas 3.13–3.20).
   //
-  // ⚖️ AND ONLY FOR `ingest`, the path a creator actually waits on. `transcribe`
-  // is retired and nothing enqueues it; paying for a triage download on a batch
-  // path with nobody watching would buy a warning no one reads.
+  // ⚖️ CHEAPEST FIRST. What we already know about this URL and the free
+  // metadata read come before any download; the early look (one small Gemini
+  // call on a 360p triage file) comes before transcription; language and speech
+  // are checked before the structure call. An unknown answer never refuses.
   //
-  // ⚠️ IT NEVER BLOCKS, NEVER THROWS, AND NEVER DECIDES. The verdict and the
-  // words live in @twinai/shared; this records three raw answers. Every failure
-  // is an all-null answer, which reads as `unsure` and passes silently.
+  // `transcribe` is retired and nothing enqueues it, so only `ingest` is gated.
+  let facts: ReferenceVideoFacts | null = null
   if (job.type === 'ingest') {
+    const known = await knownReferenceSignals(url)
+    facts = await readReferenceVideoFacts(url)
+    const early = refuseReference({ ...known, durationSec: facts.durationSec ?? known.durationSec })
+    if (early) return refused(early, facts.durationSec ?? known.durationSec)
+
     const dir = await mkdtemp(join(tmpdir(), 'twinai-triage-'))
     try {
-      await earlyLookStep(join(dir, 'triage.mp4'), {
+      const look = await earlyLookStep(join(dir, 'triage.mp4'), {
         // ⚖️ `triage`, NOT `video`: 360p, because a check whose entire purpose
         // is to be early must not wait on a 720p master to arrive.
         download: async (outPath) => {
@@ -63,12 +70,29 @@ export async function handleTranscribe(job: Job): Promise<Record<string, unknown
         look: earlyLook,
         persist: (r) => publishEarlyLook(job.id, r),
       })
+      if (refuseReference({ earlyFit: judgeFit(look).verdict })) return refused('not_talking_head', facts.durationSec)
     } finally {
       await rm(dir, { recursive: true, force: true }).catch(() => {})
     }
   }
 
-  const t = await transcribeFromUrl(url)
+  let t: Awaited<ReturnType<typeof transcribeFromUrl>>
+  try {
+    t = await transcribeFromUrl(url)
+  } catch (err) {
+    // A private/deleted video and a video with nobody talking are answers about
+    // the video, not failures of ours: each has its own screen.
+    if (job.type === 'ingest') {
+      const kind = classifyTranscriptFailure(err)
+      if (kind === 'unavailable') return refused('private', facts?.durationSec ?? null)
+      if (kind === 'no_speech') return refused('no_speech', facts?.durationSec ?? null)
+    }
+    throw err
+  }
+  if (job.type === 'ingest') {
+    const late = refuseReference({ durationSec: t.duration_sec, language: t.language, words: t.words.length })
+    if (late) return refused(late, t.duration_sec, t.language)
+  }
 
   // ⚠️⚠️ WHAT THE VIDEO DID, CAPTURED WHERE IT IS STILL KNOWABLE. Measured in
   // production 2026-09-12: 125 references in `transcripts`, every one carrying
@@ -76,12 +100,11 @@ export async function handleTranscribe(job: Job): Promise<Record<string, unknown
   // wish they had made — a taste-filtered sample no scraper can produce — and
   // Layer D forgot every one of them the moment it was used.
   //
-  // ⚖️ AFTER THE TRANSCRIPT, NEVER BEFORE IT. The transcript is what the creator
-  // is waiting on; a metadata call in front of it would add seconds to every
-  // paste to buy a number shown later. And `readReferenceVideoFacts` cannot
-  // throw, so the reference survives its own measurement failing.
+  // ⚖️ THE FREE METADATA READ NOW RUNS FIRST, at the reference gate (it gives
+  // the length that refuses a >90 s video before any download), and its answer
+  // is reused here rather than read twice. It cannot throw.
   const metrics: WorkerReferenceMetrics = job.type === 'ingest'
-    ? await measureReference(url, platform)
+    ? await measureReference(facts, platform)
     : EMPTY_WORKER_REFERENCE_METRICS
 
   // For reference ingestion, derive the real structure now (best-effort: a
@@ -221,9 +244,10 @@ export async function handleTranscribe(job: Job): Promise<Record<string, unknown
  * place, is why it cannot be quietly opted out of.
  */
 async function measureReference(
-  url: string, platform: string | undefined,
+  read: ReferenceVideoFacts | null, platform: string | undefined,
 ): Promise<WorkerReferenceMetrics> {
-  const facts = await readReferenceVideoFacts(url)
+  // Read once, at the gate, and reused here.
+  const facts = read ?? { views: null, creatorAudience: null, creatorHandle: null, durationSec: null }
   let siblingReaches: number[] = []
   if (env.referenceSiblingScrape && facts.creatorHandle !== null && platform) {
     try {
@@ -240,4 +264,39 @@ async function measureReference(
     }
   }
   return workerReferenceMetrics({ ...facts, siblingReaches })
+}
+
+/** A finished ingest that Twin will not use, and why (the screen reads `refused`). */
+function refused(reason: ReferenceRefusal, durationSec?: number | null, language?: string | null): Record<string, unknown> {
+  console.log(JSON.stringify({ event: 'reference_refused', reason, duration_sec: durationSec ?? null }))
+  return { refused: reason, duration_sec: durationSec ?? null, language: language ?? null }
+}
+
+/**
+ * What Twin already knows about this exact URL, free: the visual pass
+ * (reference_content_profiles), the gallery's own flag and its deep read.
+ * Any read that fails just knows nothing.
+ */
+async function knownReferenceSignals(url: string): Promise<{
+  primaryMode: string | null; requiresScreenRecording: boolean | null; deepRead: string | null; durationSec: number | null
+}> {
+  const out = { primaryMode: null as string | null, requiresScreenRecording: null as boolean | null, deepRead: null as string | null, durationSec: null as number | null }
+  try {
+    const { data: r } = await db.from('reference_content_profiles')
+      .select('visual_profile, duration_sec').eq('url', url).not('visual_profile', 'is', null).limit(1).maybeSingle()
+    const pm = (r?.visual_profile as { primaryMode?: { value?: unknown } } | null)?.primaryMode?.value
+    if (typeof pm === 'string') out.primaryMode = pm
+    const ds = Number(r?.duration_sec)
+    if (r?.duration_sec != null && Number.isFinite(ds) && ds > 0) out.durationSec = ds
+    const { data: g } = await db.from('gallery_items')
+      .select('id, requires_screen_recording').eq('url', url).limit(1).maybeSingle()
+    if (g) {
+      out.requiresScreenRecording = g.requires_screen_recording === true
+      const { data: d } = await db.from('corpus_deep_reads').select('status').eq('gallery_item_id', g.id).limit(1).maybeSingle()
+      if (typeof d?.status === 'string') out.deepRead = d.status
+    }
+  } catch (err) {
+    console.warn(JSON.stringify({ event: 'reference_signals_unread', reason: err instanceof Error ? err.message : String(err) }))
+  }
+  return out
 }

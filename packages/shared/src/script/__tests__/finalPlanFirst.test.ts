@@ -98,7 +98,7 @@ describe('2. check the plan, not the script: ask before the writing call', () =>
     expect(planFirst).toBeLessThan(scriptOnly)
   })
   it('edge: the plan step gets the floor, her last 3 scripts and the reference, and returns its question before spend_credits', () => {
-    expect(EDGE).toContain("reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3, questionsStep: flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions' })")
+    expect(EDGE).toContain("reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3, questionsStep: flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions', herCta, hasCtas: herCtas.length > 0 })")
     const gap = EDGE.indexOf('reference: fwReference, floor: fwFloorG')
     const ask = EDGE.indexOf("if (d.action === 'ask') {")
     const spend = EDGE.indexOf("admin.rpc('spend_credits'")
@@ -147,7 +147,7 @@ describe('3. reference before the plan: the plan follows the reference format', 
   })
   it('edge: the reference read is loaded before the plan is built', () => {
     const load = EDGE.indexOf('fwReference = referenceReadForPlan(')
-    const plan = EDGE.indexOf('const gs = finalGapStep(')
+    const plan = EDGE.indexOf('let gs = finalGapStep(')
     expect(load).toBeGreaterThan(0)
     expect(plan).toBeGreaterThan(load)
     expect(EDGE).toContain('buildBeatPlan(foItems, { format: fwFormat, reference: fwReference,')

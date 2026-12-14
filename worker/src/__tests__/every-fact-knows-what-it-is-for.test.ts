@@ -29,9 +29,12 @@ describe('every fact knows what it is for (owner 2026-10-02)', () => {
     expect(servesObjective({ ...vague, serves: [] }, 'entertain', new Set())).toBe(false)
     expect(servesObjective(vague, 'sell', new Set(['a']))).toBe(true)
   })
-  it('the writer filters at the single merge point and asks instead of filling', () => {
+  it('the writer keeps every usable fact at the single merge point and asks instead of filling', () => {
     const edge = readFileSync(join(ROOT, 'supabase/functions/generate-blueprint/index.ts'), 'utf8')
-    expect(edge).toMatch(/if \(!servesObjective\(r as never, purposeGoal, herOnIds\)\) \{ offPurpose\+\+; return false \}/)
+    // FINAL_WRITER (10 Dec): the merge point keeps every usable row (only her exclusions and
+    // sensitive rows stay out); the purpose filter ran only on the old writer path and is gone.
+    expect(edge).toContain('return factsOnlyKeepsRow(row as never, excludedIds)')
+    expect(edge).not.toMatch(/servesObjective\(r as never, purposeGoal/)
     expect(edge).toMatch(/event: 'objective_has_no_fitting_fact'/)
     expect(edge).toMatch(/!String\(answers\.claims \?\? ''\)\.trim\(\)/)
   })

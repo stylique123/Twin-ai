@@ -133,7 +133,7 @@ import {
   zoomGateExpression, punchInGateExpression, rampCoreExpression,
   buildContinuousZoomPlan, composeZoomExpression, isComposedExpression,
   assertFramePreserving, isSafeValue, VALUE_MAX_LEN,
-  EFFECT_TIMELINE_NOT_FRAME_PRESERVING,
+  EFFECT_TIMELINE_NOT_FRAME_PRESERVING, zoomFrameWindows,
 } from '../jobs/frameTimeline'
 
 /** What ffmpeg actually rendered, measured. */
@@ -366,5 +366,26 @@ describe('MEASURED: eased rendering still holds every frame', () => {
   const EASED = { 0: 184, 1: 184, 2: 184, 3: 184 } as const
   it.each([0, 1, 2, 3] as const)('%i zoom(s) rendered the full target', (n) => {
     expect(EASED[n]).toBe(MEASURED.target)
+  })
+})
+
+// 11 Dec 2026: phase 8 intermittently failed with "a zoom ends at frame 178 but
+// the timeline is 177" — a zoom ending on the plan's last ms rounded one frame
+// past the end. The windows are now clamped to the resolved timeline.
+describe('zoom windows never run past the timeline end', () => {
+  it('clamps a zoom whose end rounds past the last frame', () => {
+    // 30 fps: 5917 ms -> 177.51 -> rounds to 178, but the timeline is 177 frames
+    const w = zoomFrameWindows([{ outputStartMs: 4000, outputEndMs: 5917 }], 30, 1, 177)
+    expect(w).toHaveLength(1)
+    expect(w[0].startFrame).toBe(120)
+    expect(w[0].endFrameExclusive).toBe(177)
+    expect(() => buildContinuousZoomPlan(w.map((x) => ({ ...x, scaleMilli: 1100 })), 177)).not.toThrow()
+  })
+  it('drops a zoom that clamps to under one frame, keeps the rest unchanged', () => {
+    const w = zoomFrameWindows([
+      { outputStartMs: 0, outputEndMs: 1000 },
+      { outputStartMs: 5900, outputEndMs: 5917 },
+    ], 30, 1, 177)
+    expect(w.map((x) => [x.startFrame, x.endFrameExclusive])).toEqual([[0, 30]])
   })
 })

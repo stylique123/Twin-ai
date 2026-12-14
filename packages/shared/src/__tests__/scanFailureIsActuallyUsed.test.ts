@@ -33,9 +33,7 @@ describe('the module is reachable at all', () => {
   })
 
   it('and so are the other modules written beside it', () => {
-    expect(typeof shared.productSceneGuidance).toBe('function')
     expect(Array.isArray(shared.AUDITED_QUESTIONS)).toBe(true)
-    expect(Array.isArray(shared.BACKLOG_BATCHES)).toBe(true)
   })
 })
 

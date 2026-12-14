@@ -85,3 +85,6 @@ verify_jwt = true
 [functions.answer-beat-ask]
 verify_jwt = true
 
+
+[functions.scan-questions]
+verify_jwt = true

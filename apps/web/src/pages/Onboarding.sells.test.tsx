@@ -20,7 +20,7 @@ const draftOf = (patch: Partial<OnboardingDraft> = {}): OnboardingDraft => ({
   profile: null, audience: '', product: '', goal: '', workKind: null,
   ...emptyProfileAnswers(),
   workKindOther: null, forbiddenClaims: null, q4: null, ownsEntity: null,
-  offerFromCreator: false, canRecordScreen: null, canFilmObjects: null,
+  offerFromCreator: false, canFilmObjects: null,
   ...patch,
 } as OnboardingDraft)
 
@@ -129,14 +129,18 @@ describe('the step count is what the change claims', () => {
 
   // ⚖️ AND THE CONDITIONAL ONE IS STILL CONDITIONAL. `capabilities` earns its
   // place only for somebody with a screen to record or a thing to hold up.
-  it('a saas creator still gets the capabilities screen', () => {
+  // OWNER RULE (10 Dec): talking-head only, no screen recording, so software alone no longer earns it.
+  it('a saas creator is never asked to record a screen; a physical product still gets the capabilities screen', () => {
     expect(profileQuestionsFor({
       workKind: 'saas', recurringCtas: ['comment CORE and I will send it over'],
-    })).toEqual(['whoYouAre', 'contentGoals', 'capabilities'])
+    })).toEqual(['whoYouAre', 'contentGoals'])
+    expect(profileQuestionsFor({
+      workKind: 'creator', commercialTies: ['own_product'], ownProductKind: 'physical', recurringCtas: ['comment CORE and I will send it over'],
+    } as never)).toEqual(['whoYouAre', 'contentGoals', 'capabilities'])
     // ⚖️ `capabilities` IS UNAFFECTED BY THE GOAL GATE. It was conditional in
     // the selector long before `contentGoals` was, and dropping the goal
     // question must not drop it too.
-    expect(profileQuestionsFor({ workKind: 'saas' })).toEqual(['whoYouAre', 'capabilities'])
+    expect(profileQuestionsFor({ workKind: 'creator', commercialTies: ['own_product'], ownProductKind: 'physical' } as never)).toEqual(['whoYouAre', 'capabilities'])
   })
 
   // ⚠️ THE THREE MERGED QUESTIONS ARE ALL ON ONE SCREEN, which is the whole
@@ -144,7 +148,7 @@ describe('the step count is what the change claims', () => {
   it('the merged screen carries all four of its questions', () => {
     renderSells()
     expect(screen.getByText('What best describes what you do?')).toBeTruthy()
-    expect(screen.getByText('Who do you mainly want to reach?')).toBeTruthy()
+    expect(screen.getByText('Who are your videos mostly for?')).toBeTruthy()
     expect(screen.getByText('How much do they already know?')).toBeTruthy()
     expect(screen.getByText('Do you sell or promote anything in your videos?')).toBeTruthy()
   })

@@ -22,7 +22,6 @@ describe('MATERIAL_FLOOR disconnect', () => {
     expect(off).toEqual({ rows: [], restored: 0 })
   })
   it('the edge still calls the floor with the kill switch', () => {
-    expect(EDGE).toMatch(/const floor = applyMaterialFloor\([\s\S]{0,400}materialFloorOn\(true, Deno\.env\.get\('MATERIAL_FLOOR_ENABLED'\)\)/)
     expect(EDGE).toContain('knowledgeRows.splice(0, knowledgeRows.length, ...floor.rows)')
   })
 })

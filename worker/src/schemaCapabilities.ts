@@ -79,25 +79,6 @@ export const SCHEMA_REQUIREMENTS: Readonly<Record<string, readonly SchemaCapabil
       // would let the one that is actually absent pass the probe.
       columns: ['own_sample_usable', 'own_sample_checked', 'own_sample_complete', 'own_sample_no_answer'] },
   ],
-  extraction_replication: [
-    { table: 'extraction_parity_replications', migration: '0158',
-      // The insert this job exists to perform. `outcome` and `attempt_number`
-      // in particular: without them a replication cannot say what happened or
-      // which repeat it was, which is the entire record.
-      columns: ['source_trial_id', 'model', 'attempt_number', 'outcome', 'latency_ms'] },
-    { table: 'extraction_parity_trials', migration: '0155',
-      // Read-only here, but a replication with no source trial has nothing to
-      // replicate.
-      columns: ['id', 'model_a', 'error_a', 'manifest'] },
-  ],
-  extraction_parity: [
-    { table: 'extraction_parity_trials', migration: '0157',
-      // `manifest` and `arms_asymmetric` arrived in 0156/0157 and the upsert
-      // names both; an older schema accepts the row and loses the experiment's
-      // identity.
-      columns: ['url', 'model_a', 'model_b', 'arms_asymmetric', 'manifest'] },
-    { table: 'reference_transcripts', migration: '0153', columns: ['url', 'transcript', 'chars'] },
-  ],
   assess_reference: [
     { table: 'reference_content_profiles', migration: '0142',
       columns: ['url', 'profile', 'transcript_chars', 'error'] },

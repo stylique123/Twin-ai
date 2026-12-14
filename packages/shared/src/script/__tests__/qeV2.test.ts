@@ -128,7 +128,7 @@ describe('angleInputs (design 5): the gap step, the outside picker and the write
   })
   it('the edge passes the picture from finalGapStep to the outside picker on the final path only', () => {
     expect(EDGE).toContain('fwPicture = gs.picture ?? null')
-    expect(EDGE).toContain("finalNow() && fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle)")
+    expect(EDGE).toContain("fwPicture ? angleWords(fwPicture, String(reference_note ?? '')).join(' ') : angleRequestText(body.angle)")
   })
 })
 
@@ -151,7 +151,10 @@ describe('nagGuard (design 2)', () => {
     const free = ON
     const tiers = (rs: Run[], t: string) => rs.filter((x) => x.res.asked.some((a) => a.round === 0 && a.tier === t)).length
     expect(tiers(blocked, 'improving')).toBe(0)
-    expect(tiers(blocked, 'blocking')).toBe(tiers(free, 'blocking'))
+    // Never fewer: the nag guard holds back no blocking question. It can be MORE: with the improving answers held back, a later request
+    // of the same creator has less of hers on file and its first question is blocking (glow-lab, the label-check request, once the
+    // result piece is asked first).
+    expect(tiers(blocked, 'blocking')).toBeGreaterThanOrEqual(tiers(free, 'blocking'))
   })
 })
 
@@ -221,9 +224,10 @@ describe('the realistic mix (design 13, Proof 2 shape, offline): counts reported
 })
 
 describe('disconnects', () => {
-  it('requestPicture: the edge gives finalGapStep the qe input, on unless QUESTION_ENGINE_V2=off', () => {
-    expect(EDGE).toContain("if (Deno.env.get('QUESTION_ENGINE_V2') !== 'off') {")
-    expect(EDGE).toContain('const gs = finalGapStep({ qe: qeIn, recentLeads: fwRecentLeads,')
+  it('requestPicture: the edge always gives finalGapStep the qe input (one path, no switch)', () => {
+    expect(EDGE).not.toContain("Deno.env.get('QUESTION_ENGINE_V2')")
+    expect(EDGE).toContain('qeIn = { request: { note: String(foReq.note ?? \'\'), product: foReq.product ?? null,')
+    expect(EDGE).toContain('let gs = finalGapStep(fwGapArgs = { qe: qeIn, recentLeads: fwRecentLeads,')
   })
   it('questionStep: the 409 carries the step\'s questions; each link row carries the QE tier', () => {
     expect(EDGE).toContain('...qeQuestionLink(q, qc, (d as { qe_tier?: string }).qe_tier ?? d.tier)')

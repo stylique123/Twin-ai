@@ -168,15 +168,14 @@ describe('3. thin = ask, not write (S-EAE960, S-99849F, S-22E882)', () => {
     expect(sk.plan.action).toBe('stop')
   })
   it('the edge never ships a final-path script under the bar: it asks, or stops refunded', () => {
-    expect(EDGE).toContain("(!finalNow() || !!fwThinQ || thin.words === 0 || thin.thin)")
+    expect(EDGE).toContain("(!!fwThinQ || thin.words === 0 || thin.thin)")
   })
 })
 
 describe('4. clean-up runs last, for every account, with no refill after it', () => {
   it('edge: on the final path the panel pass and cleanup v1 wait until after the final check; the repeat clean-up runs there for every account', () => {
-    expect(EDGE).toContain('const fwCleanLater = factsOnlyNow() && finalNow() && !!fwPlan')
-    expect(EDGE).toContain('if (!fwCleanLater &&')
-    expect(EDGE).toContain('if (cleanupV1 && !fwCleanLater &&')
+    expect(EDGE).toContain('const fwCleanLater = !!fwPlan')
+    expect(EDGE.match(/if \(!fwCleanLater && blueprint/g)).toHaveLength(2)
     const at = EDGE.indexOf('const rc = finalRepeatCleanup(bpo.script')
     expect(at).toBeGreaterThan(EDGE.indexOf('const rf = refillFromPlan(fin.beats'))
     // Nothing refills after the clean-up.

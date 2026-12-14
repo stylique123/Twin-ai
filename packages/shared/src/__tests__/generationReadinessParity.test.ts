@@ -96,8 +96,8 @@ describe('requiredness is PER VIDEO, in both copies', () => {
     expect(EDGE).toMatch(/readyPromoting && readyFacts\.length === 0/)
   })
 
-  it('the CTA is only required for a commercial video', () => {
-    expect(EDGE).toMatch(/readyCommercial && !readyPresent\(answers\.cta/)
+  it('the CTA is never a readiness question (owner, 13 Dec: her CTAs come from her videos)', () => {
+    expect(EDGE).not.toMatch(/readyMissing\.push\(\{ field: 'cta'/)
   })
 
   it('both read composite goals by containment, not equality', () => {

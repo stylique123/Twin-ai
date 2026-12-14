@@ -11,6 +11,7 @@ describe('account re-scan (learning loops L3)', () => {
     const j = rescanJob({ brand_voice_id: 'v1', owner_id: 'o1', handle: 'h', platform: 'tiktok', reason: 'monthly' })
     expect(j.type).toBe('scrape_dna')
     expect(j.status).toBe('queued')
+    expect(j.priority).toBe(-10)
     expect(j.owner_id).toBe('o1')
     expect(j.payload).toEqual({ brand_voice_id: 'v1', handle: 'h', platform: 'tiktok', owner_id: 'o1', keep_profile: true, reason: 'monthly' })
   })

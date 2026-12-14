@@ -36,9 +36,8 @@
 # TwinAI — build state: what is done, what is left, what is next
 
 > **This file is the answer to "where are we".** It is not a new plan. Every
-> item below already exists in `twinai-master-build-plan.md` (the phases),
-> `twinai-one-build-plan.md` (the tracks) or `twinai-open-items-ledger.md` (the
-> findings); what did not exist was one page you can read in two minutes that
+> item below came from the old master and one build plans (removed 13 Dec 2026)
+> or `twinai-open-items-ledger.md` (the findings); what did not exist was one page you can read in two minutes that
 > says which of them are finished, which are not, and which one is next.
 >
 > ⚠️ **KEEP IT HONEST OR DELETE IT.** A status page that drifts is worse than no

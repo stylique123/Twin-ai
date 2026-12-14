@@ -64,7 +64,7 @@ describe('wiring: an unchecked gate enqueues a durable re-check', () => {
     expect(at).toBeGreaterThan(0)
     const block = EDGE.slice(EDGE.lastIndexOf('if (blueprint && typeof blueprint', at), EDGE.indexOf("traceBeats('shipped'", at))
     expect(block).toMatch(/bpg\.check_status = 'unchecked'/)
-    expect(block).toMatch(/inventionRecheck = \{ reason: 'queued', ledger: \{ answers: gateAnswers, outside: gateOutside, offer: gateOffer, target_product_id: gateTarget, \.\.\.\(gateMeasure \? \{ measure_only: true \} : \{\}\), rule_review: true, hold_asks: true, \.\.\.\(checkLineOn\(Deno\.env\.get\('CHECK_LINE_KILL'\)\) \? \{ check_lines: true \} : \{\}\), \.\.\.\(Deno\.env\.get\('REPAIR_CAL_KILL'\) !== '1' \? \{ repair_calibrated: true \} : \{\}\), \.\.\.panel7GateExtras\(\) \} \}/)
+    expect(block).toContain("inventionRecheck = { reason: 'queued', ledger: { answers: gateAnswers, outside: gateOutside, offer: gateOffer, target_product_id: gateTarget, rule_review: true, hold_asks: true, check_lines: true, repair_calibrated: true, ...panel7GateExtras() } }")
     expect(block).toContain("event: 'invention_gate_queued'")
   })
   it('enqueues an invention_recheck jobs row keyed on the saved generation id, right after the save', () => {

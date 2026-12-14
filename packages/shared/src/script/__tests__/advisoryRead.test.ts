@@ -163,10 +163,6 @@ describe('the advisory read is actually wired', () => {
   })
 
   // ⚠️ OFF BY DEFAULT. A new per-generation model cost gets an explicit switch.
-  it('it is behind a flag that defaults off', () => {
-    expect(EDGE).toContain("Deno.env.get('SCRIPT_ADVISORY_ENABLED')")
-    expect(EDGE).toMatch(/SCRIPT_ADVISORY_ENABLED'\) \?\? ''\) === 'true'/)
-  })
 
   it('Result.tsx renders the note beside the beat', () => {
     expect(RESULT).toContain('advisoryNote(advisoryFindings, i)')
@@ -177,5 +173,15 @@ describe('the advisory read is actually wired', () => {
   // same rule stockPhraseNote already follows one line above.
   it('the note never appears on a silent beat', () => {
     expect(RESULT).toContain('!isSilentBeat(s.line) && advisoryNote(advisoryFindings, i)')
+  })
+})
+
+// SCRIPT_ADVISORY_ENABLED was 'true' in prod (boot log, 10 Dec). ONE FLOW: the
+// switch is gone and the read is asked for every account, time permitting.
+describe('edge wiring', () => {
+  it('no switch; the edge always asks when the floor says so', () => {
+    const edge = readFileSync(new URL('../../../../../supabase/functions/generate-blueprint/index.ts', import.meta.url), 'utf8')
+    expect(edge).not.toContain("Deno.env.get('SCRIPT_ADVISORY_ENABLED')")
+    expect(edge).toContain("if (shouldAsk(floor) && optionalPassTime('advisory_read')) {")
   })
 })

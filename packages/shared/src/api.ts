@@ -1,4 +1,5 @@
 import type { IdeaRead } from './script/ideaQuestions'
+import { isReferenceRefusal, type ReferenceRefusal } from './script/referenceGate'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { planFor } from './brand'
 import {
@@ -6,7 +7,8 @@ import {
   type CapabilityFlags, type ResolvedCapabilities,
 } from './editor/capabilities'
 import type { BrandVoice, CreatorDNA, Generation, Platform, Profile, VoiceProfile } from './types'
-import { sanitizeBriefForWrite, readStoredBrief, type BriefAnswers } from './preScriptBrief'
+import { sanitizeBriefForWrite, readStoredBrief, cleanRoleModels, type BriefAnswers } from './preScriptBrief'
+import type { RoleModelRead } from './roleModels'
 import type { ProductEvidence } from './productEvidence'
 import type { HookChoice } from './hookChoice'
 import {
@@ -374,11 +376,11 @@ export interface IngestJob {
         transcript_id?: string
         duration_sec?: number
         words?: number
-        /** ⚠️ PUBLISHED MID-JOB, BEFORE TRANSCRIPTION. The talking-head check
-         *  runs first and writes its three answers here so the screen — which is
-         *  polling this row already — can warn in seconds rather than after the
-         *  whole analysis. Every field is nullable: null means "we could not
-         *  tell", which judgeFit reads as `unsure` and lets straight through. */
+        /** The reference gate's answer (worker ingest): set on a FINISHED job
+         *  Twin will not use; the screen shows that reason's refusal. */
+        refused?: string
+        /** Published mid-job by the early talking-head look (the worker's gate
+         *  reads it; null fields mean "could not tell", which never refuses). */
         early_look?: {
           someoneTalkingToCamera: boolean | null
           peopleOnCamera: 'none' | 'one' | 'multiple' | null
@@ -412,7 +414,7 @@ export interface IngestJob {
 // token → finalize → validate_source, which is `uploadToSignedTarget` above.
 
 // Kick off real analysis of a reference URL. Returns the worker job id to watch.
-export async function ingestReference(url: string, platform?: string): Promise<{ jobId: string; transcriptId?: string }> {
+export async function ingestReference(url: string, platform?: string): Promise<{ jobId: string; transcriptId?: string; refused?: ReferenceRefusal; durationSec?: number | null }> {
   const { data, error } = await supabase.functions.invoke('ingest-reference', {
     body: { url, platform },
   })
@@ -431,8 +433,12 @@ export async function ingestReference(url: string, platform?: string): Promise<{
   }
   // On a cache hit the function returns the transcript_id directly — the caller
   // can skip polling entirely (instant instead of a multi-second transcribe wait).
-  const d = data as { job_id: string; transcript_id?: string }
-  return { jobId: d.job_id, transcriptId: d.transcript_id }
+  // A cached video the reference gate refuses comes back as `refused` (no job).
+  const d = data as { job_id: string; transcript_id?: string; refused?: unknown; duration_sec?: number | null }
+  return {
+    jobId: d.job_id, transcriptId: d.transcript_id,
+    refused: isReferenceRefusal(d.refused) ? d.refused : undefined, durationSec: d.duration_sec ?? null,
+  }
 }
 
 // Poll a worker job (RLS lets a user read only their own jobs).
@@ -444,46 +450,6 @@ export async function getJob(id: string): Promise<IngestJob | null> {
     .maybeSingle()
   if (error || !data) return null
   return data as IngestJob
-}
-
-/** What the creator did when Twin warned them about a video.
- *
- *  ⚠️ BOTH CHOICES ARE RECORDED, NOT ONLY THE OVERRIDES. A log of overrides
- *  alone has no denominator — "40 people ignored the warning" is unreadable
- *  without knowing whether 45 saw it or 4,500. These rows are the only evidence
- *  that will ever say whether this gate is worth having.
- *
- *  ⚖️ AND IT NEVER FAILS THE BUILD. Losing a record costs us a measurement;
- *  throwing here would cost the creator the video they asked for. The write is
- *  best-effort and the caller does not branch on it.
- *
- *  ⚠️ THE ROW IS WHAT TWIN SAID, NOT WHAT TWIN WOULD SAY TODAY. `reason` is
- *  copied from the warning the creator actually saw, so if the rules change
- *  later these rows still explain the decision they were reacting to. */
-export async function recordTalkingHeadChoice(input: {
-  jobId: string | null
-  reason: 'ANIMATED' | 'NOBODY_ON_CAMERA' | 'NOBODY_TALKING_TO_CAMERA'
-  framesLookedAt: number | null
-  choice: 'used_anyway' | 'picked_another'
-}): Promise<void> {
-  try {
-    const client = getClient()
-    const { data: auth } = await client.auth.getUser()
-    const owner = auth?.user?.id
-    // ⚠️ NO OWNER, NO ROW. RLS would refuse it anyway; failing quietly here
-    // keeps an unauthenticated edge case from surfacing as an error a creator
-    // has to read.
-    if (!owner) return
-    await client.from('talking_head_overrides').insert({
-      owner_id: owner,
-      job_id: input.jobId,
-      reason: input.reason,
-      frames_looked_at: input.framesLookedAt,
-      choice: input.choice,
-    })
-  } catch {
-    /* a lost measurement must never cost the creator their video */
-  }
 }
 
 /** A field the planner could not settle, and the question that settles it. */
@@ -858,55 +824,6 @@ export async function deleteGeneration(id: string): Promise<DeleteGenerationResu
   // P0002 = no_data_found, which the RPC raises for both "no such row" and
   // "not yours".
   if (code === 'P0002') return { ok: false, reason: 'not_found' }
-  return { ok: false, reason: 'failed' }
-}
-
-export type BrandTruthResult =
-  | { ok: true; id: string; sha256: string; reused: boolean }
-  /** The function is not deployed here yet. Reported rather than swallowed:
-   *  a caller that treated this as "no snapshot" would go on to build a plan
-   *  with no lineage, which is the state C3 exists to end. */
-  | { ok: false; reason: 'unavailable' }
-  | { ok: false; reason: 'not_found' }
-  | { ok: false; reason: 'failed' }
-
-/**
- * Issue (or reuse) the brand-truth snapshot a creative-transfer plan pins.
- *
- * C3. `creativeTransferPlan.ts` refuses a plan whose `brandTruthSnapshotId` and
- * `brandTruthSha256` the SERVER did not issue — and until now nothing issued
- * one, so those mismatch checks had never been able to fire and the lineage
- * they enforce was decorative.
- *
- * ── WHY THIS IS A THIN CALL AND NOT A PROJECTION ──────────────────────────
- *
- * It sends a SELECTOR and nothing else. 0095 grants `brand_truth_snapshots` to
- * service_role alone and states the reason: "a client that could insert one
- * could assert its own brand truth, which is authority level 1." A projection
- * computed here and posted would be that insert wearing a hat, so the edge
- * function reads `profiles.dna` and the `brand_voices` row itself and projects
- * from what is actually stored.
- *
- * Calling it twice with an unchanged brand returns the SAME id — 0095's unique
- * index on (owner_id, snapshot_sha256) makes that a property of the data rather
- * than of the caller's discipline.
- */
-export async function ensureBrandTruthSnapshot(brandVoiceId?: string): Promise<BrandTruthResult> {
-  const { data, error } = await supabase.functions.invoke('brand-truth', {
-    body: brandVoiceId ? { brand_voice_id: brandVoiceId } : {},
-  })
-  if (!error && data && typeof (data as { id?: string }).id === 'string') {
-    const d = data as { id: string; sha256: string; reused?: boolean }
-    return { ok: true, id: d.id, sha256: d.sha256, reused: d.reused === true }
-  }
-  const status = (error as { context?: Response } | null)?.context?.status
-  // 404 from the function is "no such brand voice", which it answers
-  // identically to "not yours" so nobody can probe which ids exist.
-  if (status === 404) return { ok: false, reason: 'not_found' }
-  // A function that was never deployed answers 404 at the GATEWAY too, which is
-  // indistinguishable here — so `not_found` is the honest report for both, and
-  // `unavailable` is reserved for the transport failing outright.
-  if (error && status === undefined) return { ok: false, reason: 'unavailable' }
   return { ok: false, reason: 'failed' }
 }
 
@@ -1668,6 +1585,45 @@ export async function loadPreScriptBrief(brandVoiceId: string): Promise<BriefAns
   return readStoredBrief(data?.pre_script_brief)
 }
 
+/** Replace her role models ("creators you want to be like"). Unlike
+ *  savePreScriptBrief (a merge, which cannot remove a key), this writes the whole
+ *  list: an empty list DELETES the key, never stores [] (Idol spec). Returns what
+ *  was saved after cleanRoleModels (trim, dedupe, max 2). */
+export async function saveRoleModels(brandVoiceId: string, list: readonly string[]): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('brand_voices')
+    .select('pre_script_brief')
+    .eq('id', brandVoiceId)
+    .single()
+  if (error) throw error
+  const next: Record<string, unknown> = { ...sanitizeBriefForWrite(readStoredBrief(data?.pre_script_brief)) }
+  const clean = cleanRoleModels([...list])
+  if (clean.length) next.roleModels = clean
+  else delete next.roleModels
+  const { error: writeError } = await supabase
+    .from('brand_voices')
+    .update({ pre_script_brief: next })
+    .eq('id', brandVoiceId)
+  if (writeError) throw writeError
+  return clean
+}
+
+/** How far the worker got with each role model (creator_role_models, mig 0327).
+ *  Fails open: if the table is not there yet, or the read fails, returns [] and
+ *  every saved name shows as "Reading…". Never their captions or words. */
+export async function loadRoleModelReads(brandVoiceId: string): Promise<RoleModelRead[]> {
+  try {
+    const { data, error } = await supabase
+      .from('creator_role_models')
+      .select('raw, handle, status, match, summary')
+      .eq('brand_voice_id', brandVoiceId)
+    if (error || !Array.isArray(data)) return []
+    return data as RoleModelRead[]
+  } catch {
+    return []
+  }
+}
+
 export async function saveCapabilityDefaults(
   brandVoiceId: string,
   flags: CapabilityFlags,
@@ -1874,20 +1830,10 @@ export interface GalleryItem {
  * (0258): the whole library ranked by how close each video's own sub-niche and
  * topic are to hers, with the level that matched. [] on any failure.
  */
-export async function galleryForMe(subNiche: string, niche: string, bucket: string | null): Promise<Array<{ item: GalleryItem; match: 'sub_niche' | 'niche' | 'bucket' | 'other' }>> {
+export async function galleryForMe(subNiche: string, niche: string, bucket: string | null): Promise<Array<{ item: GalleryItem; match: 'sub_niche' | 'niche' | 'bucket' | 'other_niche' }>> {
   const { data, error } = await supabase.rpc('gallery_for_me', { p_sub_niche: subNiche, p_niche: niche, p_bucket: bucket ?? '', p_limit: 120 })
   if (error || !Array.isArray(data)) return []
-  return (data as Array<{ item: GalleryItem; match: 'sub_niche' | 'niche' | 'bucket' | 'other' }>).filter((r) => r && r.item)
-}
-
-export async function listGalleryItems(): Promise<GalleryItem[]> {
-  const { data, error } = await supabase
-    .from('gallery_items')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(200)
-  if (error) return []
-  return (data ?? []) as GalleryItem[]
+  return (data as Array<{ item: GalleryItem; match: 'sub_niche' | 'niche' | 'bucket' | 'other_niche' }>).filter((r) => r && r.item)
 }
 
 /**
@@ -2486,7 +2432,6 @@ export async function claimProductEntity(
       // ⚖️ `?? null` RATHER THAN `?? false`. Absent is not a denial — that is the
       // trap 0103 names, and `inferShowability` already reads null as UNKNOWN.
       flags = {
-        canRecordScreen: account.can_record_screen ?? null,
         canFilmObjects: account.can_film_objects ?? null,
       }
     } catch {

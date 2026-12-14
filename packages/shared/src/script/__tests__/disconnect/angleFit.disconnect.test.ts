@@ -2,7 +2,7 @@
 // Fictional fixture only (Juniper Candle Co., made up). No model call.
 import { describe, it, expect } from 'vitest'
 import { pickAngleCards, angleCardsRecord } from '../../angleFit'
-import { EDGE, edgeGate, edgeAfter } from './edge'
+import { EDGE, edgeAfter } from './edge'
 
 const material = [
   { id: 'k1', slot: 'story' as const, text: 'I burned my first batch in a cold garage.' },
@@ -18,25 +18,20 @@ function blueprintFor(on: boolean): Record<string, unknown> {
   if (rec) bp.angle_cards = rec
   return bp
 }
-const gate = (env: Record<string, string>, body: Record<string, unknown> = {}, trialOn = true) =>
-  edgeGate('angleFitOn', { trialOn, body }, env) as boolean
 
 describe('ANGLE_FIT disconnect', () => {
-  it('the edge gate: on for the trial, off with ANGLE_FIT_KILL=1, body angle_fit:false or no trial', () => {
-    expect(gate({})).toBe(true)
-    expect(gate({ ANGLE_FIT_KILL: '1' })).toBe(false)
-    expect(gate({}, { angle_fit: false })).toBe(false)
+  it('one path: no env switch and no request field turns it off', () => {
+    expect(EDGE).not.toContain('ANGLE_FIT_KILL')
+    expect(EDGE).not.toMatch(/\bangleFitOn\b/)
+    expect(EDGE).not.toContain('angle_fit?:')
   })
-  it('on: the blueprint carries three angle cards; off: it carries none', () => {
-    const on = blueprintFor(gate({}))
-    const off = blueprintFor(gate({ ANGLE_FIT_KILL: '1' }))
-    expect(on).not.toEqual(off)
+  it('the blueprint carries three angle cards', () => {
+    const on = blueprintFor(true)
     expect(Array.isArray(on.angle_cards)).toBe(true)
     expect((on.angle_cards as unknown[]).length).toBe(3)
-    expect(off.angle_cards).toBeUndefined()
   })
-  it('the edge still makes the call under the gate and saves the record', () => {
-    expect(edgeAfter('if (angleFitOn) {', 1200)).toContain('angleCardsRec = angleCardsRecord(cards)')
+  it('the edge always makes the call and saves the record', () => {
+    expect(EDGE).toContain('angleCardsRec = angleCardsRecord(cards)')
     expect(EDGE).toContain('if (angleCardsRec) bp.angle_cards = angleCardsRec')
   })
 })

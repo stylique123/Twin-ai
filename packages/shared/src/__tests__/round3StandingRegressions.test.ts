@@ -31,8 +31,8 @@ describe('2.1 a real answer is not padded with stored numbers or other ideas', (
 })
 
 describe('2.2 one source for both documents', () => {
-  it('the viewers\' line rewrite re-derives the shot list from the script', () => {
-    expect(AUDIENCE).toMatch(/syncShotListSpokenText\(shots, script\)/)
+  it('her panel answers re-derive the shot list from the script (the viewers never rewrite it)', () => {
+    expect(AUDIENCE).toMatch(/syncShotListSpokenText\(bp\.shot_list as Array<Record<string, unknown>>, script\)/)
   })
 })
 
@@ -64,9 +64,6 @@ describe('2.8 / 1.3 the launch objective is concrete and closes on real options'
   it('asks about this restock, not an open "why now"', () => {
     expect(OBJECTIVE_QUESTIONS.sell?.question).toMatch(/different about this batch or restock/)
     expect(EDGE).not.toMatch(/'What is new about it, or why now\?'/)
-  })
-  it('a sales close names confirmed sizes and prices when on file', () => {
-    expect(EDGE).toMatch(/never a bare "link in bio" when those are on file/)
   })
 })
 

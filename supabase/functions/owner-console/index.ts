@@ -39,24 +39,8 @@ const cors = {
 const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } })
 
-/**
- * Does a table exist and can it be read?
- *
- * ⚠️ THREE ANSWERS, NOT TWO. `true` present, `false` definitely absent, `null`
- * could not tell. Collapsing null into false would report a probe failure as a
- * missing migration and send the owner to apply something already applied.
- */
-async function tableExists(admin: ReturnType<typeof createClient>, table: string): Promise<boolean | null> {
-  const { error } = await admin.from(table).select('*', { count: 'exact', head: true }).limit(1)
-  if (!error) return true
-  const code = String((error as { code?: string }).code ?? '')
-  const msg = String(error.message ?? '')
-  // 42P01 undefined_table; PostgREST reports an unknown relation in the schema cache.
-  if (code === '42P01' || code === 'PGRST205' || /does not exist|Could not find the table/i.test(msg)) return false
-  return null
-}
-
-/** Does a specific column exist? Same three answers, same reason. */
+/** Does a specific column exist? Three answers: `true` present, `false` absent,
+ *  `null` could not tell (never fold a failed probe into "missing"). */
 async function columnExists(
   admin: ReturnType<typeof createClient>, table: string, column: string,
 ): Promise<boolean | null> {
@@ -87,13 +71,6 @@ Deno.serve(async (req: Request) => {
 
   // ── schema probes ────────────────────────────────────────────────────────
   const hasZoomCount = await columnExists(admin, 'render_attempts', 'zoom_count')
-  const hasWatchedSessions = await tableExists(admin, 'watched_sessions')
-  const hasPilotTables = await tableExists(admin, 'visual_pilot_runs')
-
-  // The pilot card is gone (2026-12-10, one flow); a locked run still gates rotation.
-  const { data: lockedRuns } = hasPilotTables
-    ? await admin.from('visual_pilot_runs').select('id').eq('status', 'locked').limit(1)
-    : { data: null }
 
   // ── product-origin renders ───────────────────────────────────────────────
   //
@@ -193,12 +170,12 @@ Deno.serve(async (req: Request) => {
   }
 
   const cards = [
-    schemaCard({ hasZoomCount, hasWatchedSessions }),
+    schemaCard({ hasZoomCount }),
     recordingsCard(eligibleCount ?? 0),
     // ⚠️ `resolved` IS NOT DERIVABLE FROM THIS DATABASE. Rotation is proven by
     // the OLD key being refused, which no query here can test, so this reports
     // "due" and never "done" — SECURITY.md remains the record.
-    rotationCard({ anyPilotLocked: (lockedRuns?.length ?? 0) > 0, resolved: false }),
+    rotationCard({ resolved: false }),
     funnelCard(funnelCounts),
     refusalCard(refusalCounts),
   ]

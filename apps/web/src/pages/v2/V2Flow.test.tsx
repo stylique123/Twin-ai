@@ -50,6 +50,17 @@ beforeEach(() => { call.mockReset(); ingest.mockReset(); job.mockReset() })
 afterEach(cleanup)
 const bodies = () => call.mock.calls.map((c) => c[0] as Record<string, unknown>)
 
+describe('her answer', () => {
+  it('keeps up to 2000 characters, the same limit as the server (was cut at 600)', async () => {
+    call.mockResolvedValueOnce(ok({ step: 'questions', questions: [Q(1)], goalResolved: 'educate' }))
+    mount()
+    await screen.findByTestId('flow-questions')
+    const long = 'a'.repeat(1500)
+    fireEvent.change(screen.getByTestId('question-answer'), { target: { value: long + 'b'.repeat(900) } })
+    expect((screen.getByTestId('question-answer') as HTMLTextAreaElement).value.length).toBe(2000)
+  })
+})
+
 describe('the order', () => {
   it('asks one question per screen, then shows three directions, then writes once', async () => {
     call
@@ -81,16 +92,24 @@ describe('the order', () => {
     expect(bodies().slice(0, 3).every((b) => !('idempotency_key' in b))).toBe(true)
   })
 
-  it('Skip and write goes to the directions with skip_questions', async () => {
+  it('Skip and write needs one answer, then goes to the directions with skip_questions', async () => {
     call
       .mockResolvedValueOnce(ok({ step: 'questions', questions: [Q(1)], goalResolved: null }))
       .mockResolvedValueOnce(ok({ step: 'directions', directions: D, goalResolved: null }))
       .mockResolvedValueOnce(ok({ step: 'write', id: 'g2', body: { id: 'g2', blueprint: {} } }))
     mount()
     await screen.findByTestId('flow-questions')
+    // Nothing answered: skip asks for context instead of writing (owner 12 Dec).
+    fireEvent.click(screen.getByTestId('skip-and-write'))
+    expect(screen.getByTestId('needs-context')).toBeTruthy()
+    expect(bodies()).toHaveLength(1)
+    fireEvent.click(screen.getByTestId('context-answer'))
+    expect(screen.queryByTestId('needs-context')).toBeNull()
+    fireEvent.change(screen.getByTestId('question-answer'), { target: { value: 'Gone by nine.' } })
     fireEvent.click(screen.getByTestId('skip-and-write'))
     await screen.findByTestId('flow-directions')
     expect(bodies()[1]).toMatchObject({ flow_step: 'directions', skip_questions: true })
+    expect(bodies()[1].readiness_answers).toMatchObject({ 'mn:fo:k1': 'Gone by nine.' })
     fireEvent.click(screen.getByTestId('let-twin-pick'))
     await screen.findByText('script ready')
     expect(bodies()[2].direction).toEqual({ kind: 'result_first', gist: 'Lead with the sell-out.' })
@@ -137,7 +156,34 @@ describe('a video she liked', () => {
     ingest.mockResolvedValue({ jobId: 'j1', transcriptId: 't-1' })
     call.mockResolvedValueOnce(ok({ step: 'stop', reason: 'reference_unread', missing: ['a video we can read'], questions: [], refunded: false }))
     mount({ start: 'gallery', reference_url: 'https://youtube.com/shorts/abcDEF12345', goal: 'teach', target_seconds: 60 })
-    await screen.findByTestId('flow-error')
+    await screen.findByTestId('flow-refused')
     await waitFor(() => expect(call).toHaveBeenCalledTimes(1))
+  })
+
+  // ── The reference gate (owner, 12 Dec): refused, with no "use it anyway". ──
+  it('a video over 90 seconds is refused with its own screen and nothing is charged', async () => {
+    ingest.mockResolvedValue({ jobId: 'j2' })
+    job.mockResolvedValue({ id: 'j2', status: 'done', result: { refused: 'too_long', duration_sec: 134 }, error: null })
+    mount({ start: 'reference', reference_url: 'https://www.tiktok.com/@maya/video/7312345678901234567', goal: 'teach', target_seconds: 60 })
+    const box = await screen.findByTestId('reference-refused', {}, { timeout: 4000 })
+    expect(box.getAttribute('data-reason')).toBe('too_long')
+    expect(screen.getByTestId('reference-refused-chip').textContent).toBe('Over 90 seconds · 2:14')
+    expect(screen.queryByText(/use it anyway/i)).toBeNull()
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('a cached video that is not a talking head is refused before any job runs', async () => {
+    ingest.mockResolvedValue({ jobId: '', refused: 'not_talking_head' })
+    mount({ start: 'reference', reference_url: 'https://www.instagram.com/reel/C9qABCDEFG/', goal: 'teach', target_seconds: 60 })
+    const box = await screen.findByTestId('reference-refused')
+    expect(box.getAttribute('data-reason')).toBe('not_talking_head')
+    expect(job).not.toHaveBeenCalled()
+  })
+
+  it('a profile link is refused before anything is read', async () => {
+    mount({ start: 'reference', reference_url: 'https://www.tiktok.com/@maya', goal: 'teach', target_seconds: 60 })
+    const box = await screen.findByTestId('reference-refused')
+    expect(box.getAttribute('data-reason')).toBe('not_one_video')
+    expect(ingest).not.toHaveBeenCalled()
   })
 })

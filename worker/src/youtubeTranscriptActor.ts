@@ -1,7 +1,7 @@
 // YOUTUBE TRANSCRIPT: VIDEO-ID CACHE KEY + ACTOR SELECTION (Apify policy v2).
 //
 // Pure helpers only; media.ts wires them into transcribeFromUrl so every caller
-// (assessReference, transcribe, voice, extractionParity) shares one cache.
+// (assessReference, transcribe, voice) shares one cache.
 
 /** The 11-char YouTube video id for youtu.be/<id>, watch?v=<id>, /shorts/<id>,
  *  /embed/<id> or /live/<id>; null for anything else. */

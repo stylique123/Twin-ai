@@ -2,14 +2,12 @@
 // REAL (non-test) account that is the canary. Fictional data, no network: an
 // in-memory table stands in for creator_knowledge / brand_voices, and every
 // step runs the same pure functions the edge function and the web call.
-// docs/release/owner-account-setup.md is the click-by-click version of this.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CREATOR_QUESTIONS, answerToKnowledge } from '../../creatorQuestions'
 import { readStoredBrief, sanitizeBriefForWrite } from '../../preScriptBrief'
 import { ANGLE_SPECS, pickAngles, type AngleMaterial } from '../angleFit'
-import { isCanaryAccount, trialSideDoorOpen } from '../canary'
 import { itemFromCreatorKnowledge } from '../itemFormat'
 import { angleMaterialUsable, answerFactRow, planQuestionsForAngle } from '../questionUsefulness'
 
@@ -22,9 +20,6 @@ const STRANGER = '0b0e0000-0000-4000-8000-00000000beef'
 const HEARTBEAT = '0b0e0000-0000-4000-8000-0000000000aa'
 const PRODUCT = '0b0e0000-0000-4000-8000-0000000000bb'
 const env = { CANARY_ACCOUNT_IDS: OWNER, CANARY_KILL: '', HEARTBEAT_USER_ID: HEARTBEAT }
-const door = (userId: string, kill = env.CANARY_KILL) => trialSideDoorOpen({
-  userId, heartbeatUserId: env.HEARTBEAT_USER_ID, isPanel: false, canaryAccountsRaw: env.CANARY_ACCOUNT_IDS, canaryKillRaw: kill,
-})
 
 describe('canary owner walk: onboarding -> first Create', () => {
   // In-memory rows (creator_knowledge, brand_voices.pre_script_brief).
@@ -33,13 +28,6 @@ describe('canary owner walk: onboarding -> first Create', () => {
   let n = 0
   const insert = (row: Record<string, unknown>) => { knowledge.push({ id: `k${++n}`, ...row }) }
 
-  it('0. the canary switch: the owner is in, a stranger and a killed canary are not', () => {
-    expect(isCanaryAccount(OWNER, env.CANARY_ACCOUNT_IDS, '')).toBe(true)
-    expect(door(OWNER)).toBe(true)
-    expect(door(STRANGER)).toBe(false)
-    expect(door(OWNER, '1')).toBe(false)
-    expect(door(HEARTBEAT)).toBe(true)
-  })
 
   it('1. pillars are saved on the brief and read back', () => {
     storedBrief = sanitizeBriefForWrite({ contentPillars: ['Faceless shorts', 'Pricing a small app', ''] } as never)
@@ -100,15 +88,8 @@ describe('canary owner walk: onboarding -> first Create', () => {
     const src = read('supabase/functions/generate-blueprint/index.ts')
     // angle_plan was retired (owner, 9 Dec): it answers `disabled` to everyone, canary included.
     expect(src).toContain("return json({ disabled: true, retired: true, cards: [], questions: [] })")
-    for (const mode of ['voice_card', 'check_line', 'using_item']) {
-      const at = src.indexOf(`if (specMode === '${mode}'`)
-      expect(at, mode).toBeGreaterThan(0)
-      expect(src.slice(at, at + 200), mode).toContain('const testAccount = true')
-    }
     expect(src).not.toMatch(/const trialOn\b/)
     // Result fields the Create flow v4 screens read.
-    expect(src).toMatch(/isCanary \? \{ canary: true \}/)
-    expect(src).toMatch(/checkLineOn\(Deno\.env\.get\('CHECK_LINE_KILL'\)\) \? \{ check_lines: true \}/)
     // Pillars are read from the brief on her voice row.
     expect(src).toMatch(/ncBrief\.contentPillars/)
     // Spend and refund are the same for every account (one path, 10 Dec), never keyed on trialOn.
