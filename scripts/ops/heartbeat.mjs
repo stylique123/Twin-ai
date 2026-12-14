@@ -632,10 +632,10 @@ async function runVariant(mode) {
     }
   }
   const body = mode === 'reference'
-    ? { start: 'reference', reference_url: REFERENCE_URL, transcript_id, goal: HEARTBEAT_GOAL, selected_product_id: 'none', readiness_answers: HEARTBEAT_ANSWERS, ...ASSESS_OPTIONS }
+    ? { start: 'reference', skip_questions: true, reference_url: REFERENCE_URL, transcript_id, goal: HEARTBEAT_GOAL, selected_product_id: 'none', readiness_answers: HEARTBEAT_ANSWERS, ...ASSESS_OPTIONS }
     // ⚠️ AUDIT 2026-10-02: the writer reads `reference_note`; `idea` was never a
     // field it accepts, so every idea beat was a 400 "describe your idea".
-    : { start: 'idea', reference_note: IDEA_SENTENCE, goal: HEARTBEAT_GOAL, selected_product_id: 'none', readiness_answers: HEARTBEAT_ANSWERS, ...ASSESS_OPTIONS }
+    : { start: 'idea', skip_questions: true, reference_note: IDEA_SENTENCE, goal: HEARTBEAT_GOAL, selected_product_id: 'none', readiness_answers: HEARTBEAT_ANSWERS, ...ASSESS_OPTIONS }
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/generate-blueprint`, {
       method: 'POST',
