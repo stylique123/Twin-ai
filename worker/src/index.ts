@@ -27,6 +27,7 @@ import { kickAudienceTests } from './nicheBrain/audience.js'
 import { createIdleBackoff } from './idleBackoff.js'
 import { installUsageTracking, runTallied, ledgerRows, isPanelOwner, trafficOf, type UsageStore } from './aiUsage.js'
 import { apifyOwnerScope } from './apifyGuard.js'
+import { isBackgroundJob } from './backgroundJob.js'
 
 // Plan 11.1-2: tally every Gemini call per job into ai_usage_ledger.
 installUsageTracking()
@@ -279,7 +280,7 @@ async function tick(): Promise<boolean> {
     // owners never trigger Apify (apifyGuard.ts returns empty for them).
     const owner = (job as { owner_id?: string | null }).owner_id ?? null
     const testOwner = trafficOf(owner) === 'test' || await isPanelOwner(db as never, owner)
-    const tracked = runTallied(usage, () => apifyOwnerScope.run({ ownerId: owner, testOwner }, () => handler(job)))
+    const tracked = runTallied(usage, () => apifyOwnerScope.run({ ownerId: owner, testOwner, background: isBackgroundJob(job as never) }, () => handler(job)))
     const result = await Promise.race([tracked, guard])
     await completeJob(job.id, result, job.attempts)
     log('info', 'done', { job: job.id, type: job.type })

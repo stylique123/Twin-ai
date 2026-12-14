@@ -92,16 +92,24 @@ describe('the order', () => {
     expect(bodies().slice(0, 3).every((b) => !('idempotency_key' in b))).toBe(true)
   })
 
-  it('Skip and write goes to the directions with skip_questions', async () => {
+  it('Skip and write needs one answer, then goes to the directions with skip_questions', async () => {
     call
       .mockResolvedValueOnce(ok({ step: 'questions', questions: [Q(1)], goalResolved: null }))
       .mockResolvedValueOnce(ok({ step: 'directions', directions: D, goalResolved: null }))
       .mockResolvedValueOnce(ok({ step: 'write', id: 'g2', body: { id: 'g2', blueprint: {} } }))
     mount()
     await screen.findByTestId('flow-questions')
+    // Nothing answered: skip asks for context instead of writing (owner 12 Dec).
+    fireEvent.click(screen.getByTestId('skip-and-write'))
+    expect(screen.getByTestId('needs-context')).toBeTruthy()
+    expect(bodies()).toHaveLength(1)
+    fireEvent.click(screen.getByTestId('context-answer'))
+    expect(screen.queryByTestId('needs-context')).toBeNull()
+    fireEvent.change(screen.getByTestId('question-answer'), { target: { value: 'Gone by nine.' } })
     fireEvent.click(screen.getByTestId('skip-and-write'))
     await screen.findByTestId('flow-directions')
     expect(bodies()[1]).toMatchObject({ flow_step: 'directions', skip_questions: true })
+    expect(bodies()[1].readiness_answers).toMatchObject({ 'mn:fo:k1': 'Gone by nine.' })
     fireEvent.click(screen.getByTestId('let-twin-pick'))
     await screen.findByText('script ready')
     expect(bodies()[2].direction).toEqual({ kind: 'result_first', gist: 'Lead with the sell-out.' })
