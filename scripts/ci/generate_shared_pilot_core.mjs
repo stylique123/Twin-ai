@@ -355,6 +355,9 @@ const SOURCES = [
   ['packages/shared/src/script/referenceGate.ts', 'supabase/functions/_shared/referenceGate.ts'],
   // The worker's ingest refuses a reference with it (it has no runtime @twinai/shared).
   ['packages/shared/src/script/referenceGate.ts', 'worker/src/generated/referenceGate.ts'],
+  // Role models (owner, 11 Dec): folded into her niche playbook; the worker reads them, the writer blends them.
+  ['packages/shared/src/script/roleModelMerge.ts', 'supabase/functions/_shared/roleModelMerge.ts'],
+  ['packages/shared/src/script/roleModelMerge.ts', 'worker/src/generated/roleModelMerge.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */

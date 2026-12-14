@@ -66,12 +66,12 @@ export function busyFilter(nowIso: string): string {
  *  loop yields. ⚠️ 11 Dec (prod): counting every job starved the deep read for
  *  5 h (0 reads 01:31Z–06:00Z) behind background work: monthly re-scans and
  *  remine_knowledge. 0254 gives creator jobs priority 50 and background -10. */
-async function creatorsBusy(): Promise<boolean> {
+export async function creatorsBusy(): Promise<boolean> {
   const { count, error } = await db.from('jobs').select('id', { count: 'exact', head: true }).or(busyFilter(new Date().toISOString())).gt('priority', 0)
   return error ? true : (count ?? 0) > 0
 }
 
-interface Candidate { gallery_item_id: string; niche_key: string; niche: string; platform: string; url: string; title: string | null; rnk: number }
+export interface Candidate { gallery_item_id: string; niche_key: string; niche: string; platform: string; url: string; title: string | null; rnk: number }
 
 /** The early look plus how the set looks (setRead.ts), from the same call. */
 export type CorpusLook = EarlyLookResult & { set?: SetLook | null }
@@ -98,7 +98,7 @@ async function look(url: string, model: string, ref: string): Promise<{ look: Co
   }
 }
 
-async function save(c: Candidate, row: Record<string, unknown>, priorFailed: boolean): Promise<void> {
+async function saveCorpus(c: Candidate, row: Record<string, unknown>, priorFailed: boolean): Promise<void> {
   const base = {
     gallery_item_id: c.gallery_item_id, version: DEEP_READ_VERSION, niche_key: c.niche_key,
     read_at: new Date().toISOString(), attempts: priorFailed ? 2 : 1,
@@ -126,7 +126,13 @@ export async function transcriptFor(url: string): Promise<Transcript> {
   return transcribeFreeOnly(url)
 }
 
-export async function readOneDeep(c: Candidate, model: string, priorFailed: boolean): Promise<string> {
+/** Where one read goes: corpus_deep_reads by default. A role-model read
+ *  (roleModels.ts) passes its own sink and keeps the rows in memory, so the
+ *  same reader serves both and nothing is read twice in two ways. */
+export type ReadSink = (row: Record<string, unknown>) => Promise<void>
+
+export async function readOneDeep(c: Candidate, model: string, priorFailed: boolean, sink?: ReadSink): Promise<string> {
+  const save = (cc: Candidate, row: Record<string, unknown>, pf: boolean) => (sink ? sink(row) : saveCorpus(cc, row, pf))
   let t: Transcript
   try {
     t = await transcriptFor(c.url)
