@@ -108,7 +108,7 @@ export function verdictFromRuns(runs, { headSha = '' } = {}) {
   if (runs.length === 0) {
     return {
       state: 'pending',
-      description: 'No staging matrix has run on this head. Push the branch as rebuild/editor-v2-* or dispatch staging-integration against it.',
+      description: 'No staging matrix or full-loop-check passed on this head yet. full-loop-check runs on the PR (~10 min); or run staging-integration.',
       targetUrl: '',
     }
   }
