@@ -3772,6 +3772,22 @@ export function flowStepOf(body: { flow_step?: unknown; angle?: unknown }): Flow
   if (hasAngle) return null
   return body.flow_step === 'questions' || body.flow_step === 'directions' ? body.flow_step : null
 }
+// AT LEAST ONE ANSWER BEFORE WRITING (owner, 12 Dec, "no skipping to write"): a Create never goes on to the directions or
+// the write with no answer of hers in it. Every answer rides every step (flowBody), so this request's answers are the
+// whole Create's. A regenerate rewrites a script she already made, so it is never held. With one answer, skip works as before.
+export function answerNeeded(i: { step: unknown; regenerate: boolean; answers: unknown }): boolean {
+  if (i.regenerate) return false
+  if (i.step !== 'questions' && i.step !== 'directions' && i.step !== 'write') return false
+  const a = i.answers && typeof i.answers === 'object' ? Object.entries(i.answers as Record<string, unknown>) : []
+  return !a.some(([k, v]) => /^mn:fo:/.test(k) && typeof v === 'string' && v.trim().length > 1 && !metaInstruction(v))
+}
+/** The one short question when an answer is needed: the plan's own first question, else a piece of her lead story, else her product moment, else one real story for this idea. Never null. */
+export function oneAnswerQuestion(d: { action: string; questions?: readonly FoQuestion[]; retry?: readonly FoQuestion[] }, req: FoRequest, lead: { id: string; text: string } | null): FoQuestion {
+  const own = (d.action === 'ask' ? d.questions?.[0] : undefined) ?? d.retry?.[0]
+  if (own) return own
+  if (lead?.id && String(lead.text ?? '').trim()) return { key: `mn:fo:piece:${lead.id}:more`, kind: 'story', question: `In your story "${storyAnchor(lead.text)}…", what happened, and how did it end?` }
+  return productMomentQuestion(req) ?? firstStoryQuestion(req) ?? { key: 'mn:fo:story:this-video:new', kind: 'story', question: 'Tell Twin one real moment of yours for this video: what happened, and how did it end?' }
+}
 export type DirectionKind = 'feeling_story' | 'contrarian_claim' | 'result_first' | 'problem_question'
 export interface DirectionCard { kind: DirectionKind; label: string; gist: string; /** The line the script would open on: her own words. */ opening: string | null; /** Her items this direction would use. */ uses: Array<{ id: string; text: string }>; /** What is still missing for it, in plain words (empty: ready). */ needs: string[] }
 // B3 (clash map): ANGLE_KINDS is the single source of the direction card labels.

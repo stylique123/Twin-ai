@@ -32,7 +32,7 @@ describe('the number measures only what changes a script', () => {
   it('reaches 100 with no logo, no colours and no visual assets at all', () => {
     // ⚖️ THE CENTRAL CLAIM. Twin has everything it needs to make the creative
     // decisions and write; saying otherwise would be false.
-    const p = contentProfile({ answers: full(), dnaReady: true, cta: 'follow for more' })
+    const p = contentProfile({ answers: full(), dnaReady: true })
     expect(p.percent).toBe(100)
     expect(p.gaps).toEqual([])
   })
@@ -65,7 +65,7 @@ describe('the number measures only what changes a script', () => {
   })
 
   it('tells the creator what a gap unlocks, not that they are incomplete', () => {
-    const p = contentProfile({ answers: full({ desiredFormats: [] }), dnaReady: true, cta: 'x' })
+    const p = contentProfile({ answers: full({ desiredFormats: [] }), dnaReady: true })
     expect(p.percent).toBeLessThan(100)
     const [gap] = p.gaps
     expect(gap.unlocks).toMatch(/references/)
@@ -94,7 +94,7 @@ describe('what does not apply costs nothing', () => {
     // ⚠️ NOT-APPLICABLE IS SUBTRACTED FROM THE DENOMINATOR, NOT MARKED DONE.
     // Marking it complete would claim they have an offer Twin knows about.
     const p = contentProfile({
-      answers: full({ commercialTies: ['none'] }), dnaReady: true, cta: 'follow',
+      answers: full({ commercialTies: ['none'] }), dnaReady: true,
     })
     expect(p.percent).toBe(100)
     expect(p.notApplicable).toContain('productContext')
@@ -104,7 +104,7 @@ describe('what does not apply costs nothing', () => {
   it('but silence leaves the question open rather than answering it', () => {
     // ⚖️ An unreached question is not "I sell nothing" — the same distinction
     // `suggestionsAllowed` runs on.
-    const p = contentProfile({ answers: full({ commercialTies: [] }), dnaReady: true, cta: 'x' })
+    const p = contentProfile({ answers: full({ commercialTies: [] }), dnaReady: true })
     expect(p.notApplicable).not.toContain('productContext')
     expect(p.gaps.map((g) => g.id)).toContain('productContext')
   })
@@ -115,7 +115,7 @@ describe('a conflict is not a blank', () => {
     // ⚠️ The pipeline can route around a missing answer; it cannot proceed on two
     // answers that contradict each other.
     const p = contentProfile({
-      answers: full(), dnaReady: true, cta: 'follow',
+      answers: full(), dnaReady: true,
       conflicts: ['You said you sell nothing, but you claimed a product'],
     })
     expect(p.percent).toBeLessThan(100)
@@ -147,9 +147,9 @@ describe('brand kit is a state, and it is never a percentage', () => {
   it('cannot move the content number in either direction', () => {
     // ⚠️ THE INVARIANT, ASSERTED RATHER THAN ASSUMED. If a future edit threads a
     // kit into the meter, this fails.
-    const base = contentProfile({ answers: full(), dnaReady: true, cta: 'follow' })
+    const base = contentProfile({ answers: full(), dnaReady: true })
     const withKit = contentProfile({
-      answers: full(), dnaReady: true, cta: 'follow',
+      answers: full(), dnaReady: true,
       // @ts-expect-error — a kit is not part of the input, and that is the point.
       brandKit: { logoPath: 'me/logo.png', primaryHex: '#0f0' },
     })
@@ -201,7 +201,7 @@ describe('unrecorded is not none', () => {
     //  same silent lie in half the cases.
     const unanswered = contentProfile({
       answers: full({ canShowProduct: null }),
-      dnaReady: true, cta: 'follow',
+      dnaReady: true,
     })
     expect(unanswered.percent).toBe(100)
   })

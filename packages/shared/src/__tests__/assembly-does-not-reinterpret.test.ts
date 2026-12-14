@@ -18,8 +18,8 @@ import { BRIEF_WORK_KINDS } from '../preScriptBrief'
 import { AUDIENCE_KNOWLEDGE, COMMERCIAL_TIES } from '../creatorProfileQuestions'
 
 const now = '2026-08-17T00:00:00.000Z'
-const of = (answers: object, defaultCta?: string) =>
-  assembleCreatorProfile({ answers: answers as never, defaultCta, now })
+const of = (answers: object) =>
+  assembleCreatorProfile({ answers: answers as never, now })
 
 describe('every onboarding value has a canonical meaning', () => {
   it('maps every work kind, because a missed one is a silent undefined', () => {
@@ -90,22 +90,6 @@ describe('the answer survives assembly unchanged', () => {
     expect(seen.size).toBe(BRIEF_WORK_KINDS.length)
   })
 
-  it('trims a CTA without rewriting it', () => {
-    // ⚖️ WHITESPACE IS REPRESENTATION; WORDS ARE MEANING. Trimming is allowed and
-    // paraphrasing is not — and the raw value proves which happened.
-    const p = of({}, '  Try Twin free  ')
-    expect(p.defaultCta!.value).toBe('Try Twin free')
-    // ⚠️ `rawValue` LIVES ON ONE VARIANT ONLY, and reading it off the union was
-    //  reading a field that three of the four sources do not have. Asserting the
-    //  source first is not ceremony: a CTA that arrived `observed` or `inferred`
-    //  has no raw form to compare against, so "trimmed, not paraphrased" would be
-    //  unprovable — and the unnarrowed read would have quietly said `undefined`.
-    const cta = p.defaultCta!
-    expect(cta.source).toBe('user_answer')
-    if (cta.source !== 'user_answer') throw new Error('unreachable')
-    expect(cta.rawValue).toBe('  Try Twin free  ')
-  })
-
   it('is a pure function of its input', () => {
     // ⚠️ NO CLOCK INSIDE. A timestamp taken internally would make every output
     // differ from every other and the whole thing untestable.
@@ -119,7 +103,6 @@ describe('unanswered is not answered', () => {
     expect(p.role).toBeNull()
     expect(p.relationship).toBeNull()
     expect(p.goals).toBeNull()
-    expect(p.defaultCta).toBeNull()
   })
 
   it('treats an empty list as unanswered, never as "none"', () => {
@@ -192,7 +175,7 @@ describe('the most permissive tie wins, and tap order never decides', () => {
 })
 
 describe('each stage sees only what it may know', () => {
-  const p = of({ workKind: 'saas', audience: 'founders', audienceKnowledge: 'experienced', commercialTies: ['own_product'] }, 'Try Twin free')
+  const p = of({ workKind: 'saas', audience: 'founders', audienceKnowledge: 'experienced', commercialTies: ['own_product'] })
 
   it('the writer cannot see the commercial relationship at all', () => {
     // ⚠️ A WRITER THAT COULD SEE IT WOULD BE A WRITER THAT COULD REASON ABOUT IT,

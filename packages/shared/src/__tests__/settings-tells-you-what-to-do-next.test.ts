@@ -29,7 +29,7 @@ const ANSWERED: CreatorProfileAnswers = {
 }
 
 const of = (over: Partial<SetupInput> = {}) =>
-  setupAreas({ answers: ANSWERED, dnaReady: true, dnaConfirmed: true, cta: 'Try Twin free', productCount: 1, ...over })
+  setupAreas({ answers: ANSWERED, dnaReady: true, dnaConfirmed: true, productCount: 1, ...over })
 
 const area = (input: Partial<SetupInput>, id: string) =>
   of(input).find((a) => a.id === id)!
@@ -40,7 +40,7 @@ describe('every area has a state and something to do', () => {
   })
 
   it('every state is one of the five declared', () => {
-    for (const a of of({ answers: {} as never, dnaReady: false, cta: null, productCount: 0 })) {
+    for (const a of of({ answers: {} as never, dnaReady: false, productCount: 0 })) {
       expect(SETUP_STATES, a.id).toContain(a.state)
     }
   })
@@ -49,7 +49,7 @@ describe('every area has a state and something to do', () => {
     // ⚠️ THE DEFECT THIS FILE EXISTS FOR. A card that looks tappable and goes
     // nowhere teaches people that tapping things here is pointless — worse than
     // a plain list, because it costs them an attempt to find out.
-    for (const a of of({ answers: {} as never, dnaReady: false, cta: null, productCount: 0 })) {
+    for (const a of of({ answers: {} as never, dnaReady: false, productCount: 0 })) {
       expect(a.action, a.id).toBeTruthy()
       expect(a.actionLabel.trim(), a.id).not.toBe('')
     }
@@ -57,7 +57,7 @@ describe('every area has a state and something to do', () => {
 
   it('speaks plain English, with no internal words on any card', () => {
     // ⚖️ THE STANDING UX RULE, CHECKED RATHER THAN INTENDED.
-    for (const a of of({ answers: {} as never, dnaReady: false, cta: null, productCount: 0 })) {
+    for (const a of of({ answers: {} as never, dnaReady: false, productCount: 0 })) {
       const text = `${a.title} ${a.detail} ${a.actionLabel}`
       expect(text, a.id).not.toMatch(/DNA record|entity|provenance|CDP|enum|canonical|_/)
     }
@@ -110,8 +110,8 @@ describe('nothing to sell is an answer, not a gap', () => {
   it('and leaves the denominator instead of counting as done', () => {
     // ⚠️ A CREATOR WITH NOTHING TO SELL IS NOT FOUR-FIFTHS OF A CREATOR.
     const s = setupSummary(of({ answers: nonCommercial, productCount: 0 }))
-    expect(s.total).toBe(3)
-    expect(s.ready).toBe(3)
+    expect(s.total).toBe(2)
+    expect(s.ready).toBe(2)
   })
 
   it('says why it is absent, so the card does not read as broken', () => {
@@ -141,20 +141,9 @@ describe('a voice Twin read is not a voice you approved', () => {
   })
 })
 
-describe('the CTA cannot be marked done by a sentence Twin wrote', () => {
-  it('a generated-looking empty value is not ready', () => {
-    expect(area({ cta: null }, 'default_cta').state).toBe('needs_setup')
-    expect(area({ cta: '   ' }, 'default_cta').state).toBe('needs_setup')
-  })
-
-  it('and a typed one is', () => {
-    expect(area({ cta: 'Book a call' }, 'default_cta').state).toBe('ready')
-  })
-})
-
 describe('one next step, and it moves', () => {
   const nothing: Partial<SetupInput> = {
-    answers: {} as never, dnaReady: false, dnaConfirmed: false, cta: null, productCount: 0,
+    answers: {} as never, dnaReady: false, dnaConfirmed: false, productCount: 0,
   }
 
   it('names the voice first, because a scan answers other questions too', () => {
@@ -172,7 +161,7 @@ describe('one next step, and it moves', () => {
     expect(setupSummary(of(withProfile)).next!.id).toBe('products')
 
     const withProduct = { ...withProfile, productCount: 1 }
-    expect(setupSummary(of(withProduct)).next!.id).toBe('default_cta')
+    expect(setupSummary(of(withProduct)).next).toBeNull()
   })
 
   it('counts up as it goes', () => {
@@ -239,42 +228,12 @@ describe('one next step, and it moves', () => {
         .not.toContain('brand_kit')
     })
 
-    // ⚠️ THE DUPLICATE THAT ONLY APPEARED ONCE SHE HAD ANSWERED. While the CTA
-    // is missing it is `needs_setup`, so it becomes `next` and the first
-    // exclusion already hides it. The moment she writes one it is `ready`, stops
-    // being `next`, and the grid card appears ABOVE the block that shows her
-    // actual sentence in an inline editor. That timing is why it survived a
-    // round of duplicate-hunting that removed the voice teaser, the second
-    // products card and the DNA teaser — every one of which was visible from
-    // the start.
-    it('excludes the CTA, which ProfileStatus draws below with her real sentence', () => {
-      // ⚖️ THE STATE THAT EXPOSED IT: a creator who has answered. A fixture
-      // with no CTA would hide the bug behind the `next` exclusion and pass
-      // against the old code.
-      const areas = of({ ...nothing, cta: 'Download the free 3-day sample before you buy.' })
-      const s = setupSummary(areas)
-      expect(areas.find((a) => a.id === 'default_cta')?.state,
-        'the fixture does not actually have a confirmed CTA').toBe('ready')
-      expect(s.next?.id, 'the CTA is still next, so this proves nothing')
-        .not.toBe('default_cta')
-      expect(panelAreas(areas, s.next).map((a) => a.id)).not.toContain('default_cta')
-    })
-
-    // ⚖️ AND THE AREA ITSELF IS UNTOUCHED. Hiding a CARD must not remove the
-    // FACT: the fraction, the headline and the hero all still read it.
-    it('still reports the CTA area, so the count and headline are unchanged', () => {
-      const areas = of({ ...nothing, cta: 'Download the free 3-day sample before you buy.' })
-      expect(areas.map((a) => a.id)).toContain('default_cta')
-      expect(setupSummary(areas).total).toBe(
-        areas.filter((a) => a.counts && a.state !== 'not_needed').length)
-    })
-
     it('and nothing else is dropped', () => {
       const areas = of(nothing)
       const s = setupSummary(areas)
       const shown = panelAreas(areas, s.next).map((a) => a.id)
       for (const a of areas) {
-        if (a.id === 'brand_kit' || a.id === 'default_cta' || a.id === s.next?.id) continue
+        if (a.id === 'brand_kit' || a.id === s.next?.id) continue
         expect(shown, `${a.id} disappeared from the panel`).toContain(a.id)
       }
     })
@@ -301,7 +260,7 @@ describe('one next step, and it moves', () => {
       expect(setupSummary(areas).next).toBeNull()
       const shown = panelAreas(areas, null).map((a) => a.id)
       const dropped = areas.map((a) => a.id).filter((id) => !shown.includes(id))
-      expect(dropped.slice().sort()).toEqual(['brand_kit', 'default_cta'])
+      expect(dropped.slice().sort()).toEqual(['brand_kit'])
     })
   })
 
@@ -330,7 +289,7 @@ describe('one next step, and it moves', () => {
         for (const count of [0, 1, 5]) {
           const areas = setupAreas({
             answers: ties === null ? null : { commercialTies: ties },
-            dnaReady: true, cta: null, productCount: count, brandKit: null,
+            dnaReady: true, productCount: count, brandKit: null,
           })
           const products = areas.find((a) => a.id === 'products')!
           const shared = productDnaStatus(ties, count)
@@ -347,7 +306,7 @@ describe('one next step, and it moves', () => {
       const stateFor = (ties: readonly CommercialTie[] | null, count: number) =>
         setupAreas({
           answers: ties === null ? null : { commercialTies: ties },
-          dnaReady: true, cta: null, productCount: count, brandKit: null,
+          dnaReady: true, productCount: count, brandKit: null,
         }).find((a) => a.id === 'products')!.state
       expect(stateFor(['none'], 0)).toBe('not_needed')
       expect(stateFor(['own_product'], 2)).toBe('ready')
