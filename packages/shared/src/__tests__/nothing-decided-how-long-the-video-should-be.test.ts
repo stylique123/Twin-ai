@@ -27,7 +27,6 @@ import { describe, expect, it } from 'vitest'
 // ⚖️ OWNER'S RULING, 2026-09-09: "The explicit pick wins. The reference cannot
 // know how long her video should be." Three rungs — her pick, her stored
 // default, 60 — and the reference becomes a PREFILL for the picker.
-import { estimateDurationSec, WPM_PRESETS } from '../recordingScript'
 import {
     asPicked,
     durationBrief,
@@ -39,8 +38,8 @@ import {
     PICKABLE_SECONDS,
     resolveTarget, suggestedTarget,
     targetSeconds,
-    TOLERANCE,
 } from '../script/durationContract'
+import { wordBand, SCRIPT_WORDS_PER_MINUTE } from '../script/beatBudgets'
 
 describe('the ladder, and the order the owner set', () => {
   it('her explicit pick always wins', () => {
@@ -106,28 +105,25 @@ describe('the ladder, and the order the owner set', () => {
   })
 })
 
-describe('the budget uses the recorder\'s own rate, not a second one', () => {
-  it('the word count round-trips through estimateDurationSec', () => {
-    // ⚠️ THIS IS THE LOAD-BEARING ASSERTION. If the brief asks for a length the
-    // teleprompter then reports as a different one, the script has two runtimes
-    // and the creator is shown the one that disagrees with the brief.
-    const b = durationBudget(60)
-    expect(b.words).toBe(WPM_PRESETS.natural)
-    const line = Array.from({ length: b.words }, () => 'word').join(' ')
-    expect(Math.round(estimateDurationSec(line))).toBe(60)
-  })
-
-  it('honours a non-default recorder speed', () => {
-    expect(durationBudget(60, 'fast').words).toBe(WPM_PRESETS.fast)
+describe('the budget is the one word band, not a second one', () => {
+  it('is exactly the band the final writer, the QC and the after-check use (owner, 14 Dec)', () => {
+    // ⚠️ THIS IS THE LOAD-BEARING ASSERTION. The brief used its own 150 wpm ±20%
+    // and the fallback prompt printed it beside the band's WORD BUDGET line:
+    // two numbers for one script.
+    for (const sec of [30, 45, 60, 90]) {
+      const b = durationBudget(sec)
+      const w = wordBand(sec)
+      expect([b.words, b.minWords, b.maxWords]).toEqual([w.words, w.min, w.max])
+    }
+    expect(durationBudget(60).words).toBe(SCRIPT_WORDS_PER_MINUTE)
   })
 
   it('gives a band, not a point', () => {
-    // ⚖️ A writer forced to hit exactly 112 words pads or truncates a sentence
+    // ⚖️ A writer forced to hit an exact count pads or truncates a sentence
     // to do it, which is a worse script for an exactly-correct number.
     const b = durationBudget(45)
     expect(b.minWords).toBeLessThan(b.words)
     expect(b.maxWords).toBeGreaterThan(b.words)
-    expect(b.maxWords - b.words).toBe(Math.round(b.words * TOLERANCE))
   })
 
   it('leaves the SHAPE to the writer — a range of beats, never a count', () => {
@@ -162,7 +158,7 @@ describe('the brief the writer actually reads', () => {
     // that names sixty seconds and says nothing about running out of things to
     // say is an instruction to fill the gap.
     const b = durationBudget(90)
-    const text = durationBrief({ pickedSeconds: 90 }, 'natural', { availableBeats: 3 })
+    const text = durationBrief({ pickedSeconds: 90 }, { availableBeats: 3 })
     expect(b.minBeats).toBeGreaterThan(3)
     expect(text).toMatch(/ONLY ENOUGH SUBSTANCE FOR 3 BEATS/)
     expect(text).toMatch(/Write 3 and STOP/)
@@ -175,7 +171,7 @@ describe('the brief the writer actually reads', () => {
     // thirty seconds is unsayable, and the creator finds that out at the
     // teleprompter rather than here.
     const b = durationBudget(30)
-    const text = durationBrief({ pickedSeconds: 30 }, 'natural', { availableBeats: b.maxBeats + 4 })
+    const text = durationBrief({ pickedSeconds: 30 }, { availableBeats: b.maxBeats + 4 })
     expect(text).toMatch(/MORE SUBSTANCE THAN 30 SECONDS HOLDS/)
     expect(text).toMatch(/Cut whole points rather than speeding up/)
     expect(text).toMatch(/name what you left out/)
@@ -184,7 +180,7 @@ describe('the brief the writer actually reads', () => {
   it('says neither thing when nobody counted the substance', () => {
     // ⚠️ NULL IS NOT ZERO. An uncounted budget reaching the brief as "enough
     // substance for 0 beats" would tell the writer to write nothing.
-    const text = durationBrief({ pickedSeconds: 60 }, 'natural', { availableBeats: null })
+    const text = durationBrief({ pickedSeconds: 60 }, { availableBeats: null })
     expect(text).not.toMatch(/ONLY ENOUGH SUBSTANCE/)
     expect(text).not.toMatch(/MORE SUBSTANCE THAN/)
     expect(durationBrief({ pickedSeconds: 60 })).toBe(text)
@@ -264,7 +260,7 @@ describe('the writer is actually told the length', () => {
   it('the two copies agree on every constant', () => {
     expect(EDGE).toMatch(new RegExp(`const MIN_TARGET_SEC_INLINE = ${MIN_TARGET_SEC}\\b`))
     expect(EDGE).toMatch(new RegExp(`const MAX_TARGET_SEC_INLINE = ${MAX_TARGET_SEC}\\b`))
-    expect(EDGE).toMatch(new RegExp(`const DURATION_TOLERANCE_INLINE = ${TOLERANCE}\\b`))
+    expect(EDGE).not.toMatch(/DURATION_TOLERANCE_INLINE/)
     expect(EDGE).toMatch(new RegExp(`const FALLBACK_TARGET_SEC_INLINE = ${FALLBACK_TARGET_SEC}\\b`))
     expect(EDGE).toMatch(
       new RegExp(`const PICKABLE_SECONDS_INLINE: readonly number\\[\\] = \\[${PICKABLE_SECONDS.join(', ')}\\]`))
@@ -286,21 +282,20 @@ describe('the writer is actually told the length', () => {
     expect(body).not.toMatch(/reference|duration_sec/)
   })
 
-  it('the edge uses the recorder rate it already has, not a new one', () => {
-    // ⚖️ `NATURAL_WPM_INLINE` is the same 150 wpm `estimateDurationSecInline`
-    // measures with, so the brief cannot ask for a length the teleprompter
-    // reports differently.
+  it('the edge brief uses the one word band, not a rate of its own', () => {
+    // ⚖️ The same `wordBand` (beatBudgets, mirrored to the edge) the WORD BUDGET
+    // line and the final writer use, so the fallback prompt carries one number.
     const fn = EDGE.slice(EDGE.indexOf('function durationBriefInline'))
-    expect(fn.slice(0, 1200)).toMatch(/NATURAL_WPM_INLINE/)
-    expect(fn.slice(0, 1200)).not.toMatch(/\b150\b/)
+    expect(fn.slice(0, 1200)).toMatch(/wordBand\(targetSec\)/)
+    expect(fn.slice(0, 1200)).not.toMatch(/NATURAL_WPM_INLINE|\b150\b/)
   })
 
   it('the two copies teach the same sentence, not only the same numbers', () => {
     // ⚠️ THE PROSE DRIFTS BEFORE THE NUMBERS DO — one copy gets reworded and
     // the other keeps teaching the old rule, with every constant still equal.
     // These fragments carry no interpolation, so they compare exactly.
-    const mine = durationBrief({ pickedSeconds: 30 }, 'natural', { availableBeats: 2 })
-    const roomy = durationBrief({ pickedSeconds: 30 }, 'natural', { availableBeats: 40 })
+    const mine = durationBrief({ pickedSeconds: 30 }, { availableBeats: 2 })
+    const roomy = durationBrief({ pickedSeconds: 30 }, { availableBeats: 40 })
     for (const fragment of [
       'LENGTH IS DECIDED, NOT DISCOVERED.',
       'spoken words at a natural pace — write between',

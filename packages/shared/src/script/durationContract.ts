@@ -44,7 +44,7 @@
 // answered. "60 because nobody has picked yet" is a different fact from "60
 // because she picks 60", and an audit that cannot tell them apart cannot ever
 // measure whether the default is the right one.
-import { WPM_PRESETS, DEFAULT_WPM, type WpmPreset } from '../recordingScript'
+import { wordBand } from './beatBudgets'
 
 /** The short-form window this contract will target, in seconds.
  *
@@ -55,14 +55,6 @@ import { WPM_PRESETS, DEFAULT_WPM, type WpmPreset } from '../recordingScript'
  *  would make the study the assignment. */
 export const MIN_TARGET_SEC = 15
 export const MAX_TARGET_SEC = 90
-
-/** How far the finished script may sit either side of the target before the
- *  contract calls it a miss.
- *
- *  ⚖️ A BAND, NOT A POINT. Words do not divide evenly into seconds and a writer
- *  forced to hit 45.0 would pad or truncate a sentence to do it — which is a
- *  worse script for an exactly-correct number. */
-export const TOLERANCE = 0.2
 
 /** Tier 3. The owner's number, not a measured one, and labelled as such.
  *
@@ -155,7 +147,7 @@ export function targetSeconds(input: DurationInput): number {
 
 export interface DurationBudget {
   targetSec: number
-  /** Words the whole script may spend, at the recorder's own rate. */
+  /** Words the whole script may spend (the one word band). */
   words: number
   minWords: number
   maxWords: number
@@ -173,19 +165,19 @@ const SEC_PER_BEAT_MIN = 5
 /**
  * The budget the writer is given for a target length.
  *
- * ⚖️ THE WORD COUNT COMES FROM `WPM_PRESETS`, THE SAME RATE THE TELEPROMPTER
- * SCROLLS AT AND `estimateDurationSec` MEASURES WITH. A second rate here would
- * let the brief ask for a length the recorder then reports as a different one —
- * two numbers for one script, which is the defect three other checks in this
- * codebase exist to prevent.
+ * ⚖️ THE WORDS COME FROM THE ONE WORD BAND (`wordBand` in beatBudgets, owner
+ * 14 Dec): the same range the final writer, the quality controller and the
+ * after-check use. This brief used its own 150 wpm ±20% before, and the fallback
+ * prompt printed it next to the band's WORD BUDGET line: two numbers for one
+ * script.
  */
-export function durationBudget(targetSec: number, wpm: WpmPreset = DEFAULT_WPM): DurationBudget {
-  const words = Math.round((targetSec / 60) * WPM_PRESETS[wpm])
+export function durationBudget(targetSec: number): DurationBudget {
+  const band = wordBand(targetSec)
   return {
     targetSec,
-    words,
-    minWords: Math.round(words * (1 - TOLERANCE)),
-    maxWords: Math.round(words * (1 + TOLERANCE)),
+    words: band.words,
+    minWords: band.min,
+    maxWords: band.max,
     minBeats: Math.max(3, Math.floor(targetSec / SEC_PER_BEAT_MAX)),
     maxBeats: Math.max(4, Math.ceil(targetSec / SEC_PER_BEAT_MIN)),
   }
@@ -221,10 +213,10 @@ export interface SubstanceFit {
  * the creator finds that out at the teleprompter.
  */
 export function durationBrief(
-  input: DurationInput, wpm: WpmPreset = DEFAULT_WPM, fit: SubstanceFit = {},
+  input: DurationInput, fit: SubstanceFit = {},
 ): string {
   const { targetSec, source } = resolveTarget(input)
-  const b = durationBudget(targetSec, wpm)
+  const b = durationBudget(targetSec)
   let line = `- LENGTH IS DECIDED, NOT DISCOVERED. This video runs ${targetSec} seconds, because ${becauseOf(source)}.`
     + ` That is ${b.words} spoken words at a natural pace — write between ${b.minWords} and ${b.maxWords}, and count them.`
     + ` Use between ${b.minBeats} and ${b.maxBeats} beats and make the target_sec of every beat add up to ${targetSec}.`
@@ -246,10 +238,10 @@ export function durationBrief(
 
 /** How far a written script sits from its budget. */
 export function durationMiss(
-  words: number, input: DurationInput, wpm: WpmPreset = DEFAULT_WPM,
+  words: number, input: DurationInput,
 ): { targetSec: number; words: number; overBy: number; underBy: number } {
   const { targetSec } = resolveTarget(input)
-  const b = durationBudget(targetSec, wpm)
+  const b = durationBudget(targetSec)
   return {
     targetSec,
     words,

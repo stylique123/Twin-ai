@@ -26,6 +26,7 @@
 //                      the total inside 50-160 words, never three long lines (over
 //                      30 words) in a row.
 
+import { wordBand } from './beatBudgets.ts'
 export type StructureCheckId =
   | 'hook_payoff' | 'story_before_lesson' | 'one_story' | 'leads_offer'
   | 'no_pitch_non_sell' | 'reshape_keeps_refs' | 'pacing'
@@ -202,7 +203,9 @@ export function reshapeKeepsReferences(before: readonly string[], after: readonl
   return { ...(lost.length ? check('reshape_keeps_refs', 'fail', `lost_${lost.length}`) : check('reshape_keeps_refs', 'pass')), lost }
 }
 
-export const PACING = { maxLineWords: 40, maxHookWords: 20, minWords: 50, maxWords: 160, longLine: 30, maxLongRun: 2 } as const
+/** Line pacing. The whole-script word limits are the one word band's widest edges (owner, 14 Dec): under a 30 s script's
+ *  floor or over a 90 s script's ceiling; a good 90 s script is no longer flagged too long. */
+export const PACING = { maxLineWords: 40, maxHookWords: 20, minWords: wordBand(30).min, maxWords: wordBand(90).max, longLine: 30, maxLongRun: 2 } as const
 
 /** Pacing: line length, hook length, total and runs of long lines. */
 export function pacing(lines: readonly string[]): CheckResult {

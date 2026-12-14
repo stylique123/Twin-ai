@@ -10,6 +10,7 @@
 // the piece question is `pieceQuestion`, the rules are `questionRulesOk`, the
 // meaning check is `overlap`.
 import { overlap } from './meaningOverlap.js'
+import { wordBand, bandSeconds } from './beatBudgets.js'
 import {
   chooseStory, eventFit, questionRulesOk, relevantItems, needsFor, foSlug, knownPieces, storyAnchor, NEXT_STEP_PLACES,
   FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO, ORPHAN_OPENER,
@@ -3485,13 +3486,9 @@ export interface QeStepInput {
 // ── QUALITY FIXES (owner, 8 Dec: the blind score of 37 live scripts) ───────
 // Final path only: every function below is read by the final writer alone.
 
-/** Spoken words per second of the requested length: the lower band of a script (60 s ≈ 120 words). */
-export const FINAL_WORDS_PER_SECOND = 2
-/** 1. LENGTH FLOOR: the lower band of the requested length (sprint 30 s → 60, standard 60 s → 120, deep 90 s → 180 words). */
+/** 1. LENGTH FLOOR: the lower edge of the one word band for the requested length (30 s → 60, 60 s → 119, 90 s → 179 words). */
 export function finalFloorWords(targetSeconds: unknown, software = false): number {
-  const sec = Number(targetSeconds)
-  const profileSec = !Number.isFinite(sec) || sec <= 0 ? 60 : sec <= (software ? 35 : 40) ? 30 : sec >= 75 ? 90 : 60
-  return profileSec * FINAL_WORDS_PER_SECOND
+  return wordBand(bandSeconds(targetSeconds, software)).min
 }
 /** 2. STORY ROTATION: how many of her last scripts a lead story rests for. */
 export const FINAL_LEAD_REST = 3

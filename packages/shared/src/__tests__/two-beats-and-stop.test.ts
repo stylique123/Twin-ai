@@ -50,7 +50,7 @@ describe('what the creator would have been handed', () => {
     // what every creator with an empty knowledge store was about to get.
     const b = durationBudget(60)
     expect(b.minBeats).toBeGreaterThan(2)
-    const bad = durationBrief({ pickedSeconds: 60 }, 'natural', { availableBeats: 2 })
+    const bad = durationBrief({ pickedSeconds: 60 }, { availableBeats: 2 })
     expect(bad).toMatch(/ONLY ENOUGH SUBSTANCE FOR 2 BEATS/)
     expect(bad).toMatch(/Write 2 and STOP/)
   })
@@ -58,7 +58,7 @@ describe('what the creator would have been handed', () => {
   it('and null produces no such line at all', () => {
     // ⚖️ THE CORRECTED PATH. "Nobody counted" says nothing about length, which
     // is the honest brief for a budget with no evidence in it.
-    const good = durationBrief({ pickedSeconds: 60 }, 'natural', { availableBeats: null })
+    const good = durationBrief({ pickedSeconds: 60 }, { availableBeats: null })
     expect(good).not.toMatch(/ONLY ENOUGH SUBSTANCE/)
     expect(good).not.toMatch(/and STOP/)
     // The length contract itself is untouched — she still gets her 60 seconds.
@@ -69,7 +69,7 @@ describe('what the creator would have been handed', () => {
     // ⚠️ THE FIX MUST NOT DISABLE THE FEATURE. A creator whose store genuinely
     // supports 3 beats against a 90-second target should still be told to stop
     // at 3 — that is the ruling this brief exists to carry out.
-    const text = durationBrief({ pickedSeconds: 90 }, 'natural', { availableBeats: 3 })
+    const text = durationBrief({ pickedSeconds: 90 }, { availableBeats: 3 })
     expect(text).toMatch(/ONLY ENOUGH SUBSTANCE FOR 3 BEATS/)
   })
 })

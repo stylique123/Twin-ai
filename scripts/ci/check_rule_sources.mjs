@@ -64,22 +64,32 @@ function pickable(files, src) {
   return errs
 }
 
-// ── A1. ONE PROFILE PICKER (seconds → sprint/standard/deep) ──────────────────
-// Source: profileForSeconds in templates/scriptTemplates.ts, the picker the
-// final writer's word band (checkWordBand → DURATION_PROFILES) uses. The house
-// structure's copy in writerLoop (≤35 / ≤75 s) is gone. Ratchet: the quality
-// controller's qcProfileForSeconds still lives in a worker-mirrored file
-// (follow-up with its staging slot); the count may only go down.
-const PICKER_RATCHET = 2
-function pickers(files, src) {
-  const defs = []
-  for (const f of files) {
-    if (!f.startsWith('packages/shared/src/')) continue
-    for (const x of src(f).matchAll(/export function (\w*[pP]rofileForSeconds)\s*\(/g)) defs.push(`${f}: ${x[1]}`)
-  }
+// ── A1. ONE WORD BAND AND ONE LENGTH PICKER ──────────────────────────────────
+// Source: packages/shared/src/script/beatBudgets.ts: SCRIPT_WORDS_PER_MINUTE,
+// WORD_BAND_FLOOR / WORD_BAND_CEIL, wordBand(), bandSeconds() (owner, 14 Dec;
+// winner = the band the live final writer is told). Before, one 60 s script had
+// five word ranges (writer 119-154, QC 90-145, fallback brief 150 wpm ±20%,
+// after-check 2 words/s, pacing 50-160) and three seconds→profile pickers.
+const BAND_SOURCE = 'packages/shared/src/script/beatBudgets.ts'
+const BAND_COPIES = [
+  [/\bFINAL_WORDS_PER_SECOND\b/, 'a words-per-second rate (use wordBand)'],
+  [/\b(?:DURATION_)?TOLERANCE(?:_INLINE)?\s*=\s*0?\.\d/, 'a second length tolerance (use WORD_BAND_FLOOR/CEIL)'],
+  [/\b(?:floor|min|minWords)\s*:\s*\d{2,3}\s*,\s*(?:max|maxWords)\s*:\s*\d{2,3}\s*,\s*target\s*:\s*\d{2,3}/, 'a literal word range table (use wordBand)'],
+  [/\bwords\s*:\s*(?:70|140|210)\s*,\s*seconds\s*:/, 'literal profile word counts (use wordBand)'],
+  [/\(\s*\w+\s*\/\s*60\s*\)\s*\*\s*(?:NATURAL_WPM_INLINE|WPM_PRESETS\[\w+\])/, 'a script word budget from the teleprompter rate (use wordBand)'],
+  [/<=\s*\(?\s*software\s*\?\s*35\s*:\s*40\s*\)?|\b(?:n|s|sec)\s*<=\s*35\s*\?\s*'sprint'/, 'a second seconds→length picker (use bandSeconds)'],
+]
+function band(files, src) {
   const errs = []
-  if (!defs.some((d) => d.startsWith('packages/shared/src/script/templates/scriptTemplates.ts: profileForSeconds'))) errs.push('scriptTemplates.profileForSeconds (the source) is missing')
-  if (defs.length > PICKER_RATCHET) errs.push(`${defs.length} seconds→profile pickers (ratchet ${PICKER_RATCHET}); import profileForSeconds from templates/scriptTemplates:\n    ${defs.join('\n    ')}`)
+  if (!/export function wordBand\(/.test(src(BAND_SOURCE)) || !/export function bandSeconds\(/.test(src(BAND_SOURCE))) errs.push(`${BAND_SOURCE}: wordBand / bandSeconds missing`)
+  for (const f of files) {
+    if (f === BAND_SOURCE) continue
+    const text = src(f)
+    for (const [re, what] of BAND_COPIES) {
+      const m = re.exec(text)
+      if (m) errs.push(`${f}:${text.slice(0, m.index).split('\n').length}: ${what}.`)
+    }
+  }
   return errs
 }
 
@@ -101,7 +111,7 @@ function beatPlanRules(_files, src) {
 
 const CHECKS = [
   ['A2 pickable lengths', pickable],
-  ['A1 one profile picker', pickers],
+  ['A1 one word band, one length picker', band],
   ['C16 one beat-plan rule set', beatPlanRules],
 ]
 
@@ -120,7 +130,7 @@ if (process.argv.includes('--selftest')) {
   const real = (p) => read(p)
   const planted = {
     'packages/shared/src/x/lengths.ts': 'export const L = [30, 60, 90]',
-    'packages/shared/src/x/picker.ts': 'export function profileForSeconds(s) {}\nexport function otherProfileForSeconds(s) {}',
+    'packages/shared/src/x/band.ts': 'export const T = { sprint: { floor: 55, max: 80, target: 65 } }',
   }
   const src = (p) => planted[p] ?? (p === FW ? real(FW).replace('export function renderBeatPlan(plan: BeatPlan): string {', "export function renderBeatPlan(plan: BeatPlan): string {\n  return ['LENGTH: x'].join('')") : real(p))
   const files = Object.keys(planted)

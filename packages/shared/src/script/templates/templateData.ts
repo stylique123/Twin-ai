@@ -14,6 +14,7 @@
 // vocabulary), not a second list.
 
 import type { ItemOrigin } from '../inventionGate.js'
+import { wordBand } from '../beatBudgets.js'
 
 export type BeatRole = 'hook' | 'promise' | 'build' | 'turn' | 'anchor' | 'offer' | 'close'
 export type SlotClass = 'experience' | 'opinion' | 'fact' | 'offer'
@@ -60,11 +61,11 @@ export interface ScriptTemplate {
   hook_shapes: readonly string[]
 }
 
-/** Word budgets per profile (a CHECK with a trim repair, not a prompt hint). */
+/** Word budgets per profile (a CHECK with a trim repair, not a prompt hint). Words come from the one word band (beatBudgets). */
 export const DURATION_PROFILES: Record<DurationProfile, { words: number; seconds: number; software_seconds: number }> = {
-  sprint: { words: 70, seconds: 30, software_seconds: 25 },
-  standard: { words: 140, seconds: 60, software_seconds: 50 },
-  deep: { words: 210, seconds: 90, software_seconds: 75 },
+  sprint: { words: wordBand(30).words, seconds: 30, software_seconds: 25 },
+  standard: { words: wordBand(60).words, seconds: 60, software_seconds: 50 },
+  deep: { words: wordBand(90).words, seconds: 90, software_seconds: 75 },
 }
 
 /** Need Check questions: one piece, ≤ 25 words, no presumed event, no new facts. */
