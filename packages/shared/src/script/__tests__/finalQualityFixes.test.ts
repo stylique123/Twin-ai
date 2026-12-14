@@ -238,3 +238,24 @@ describe('edge: every new rule is on the final path only, and logged', () => {
     expect(guard).toContain('final_after_check_ask:')
   })
 })
+
+describe('thin stop is never a dead end (14 Dec)', () => {
+  it('with every first-line question already asked, the thin question still asks for her view, then one more moment', async () => {
+    const { finalThinQuestion } = await import('../finalWriter')
+    const req = { note: 'why the bottom of a mug is not glazed', goal: null, product: null } as never
+    const lead = { id: 's1', text: 'My first kiln load came out glued to the shelf.' }
+    const asked: string[] = []
+    const seen: string[] = []
+    for (let i = 0; i < 8; i++) {
+      const q = finalThinQuestion(req, lead, { askedKeys: asked })
+      if (!q) break
+      expect(asked).not.toContain(q.key)
+      asked.push(q.key); seen.push(q.kind)
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(4)
+    expect(seen).toContain('opinion')
+    expect(asked.some((k) => k.startsWith('mn:fo:more:'))).toBe(true)
+    // a request with no real words never gets a made-up question
+    expect(finalThinQuestion({ note: 'mnmnmn', goal: null, product: null } as never, null, {})).toBeNull()
+  })
+})
