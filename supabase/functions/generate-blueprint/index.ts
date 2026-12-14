@@ -116,7 +116,7 @@ import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSe
 import { NEXT_STEP_KEY, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
-import { renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
+import { renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom } from '../_shared/writerLoop.ts'
 import { enforcePackagingPromise } from '../_shared/packagingPromise.ts'
 import { DURATION_PROFILES } from '../_shared/templateData.ts'
 import { chooseDuration, countsFromLedger, type DurationChoice } from '../_shared/durationFromMaterial.ts'
@@ -12821,7 +12821,7 @@ This is the video's position. Every field below must serve it. If the reference'
           uncapped: true,
           // FINAL_WRITER: her answers are planned beats and her audience's themes are
           // in LAYER 3; the beat plan sets the order, so no house structure.
-          pillars, profile: loopProfileForSeconds(lengthTarget ?? body.target_seconds),
+          pillars, profile: profileForSeconds(lengthTarget ?? body.target_seconds, softwareTargetSec != null),
           answers: [], painThemes: [], noStructure: true,
           voice: { cardBlock: voiceCard ? voiceCardBrief(voiceCard) : null, styleNote: typeof pr.style_note === 'string' ? pr.style_note : null, sampleLines },
         })
