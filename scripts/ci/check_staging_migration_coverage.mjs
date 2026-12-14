@@ -512,6 +512,11 @@ export const EXCLUDED = {
     + 'exercising BOTH classes after the revoke: `reject_new_autoedit_job` still refuses '
     + 'an autoedit insert, and the SECURITY DEFINER `notify_admins_on_ops_alert` still '
     + 'wrote one notification per admin.',
+  '0334_typed_cta_into_her_endings':
+    'A data backfill that UPDATEs `brand_voices` and reads its `pre_script_brief` and '
+    + '`profile` columns. On staging `brand_voices` is a fixture without `pre_script_brief` '
+    + '(see 0109), so the statement fails at apply time. It is exercised against the real '
+    + 'schema, every migration from zero, by the full-loop-check.',
   '0109_pre_script_brief':
     'Adds a column to `brand_voices`, which on staging is a fixture rather than the '
     + 'real table. The editor reads the brief through the blueprint, not directly.',
