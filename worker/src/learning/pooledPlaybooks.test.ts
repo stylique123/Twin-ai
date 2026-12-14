@@ -4,6 +4,7 @@ vi.mock('../db.js', () => ({ db: { from: vi.fn(), rpc: vi.fn() } }))
 vi.mock('../env.js', () => ({ env: { geminiKey: 'fake' } }))
 import { playbookRows, FLOW_PLAYBOOK_GOALS, type TopDoneRow } from './playbooks.js'
 import { BUCKET_PATTERNS } from '../generated/nicheBucket.js'
+import { dailyCallCap, DEFAULT_DAILY_CALLS } from './spend.js'
 import { goalHint, pickByNeed, shortfall } from './goalNeed.js'
 
 const base = {
@@ -56,5 +57,16 @@ describe('reading the short goals first', () => {
     const c = [{ title: 'tips' }, { title: 'new drop, shop now' }, { title: 'more tips' }, { title: 'my story' }]
     expect(pickByNeed(c, { sell: 3, personal_brand: 9, educate: 90 }, 2).map((x) => x.title)).toEqual(['new drop, shop now', 'my story'])
     expect(pickByNeed(c, { sell: 20, personal_brand: 20, leads: 20, conversations: 20, educate: 20 }, 2).map((x) => x.title)).toEqual(['tips', 'new drop, shop now'])
+  })
+})
+
+describe('the daily call budget on a free-tier key', () => {
+  it('defaults to a small slice, accepts a number, ignores junk', () => {
+    expect(dailyCallCap(undefined)).toBe(DEFAULT_DAILY_CALLS)
+    expect(DEFAULT_DAILY_CALLS).toBeLessThan(10)
+    expect(dailyCallCap('200')).toBe(200)
+    expect(dailyCallCap('0')).toBe(0)
+    expect(dailyCallCap('lots')).toBe(DEFAULT_DAILY_CALLS)
+    expect(dailyCallCap('-3')).toBe(DEFAULT_DAILY_CALLS)
   })
 })

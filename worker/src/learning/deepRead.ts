@@ -25,7 +25,7 @@ import { readCachedTranscript } from '../transcriptCache.js'
 import { sampleFrames } from '../frameSample.js'
 import { readEarlyAnswer, EARLY_LOOK_FRAMES, type EarlyLookResult } from '../earlyLookRules.js'
 import { SET_PROMPT, SET_SYSTEM, readSet, type SetLook } from './setRead.js'
-import { canSpend, recordSpend } from './spend.js'
+import { canSpend, recordSpend, underDailyCalls } from './spend.js'
 import { pickByNeed } from './goalNeed.js'
 import {
   DEEP_READ_SCHEMA, DEEP_READ_SYSTEM, DEEP_READ_VERSION, deepReadPrompt, measuredWpm, normalizeDeepRead, spokenEnglish,
@@ -180,6 +180,9 @@ export async function runCorpusDeepRead(log: Log): Promise<void> {
     return
   }
   capLogged = false
+  // The prod Gemini key is free-tier for now (~20 calls/model/day, shared with live
+  // writes): the deep read takes only a small daily slice (spend.ts DAILY CALL BUDGET).
+  if (!(await underDailyCalls(['corpus_look', 'corpus_deep_read']))) return
   if (await creatorsBusy()) return
   // Ask for the database's top 20 and read the DEEP_READ_PER_TICK of them whose goal
   // is still short of a playbook (goalNeed.ts); with no short goal that is the top 2.
