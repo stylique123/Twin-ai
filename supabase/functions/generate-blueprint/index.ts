@@ -111,6 +111,7 @@ import { attachSceneSetups, type NicheSet } from '../_shared/sceneSetup.ts'
 import { referenceTopicNote, referenceLead } from '../_shared/referenceShape.ts'
 import { sharpenQuestions, playbookMoves, buyerLines as qBuyerLines } from '../_shared/questionSharpen.ts'
 import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, type WriterGoal, createModeOf } from '../_shared/createFlowV1.ts'
+import { withHerRoleModels } from '../_shared/roleModelsRead.ts'
 import { readHerMemory, pickStories, cutGapFillerViolations, nichePlaybookKeys, readNichePlaybook, type NichePlaybook, type KnowledgeRow as MemoryKnowledgeRow } from '../_shared/herMemory.ts'
 import { NEXT_STEP_KEY, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
@@ -8323,8 +8324,11 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   })
   // THE ONE PLAYBOOK READ (herMemory.ts): questions, directions and the write step read her niche's playbook with the
   // same keys (sub-niche, niche, bucket; goal first) and the same pick. Fail-open (null) on no table, no row or a slow read.
-  const herPlaybook = (goal: string | null | undefined): Promise<NichePlaybook | null> =>
-    readNichePlaybook(admin, nichePlaybookKeys({ lookupKey: nicheLabels.lookupKey, nicheKey: nicheKeyOfLabel(nicheLabels.lookupNiche), lookupBucket: nicheLabels.lookupBucket }, goal))
+  // Her role models (#1540, owner 11 Dec) are folded in HERE, once, so every step sees the same blend (structure only; none = unchanged).
+  const herPlaybook = async (goal: string | null | undefined, step: 'questions' | 'directions' | 'plan'): Promise<NichePlaybook | null> => {
+    const pb = await readNichePlaybook(admin, nichePlaybookKeys({ lookupKey: nicheLabels.lookupKey, nicheKey: nicheKeyOfLabel(nicheLabels.lookupNiche), lookupBucket: nicheLabels.lookupBucket }, goal))
+    try { return (await withHerRoleModels(admin, ownerId, pb, step)) as NichePlaybook | null } catch { return pb }
+  }
   // ── THE VOICE CARD (owner: the generic AI voice is a bug) ─────────────────
   // Counted off her own `samples` only (after the privacy scrub above). Behind
   // the trial AND a kill-switch: `VOICE_CARD_ENABLED` unset = fictional
@@ -9233,7 +9237,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       const allCards = directionCards({ note: String(foReq.note ?? ''), items: foItemsGap, lead: fwLead ?? null, productNames: ((libraryRows ?? []) as Array<{ name?: unknown }>).map((x) => String(x.name ?? '')).filter((x) => x.trim()), missing: d.action === 'write' ? (d as { missing?: string[] }).missing ?? [] : [], all: true })
       // CREATE v1: her niche#goal playbook picks WHICH of her openings are offered and in what order
       // (structure and choice only; every card is still her own words). No playbook: her own order stands.
-      const dirPb = await herPlaybook(typeof body.goal === 'string' ? body.goal : (foReq.goal ?? null))
+      const dirPb = await herPlaybook(typeof body.goal === 'string' ? body.goal : (foReq.goal ?? null), 'directions')
       const directions = v1Directions(allCards, dirPb, { answerFirst: yesNoRequest(String(foReq.note ?? '')) })
       console.log(JSON.stringify({ event: 'final_flow_step', step: 'directions', cards: directions.length, ready: directions.filter((c) => !c.needs.length).length, action: d.action, playbook: dirPb ? (dirPb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (dirPb.key.includes('#') ? '+goal' : '') : null }))
       return json({ flow_step: 'directions', directions, final_writer: true, ...v1GoalOut })
@@ -9275,7 +9279,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         const niche = String((vp as { sub_niche?: unknown; niche?: unknown } | null)?.sub_niche ?? (vp as { niche?: unknown } | null)?.niche ?? '').trim() || null
         let nicheMoves: string[] = []
         // Same playbook read as the directions and write steps (herMemory.ts); null = questions from her material only.
-        const qpb = await herPlaybook(String(foReq.goal ?? '') || null)
+        const qpb = await herPlaybook(String(foReq.goal ?? '') || null, 'questions')
         if (qpb) nicheMoves = playbookMoves(qpb)
         // PRODUCT RESEARCH (connection map row 17: built weekly, read by nothing): what buyers of products like hers ask,
         // complain about or miss chooses which detail of HER product a question asks for. Never her facts; 0.8 s, fail-open.
@@ -12736,7 +12740,7 @@ This is the video's position. Every field below must serve it. If the reference'
           // hook, open and close. Structure only. Niche+goal, niche, bucket+goal, bucket; fail-open (no table yet = no playbook).
           const fwGoalNow = fwPlan.goal ?? (typeof body.goal === 'string' ? body.goal : null)
           // Same read as the questions and directions steps (herMemory.ts): one key order, one pick, fail-open.
-          const pb = await herPlaybook(fwGoalNow)
+          const pb = await herPlaybook(fwGoalNow, 'plan')
           const fwPlaybook: string[] = playbookLines(pb as WriterPlaybook | null)
           fwPlaybookRow = pb
           console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: !!pb, key_kind: pb ? (pb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (pb.key.includes('#') ? '+goal' : '') : null, videos: pb?.videos ?? 0, lines: fwPlaybook.length }))
