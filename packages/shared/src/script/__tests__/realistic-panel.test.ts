@@ -23,12 +23,11 @@ describe('REAL CREATORS ARE UNAFFECTED (every new path refuses for a real accoun
     expect(real).toEqual({ mode: 'live', applies: false, extras: Object.fromEntries(EXTRAS.map((e) => [e, false])) })
     for (const k of ['', 'unknown', 'Real', null] as unknown as AccountKind[]) expect(resolveCostMode({ account: k, requested: 'full' }).applies).toBe(false)
   })
-  it('no page read, no pain map, no extra spend, no Reddit scan', () => {
+  it('no page read, no pain map, no extra spend', () => {
     expect(planProductPageRead({ decision: real, url: 'https://shop.example.com/p/1', offline: false, hasSnapshot: true }).read).toBe(false)
     expect(usablePainMap(fictionalPain.maps[0], { decision: real, today: TODAY }).entries).toEqual([])
     const l = new ExtrasLedger(real)
     for (const e of EXTRAS) expect(l.charge(e, 0)).toBe(false)
-    expect(redditScanV2Allowed({ account: 'real', ownerFlag: 'on' })).toEqual({ allowed: false, reason: 'real_creator_never' })
     expect(estimatePanelBudget({ decision: real, requests: 10, pageReads: 10, personas: 3 }).lines.map((x) => x.caller)).toEqual(['script'])
   })
 })
@@ -136,13 +135,9 @@ describe('the pain-map path', () => {
   })
 })
 
-describe('automated Reddit scan v2 stays OFF', () => {
-  it('refuses test and panel accounts until the owner flips the flag; refuses real creators always', () => {
-    for (const account of ['test', 'panel'] as const) {
-      for (const f of [undefined, '', 'off', '0', 'false', 'maybe']) expect(redditScanV2Allowed({ account, ownerFlag: f }).allowed).toBe(false)
-      expect(redditScanV2Allowed({ account, ownerFlag: 'on' }).allowed).toBe(true)
-    }
-    for (const f of [undefined, 'on', '1', 'true']) expect(redditScanV2Allowed({ account: 'real', ownerFlag: f }).allowed).toBe(false)
+describe('automated Reddit scan v2 is on for everyone (audit P2)', () => {
+  it('has no account or flag split', () => {
+    expect(redditScanV2Allowed()).toEqual({ allowed: true, reason: 'on_for_everyone' })
   })
 })
 

@@ -1,6 +1,6 @@
 // REDDIT SCAN v2 — THE CALLER (plan v7.1 WP5). `runRedditScanV2` existed and
 // nothing called it, so the pain map stayed hand-written. This is the caller,
-// on the brain sweep, OFF unless REDDIT_SCAN_V2=true (the owner's switch).
+// on the brain sweep, always on (switch removed 13 Dec, audit P2).
 //
 // ⚖️ RESEARCH ONLY. What is saved is the pain map: a topic in Twin's own words,
 // how many threads, which communities, links and dates. No post text, no
@@ -13,7 +13,7 @@ import { apifyDataset } from '../media.js'
 import { geminiJson } from '../gemini.js'
 import { modelForTask } from '../modelRouting.js'
 import { SUBREDDIT_SCHEMA, SUBREDDIT_SYSTEM, cleanSubreddits } from './nicheRedditParse.js'
-import { runRedditScanV2, redditScanV2Enabled, type NicheScanState } from './redditScanV2.js'
+import { runRedditScanV2, type NicheScanState } from './redditScanV2.js'
 import { newProfileNiches, nichesFromRedditRows, painSentence, pickedCommunitiesRow, threadsFromRows, topicOf } from './redditScanV2Parse.js'
 
 type Log = (level: 'info' | 'error', msg: string, data?: Record<string, unknown>) => void
@@ -24,7 +24,7 @@ const PICKS_PER_CYCLE = 5
 let lastCheck = 0
 
 export async function runRedditScanV2Job(log: Log): Promise<void> {
-  if (!redditScanV2Enabled() || !env.apifyToken || Date.now() - lastCheck < CHECK_MS) return
+  if (!env.apifyToken || Date.now() - lastCheck < CHECK_MS) return
   lastCheck = Date.now()
   let nicheOfCommunity = new Map<string, string>()
   try {

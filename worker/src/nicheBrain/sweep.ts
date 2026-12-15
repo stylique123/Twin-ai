@@ -170,7 +170,7 @@ export function kickBrainSweep(log: Log): void {
     await step('moments', runMomentWatcher)
     await step('niche_research', runNicheResearch)
     await step('niche_reddit', runNicheReddit)
-    // Plan v7.1 WP5: the pain-map scan. OFF unless REDDIT_SCAN_V2=true.
+    // Plan v7.1 WP5: the pain-map scan. Always on (Reddit is ON).
     await step('reddit_scan_v2', runRedditScanV2Job)
     await step('ideas', runIdeaWriter)
     await step('availability', runAvailabilitySweep)

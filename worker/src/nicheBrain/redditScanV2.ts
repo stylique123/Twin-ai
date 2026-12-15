@@ -1,6 +1,6 @@
-// REDDIT SCAN v2 — THE PAIN MAP (owner, 23 Oct). OFF unless REDDIT_SCAN_V2 is
-// exactly 'true', and it must never be turned on without counsel's written OK
-// and the owner's go. Nothing schedules it (the weekly job stays off).
+// REDDIT SCAN v2 — THE PAIN MAP (owner, 23 Oct). ON for everyone since the
+// owner's "Reddit is ON" rule (counsel's OK relayed 10 Dec); the REDDIT_SCAN_V2
+// switch was removed 13 Dec (audit P2). The brain sweep runs it.
 // v6.4: it is a tier-B (batch) job — its Apify run goes through apifyGuard with
 // tier 'batch': hard $2 per billing cycle (22nd→22nd UTC), anomaly breaker.
 //
@@ -18,10 +18,6 @@ export const PAIN_MIN_THREADS = 5
 export const PAIN_MIN_COMMUNITIES = 2
 export const PAIN_EXPIRY_DAYS = 90
 const DAY = 86_400_000
-
-export function redditScanV2Enabled(v: string | undefined = process.env.REDDIT_SCAN_V2): boolean {
-  return String(v ?? '').trim().toLowerCase() === 'true'
-}
 
 export interface NicheScanState { niche_key: string; communities: string[]; last_scan_at: string | null }
 
@@ -94,9 +90,8 @@ export interface ScanV2Deps {
   save: (patterns: PainPattern[], scanned: string[]) => Promise<void>
 }
 
-/** One monthly pass. Returns immediately while the flag is off. */
-export async function runRedditScanV2(deps: ScanV2Deps, enabled = redditScanV2Enabled()): Promise<{ ran: boolean; patterns: number }> {
-  if (!enabled) return { ran: false, patterns: 0 }
+/** One monthly pass. */
+export async function runRedditScanV2(deps: ScanV2Deps): Promise<{ ran: boolean; patterns: number }> {
   const niches = await deps.niches()
   const due = dueForScan(niches)
   const input = batchedScanInput(due)

@@ -1,8 +1,10 @@
-// DISCONNECT TEST, ledger row 27: the Reddit off switch (#1283). NICHE_REDDIT_ENABLED
-// (on only when exactly 'true'). With it off, runNicheReddit returns before any
-// read, model call or Apify run; with it on, it reads the due niches and runs.
+// DISCONNECT TEST, ledger row 27. The NICHE_REDDIT_ENABLED switch was removed
+// 13 Dec (audit P2: Reddit is ON for everyone): runNicheReddit always reads the
+// due niche and runs, whatever the environment says.
 // Every dependency is mocked: no database, no model, no Apify (nothing paid). Fictional niche only.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+const prev = process.env.NICHE_REDDIT_ENABLED
+afterEach(() => { if (prev === undefined) delete process.env.NICHE_REDDIT_ENABLED; else process.env.NICHE_REDDIT_ENABLED = prev })
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -31,9 +33,7 @@ vi.mock('../gemini.js', () => ({ geminiJson: async () => { calls.gemini++; retur
 vi.mock('../modelRouting.js', () => ({ modelForTask: () => 'fake-model' }))
 vi.mock('../media.js', () => ({ apifyDataset: async () => { calls.apify++; return [] } }))
 
-const prev = process.env.NICHE_REDDIT_ENABLED
 beforeEach(() => { calls.from = []; calls.gemini = 0; calls.apify = 0; calls.upserts = 0; calls.rpc = []; calls.rpcRow = null; vi.resetModules() })
-afterEach(() => { if (prev === undefined) delete process.env.NICHE_REDDIT_ENABLED; else process.env.NICHE_REDDIT_ENABLED = prev })
 
 async function runWith(flag: string | undefined) {
   if (flag === undefined) delete process.env.NICHE_REDDIT_ENABLED
@@ -44,12 +44,11 @@ async function runWith(flag: string | undefined) {
   return { from: [...calls.from], gemini: calls.gemini, apify: calls.apify, upserts: calls.upserts, logs }
 }
 
-describe('NICHE_REDDIT_ENABLED disconnect', () => {
-  it('off (unset or not exactly true): nothing is read, called or written', async () => {
-    for (const f of [undefined, '', 'false', '1']) {
-      const r = await runWith(f)
-      expect(r, String(f)).toEqual({ from: [], gemini: 0, apify: 0, upserts: 0, logs: [] })
-    }
+describe('Reddit always on (no switch)', () => {
+  it('a leftover NICHE_REDDIT_ENABLED=false in the env no longer stops it', async () => {
+    const r = await runWith('false')
+    expect(r.apify).toBe(1)
+    expect(r.upserts).toBe(1)
   })
   it('on: the due niche is read, the (fake) model and Apify run, and the result is stamped', async () => {
     const on = await runWith('true')

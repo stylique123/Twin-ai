@@ -25,7 +25,7 @@ const full = realisticPlan({ fixture, list, env: { COST_MODE: 'full', PANEL_BUDG
 const sum = planSummary(full)
 assert.equal(sum.cost_mode, 'full')
 assert.equal(sum.budget_gate, 'within_cap')
-assert.equal(sum.reddit_scan_v2, 'owner_flag_off')
+assert.equal(sum.reddit_scan_v2, 'on_for_everyone')
 assert.equal(sum.pain_map.fictional, true)
 assert.ok(sum.pain_map.entries > 0)
 // Product path, offline end to end: fixture product_url -> policy -> saved FICTIONAL snapshot -> facts -> trust.

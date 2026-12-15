@@ -22,17 +22,10 @@ export const REDDIT_CHECK_MS = 10 * 60 * 1000
 export const REDDIT_TTL_DAYS = 7
 let lastCheck = 0
 
-/**
- * Automated Reddit collection is OFF unless NICHE_REDDIT_ENABLED is exactly
- * 'true' (owner rule, 15 Oct: no automated Reddit until counsel's written
- * conditions). Default off, so a deploy can never restart it by itself.
- */
-export function nicheRedditEnabled(v: string | undefined = process.env.NICHE_REDDIT_ENABLED): boolean {
-  return String(v ?? '').trim().toLowerCase() === 'true'
-}
+// Reddit is ON for everyone (owner rule; counsel's OK relayed 10 Dec). The
+// NICHE_REDDIT_ENABLED switch was removed 13 Dec (audit P2): one flow, no switch.
 
 export async function runNicheReddit(log: Log): Promise<void> {
-  if (!nicheRedditEnabled()) return
   if (!env.apifyToken || Date.now() - lastCheck < REDDIT_CHECK_MS) return
   lastCheck = Date.now()
   const due = await nextDueNiche(log)
