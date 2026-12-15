@@ -13,8 +13,6 @@
 import { HOOK_MOVE_IDS } from '../nicheBrain/reader.js'
 import { PURPOSE_GOALS } from '../generated/factPurpose.js'
 
-/** The writer's eight video goals (packages/shared factPurpose PURPOSE_GOALS, generated). */
-export const GOALS = PURPOSE_GOALS
 
 /** Bump to make the runner re-read every top video with a better reader. */
 export const DEEP_READ_VERSION = 1

@@ -29,7 +29,7 @@ import { runProductResearch } from '../learning/productResearch.js'
 import { runAccountRescan } from './accountRescan.js'
 import { runRemineSweep } from './remineSweep.js'
 import { runPostViewsCheck } from '../learning/postViews.js'
-import { MAX_SOURCES, embedText, notesFromRead, place, relationFor, type NoteDraft } from './librarian.js'
+import { MAX_SOURCES, embedText, notesFromRead, place, type NoteDraft } from './librarian.js'
 import { createEmptyProbeGate } from '../idleBackoff.js'
 import { runSweepTallied } from '../aiUsage.js'
 
@@ -59,7 +59,6 @@ export async function fileNote(n: NoteDraft, sourceId: string, views: number, ow
   if (isPrivate(`${n.title} ${n.body ?? ''}`)) return null
   const emb = await geminiEmbed(embedText(n))
   let target: string | null = null
-  let relatedTo: string | null = null
 
   if (emb) {
     // ⚖️ OWNER-SCOPED: her private notes never merge into shared ones.
@@ -68,7 +67,6 @@ export async function fileNote(n: NoteDraft, sourceId: string, views: number, ow
     })
     const p = place(Array.isArray(data) ? data : [])
     if (p.action === 'merge') target = p.into
-    else relatedTo = p.relatedTo
   }
   if (!target) {
     // exact-key fallback (also catches the no-embedding case)
@@ -102,38 +100,20 @@ export async function fileNote(n: NoteDraft, sourceId: string, views: number, ow
     ...n, owner_id: owner, embedding: vec(emb), total_views: views, sources: [sourceId],
   }).select('id').single()
   if (error || !ins) return null
-  if (relatedTo) {
-    await db.from('brain_links').upsert(
-      { from_id: ins.id, to_id: relatedTo, relation: 'related', weight: 1 },
-      { onConflict: 'from_id,to_id,relation', ignoreDuplicates: true },
-    )
-  }
   return ins.id as string
 }
-
-async function link(from: string, to: string, relation: string): Promise<void> {
-  const { data } = await db.from('brain_links').select('weight')
-    .eq('from_id', from).eq('to_id', to).eq('relation', relation).maybeSingle()
-  if (data) {
-    await db.from('brain_links').update({ weight: (data.weight as number) + 1 })
-      .eq('from_id', from).eq('to_id', to).eq('relation', relation)
-  } else {
-    await db.from('brain_links').insert({ from_id: from, to_id: to, relation, weight: 1 })
-  }
-}
+// ⚠️ AUDIT 13 Dec (N19): brain_links (44,499 rows) was written and re-weighted
+// here on every filed note and read by nothing; the second-brain plan does not
+// use it. The writer is gone; the table and its rows stay (no data dropped).
 
 /** File every note a read produced and link them to its topic. */
 export async function fileRead(read: CorpusRead, sourceId: string, views: number, owner: string | null = null): Promise<number> {
   const notes = notesFromRead(read)
-  let topicId: string | null = null
   let filed = 0
   for (const n of notes) {
     const id = await fileNote(n, sourceId, views, owner)
     if (!id) continue
     filed += 1
-    if (n.kind === 'topic') { topicId = id; continue }
-    const rel = relationFor(n.kind)
-    if (topicId && rel) await link(topicId, id, rel)
   }
   return filed
 }

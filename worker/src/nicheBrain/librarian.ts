@@ -12,7 +12,6 @@
 import type { CorpusRead } from './reader.js'
 
 export type NoteKind = 'topic' | 'hook' | 'angle' | 'proof' | 'objection' | 'cta'
-export type Relation = 'opened_with' | 'argued_by' | 'proved_by' | 'answers' | 'closes_with' | 'related'
 
 export interface NoteDraft {
   kind: NoteKind
@@ -56,13 +55,6 @@ export function notesFromRead(r: CorpusRead): NoteDraft[] {
   add('objection', r.persuasion?.objection)
   add('cta', r.persuasion?.cta)
   return out
-}
-
-const RELATION_FROM_TOPIC: Record<Exclude<NoteKind, 'topic'>, Relation> = {
-  hook: 'opened_with', angle: 'argued_by', proof: 'proved_by', objection: 'answers', cta: 'closes_with',
-}
-export function relationFor(kind: NoteKind): Relation | null {
-  return kind === 'topic' ? null : RELATION_FROM_TOPIC[kind]
 }
 
 export type Placement =
