@@ -98,7 +98,6 @@ const SOURCES = [
   ['packages/shared/src/script/writerDeadline.ts', 'supabase/functions/_shared/writerDeadline.ts'],
   // Async polish (owner decision 2, reliability first): edge deadline + worker polish step.
   ['packages/shared/src/script/asyncPolish.ts', 'supabase/functions/_shared/asyncPolish.ts'],
-  ['packages/shared/src/script/writerTimeout.ts', 'supabase/functions/_shared/writerTimeout.ts'],
   ['packages/shared/src/script/asyncPolish.ts', 'worker/src/generated/asyncPolish.ts'],
   // Views back from the platforms (social function stats sync).
   ['packages/shared/src/socialStats.ts', 'supabase/functions/_shared/socialStats.ts'],
@@ -300,8 +299,6 @@ const SOURCES = [
   ['packages/shared/src/script/planner/writerLoop.ts', 'supabase/functions/_shared/writerLoop.ts'],
   // Packaging keeps the promise (plan v5.1 item G, trial only): titles/captions inherit the shipped hook.
   ['packages/shared/src/script/planner/packagingPromise.ts', 'supabase/functions/_shared/packagingPromise.ts'],
-  // Plan B (owner decision 5, trial only): the code-assembled, line-sourced script body.
-  ['packages/shared/src/script/planner/planBAssembly.ts', 'supabase/functions/_shared/planBAssembly.ts'],
   // Spine completeness + ending (craft rubric v1 C/F; trial, test accounts, DEFAULT OFF): SPINE_COMPLETE at the edge, POLISH_REORDER in the worker.
   ['packages/shared/src/script/planner/spineComplete.ts', 'supabase/functions/_shared/spineComplete.ts'],
   ['packages/shared/src/script/planner/spineComplete.ts', 'worker/src/generated/spineComplete.ts'],
@@ -316,7 +313,6 @@ const SOURCES = [
   ['packages/shared/src/script/craftJudge.ts', 'supabase/functions/_shared/craftJudge.ts'],
   // W12.2 creator type rules and niche packs (CREATOR_TYPE_RULES, NICHE_PACKS; both default off).
   // The rules JSON is rendered as a TS default export so the edge needs no JSON import.
-  ['packages/shared/src/creator/writerGuidance.ts', 'supabase/functions/_shared/writerGuidance.ts'],
   // ⚖️ THE QUALITY CONTROLLER (plan v6.8 §33) runs last, in the worker, after
   // the gate and the polish; the edge holds the profile switch. The judge it
   // uses for best-of-N is mirrored to the worker beside it.
@@ -355,6 +351,10 @@ const SOURCES = [
   ['packages/shared/src/script/sceneSetup.ts', 'supabase/functions/_shared/sceneSetup.ts'],
   // Reference topic fallback (Mirror, PR 1519): edge passes it into finalGapStep.
   ['packages/shared/src/script/referenceShape.ts', 'supabase/functions/_shared/referenceShape.ts'],
+  // Reference gate (12 Dec): ingest-reference refuses a cached reference that is too long or not a talking head.
+  ['packages/shared/src/script/referenceGate.ts', 'supabase/functions/_shared/referenceGate.ts'],
+  // The worker's ingest refuses a reference with it (it has no runtime @twinai/shared).
+  ['packages/shared/src/script/referenceGate.ts', 'worker/src/generated/referenceGate.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */
