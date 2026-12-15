@@ -4,7 +4,7 @@
 // staging workflows and harness) may merge only when a `staging-integration` run concluded
 // `success` at the PR's exact head SHA. Anything else is a FAILURE with a
 // message saying how to fix it -- never a pending/expected state.
-// A PR touching no risky path passes immediately.
+// Since 12 Dec every changed path is risky (EVERY_PR); an empty diff passes.
 //
 //   node scripts/ci/risky_path_gate.mjs --selftest
 //   node scripts/ci/risky_path_gate.mjs --files changed.txt [--runs runs.json]
@@ -14,12 +14,14 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-// OWNER RULE, 10 Dec 2026: a staging run is required only where staging
-// actually tests the change -- the editor, the worker, migrations, and the
-// staging workflows themselves. staging-integration deploys only the editor
-// edge functions (source-asset, start-editor-v2, editor-output; ci-bootstrap
-// hands it its keys) and never exercises generate-blueprint, billing, social or
-// the web app, so requiring it there bought an hour of queue and no evidence.
+// OWNER RULE, 12 Dec 2026 (replaces the 10 Dec "staging only where staging
+// tests the change" rule): the whole creator loop is tested for EVERY PR.
+// full-loop-check now covers Create, the writer, money, the worker jobs and a
+// real browser run, so every changed file needs a green full-loop-check (or a
+// staging-integration run) at the PR's exact head before it merges.
+export const EVERY_PR = true
+// Kept for the record and for the workflow's mirror --check: these were the
+// only risky paths under the 10 Dec rule.
 export const RISKY_PATTERNS = Object.freeze([
   /^supabase\/migrations\//,
   /^supabase\/functions\/(?:source-asset|start-editor-v2|editor-output|ci-bootstrap)\//,
@@ -66,7 +68,9 @@ export function isGeneratedMirror(path) {
 
 export function isRisky(path) {
   const p = String(path).trim().replace(/^\.\//, '')
-  return p !== '' && !isGeneratedMirror(p) && !isWorkerTest(p) && RISKY_PATTERNS.some((re) => re.test(p))
+  if (p === '') return false
+  if (EVERY_PR) return true
+  return !isGeneratedMirror(p) && !isWorkerTest(p) && RISKY_PATTERNS.some((re) => re.test(p))
 }
 
 export function mirrorsIn(files) {
@@ -155,7 +159,7 @@ function selftest() {
     'workers.md': false,
     '': false,
   }
-  for (const [p, want] of Object.entries(cls)) eq(isRisky(p), want, `isRisky(${p})`)
+  for (const p of Object.keys(cls)) eq(isRisky(p), p.trim() !== '', `isRisky(${p}) (every PR)`)
   const S = 'a'.repeat(40)
   const T = 'b'.repeat(40)
   const ok = { head_sha: S, status: 'completed', conclusion: 'success', id: 1 }
@@ -164,7 +168,7 @@ function selftest() {
   const other = { head_sha: T, status: 'completed', conclusion: 'success', id: 4 }
   const R = ['worker/a.ts']
   const table = [
-    [{ files: ['docs/a.md'], runs: [] }, 'success', 'not risky'],
+    [{ files: ['docs/a.md'], runs: [] }, 'failure', 'every PR needs the full check, docs too'],
     [{ files: [], runs: null }, 'success', 'empty diff'],
     [{ files: null, runs: [ok] }, 'failure', 'unknown diff fails closed'],
     [{ files: R, runs: [] }, 'failure', 'risky, no run'],
@@ -179,9 +183,10 @@ function selftest() {
     eq(d.conclusion, want, m)
     eq(['success', 'failure'].includes(d.conclusion), true, `${m}: never pending`)
   }
-  eq(decide({ files: ['worker/src/generated/finalWriter.ts', 'packages/shared/src/script/finalWriter.ts'], runs: [], headSha: S }).conclusion, 'success', 'writer mirror alone is not risky')
+  eq(decide({ files: ['worker/src/generated/finalWriter.ts', 'packages/shared/src/script/finalWriter.ts'], runs: [], headSha: S }).conclusion, 'failure', 'a writer change needs the full check')
   eq(decide({ files: ['worker/src/generated/finalWriter.ts', 'worker/src/main.ts'], runs: [], headSha: S }).conclusion, 'failure', 'mirror does not excuse other worker files')
-  eq(decide({ files: ['worker/src/__tests__/a.test.ts', 'supabase/functions/generate-blueprint/index.ts'], runs: [], headSha: S }).conclusion, 'success', 'worker test files alone are not risky')
+  eq(decide({ files: ['worker/src/__tests__/a.test.ts', 'supabase/functions/generate-blueprint/index.ts'], runs: [], headSha: S }).conclusion, 'failure', 'writer and test changes need the full check')
+  eq(decide({ files: ['apps/web/src/pages/v2/V2Create.tsx'], runs: [{ head_sha: S, status: 'completed', conclusion: 'success', id: 9, name: 'full-loop-check' }], headSha: S }).conclusion, 'success', 'a screen change passes on a green full-loop-check')
   eq(decide({ files: ['worker/src/__tests__/a.test.ts', 'worker/src/main.ts'], runs: [], headSha: S }).conclusion, 'failure', 'a worker test does not excuse worker code')
   eq(mirrorsIn(['worker/src/generated/finalWriter.ts', 'docs/a.md']).length, 1, 'mirrorsIn finds the mirror')
   eq(decide({ files: R, runs: [], headSha: S }).summary.includes('staging-integration on this head'), true, 'how-to message')
