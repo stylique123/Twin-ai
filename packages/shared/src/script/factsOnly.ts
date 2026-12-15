@@ -137,7 +137,9 @@ export function resolveSourceIds(raw: unknown, items: readonly WriterItem[]): st
 
 // ── 2. ENOUGH MATERIAL? STOP AND ASK ───────────────────────────────────────
 export type NeedKind = 'story' | 'number' | 'proof' | 'product_fact' | 'steps' | 'opinion'
-export interface FoQuestion { key: string; kind: NeedKind; question: string; /** Quick answers she can tap ("Yes", "No"); a short line of her own is always accepted too. */ quick?: readonly string[] }
+export interface FoQuestion { key: string; kind: NeedKind; question: string; /** Quick answers she can tap ("Yes", "No"); a short line of her own is always accepted too. */ quick?: readonly string[]; /** Owner, 15 Dec: a pop-up shown when she taps Skip on this question. Write anyway never stops the script. */ skipNote?: SkipNote }
+/** The skip pop-up's copy (owner picks the final words). */
+export interface SkipNote { title: string; body: string; answer: string; writeAnyway: string }
 /** `angle` (the picked angle's gist) is set by the final writer only; absent, nothing changes. */
 export interface FoRequest { note: string; goal?: string | null; product?: { id: string; name: string } | null; angle?: string | null }
 export type FoDecision =
