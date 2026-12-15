@@ -28,6 +28,25 @@ export const VIDEO_FAMILIES = SCRIPT_FAMILIES
 /** v2: built from her posts AND her niche's real high-reach videos; bump to rebuild every panel. */
 export const PANEL_VERSION = 2
 
+const AUDIENCE_FACE_LINE: Record<string, string> = {
+  learners: 'Her viewers mostly come to learn how to do it themselves.',
+  buyers: 'Her viewers mostly come ready to buy or hire.',
+  both: 'Her viewers are a mix of people learning and people ready to buy.',
+}
+
+/** What she said about her own audience in the onboarding brief, as plain lines (empty when she said nothing). */
+export function herAudienceLines(brief: unknown): string[] {
+  const b = (brief && typeof brief === 'object' ? brief : {}) as Record<string, unknown>
+  const str = (k: string) => (typeof b[k] === 'string' && (b[k] as string).trim() ? (b[k] as string).trim().slice(0, 300) : '')
+  const out: string[] = []
+  if (str('audience')) out.push(`Who her videos are for: ${str('audience')}`)
+  if (AUDIENCE_FACE_LINE[str('audienceFace')]) out.push(AUDIENCE_FACE_LINE[str('audienceFace')])
+  if (str('audienceBlocker')) out.push(`What stops them: ${str('audienceBlocker')}`)
+  if (str('confirmedAudiencePain')) out.push(`Their pain, in her words: ${str('confirmedAudiencePain')}`)
+  if (str('confirmedDreamOutcome')) out.push(`What they want, in her words: ${str('confirmedDreamOutcome')}`)
+  return out
+}
+
 export const PANEL_SYSTEM = [
   `Build the ${PANEL_SIZE} viewers who REALLY watch this creator, from her DNA and her real posts with their plays and likes.`,
   'Her best posts show what her audience rewards; her weakest show what makes them scroll. Every persona must be traceable to that evidence or her DNA — no generic marketing personas.',
