@@ -22,6 +22,7 @@ import { productKindOf, KIND_PROMISE, NO_PRICE_LINE, type ProductKind } from '..
 import { AddProductDialog } from '../../components/CreateProductDialogs'
 import { LogoMark } from '../../components/Logo'
 import { useHideTabBar } from '../../components/tabBar'
+import { useWide } from '../../hooks/useWide'
 import { useAuth } from '../../context/AuthContext'
 import { listGenerations, loadProductEntities, loadBrands, BRAND_CHOICE_PREFIX } from '../../lib/api'
 import type { ProductEntityRecord } from '../../lib/api'
@@ -94,8 +95,13 @@ export default function V2Create() {
   const refParam = params.get('ref')
   const productParam = params.get('product')
   const refIsLink = !!refParam && looksLikeLink(refParam)
-  const [start, setStart] = useState<CreateStart | null>(
+  const wide = useWide()
+  const [startRaw, setStart] = useState<CreateStart | null>(
     refParam ? (refIsLink ? (params.get('from') === 'gallery' ? 'gallery' : 'video') : 'idea') : productParam ? 'product' : null)
+  // Laptop and iPad (768px up): ONE main screen. The four starts are a row of tiles
+  // and the idea box, goal, product and length all sit under them; "My idea" is
+  // the start until she picks another. The phone keeps its two steps.
+  const start: CreateStart | null = wide ? (startRaw ?? 'idea') : startRaw
   const [text, setText] = useState(refParam ?? '')
   const [goalId, setGoalId] = useState<FlowGoal | null>(productParam ? 'sell' : null)
   const [productId, setProductId] = useState<string | null>(productParam)
@@ -256,10 +262,28 @@ export default function V2Create() {
           onAdded={(p) => { setAddOpen(false); setProducts((prev) => [...(prev ?? []), p]); setProductId(p.id) }}
         />
       )}
-      <main className="relative mx-auto flex w-full max-w-[560px] flex-col gap-7 px-4 pb-[calc(env(safe-area-inset-bottom)+160px)] pt-4 md:pt-10">
-        <button type="button" onClick={() => setStart(null)} className={cn(tap, 'flex w-fit items-center gap-1 border-0 bg-transparent p-0 font-[inherit] text-[14px] text-label')}>
+      <main className="relative mx-auto flex w-full max-w-[560px] flex-col gap-7 px-4 pb-[calc(env(safe-area-inset-bottom)+160px)] pt-4 md:max-w-[1180px] md:px-14 md:pb-12 md:pt-10">
+        {!wide && <button type="button" onClick={() => setStart(null)} className={cn(tap, 'flex w-fit items-center gap-1 border-0 bg-transparent p-0 font-[inherit] text-[14px] text-label')}>
           <ChevronLeft className="h-4 w-4" /> {STARTS.find((s) => s.id === start)?.label}
-        </button>
+        </button>}
+        {wide && <div className="flex flex-col gap-5">
+          <h1 className="m-0 text-[36px] font-extrabold leading-[1.1] tracking-[-0.03em]">What are we making today?</h1>
+          <div className="grid grid-cols-4 gap-3" data-testid="create-starts" role="group" aria-label="What are you starting from?">
+            {STARTS.map(({ id, label, blurb, icon: Icon }) => {
+              const on = start === id
+              return (
+                <button key={id} type="button" aria-pressed={on} data-testid={`start-${id}`} onClick={() => pickStart(id)}
+                  className={cn(tap, 'flex min-h-[96px] items-center gap-3 rounded-[20px] border px-4 py-3 text-left font-[inherit]',
+                    on ? 'ob-gbtn border-transparent text-ink' : 'border-white/10 bg-[#131318] text-cream')}>
+                  <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full', on ? 'bg-ink text-cream' : 'bg-white/[0.08]')}><Icon className="h-5 w-5" /></span>
+                  <span className="flex min-w-0 flex-col gap-[3px]"><b className="text-[16px]">{label}</b><span className={cn('text-[12.5px] leading-[1.3]', on ? 'text-[#2A1418]' : 'text-sand-muted')}>{blurb}</span></span>
+                </button>
+              )
+            })}
+          </div>
+        </div>}
+        <div className="flex flex-col gap-7 md:grid md:grid-cols-[1.1fr_1fr] md:items-start md:gap-10">
+        <div className="flex flex-col gap-7">
 
         {start === 'idea' && (
           <label className="flex flex-col gap-2">
@@ -336,6 +360,8 @@ export default function V2Create() {
           </section>
         )}
 
+        </div>
+        <div className="flex flex-col gap-7">
         <section className="flex flex-col gap-3" aria-label="Product">
           <div className="flex items-baseline justify-between gap-3">
             <b className="text-[18px]">{start === 'product' ? 'Which product?' : 'Add a product'}</b>
@@ -376,6 +402,9 @@ export default function V2Create() {
           </div>
         </section>
 
+        </div>
+        </div>
+
         {dup && (
           <div role="alert" className="flex flex-col gap-2 rounded-[14px] border border-white/10 bg-row p-4">
             <b>You already made a script from this link.</b>
@@ -390,10 +419,10 @@ export default function V2Create() {
         )}
 
         <div className="fixed inset-x-0 bottom-0 z-[45] border-t border-white/10 bg-ink/95 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 md:static md:border-0 md:bg-transparent md:p-0">
-          <div className="mx-auto flex max-w-[560px] flex-col gap-2">
+          <div className="mx-auto flex max-w-[560px] flex-col gap-2 md:max-w-[1180px] md:flex-row md:items-center md:justify-between md:gap-4 md:border-t md:border-white/[0.08] md:pt-4">
             {missing.length > 0 && <span className="text-[13px] text-label" data-testid="still-needed">Still needed: {missing.join(', ')}.</span>}
             <button type="button" data-testid="create-continue" onClick={() => void go()} disabled={!ready || checking}
-              className={cn(tap, 'ob-cta ob-gbtn w-full rounded-[14px] border-0 px-6 py-4 font-[inherit] text-[16px] font-bold text-ink', (!ready || checking) && 'cursor-not-allowed opacity-40')}>
+              className={cn(tap, 'ob-cta ob-gbtn w-full rounded-[14px] md:w-auto md:px-9 border-0 px-6 py-4 font-[inherit] text-[16px] font-bold text-ink', (!ready || checking) && 'cursor-not-allowed opacity-40')}>
               {checking ? 'Checking…' : 'Continue'}
             </button>
           </div>

@@ -37,3 +37,11 @@ describe('the old door row is gone', () => {
     expect(CREATE).not.toContain('-mx-5 flex gap-1 overflow-x-auto')
   })
 })
+
+describe('laptop and iPad: one main screen', () => {
+  it('shows the four starts as a row above the goal, product and length, and has no separate Start step', () => {
+    expect(CREATE).toContain('const wide = useWide()')
+    expect(CREATE).toContain("wide ? (startRaw ?? 'idea') : startRaw")
+    expect(CREATE).toContain('md:max-w-[1180px]')
+  })
+})
