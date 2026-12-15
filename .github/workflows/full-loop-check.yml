@@ -47,7 +47,7 @@ jobs:
         env:
           CI_GEMINI_SWAP: ${{ vars.CI_GEMINI_SWAP || 'auto' }}
           CI_GEMINI_POOL: ${{ vars.CI_GEMINI_POOL || 'gemini-4-hydrogen gemini-3.5-flash-lite' }}
-          CI_DIRECTOR_MODEL: ${{ vars.CI_DIRECTOR_MODEL }}
+          CI_DIRECTOR_MODEL: ${{ vars.CI_DIRECTOR_MODEL || 'gemini-4-hydrogen' }}
         run: scripts/ci/ci_model_swap.sh
       - uses: supabase/setup-cli@v1
         with:
@@ -200,7 +200,7 @@ jobs:
         env:
           CI_GEMINI_SWAP: ${{ vars.CI_GEMINI_SWAP || 'auto' }}
           CI_GEMINI_POOL: ${{ vars.CI_GEMINI_POOL || 'gemini-4-hydrogen gemini-3.5-flash-lite' }}
-          CI_DIRECTOR_MODEL: ${{ vars.CI_DIRECTOR_MODEL }}
+          CI_DIRECTOR_MODEL: ${{ vars.CI_DIRECTOR_MODEL || 'gemini-4-hydrogen' }}
         run: scripts/ci/ci_model_swap.sh
       - uses: actions/setup-node@v4
         with:
