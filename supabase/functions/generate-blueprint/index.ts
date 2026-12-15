@@ -77,7 +77,7 @@ import { answerFactRow, painItemsFromMap } from '../_shared/questionUsefulness.t
 import { inferShowability as inferShowabilityFromProduct } from '../_shared/inferShowability.ts'
 import { SCREEN_KINDS as SHOW_SCREEN_KINDS, enforceShowItBeat, applyCloseUpShots, productWords, trialSoftwareBlockExtends, trialSoftwareTarget,
   CLOSE_UP_SHOT_RULE, CLOSE_UP_SHOT_LIST_RULE } from '../_shared/showItBeat.ts'
-import { pickHerCta, ctaFitsVideo, looksLikeCta, isHedgedCta, closeDescribesOffer, offerClose, offerIsSpeakable, closeAsk } from '../_shared/ctaAllocation.ts'
+import { pickHerCta, isHerAsk, ctaFitsVideo, looksLikeCta, isHedgedCta, closeDescribesOffer, offerClose, offerIsSpeakable, closeAsk } from '../_shared/ctaAllocation.ts'
 import { recentlySaid, renderRecentlySaid } from '../_shared/recentlySaid.ts'
 import { unconfirmedRoleClaims } from '../_shared/roleClaims.ts'
 import { gateAnswer } from '../_shared/answerGate.ts'
@@ -113,7 +113,7 @@ import { sharpenQuestions, playbookMoves, buyerLines as qBuyerLines } from '../_
 import { nicheKeyOf as qNicheKeyOf } from '../_shared/nicheLabels.ts'
 import { playbookKeys as qPlaybookKeys, pickPlaybook as qPickPlaybook, type PlaybookRow as QPlaybookRow } from '../_shared/createFlowV1.ts'
 import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, playbookKeys, pickPlaybook, type PlaybookRow, type WriterGoal, createModeOf } from '../_shared/createFlowV1.ts'
-import { finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { NEXT_STEP_KEY, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -2737,6 +2737,31 @@ function ctaEvidenceForInline(
  * for her yes like any other heard commercial claim. What she typed is hers.
  */
 const COMMERCIAL_CTA = /\b(free shipping|ships? free|shipping|discount|\d+\s?% off|on sale|coupon|promo|use code|guarantee|refund|money back|\$\s?\d|£\s?\d|€\s?\d)/i
+/** Her CTAs, at most 3. Ones she confirmed after the scan (profile.ctas_confirmed) are hers as written; heard ones with
+ *  commercial terms still wait for her yes. */
+function herCtasOf(vp: Record<string, unknown> | null): string[] {
+  // Heard, not yet confirmed: only real asks (isHerAsk drops advice lines and "[KEYWORD]" templates the scan files as CTAs).
+  const list = vp?.ctas_confirmed === true ? (Array.isArray(vp?.recurring_ctas) ? vp!.recurring_ctas as unknown[] : []) : heardCtasWithoutCommercialTerms(vp?.recurring_ctas).filter(isHerAsk)
+  return list.filter((c): c is string => typeof c === 'string' && !!c.trim()).map((c) => c.replace(/\s+/g, ' ').trim()).slice(0, 3)
+}
+/** Her answer to "what should a viewer do next" joins her CTAs (owner, 13 Dec: asked once, never again). At most 3; heard
+ *  ones with commercial terms are dropped, since everything on the list is now hers as confirmed. */
+async function addHerCta(sb: ReturnType<typeof createClient>, userId: string, text: string): Promise<boolean> {
+  const t = text.replace(/\s+/g, ' ').trim().slice(0, 240)
+  if (!t) return false
+  const { data: v } = await sb.from('brand_voices').select('id, profile').eq('owner_id', userId).eq('is_default', true).maybeSingle()
+  if (!v) return false
+  const prof = ((v as { profile?: unknown }).profile ?? {}) as Record<string, unknown>
+  const now = herCtasOf(prof)
+  if (now.some((c) => c.toLowerCase() === t.toLowerCase())) return true
+  const { error } = await sb.from('brand_voices').update({ profile: { ...prof, recurring_ctas: [t, ...now].slice(0, 3), ctas_confirmed: true } }).eq('id', (v as { id: string }).id).eq('owner_id', userId)
+  return !error
+}
+/** body.cta from Create: her chosen CTA's text, null for "No ask", undefined when she did not choose. */
+function chosenCtaOf(v: unknown): string | null | undefined {
+  if (v === null) return null
+  return typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, 240) : undefined
+}
 function heardCtasWithoutCommercialTerms(recurring: unknown): unknown[] {
   const list = Array.isArray(recurring) ? recurring : []
   const kept = list.filter((c) => !COMMERCIAL_CTA.test(typeof c === 'string' ? c : JSON.stringify(c ?? '')))
@@ -8442,6 +8467,14 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // A stored offer typed for another video keeps its own product's price there
   // (batch audit 2026-10-03). Local only: what is persisted comes from `answers`.
   if (typeof brief.offer === 'string') brief.offer = scrubForeignOffer(brief.offer, foreignOffer)
+  // ⚖️ HER OWN CTAs (owner, 12-13 Dec): the 2-3 endings the scan heard in her videos, confirmed (or typed) by her after the
+  // scan, end her scripts said her way. In Create she picks one for this video (body.cta), or "No ask" (null); omitted,
+  // the best fit for the goal. This is the ONE place a CTA is resolved; the plan, the questions step and the close read it.
+  const herCtas = herCtasOf(vp as Record<string, unknown> | null)
+  const herCtaChosen = chosenCtaOf((body as { cta?: unknown }).cta)
+  const herCta: string | null | undefined = herCtaChosen === null ? null
+    : pickHerCta(body.goal, { chosen: herCtaChosen, recurring: herCtas, topic: [reference_note, (ownedEntity as { name?: unknown } | null)?.name].map((v) => String(v ?? '')).join(' ') })?.text
+  console.log(JSON.stringify({ event: 'her_cta_resolved', ctas: herCtas.length, chosen: herCtaChosen === undefined ? 'auto' : herCtaChosen === null ? 'none' : 'picked', has_cta: !!herCta }))
   if (typeof brief.productFacts === 'string') brief.productFacts = scrubForeignOffer(brief.productFacts, foreignOffer)
   // ⚠️ ASKED SINCE §5 AND READ BY NOBODY UNTIL NOW. The consumer registry carried
   // the reason verbatim: the captured product never reached the prompt, so
@@ -8976,27 +9009,8 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     && !readyPresent(readyRel) && !declinedAProduct && !readyNeedsPick) {
     readyMissing.push({ field: 'relationship', question: 'What is your relationship to it — do you own it, earn from it, are you paid to feature it, or are you just covering it?' })
   }
-  // ⚠️ `brief.cta` IS NOT A STORED KEY AND NEVER WAS, so this fallback has always
-  // been undefined and every commercial video re-asked a creator who had already
-  // told us. `defaultCta` is the real column — see `cta.ts` — and it holds only
-  // text a person typed, which is exactly the standard this gate wants.
-  // ⚖️ ITEM 28: THE CHOSEN PRODUCT'S OWN CTA COUNTS. A `usable` extracted `cta`
-  // fact, or the offer line she typed — mirrors `productCtaOnRecord` in
-  // packages/shared/src/cta.ts. Asking the generic question over it was
-  // re-asking what was already on record.
-  const readyProductCta = ((): string | undefined => {
-    const e = ownedEntity as { knowledge?: unknown; offer?: unknown } | null
-    if (!e) return undefined
-    for (const f of Array.isArray(e.knowledge) ? e.knowledge : []) {
-      const x = f as { field?: unknown; value?: unknown; trust?: unknown } | null
-      if (x && x.field === 'cta' && factReachesWriter(x) && String(x.value ?? '').trim() !== '') return String(x.value).trim()
-    }
-    const o = typeof e.offer === 'string' ? e.offer.trim() : ''
-    return o === '' ? undefined : o
-  })()
-  if (readyCommercial && !readyPresent(answers.cta ?? brief.defaultCta ?? brief.cta ?? readyProductCta)) {
-    readyMissing.push({ field: 'cta', question: 'What should viewers do after watching?' })
-  }
+  // ⚖️ NO GENERIC CTA QUESTION (owner, 13 Dec): "What should viewers do after watching?" is gone. Her CTAs come from her own
+  // videos (scan) and her confirm after it; Create asks a leads script for its next step only when she has none (finalGapStep).
   // ⚠️ THE PRODUCT ALREADY ANSWERED THIS, AND THE GATE COULD NOT SEE IT.
   // `readyFacts` reads only photo-section LABELS, which the library writes
   // empty — so a product carrying twelve extracted facts, a creator's own
@@ -9136,6 +9150,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
           const r = await storeAngleAnswer(admin, user, { key, piece: kind === 'story' ? 'story' : kind, answer: v }, pidQ, { topicKey: key }, { voiceId: (voice as { id?: string } | null)?.id ?? null })
           countSave(r)
           console.log(JSON.stringify({ event: 'facts_only_answer_stored', kind, outcome: r.outcome, saved: r.saved }))
+          if (NEXT_STEP_KEY.test(key) && looksLikeCta(v)) console.log(JSON.stringify({ event: 'her_cta_added', from: 'next_step', ok: await addHerCta(admin, user.id, v) }))
         } catch { /* storing her answer never fails a build */ }
       }
       // QE v2 (design 8.1): on the final path her QC answers are saved here too, before anything can fail (they were saved after the build).
@@ -9244,7 +9259,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         fwQStep.nag_guard = nag; fwQStep.objective_asked_here = objectiveAskedHere
       }
       let fwGapArgs: Parameters<typeof finalGapStep>[0]
-      let gs = finalGapStep(fwGapArgs = { qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, referenceFallback: { topicOf: referenceTopicNote, lead: referenceLead }, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate, recentLines: fwRecentLines, answerIds: foAnswerIdsOf(body.readiness_answers), askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3, questionsStep: flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions' })
+      let gs = finalGapStep(fwGapArgs = { qe: qeIn, recentLeads: fwRecentLeads, budget: { words: bandG.budget, min: bandG.min, max: bandG.max }, req: { ...foReq, angle: angleGist || null }, knowledgeRows: knowledgeRows as Array<Record<string, unknown>>, savedRows, history: histRows, products: ((libraryRows ?? []) as Array<{ id?: unknown; name?: unknown }>).map((p) => ({ id: String(p.id ?? ''), name: String(p.name ?? '') })).filter((p) => p.id && p.name.trim()), closedKeys, items: foItemsGap, ledger: gapLedger, referenceFallback: { topicOf: referenceTopicNote, lead: referenceLead }, storyKinds: STORY_KINDS, recent: recentStorySupply, restAfter: STORY_REST_AFTER, excludedIds: new Set(uuidList((body as { exclude_knowledge_ids?: unknown }).exclude_knowledge_ids)), skip, answeredHere, regenerate: fwRegenerate, recentLines: fwRecentLines, answerIds: foAnswerIdsOf(body.readiness_answers), askedHere: fwAskedHere, noOffer: soldOutG || brief.promotes === 'review_only', format: fwFormat, reference: fwReference, floor: fwFloorG, usedLately: fwRecentLines3, leads3: fwLeads3, questionsStep: flowStepOf(body as { flow_step?: unknown; angle?: unknown }) === 'questions', herCta, hasCtas: herCtas.length > 0 })
       // OFF-TOPIC LEAD → ASK (Quill fix 2, 12 Dec): an idea start whose lead story is not about the request asks her for one that is.
       // One flash-lite yes/no call, 4 s cap, fail-open (no answer = the story stays). Reference requests use the topic fallback instead.
       if (gs.plan.action === 'write' && gs.sel.lead && !reference_url) {
@@ -9449,11 +9464,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   if (readyPresent(answers.offer)) stable.offer = String(answers.offer).slice(0, 240)
   if (readyPresent(answers.relationship)) stable.promotes = String(answers.relationship).slice(0, 240)
   if (herSaid(answers.claims)) stable.productFacts = String(answers.claims).slice(0, 2000)
-  // ⚖️ A CTA TYPED HERE IS STILL THE CREATOR'S OWN WORDING, so it earns the same
-  // standing as one typed in Settings — the provenance rule is about WHO wrote
-  // the sentence, not which screen it was typed on. A generated line never
-  // reaches this code path, so nothing Twin invented can land in the column.
-  if (readyPresent(answers.cta) && looksLikeCta(answers.cta)) stable.defaultCta = String(answers.cta).slice(0, 240)
   // ⚠️ THE ANSWERS MUST REACH *THIS* SCRIPT, AND THEY DID NOT. `brief` was read
   // before the questions were asked, and every prompt field below resolves
   // through it — `offer` is `brief.offer ?? vp?.offer ?? dna.product`. Persisting
@@ -9540,7 +9550,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // and the script ended on whatever the model chose. This is the same
   // asked-and-discarded failure `brief_consumers.json` exists to prevent, one
   // layer up from the brief.
-  if (readyPresent(answers.cta) && looksLikeCta(answers.cta)) brief.defaultCta = String(answers.cta).slice(0, 240)
   if (herSaid(answers.audience)) brief.audience = String(answers.audience).slice(0, 240)
   // ⚖️ `goal` IS AN ENUM DOWNSTREAM AND THE ANSWER IS FREE TEXT. The compiler
   // only accepts a known `VIDEO_GOALS` value, so "grow my audience and build
@@ -11046,12 +11055,8 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // the CTA field (test account) is not a CTA and is never read out.
     // What the video is about, so a sign-off about something else never closes it (test account, 6 Dec 2026).
     const ctaTopic = [reference_note, (ownedEntity as { name?: unknown } | null)?.name, ref?.text].map((v) => String(v ?? '')).join(' ')
-    const herCtaPick = pickHerCta(intent.goal ?? body.goal, {
-      typed: brief.defaultCta,
-      recurring: heardCtasWithoutCommercialTerms((vp as Record<string, unknown>)?.recurring_ctas),
-      topic: ctaTopic,
-    })
-    console.log(JSON.stringify({ event: 'her_cta_picked', goal: String(intent.goal ?? body.goal ?? ''), job: herCtaPick?.job ?? null, typed_is_cta: looksLikeCta(brief.defaultCta) }))
+    const herCtaPick = herCtaChosen === null ? null : pickHerCta(intent.goal ?? body.goal, { chosen: herCtaChosen, recurring: herCtas, topic: ctaTopic })
+    console.log(JSON.stringify({ event: 'her_cta_picked', goal: String(intent.goal ?? body.goal ?? ''), job: herCtaPick?.job ?? null }))
     const ctaWordingLine = ''
     // ⚠️ ITEM 4: SELL AND GET-LEADS USED TO SHARE THIS ONE LINE ("a purchase or
     // signup CTA is appropriate"), and shipped the same ending (d0efa4b4/8ce1290d
@@ -12876,7 +12881,7 @@ This is the video's position. Every field below must serve it. If the reference'
           // that step did not run for this request, or one of its lines is not in the material the writer is handed.
           const fwGapPlanOk = !!fwGapPlan && fwGapPlan.beats.every((b) => b.role === 'cta' || foItems.some((it) => it.id === b.source))
           if (fwGapPlan && !fwGapPlanOk) fwFallback('plan_rebuilt', { plan_beats: fwGapPlan.beats.length })
-          fwPlan = fwGapPlanOk ? fwGapPlan : buildBeatPlan(foItems, { format: fwFormat, reference: fwReference, allowRepeats: fwAllowRepeats, anyTopic: fwOffTopic, sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, products: fwProductsP, budget: { words: band.budget, min: band.min, max: band.max }, productFactsOnly: fwFrom === 'product_facts', noOffer: productSoldOut || brief.promotes === 'review_only', goal: typeof body.goal === 'string' ? body.goal : null, recentLines: fwRecentLines })
+          fwPlan = fwGapPlanOk ? fwGapPlan : buildBeatPlan(foItems, { format: fwFormat, reference: fwReference, allowRepeats: fwAllowRepeats, anyTopic: fwOffTopic, sel: fwSel, answerIds: foAnswerIdsOf(body.readiness_answers), storyOf: foStoryOf, note: String(reference_note ?? ''), product: ownedEntity && pid ? { id: pid, name: String((ownedEntity as { name?: unknown }).name ?? '') } : null, products: fwProductsP, budget: { words: band.budget, min: band.min, max: band.max }, productFactsOnly: fwFrom === 'product_facts', noOffer: productSoldOut || brief.promotes === 'review_only', herCta, goal: typeof body.goal === 'string' ? body.goal : null, recentLines: fwRecentLines })
           // QUALITY (10 Dec): the goal decides the structure and ending, and her other lines in this product scope are offered as
           // optional beats, so the writer builds one thread (still checked line by line by checkAgainstPlan, here and in the worker).
           // OWNER (10 Dec): her fact-free craft lines speak her audience's own words: the niche's top-video notes and Reddit (outside
@@ -14561,7 +14566,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
             ? (r as { knowledge: Array<{ field?: unknown; value?: unknown; trust?: unknown }> }).knowledge : [],
         ))
         const confirmedPromoText = [
-          String(brief.defaultCta ?? ''),
+          (vp as Record<string, unknown> | null)?.ctas_confirmed === true ? herCtas.join(' ') : '',
           String(brief.productFacts ?? ''),
           String(brief.offer ?? ''),
           String(answers.cta ?? ''),
@@ -15393,7 +15398,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           const commercial = ['sell', 'leads', 'launch'].includes(String(intent.goal ?? body.goal ?? ''))
           const beatsNow = Array.isArray(bpAny.script) ? bpAny.script as Array<{ line?: unknown; section?: unknown; camera?: unknown }> : []
           const hasClose = beatsNow.some((b) => /cta|call to action|close|next step|offer/i.test(String(b?.section ?? '')))
-          const typedNow = readyPresent(brief.defaultCta) ? String(brief.defaultCta).trim() : ''
+          const typedNow = typeof herCta === 'string' ? herCta : ''
           const cta = typedNow && ctaFitsVideo(typedNow, `${ctaTopic} ${beatsNow.map((b) => String(b?.line ?? '')).join(' ')}`) ? typedNow : ''
           if (commercial && !hasClose && cta.split(/\s+/).length >= 3 && beatsNow.length) {
             const line = /[.!?]$/.test(cta) ? cta : `${cta}.`
@@ -16396,7 +16401,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         const plan = {
           objective: String(body.goal ?? ''),
           audienceLevel: LEVEL[known] ?? null,
-          cta: readyPresent(brief.defaultCta) ? String(brief.defaultCta).slice(0, 240) : null,
+          cta: typeof herCta === 'string' ? herCta.slice(0, 240) : null,
           // ⚖️ THE PERMISSION, NOT THE WISH. "We built this" is allowed only for
           // somebody who did, and the owned entity is the only evidence of that
           // this function holds.
@@ -16883,7 +16888,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         const spokenIdx = beats.map((b, i) => (typeof b?.line === 'string' && b.line.trim() ? i : -1)).filter((i) => i >= 0)
         const payoffLine = String(beats[pay.payoffIndex ?? spokenIdx[1] ?? -1]?.line ?? '')
         const closed = ensureGoalClose(beats, intent.goal ?? body.goal, {
-          herCta: pickHerCta(intent.goal ?? body.goal, { typed: brief.defaultCta, recurring: heardCtasWithoutCommercialTerms((vp as Record<string, unknown>)?.recurring_ctas), topic: `${ctaTopic} ${beats.map((b) => String(b?.line ?? '')).join(' ')}` })?.text ?? '',
+          herCta: herCtaChosen === null ? '' : pickHerCta(intent.goal ?? body.goal, { chosen: herCtaChosen, recurring: herCtas, topic: `${ctaTopic} ${beats.map((b) => String(b?.line ?? '')).join(' ')}` })?.text ?? '',
           payoffLine,
           followAllowed: followOk,
         })
@@ -16918,7 +16923,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         if ((goalNow === 'sell' || goalNow === 'leads') && pName && offerIsSentence && offerText.split(/\s+/).length >= 4 && false) {
           const lastIdx = beats.map((b, i) => (typeof b.line === 'string' && b.line.trim() ? i : -1)).filter((i) => i >= 0).at(-1)
           if (lastIdx !== undefined && !beats.some((b) => closeDescribesOffer(b.line, pName, offerText))) {
-            const her = pickHerCta(goalNow, { typed: brief.defaultCta, recurring: heardCtasWithoutCommercialTerms((vp as Record<string, unknown>)?.recurring_ctas), topic: pName })?.text ?? ''
+            const her = herCtaChosen === null ? '' : pickHerCta(goalNow, { chosen: herCtaChosen, recurring: herCtas, topic: pName })?.text ?? ''
             // ⚠️ panel-current-3 (4 of 17): "…link in bio. Send me a message if
             // you want it." A link-in-bio offer (or a pointer already said in
             // another beat) gets no second ask; the two are exclusive.

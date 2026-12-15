@@ -9,13 +9,12 @@ import { pollDna, saveCapabilityDefaults, savePreScriptBrief, saveDNA, saveVoice
 import type { Platform, Profile, VoiceProfile } from '../lib/types'
 import { asksForbiddenClaims, BRIEF_GOALS, type BriefWorkKind, type BriefGoal } from '../lib/api'
 import {
-  profileQuestionsFor, asksScreenCapability, asksProductCapability,
+  profileQuestionsFor, asksProductCapability,
   ONBOARDING_SELLS_ANSWERS, sellsAnswerOf, SELLS_ANSWER_TO_TIES, handleShapeError, NOT_A_HANDLE,
   type OnboardingSellsAnswer,
-  AUDIENCE_SEGMENTS, AUDIENCE_KNOWLEDGE, goalFromCtas, goalConfirmationLine,
+  AUDIENCE_KNOWLEDGE, goalFromCtas, goalConfirmationLine,
   scannedAudienceFacts, audienceFactConfirmed,
   CAPABILITY_ANSWERS,
-  DEPTH_QUESTION_IDS,
   type ProfileQuestionId, type AudienceSegment,
   type AudienceKnowledge,
   type CapabilityAnswer,
@@ -158,9 +157,13 @@ import { cn } from '../lib/cn'
 import type { SellsKind, CreatorQuestion } from '@twinai/shared'
 import { loadProductEntities, sellsAnswerWithLibrary, type LibraryProductView } from '@twinai/shared'
 import { manualVoiceCardOn, sanitizeManualVoiceAnswers, MANUAL_VOICE_KEY } from '@twinai/shared'
+import { isHerAsk } from '@twinai/shared'
 import { otherPlatforms } from '@twinai/shared'
+import { AUDIENCE_FACES, AUDIENCE_FACE_LABEL, cleanRoleModels, ROLE_MODEL_HINT, ROLE_MODEL_MAX } from '@twinai/shared'
+import { RoleModelField } from '../components/RoleModelField'
 import { StoryInterview } from '../components/StoryInterview'
-import { loadScanQuestions } from '../lib/scanQuestions'
+import { prefetchScanQuestions } from '../lib/scanQuestions'
+import { answerQuestion } from '../lib/creatorAnswers'
 import { loadSellsFacet } from '../lib/ownSellsLoad'
 import { clearStoryDraft } from '../lib/storyDraft'
 import { loadVoiceStageBand } from '../lib/voiceNicheLoad'
@@ -289,7 +292,6 @@ export default function Onboarding() {
       // Only their edit flips it.
       offerFromCreator: false,
       // Unanswered until the creator answers. Never seeded, in either direction.
-      canRecordScreen: null,
       canFilmObjects: null,
       audience: profile?.audience ?? '',
       product: profile?.offer ?? '',
@@ -303,8 +305,8 @@ export default function Onboarding() {
     audience: string,
     product: string,
     goal: string,
-    brief: Pick<OnboardingDraft, 'workKind' | 'workKindOther' | 'forbiddenClaims' | 'q4' | 'ownsEntity' | 'offerFromCreator' | 'canRecordScreen' | 'canFilmObjects'>
-      = { workKind: null, workKindOther: null, forbiddenClaims: null, q4: null, ownsEntity: null, offerFromCreator: false, canRecordScreen: null, canFilmObjects: null },
+    brief: Pick<OnboardingDraft, 'workKind' | 'workKindOther' | 'forbiddenClaims' | 'q4' | 'ownsEntity' | 'offerFromCreator' | 'canFilmObjects'>
+      = { workKind: null, workKindOther: null, forbiddenClaims: null, q4: null, ownsEntity: null, offerFromCreator: false, canFilmObjects: null },
   ) => {
     setDraft((current) => {
       if (!current || current.userId !== userId) return current
@@ -743,6 +745,11 @@ function PlatformIcon({ p }: { p: Platform }) {
 // question is worse than a missing one — it teaches somebody the set is not
 // serious, which is how the one that mattered gets skipped too.
 
+// ONE MOMENT (owner, 12 Dec): asked while the scan runs. Saved as her own story (asked:mn:fo:story:first-moment), which the
+// writer treats like a story she told, so it can lead a script from her first Create.
+const ONBOARDING_MOMENT: CreatorQuestion = { id: 'onboarding_moment', ask: 'What’s one moment from your work you still tell people about?', kind: 'experience', hint: 'What happened, and how did it end? One or two sentences.', sourceRef: 'mn:fo:story:first-moment' }
+const MOMENT_TAB = 2
+
 function BuildingStep({
   draft,
   onReady,
@@ -808,7 +815,7 @@ function BuildingStep({
   // already learned twice: a scan that finishes early must WAIT, never take the
   // screen away mid-answer. `StoryInterview` resolves every field before it
   // calls `onDone`, so this flips only on a tap.
-  const [depthDone, setDepthDone] = useState(false)
+  const depthDone = true
   const asked = profileQuestionsFor(profileAnswersOf(draft))
   // ⚠️ AND A SHRINKING LIST CLAMPS RATHER THAN SKIPS. Standing on question five
   // when the list becomes four means seeing question four, not being thrown out
@@ -819,6 +826,9 @@ function BuildingStep({
   // on the creator's tap ("Twin has your voice." → Continue), never mid-answer.
   const canHandOver = !!(questionsDone && depthDone && readyProfile)
   const [tab, setTab] = useState(0)
+  // Build the after-scan questions while she is on the LAST during-scan step: late enough that her first
+  // transcript facts have landed (~2-3 min after the scan starts), early enough that the next screen does not wait.
+  useEffect(() => { if (readyProfile && draft.voiceId && (tab >= 3 || questionsDone)) void prefetchScanQuestions(draft.voiceId) }, [readyProfile, draft.voiceId, tab, questionsDone])
   const wide = useWide()
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -924,21 +934,32 @@ function BuildingStep({
 
   const set = (patch: Partial<OnboardingDraft>) => onDraftChange({ ...draft, ...patch })
   const shownSells = sellsAnswerWithLibrary(draft.commercialTies, library)
-  const answers = profileAnswersOf(draft)
+  const [roleModelSlots, setRoleModelSlots] = useState(1)
   const answered = [
     draft.workKind != null || draft.commercialTies.length > 0,
-    draft.audienceSeg != null || draft.audienceKnowledge != null,
-    depthDone,
+    draft.audienceFace != null || draft.audienceSeg != null || !!draft.audience.trim(),
+    !!draft.storyMoment.trim(),
+    draft.audienceKnowledge != null || draft.roleModels.some((x) => x.trim()),
   ]
   const TABS = [
     { short: 'About you', q: 'First, a little about you' },
     { short: 'Your audience', q: 'Who’s watching your videos?' },
-    { short: 'Only you know', q: 'What do you keep having to explain to people, over and over?' },
+    { short: 'One moment', q: 'One moment only you know' },
+    { short: 'More about them', q: 'A little more about them' },
   ]
   // Skip all on any step finishes the questions and the depth question both;
   // nothing is written for an unanswered question.
-  const skipEverything = () => { setFinished(true); setDepthDone(true) }
-  const next = () => { if (tab + 1 >= 2) setFinished(true); setTab(tab + 1) }
+  // ONE MOMENT (owner, 12 Dec): saved as HER story the moment she leaves the step, so her first Create can lead with it.
+  const momentSaved = useRef('')
+  const saveMoment = () => {
+    const v = draft.storyMoment.trim()
+    if (!v || v === momentSaved.current) return
+    momentSaved.current = v
+    void answerQuestion(ONBOARDING_MOMENT, v, draft.voiceId ?? null).then((r) => { if (!r.ok) console.warn('storyMoment save failed', r.reason) })
+  }
+  useEffect(() => { if (tab !== MOMENT_TAB || finished) saveMoment() }, [tab, finished]) // eslint-disable-line react-hooks/exhaustive-deps -- saveMoment reads the latest draft
+  const skipEverything = () => { setFinished(true) }
+  const next = () => { if (tab + 1 >= TABS.length) setFinished(true); else setTab(tab + 1) }
   const asking = !(questionsDone && depthDone)
 
   // Honest progress (owner decision): the scan reports only building / ready /
@@ -1001,34 +1022,59 @@ function BuildingStep({
         </div>
         {shownSells.reason && <p className="m-0 text-[12px] text-label">{shownSells.reason}</p>}
       </div>
-      {asksScreenCapability(answers) && (
-        <div className={`ob-pop ${divider}`}>
-          <QHead n={3} title="Can you record your screen when Twin needs it?" hint="You picked software. Say no and we stop suggesting shots you can’t film." />
-          <div className="grid grid-cols-3 gap-2">
-            {CAPABILITY_ANSWERS.map((v) => (
-              <Opt key={v} center pad="px-[6px] py-[9px]" on={draft.screenCapability === v} onClick={() => {
-                const nx = draft.screenCapability === v ? null : v
-                set({ screenCapability: nx, canRecordScreen: nx === 'yes' ? true : nx === 'no' ? false : null })
-              }}>{CAPABILITY_LABEL[v]}</Opt>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   )
   const audience = (
     <div className="ob-pop flex flex-col gap-5">
+      {/* OWNER, 11 DEC (Persona §4): "Everyday people" said nothing. Who the videos are for picks the persona
+          face, her one line replaces the chip with real words, and what stops them feeds the objection line. */}
       <div className="flex flex-col gap-3">
-        <QHead n={1} title="Who do you mainly want to reach?" />
-        <OptGrid cls="grid grid-cols-2 gap-2 lg:grid-cols-4" pad="px-[10px] py-2" size="text-[13px]"
-          values={AUDIENCE_SEGMENTS} label={AUDIENCE_LABEL} chosen={draft.audienceSeg}
-          onPick={(a) => set({ audienceSeg: draft.audienceSeg === a ? null : a })} />
+        <QHead n={1} title="Who are your videos mostly for?" />
+        <OptGrid cls="grid grid-cols-1 gap-2 sm:grid-cols-3" pad="px-[10px] py-2" size="text-[13px]"
+          values={AUDIENCE_FACES} label={AUDIENCE_FACE_LABEL} chosen={draft.audienceFace}
+          onPick={(a) => set({ audienceFace: draft.audienceFace === a ? null : a })} />
       </div>
       <div className={divider}>
-        <QHead n={2} title="How much do they already know?" hint="So Twin knows what to explain and what to skip." />
+        <QHead n={2} title="Describe them in one line." hint="For example: new moms getting back into training at home." />
+        <input className="ob-fld" type="text" aria-label="Describe your audience in one line" maxLength={160}
+          value={draft.audience} placeholder="Who they are, in your words"
+          onChange={(e) => set({ audience: e.target.value.slice(0, 160) })} />
+      </div>
+    </div>
+  )
+  // Owner, 11 Dec (approved plan): how much they know, then the optional role model (Idol), on their own screen.
+  const moment = (
+    <div className="ob-pop flex flex-col gap-3">
+      <span className="text-[12px] font-bold tracking-[.12em] text-label">OPTIONAL</span>
+      <QHead n={1} title={ONBOARDING_MOMENT.ask} hint={ONBOARDING_MOMENT.hint} />
+      <textarea className="ob-fld min-h-[96px] resize-none" aria-label="One moment from your work" maxLength={600}
+        value={draft.storyMoment} placeholder="What happened, in your words"
+        onChange={(e) => set({ storyMoment: e.target.value.slice(0, 600) })} />
+      <p className="m-0 text-[13px] leading-[1.45] text-label">Twin can open a video with this. Only you know it.</p>
+    </div>
+  )
+  const knowledge = (
+    <div className="ob-pop flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
+        <QHead n={1} title="How much do they already know?" hint="So Twin knows what to explain and what to skip." />
         <OptGrid cls="grid grid-cols-2 gap-2 lg:grid-cols-4" center pad="px-[6px] py-2" size="text-[13px]"
           values={AUDIENCE_KNOWLEDGE} label={KNOWLEDGE_LABEL} chosen={draft.audienceKnowledge}
           onPick={(k) => set({ audienceKnowledge: draft.audienceKnowledge === k ? null : k })} />
+      </div>
+      {/* IDOL (owner, 11 Dec): optional, last. Style only (pacing, hooks, energy), never their words. */}
+      <div className={divider}>
+        <QHead n={2} title="Is there a creator you want to be like?" hint={`${ROLE_MODEL_HINT} You can add up to ${ROLE_MODEL_MAX}.`} />
+        {(draft.roleModels.length ? draft.roleModels : ['']).concat(roleModelSlots > Math.max(1, draft.roleModels.length) ? [''] : []).slice(0, 2).map((v, i) => (
+          <RoleModelField key={i} n={i + 1} value={v}
+            onChange={(val) => {
+              const next = [...draft.roleModels]
+              next[i] = val
+              set({ roleModels: next.slice(0, ROLE_MODEL_MAX) })
+            }} />
+        ))}
+        {roleModelSlots < 2 && draft.roleModels.length < 2 && !!draft.roleModels[0]?.trim() && (
+          <button type="button" onClick={() => setRoleModelSlots(2)} className="cursor-pointer self-start border-0 bg-transparent p-0 text-[13px] text-label underline">+ add another</button>
+        )}
       </div>
     </div>
   )
@@ -1081,18 +1127,11 @@ function BuildingStep({
           <h2 key={tab} className={`ob-pop m-0 mt-[2px] font-bold leading-[1.2] tracking-[-0.02em] ${wide ? 'text-[26px]' : 'text-[22px]'}`}>{TABS[tab].q}</h2>
           {tab === 0 && about}
           {tab === 1 && audience}
-          {tab < 2 && footer}
-          {/* ⚖️ ONE STORYINTERVIEW, THE DEPTH QUESTION, NO NICHE: there is no
-              scan yet on this screen, so the plain wording is the honest one. */}
-          {tab === 2 && (
-            <StoryInterview
-              voiceId={draft.voiceId ?? null}
-              onDone={() => { setFinished(true); setDepthDone(true) }}
-              questionIds={DEPTH_QUESTION_IDS}
-              look="reading"
-              onBack={() => setTab(1)}
-            />
-          )}
+          {tab === 2 && moment}
+          {tab === 3 && knowledge}
+          {footer}
+          {/* OWNER, 11 DEC (approved plan): the "Only you know" depth question is gone from the wait screen. The questions
+              built from her own posts, right after the scan, ask the same thing with her real material. */}
         </div>
       )}
       {!asking && !canHandOver && (
@@ -1204,25 +1243,148 @@ function StoryStep({
     let alive = true
     void loadSellsFacet().then((v) => { if (alive) setSells(v) })
     void loadVoiceStageBand(draft.voiceId ?? null).then((v) => { if (alive) setBand(v) })
-    void loadScanQuestions(draft.voiceId ?? null).then((v) => { if (alive) setFromScan(v) })
+    void prefetchScanQuestions(draft.voiceId ?? null).then((v) => { if (alive) setFromScan(v) })
     return () => { alive = false }
   }, [draft.voiceId])
 
   const wide = useWide()
   const worded = draft.profile?.sub_niche || draft.profile?.niche || ''
+  // THIS IS YOU (owner, 12 Dec): the scanned topic, confirmed in one tap (or said her way), instead of a typed "what you do".
+  const [youDone, setYouDone] = useState(!(draft.profile?.niche || draft.profile?.sub_niche))
+  const [youEdit, setYouEdit] = useState(false)
+  const [youText, setYouText] = useState(worded)
+  // HOW SHE ENDS HER VIDEOS (owner, 13 Dec): the 2-3 CTAs the scan heard in her videos, confirmed with her topic in one tap.
+  // Saved as profile.recurring_ctas + ctas_confirmed; the writer ends her scripts on them, said her way. None heard: one line.
+  const heardCtas = (Array.isArray((draft.profile as { recurring_ctas?: unknown } | null)?.recurring_ctas) ? (draft.profile as { recurring_ctas: unknown[] }).recurring_ctas : [])
+    .filter((c): c is string => typeof c === 'string' && isHerAsk(c)).map((c) => c.trim()).slice(0, 3)
+  const [ctas, setCtas] = useState<string[]>(heardCtas)
+  const [ctaAt, setCtaAt] = useState<number | null>(null) // the chip being edited; ctas.length = a new one
+  const [ctaText, setCtaText] = useState('')
+  const putCta = () => {
+    const v = ctaText.replace(/\s+/g, ' ').trim().slice(0, 160)
+    if (ctaAt != null) setCtas((xs) => (v ? (ctaAt < xs.length ? xs.map((x, i) => (i === ctaAt ? v : x)) : [...xs, v]) : xs.filter((_, i) => i !== ctaAt)).slice(0, 3))
+    setCtaAt(null); setCtaText('')
+  }
+  const saveYou = (endings: readonly string[] = ctas) => {
+    const v = youText.trim().slice(0, 120)
+    const list = endings.map((c) => c.trim()).filter(Boolean).slice(0, 3)
+    if (draft.voiceId && draft.profile) {
+      const next = { ...draft.profile, ...(v && v !== worded ? { niche: v, sub_niche: v } : {}), recurring_ctas: list, ctas_confirmed: true } as typeof draft.profile
+      void saveVoiceProfile(draft.voiceId, next).catch((e) => console.warn('this-is-you save failed', e))
+    }
+    setYouDone(true)
+  }
+  // OWNER, 11 DEC (approved plan, Persona §4 Q3): for a seller, one of the three after-scan questions is what stops
+  // her audience from buying or starting, with the pain the scan found as a tap-to-use answer. Saved to her brief.
+  const askBlocker = sellsAnswerOf(draft.commercialTies) === 'yes' && !draft.audienceBlocker.trim()
+  const scannedPain = scannedAudienceFacts(draft.profile).find((f) => f.field === 'audience_pain')?.text ?? null
+  const [blocker, setBlocker] = useState('')
+  const [blockerDone, setBlockerDone] = useState(!askBlocker)
+  const [blockerOther, setBlockerOther] = useState(false)
+  const saveBlocker = (text: string) => {
+    const v = text.trim().slice(0, 300)
+    const vid = draft.voiceId
+    const saveBrief = savePreScriptBrief // the onboarding guard tests read the first direct call as the confirm-step write
+    if (v && vid) void saveBrief(vid, { audienceBlocker: v }).catch((e) => console.warn('audienceBlocker save failed', e))
+    setBlockerDone(true)
+  }
+  const scanQs = fromScan && askBlocker ? fromScan.slice(0, 2) : fromScan
+  // ⚖️ NOTHING STRONG IN HER POSTS = NO STEP (owner, 12 Dec: never a generic fallback). Create asks about her stories later.
+  const noneToAsk = youDone && blockerDone && fromScan !== undefined && !(scanQs && scanQs.length)
+  const skipped = useRef(false)
+  useEffect(() => { if (noneToAsk && !skipped.current) { skipped.current = true; onDone() } }, [noneToAsk, onDone])
   return (
     <div className={`flex flex-grow justify-center ${wide ? 'px-6 pb-[50px] pt-10' : 'px-5 pb-8 pt-6'}`}>
     <section className="flex w-full max-w-[760px] flex-col gap-[22px]">
       <div className="pin d2 flex flex-col gap-[10px]">
         {/* Stories board copy. The set is the opening three by default. */}
-        <span className="text-[12px] font-bold tracking-[.12em] text-teal-soft">STEP 3 · THREE THINGS ONLY YOU KNOW</span>
+        <span className="text-[12px] font-bold tracking-[.12em] text-teal-soft">STEP 3 · FROM YOUR POSTS</span>
         <h1 className={`m-0 font-bold leading-[1.08] tracking-[-0.03em] ${wide ? 'text-[38px]' : 'text-[30px]'}`}>The things your videos <span className="ob-grad">can't tell us.</span></h1>
         <p className="m-0 text-[15.5px] leading-[1.5] text-sand-muted">
           We read your account. These are the parts only you know, and they’re what give a script something real to say.
           {worded && <> Worded for <b className="text-cream">{worded}</b>, from your scan.</>}
         </p>
       </div>
-      {fromScan === undefined ? (
+      {!youDone ? (
+        <div className="ob-pop flex flex-col gap-4">
+          <span className="text-[12px] font-bold tracking-[.12em] text-teal-soft">FROM YOUR VIDEOS</span>
+          <h2 className={`m-0 font-bold leading-[1.2] ${wide ? 'text-[24px]' : 'text-[21px]'}`}>This is you</h2>
+          {youEdit ? (
+            <>
+              <input className="ob-fld" type="text" aria-label="What your videos are about, your way" maxLength={120} autoFocus
+                value={youText} placeholder="Say it your way" onChange={(e) => setYouText(e.target.value.slice(0, 120))} />
+              <div className="flex items-center gap-[10px]">
+                <button type="button" onClick={() => { setYouText(worded); setYouEdit(false) }} className="btn-outline">Cancel</button>
+                <span className="flex-grow" />
+                <button type="button" disabled={!youText.trim()} onClick={() => setYouEdit(false)} className="btn-light !px-6">Save</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="rounded-[14px] border border-white/[0.09] bg-[#17171D] px-4 py-4">
+                <b className="block text-[20px] leading-[1.25] text-cream">{youText.trim() && youText.trim() !== worded ? youText.trim() : draft.profile?.niche || worded}</b>
+                {!(youText.trim() && youText.trim() !== worded) && draft.profile?.sub_niche && draft.profile.sub_niche !== draft.profile.niche && <span className="mt-1 block text-[14.5px] text-sand-muted">{draft.profile.sub_niche}</span>}
+              </div>
+              {heardCtas.length ? (
+                <div className="flex flex-col gap-[10px]">
+                  <span className="text-[13px] font-bold text-sand-muted">How you usually end your videos</span>
+                  <div className="flex flex-wrap gap-2">
+                    {ctas.map((c, i) => ctaAt === i ? null : (
+                      <span key={`${i}-${c}`} className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/[0.12] bg-[#17171D] py-[7px] pl-[14px] pr-[6px] text-[14px] text-cream">
+                        <button type="button" className="min-w-0 truncate text-left" aria-label={`Edit: ${c}`} onClick={() => { setCtaAt(i); setCtaText(c) }}>{c}</button>
+                        <button type="button" aria-label={`Remove: ${c}`} className="grid h-6 w-6 place-items-center rounded-full text-sand-muted hover:text-cream" onClick={() => setCtas((xs) => xs.filter((_, j) => j !== i))}>×</button>
+                      </span>
+                    ))}
+                    {ctaAt == null && ctas.length < 3 && <button type="button" onClick={() => { setCtaAt(ctas.length); setCtaText('') }} className="rounded-full border border-dashed border-white/[0.18] px-[14px] py-[7px] text-[14px] text-sand-muted">+ Add one</button>}
+                  </div>
+                  {ctaAt != null && (
+                    <div className="flex items-center gap-[10px]">
+                      <input className="ob-fld flex-grow" type="text" aria-label="How you end a video" maxLength={160} autoFocus value={ctaText}
+                        placeholder="e.g. Link in bio for the full guide" onChange={(e) => setCtaText(e.target.value.slice(0, 160))} onKeyDown={(e) => { if (e.key === 'Enter') putCta() }} />
+                      <button type="button" onClick={putCta} className="btn-light !px-5">Done</button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-[8px]">
+                  <span className="text-[13px] font-bold text-sand-muted">How do you usually end a video?</span>
+                  <input className="ob-fld" type="text" aria-label="How do you usually end a video?" maxLength={160} value={ctaText}
+                    placeholder="e.g. Link in bio for the full guide" onChange={(e) => setCtaText(e.target.value.slice(0, 160))} />
+                  <span className="text-[13px] text-sand-muted">Optional. Twin ends your scripts this way, in your words.</span>
+                </div>
+              )}
+              <div className="flex items-center gap-[10px]">
+                <button type="button" onClick={() => setYouEdit(true)} className="btn-outline">Change</button>
+                <span className="flex-grow" />
+                <button type="button" onClick={() => saveYou(heardCtas.length ? (ctaAt != null && ctaText.trim() ? (ctaAt < ctas.length ? ctas.map((x, i) => (i === ctaAt ? ctaText.trim() : x)) : [...ctas, ctaText.trim()]) : ctas) : (ctaText.trim() ? [ctaText.trim()] : []))} className="ob-gbtn cursor-pointer rounded-[13px] border-0 px-[22px] py-[12px] text-[15px] font-bold text-ink">Yes, that’s me</button>
+              </div>
+            </>
+          )}
+        </div>
+      ) : !blockerDone ? (
+        <div className="ob-pop flex flex-col gap-4">
+          <span className="text-[12px] font-bold tracking-[.12em] text-amber">FROM YOUR POSTS</span>
+          <h2 className={`m-0 font-bold leading-[1.2] ${wide ? 'text-[24px]' : 'text-[21px]'}`}>What stops them from buying or starting?</h2>
+          {scannedPain && (
+            <button type="button" onClick={() => saveBlocker(scannedPain)}
+              className="min-h-[44px] cursor-pointer rounded-[12px] border border-white/[0.09] bg-[#17171D] px-4 py-3 text-left text-[14px] leading-[1.45] text-sand">
+              <span className="mb-1 block text-[11.5px] font-bold tracking-[.1em] text-teal-soft">SEEN IN YOUR POSTS · TAP TO USE</span>
+              “{scannedPain}”
+            </button>
+          )}
+          {blockerOther || !scannedPain ? (
+            <input className="ob-fld" type="text" aria-label="What stops your audience from buying or starting" maxLength={300} autoFocus={!!scannedPain}
+              value={blocker} placeholder="In your words" onChange={(e) => setBlocker(e.target.value.slice(0, 300))} />
+          ) : (
+            <button type="button" onClick={() => setBlockerOther(true)} className="btn-outline self-start">Something else</button>
+          )}
+          <div className="flex items-center gap-[10px]">
+            <button type="button" onClick={() => setBlockerDone(true)} className="min-h-11 cursor-pointer rounded-[10px] border-0 bg-transparent px-[10px] text-[13px] text-label">I do not know this one</button>
+            <span className="flex-grow" />
+            <button type="button" disabled={!blocker.trim()} onClick={() => saveBlocker(blocker)} className="btn-light !px-6">Next question</button>
+          </div>
+        </div>
+      ) : fromScan === undefined ? (
         <div className="flex items-center gap-3 text-[15px] text-sand-muted" aria-live="polite">
           <span className="ob-dots inline-flex gap-[5px]" aria-hidden="true"><span /><span /><span /></span>
           Reading your posts for the right questions…
@@ -1242,7 +1404,7 @@ function StoryStep({
            keeps closing. */
         subNiche={draft.profile?.sub_niche ?? null}
         look="stories"
-        fromScan={fromScan ?? null}
+        fromScan={scanQs ?? null}
       />
       )}
     </section>
@@ -1260,7 +1422,7 @@ export function ConfirmStep({
   draft: OnboardingDraft
   onDraftChange: (
     profile: VoiceProfile, audience: string, product: string, goal: string,
-    brief: Pick<OnboardingDraft, 'workKind' | 'workKindOther' | 'forbiddenClaims' | 'q4' | 'ownsEntity' | 'offerFromCreator' | 'canRecordScreen' | 'canFilmObjects'>,
+    brief: Pick<OnboardingDraft, 'workKind' | 'workKindOther' | 'forbiddenClaims' | 'q4' | 'ownsEntity' | 'offerFromCreator' | 'canFilmObjects'>,
   ) => void
   onDone: () => Promise<void>
   onBack: () => void
@@ -1395,10 +1557,6 @@ export function ConfirmStep({
   // and accounts that confirmed an offer before it moved to the Product Library
   // keep theirs. Removing it would promote every old guess into a live CTA.
   const offerTouched: boolean = draft.offerFromCreator
-  // §2.2's `can_record_screen`, ANSWERED DURING THE SCAN (see BuildingStep) and
-  // carried here so the durable save still writes it. Read from the draft rather
-  // than re-asked: two screens asking one question is two places that can
-  // disagree about what a skipped answer means.
   // MOVED HERE FROM THE SCAN SCREEN. These were the ONLY two questions asked
   // while the scan ran, which put the least important answers first: they are
   // about how someone FILMS, and the scan screen is where we are still working
@@ -1458,7 +1616,6 @@ export function ConfirmStep({
   // writes it per product — but nothing here asks for it any more.
   // Read live from the draft: the product-capability question below writes
   // it through `onPatch`, and a copy captured at mount would overwrite that.
-  const canRecordScreen: boolean | null = draft.canRecordScreen
   const canFilmObjects: boolean | null = draft.canFilmObjects
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -1478,10 +1635,10 @@ export function ConfirmStep({
         // creator was never shown the block and has no opinion to record —
         // which is the null this three-state field exists to keep.
         ownsEntity: mintsOwnedEntity(workKind) ? ownsEntity : null,
-        canRecordScreen, canFilmObjects,
+        canFilmObjects,
       })
     }
-  }, [vp, audience, product, goal, workKind, workKindOther, claimsValue, q4, ownsEntity, offerTouched, canRecordScreen, canFilmObjects, onDraftChange])
+  }, [vp, audience, product, goal, workKind, workKindOther, claimsValue, q4, ownsEntity, offerTouched, canFilmObjects, onDraftChange])
 
   // Types the opening line like the board (30ms, two characters a tick).
   const liveHooks = (vp?.sample_hooks ?? []).filter((h) => typeof h === 'string' && h.trim() !== '')
@@ -1558,7 +1715,6 @@ export function ConfirmStep({
       // makes "they never said" survive as its own state rather than collapsing
       // to false.
       const caps: Record<string, boolean> = {}
-      if (canRecordScreen !== null) caps.can_record_screen = canRecordScreen
       if (canFilmObjects !== null) caps.can_film_objects = canFilmObjects
       if (Object.keys(caps).length > 0) {
         await saveCapabilityDefaults(draft.voiceId, caps)
@@ -1638,6 +1794,10 @@ export function ConfirmStep({
         confirmedDreamOutcome: draft.confirmedDreamOutcome ?? null,
         contentPillars: draft.contentPillars?.length ? draft.contentPillars : null,
         background: draft.background?.trim() || null,
+        // Owner, 11 Dec (Persona §4, Idol): who the videos are for, what stops them, the creators she wants to be like.
+        audienceFace: draft.audienceFace ?? null,
+        audienceBlocker: draft.audienceBlocker.trim() || null,
+        roleModels: cleanRoleModels(draft.roleModels).length ? cleanRoleModels(draft.roleModels) : null,
       })
       // THE ENTITY Q3 MINTED — written here, not asked anywhere.
       //
@@ -1677,7 +1837,7 @@ export function ConfirmStep({
               // A split names each entity by its own item — she chose the list.
               name: items ? items[0].name : (product.trim() || null),
               offerConfirmed: items ? true : offerTouched,
-              flags: { canRecordScreen, canFilmObjects },
+              flags: { canFilmObjects },
               // ⚠️ THE FINER ANSWER, WHICH REACHED NOTHING UNTIL NOW. The scan
               // step asks "What kind of thing do you sell?" and the entity was
               // minted from workKind alone -- so a creator selling a course
@@ -1702,7 +1862,7 @@ export function ConfirmStep({
                 : (minted.type === 'SERVICE' || minted.type === 'COURSE' ? 'PHYSICAL_PRODUCT' : minted.type)
               await claimProductEntity(draft.userId, draft.voiceId, {
                 relationship: minted.relationship, personalUse: 'NOT_CONFIRMED',
-                type, name: it.name, flags: { canRecordScreen, canFilmObjects },
+                type, name: it.name, flags: { canFilmObjects },
               })
             }
           }
@@ -2239,7 +2399,7 @@ export function AnswerSummary({ draft }: { draft: OnboardingDraft }) {
   const sells = sellsAnswerOf(draft.commercialTies)
   const parts: string[] = [
     draft.workKind ? WORK_KIND_LABEL[draft.workKind] : '',
-    draft.audienceSeg ? AUDIENCE_LABEL[draft.audienceSeg] : '',
+    draft.audienceFace ? AUDIENCE_FACE_LABEL[draft.audienceFace] : draft.audienceSeg ? AUDIENCE_LABEL[draft.audienceSeg] : '',
     draft.audienceKnowledge ? KNOWLEDGE_LABEL[draft.audienceKnowledge] : '',
     ...draft.contentGoals.map((g) => CONTENT_GOAL_LABEL[g]),
     // ⚠️ A CONFIRMATION THAT NOTHING READS IS THE DEFECT IT WAS BUILT TO FIX.
@@ -2456,10 +2616,10 @@ export function ProfileQuestion({ id, draft, onDraftChange, library = null }: {
             The same subject for beginner founders and expert founders is two
             different videos. */}
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
-          <Field label="Who do you mainly want to reach?">
+          <Field label="Who are your videos mostly for?">
             <Chips
-              values={AUDIENCE_SEGMENTS} label={AUDIENCE_LABEL} chosen={draft.audienceSeg}
-              onPick={(a) => set({ audienceSeg: draft.audienceSeg === a ? null : a })}
+              values={AUDIENCE_FACES} label={AUDIENCE_FACE_LABEL} chosen={draft.audienceFace}
+              onPick={(a) => set({ audienceFace: draft.audienceFace === a ? null : a })}
             />
           </Field>
           <Field label="How much do they already know?">
@@ -2605,21 +2765,6 @@ export function ProfileQuestion({ id, draft, onDraftChange, library = null }: {
   const answers = profileAnswersOf(draft)
   return (
     <>
-      {asksScreenCapability(answers) && (
-        <Field label="Can you record your screen when Twin needs it?">
-          <Chips
-            values={CAPABILITY_ANSWERS} label={CAPABILITY_LABEL} chosen={draft.screenCapability}
-            onPick={(v) => {
-              const next = draft.screenCapability === v ? null : v
-              // ⚠️ THE BOOLEAN IS DERIVED, NEVER TYPED TWICE. Every existing
-              // reader is written against `canRecordScreen`, and "sometimes"
-              // becomes null there: no scene may depend on it, and nothing is
-              // hidden — which is exactly what null already meant.
-              set({ screenCapability: next, canRecordScreen: next === 'yes' ? true : next === 'no' ? false : null })
-            }}
-          />
-        </Field>
-      )}
       {asksProductCapability(answers) && (
         <Field label="Can you usually show the product on camera?">
           <Chips

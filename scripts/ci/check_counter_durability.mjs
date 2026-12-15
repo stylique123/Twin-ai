@@ -720,6 +720,8 @@ const EVENTS = {
   // home this registry exists to refuse.
   reference_frames_unqueued: { kind: 'incident', why: 'The frames pass for a pasted reference could not be enqueued after its transcript was stored. Deliberately non-fatal: the transcript is the deliverable a creator waits on and an enrichment that could not be queued must not cost it. Logged rather than counted because one occurrence is already actionable (re-queue that url) and because the failure is the ABSENCE of the profile row, so it has no durable home that is not circular.' },
   schema_health: { kind: 'incident', why: 'A job type the production schema cannot serve, so the worker has stopped claiming it. An INCIDENT rather than a rate because it is actionable by exactly one act — apply the named migration — and because the count is not the point: one blocked job type is already the whole finding. Logged only when the blocked SET changes, so the five-minute recheck does not repeat itself; the recovery transition is logged too, because an operator who applied the migration needs to see the worker notice. Six migrations reached main unapplied on 2026-08-21 and twice a job type claimed work it could only throw on while the queue reported it pending. CI cannot detect this: migration-reconcile.yml refuses if its DB url points at production, so the worker is the only process holding legitimate production access.' },
+  reference_refused: { kind: 'counter', stored: 'jobs.result', why: 'A pasted reference refused before the paid read (too long, not a talking head, not English, no speech, private). The reason is kept on the finished ingest job as result.refused with duration_sec and language, so refusals by reason are one query on jobs.' },
+  reference_signals_unread: { kind: 'incident', why: 'The stored facts about a pasted reference (profile mode, gallery flags, deep-read status) could not be read before the gate. Fail-open: the gate still runs on what yt-dlp and the transcript say. One occurrence means the gate ran blind for that link.' },
   reference_claim_leak_repair: { kind: 'incident', why: 'What the repair pass rewrote.' },
   contentless_enumeration_unit: { kind: 'incident', why: 'A count promised with no unit behind it.' },
   script_mostly_questions: { kind: 'incident', why: 'A script that asks more than it says.' },
@@ -873,6 +875,8 @@ const EVENTS = {
   spec_question_skipped: { kind: 'counter_ephemeral', why: 'The wording call failed or was slow; no question shown.' },
   recently_said: { kind: 'counter_ephemeral', why: 'How many lines her last scripts repeat; the lines go to the writer, not a table.' },
   her_cta_picked: { kind: 'counter_ephemeral', why: 'Which of her CTAs (by job) a video got; the CTA itself ships in the script.' },
+  her_cta_resolved: { kind: 'counter_ephemeral', why: 'How many CTAs of hers a request had and whether she picked one, chose No ask, or left it to Twin; the chosen CTA ships in the script.' },
+  her_cta_added: { kind: 'counter_ephemeral', why: 'Her next-step answer joined her CTAs; the CTA itself is stored in brand_voices.profile.recurring_ctas.' },
   board_traced: { kind: 'counter_ephemeral', why: 'How many lines of one script trace to audience, niche or world material; durable on generations.blueprint.board_trace.' },
   self_review: { kind: 'counter_ephemeral', why: 'How many weak lines the self-review rewrote in one script and why others were rejected; the result ships in generations.blueprint.script and its cost in blueprint.ai_usage.' },
   knowledge_route: { kind: 'counter_ephemeral', why: 'Which source the knowledge router picked for each role of one script; durable on generations.blueprint.knowledge_route.' },
@@ -1126,6 +1130,12 @@ const EVENTS = {
   cdp_refused: { kind: 'incident', why: 'A goal and a library that contradict each other, refused before the charge. Per occurrence, because each one is a creator who set out to sell and was stopped — if the rate is high the answer is a better Product Library, not a softer rule.' },
   readiness_answers_not_persisted: { kind: 'incident', why: 'Brief answers that did not survive the write.' },
   knowledge_insert_failed: { kind: 'incident', why: 'A knowledge write that did not land.' },
+  first_wave_knowledge_stored: {
+    kind: 'counter',
+    stored: 'jobs.result',
+    why: 'Rows build_voice wrote from her top videos while the rest were still transcribing. build_voice writes `early_knowledge` to the job result, and the rows themselves are in creator_knowledge with their created_at, which is what the scan-timing check reads.',
+  },
+  first_wave_knowledge_failed: { kind: 'incident', why: 'The early read of her top videos threw. Per occurrence: those videos are read again by the full pass, so nothing is lost, but the after-scan questions get caption facts only.' },
   knowledge_kind_rejected: { kind: 'incident', why: 'An extracted item whose kind the schema refuses.' },
   targeted_knowledge_extracted: {
     kind: 'counter',

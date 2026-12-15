@@ -15,6 +15,7 @@ import {
   captureConstraints, fallbackConstraints, verifyCapture, DEFAULT_CAPTURE_INTENT,
 } from '@twinai/shared'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { FilmOnPhone, isLaptop } from '../../components/FilmOnPhone'
 import { Camera, ChevronLeft, FlipHorizontal, SwitchCamera, X } from 'lucide-react'
 import { PreflightPanel } from '../../components/PreflightPanel'
 import { loadRecordingScript, setWpm, establishDurableRecordingScriptLive, prepareCaptureMode } from '../../lib/api'
@@ -58,6 +59,8 @@ export default function V2Capture() {
   const nav = useNavigate()
   // Back always returns to the plan (Result) — the single plan screen for the flow.
   const onBack = () => nav(`/result/${id}`)
+  // Filmed on the phone (owner, 12 Dec): a laptop never records; it hands off by QR.
+  if (mode === 'record' && isLaptop()) return <FilmOnPhone genId={id} onBack={onBack} />
   return <CaptureGate genId={id} mode={mode} onBack={onBack} />
 }
 

@@ -63,14 +63,14 @@ describe('the four cases §5 names', () => {
   })
 
   it('A SLIDESHOW — long enough, but almost nothing said', () => {
-    // 40 words over 3 minutes is 13 wpm; ordinary speech is 120-160.
-    const a = at(170, 40)
+    // 15 words a minute; ordinary speech is 120-160.
+    const a = at(80, 20)
     expect(a.verdict).toBe('unusable')
     expect(a.reason).toBe('sparse_speech')
   })
 
   it('A SONG — a handful of mis-heard lyrics', () => {
-    expect(at(150, 25).reason).toBe('sparse_speech')
+    expect(at(80, 25).reason).toBe('sparse_speech')
   })
 
   it('and an ordinary short-form reference passes', () => {

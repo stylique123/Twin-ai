@@ -1,7 +1,6 @@
 // Supabase Edge Function: answer-beat-ask
 //
-// THE ONLY WRITE PATH FOR A `needs_user` BEAT'S QUESTION (see beatAsk.ts / FIX 1
-// in docs/audits/scripting-fix-specs.md). A beat the writer refused to
+// THE ONLY WRITE PATH FOR A `needs_user` BEAT'S QUESTION (see beatAsk.ts). A beat the writer refused to
 // fabricate carries `ask` + `line_scaffold` on `blueprint.script[i]` instead of
 // a placeholder line — this is where the creator's answer (or skip) turns that
 // question back into something spoken.

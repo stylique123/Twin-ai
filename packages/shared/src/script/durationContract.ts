@@ -48,7 +48,7 @@ import { WPM_PRESETS, DEFAULT_WPM, type WpmPreset } from '../recordingScript'
 
 /** The short-form window this contract will target, in seconds.
  *
- *  ⚠️ NOT THE SAME NUMBER AS `DEFAULT_REFERENCE_BOUNDS.maxDurationSec` (180),
+ *  ⚠️ NOT THE SAME NUMBER AS `RUNTIME_CEILING_SEC` (180, script/runtimeCompare.ts),
  *  and deliberately: that is the longest reference Twin will READ. This is the
  *  longest script it will ASK FOR. A creator may study a three-minute teardown
  *  and want a forty-second video out of it — copying the reference's length
