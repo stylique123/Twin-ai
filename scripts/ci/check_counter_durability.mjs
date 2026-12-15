@@ -886,6 +886,7 @@ const EVENTS = {
   spec_question_skipped: { kind: 'counter_ephemeral', why: 'The wording call failed or was slow; no question shown.' },
   recently_said: { kind: 'counter_ephemeral', why: 'How many lines her last scripts repeat; the lines go to the writer, not a table.' },
   her_cta_picked: { kind: 'counter_ephemeral', why: 'Which of her CTAs (by job) a video got; the CTA itself ships in the script.' },
+  final_need_answer: { kind: 'counter_ephemeral', why: 'A write or directions step refused until she answers one question (owner no-skip rule); the question itself is recorded in question_asks.' },
   her_cta_resolved: { kind: 'counter_ephemeral', why: 'How many CTAs of hers a request had and whether she picked one, chose No ask, or left it to Twin; the chosen CTA ships in the script.' },
   her_cta_added: { kind: 'counter_ephemeral', why: 'Her next-step answer joined her CTAs; the CTA itself is stored in brand_voices.profile.recurring_ctas.' },
   board_traced: { kind: 'counter_ephemeral', why: 'How many lines of one script trace to audience, niche or world material; durable on generations.blueprint.board_trace.' },

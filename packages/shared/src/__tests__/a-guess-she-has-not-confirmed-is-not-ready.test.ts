@@ -27,7 +27,6 @@ const COMPLETE: SetupInput = {
   } as unknown as SetupInput['answers'],
   dnaReady: true,
   dnaConfirmed: true,
-  cta: 'Book a tasting',
   productCount: 1,
 }
 const area = (input: SetupInput) =>

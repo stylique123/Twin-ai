@@ -439,7 +439,7 @@ describe('Scenario 1 — SaaS founder, own product, cross-niche reference', () =
     workKind: 'saas', audience: 'founders', audienceKnowledge: 'beginners',
     commercialTies: ['own_product'], contentGoals: ['authority'],
   } as never
-  const profile = assembleCreatorProfile({ answers, defaultCta: 'Try Twin free', now: NOW })
+  const profile = assembleCreatorProfile({ answers, now: NOW })
 
   it('PROFILE — every field is the creator\'s own answer, at full resolution', () => {
     expect(profile.role!.value).toBe('founder')
@@ -478,11 +478,6 @@ describe('Scenario 1 — SaaS founder, own product, cross-niche reference', () =
       ownershipLanguage: true, commercialCta: true, disclosureRequired: true, cta: null })
     expect(validateCreativeDecisionPlan(plan, toPlannerView(affiliate)).map((v) => v.code))
       .toContain('OWNERSHIP_WITHOUT_OWNED_PRODUCT')
-  })
-
-  it('CDP — the CTA is the creator\'s own words, carried not invented', () => {
-    expect(toPlannerView(profile).defaultCta).toBe('Try Twin free')
-    expect(profile.defaultCta!.source).toBe('user_answer')
   })
 
   it('SCRIPT — the writer gets the trade, so the nouns are a founder\'s', () => {
@@ -709,7 +704,6 @@ describe('Scenario 10 — observed style, borrowed account, zero authority', () 
     const p = assembleCreatorProfile({ answers: {} as never, now: NOW })
     expect(p.relationship).toBeNull()
     expect(p.role).toBeNull()
-    expect(p.defaultCta).toBeNull()
   })
 
   it('CDP — nothing observed may authorise ownership language', () => {

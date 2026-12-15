@@ -291,19 +291,7 @@ export default function Settings() {
   // did not ask for.
   const [focusField, setFocusField] = useState<string | null>(null)
   const [profileOpen, setProfileOpen] = useState(false)
-  // ⚠️⚠️ LIFTED, BECAUSE `edit_cta` WAS A NO-OP AND THE FIX ALREADY EXISTED TWO
-  // LINES BELOW IT FOR ITS SIBLING. `ctaOpen` lived inside `ProfileStatus`, so
-  // the panel's own Add one / Edit button worked and EVERY OTHER ROUTE TO IT DID
-  // NOTHING: `case 'edit_cta': return setTab('twin')`, dispatched from a card
-  // that only ever renders ON the twin tab, and from the hero's Next step
-  // button. Reported as "Add one does nothing" — and it was two different
-  // defects wearing one sentence, of which this is the second.
-  //
-  // ⚖️ `view_dna` HAD THIS EXACT BUG AND ITS COMMENT STILL DESCRIBES IT: "THIS
-  // USED TO BE `setTab('twin')` FROM A CARD ALREADY ON THE TWIN TAB. Not a
-  // broken handler — a no-op, which reads to a creator as 'Twin has nothing to
-  // show me'." It was fixed there by owning the state here. This is the same
-  // fix, arriving late, and it is why the two sit together now.
+  // Owned here so any route can open her endings editor.
   const [ctaOpen, setCtaOpen] = useState(false)
   const [savingProfile, setSavingProfile] = useState(false)
 
@@ -337,8 +325,6 @@ export default function Settings() {
     // actually hold — and it is a reading of real state rather than a flag we set
     // ourselves when the scan finished.
     dnaConfirmed: activeVoice?.status === 'ready' && Boolean(dna?.voice?.trim()),
-    // The retired setup area, fed from her confirmed endings until shared drops it.
-    cta: endingsConfirmed ? (herEndings?.[0] ?? '') : null,
     productCount: entityCount ?? 0,
     brandKit: {
       primaryHex: brandKit.palette?.primary ?? null,
@@ -384,7 +370,6 @@ export default function Settings() {
       // ⚖️ OPENS THE EDITOR, AND ALSO ENSURES THE TAB — the action can be
       // dispatched from anywhere, so the tab is set for the cases where it is
       // not already right, and the editor is opened for the cases where it is.
-      case 'edit_cta': { setTab('twin'); return setCtaOpen(true) }
     }
   }
 

@@ -69,29 +69,10 @@ describe('the scan screen no longer asks them', () => {
   })
 })
 
-describe('the step is given what the scan learned', () => {
-  const step = CODE.slice(CODE.indexOf('function StoryStep'), CODE.indexOf('export function ConfirmStep'))
-
-  it('it passes the niche', () => {
-    expect(step).toMatch(/niche=\{draft\.profile\?\.niche \?\? null\}/)
-  })
-
-  it('it passes what she sells, read in the background', () => {
-    expect(step).toMatch(/loadSellsFacet\(\)/)
-    expect(step).toMatch(/sells=\{sells\}/)
-  })
-
-  it('it passes the follower band, which is on the VOICE row and not the profile', () => {
-    expect(step).toMatch(/loadVoiceStageBand\(/)
-    expect(step).toMatch(/stageBand=\{band\}/)
-  })
-
-  it('⚠️ and it NEVER blocks on either lookup', () => {
-    // A creator ready to type must not wait on a read that only changes wording.
-    // Both start as null, which renders the plain bank.
-    expect(step).toMatch(/useState<SellsKind \| 'none' \| null>\(null\)/)
-    expect(step).toMatch(/useState<string \| null>\(null\)/)
-    expect(step).not.toMatch(/if \(!sells\) return/)
-    expect(step).not.toMatch(/Loading|Spinner|spinner/)
+describe('the step asks only her own-post questions', () => {
+  it('it passes the scan questions and never the niche or the generic bank', () => {
+    const step = SRC.slice(SRC.indexOf('function StoryStep'))
+    expect(step).toMatch(/fromScan=\{scanQs \?\? \[\]\}/)
+    expect(step).not.toMatch(/loadSellsFacet|loadVoiceStageBand|stageBand=|sells=/)
   })
 })

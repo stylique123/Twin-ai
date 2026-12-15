@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  CREATOR_QUESTIONS, OPENING_THREE, ANSWER_INPUT_MAX, suggestStoryAnswers, anchorAllToSubNiche,
-  creatorQuestionsFor, openingQuestionsFor, type SellsKind,
+  ANSWER_INPUT_MAX, suggestStoryAnswers,
   type CreatorQuestion, type StorySuggestion,
 } from '@twinai/shared'
 import { answerQuestion, skipQuestion, markQuestionShown, loadExtractedKnowledge, confirmExtractedRow } from '../lib/creatorAnswers'
@@ -65,13 +64,12 @@ import { readStoryDraft, writeStoryDraft, clearStoryDraft } from '../lib/storyDr
 type SlotState = 'offered' | 'editing' | 'confirmed' | 'discarded'
 
 export function StoryInterview({
-  voiceId, onDone, niche = null, sells = null, stageBand = null, subNiche = null,
-  questionIds = OPENING_THREE,
+  voiceId, onDone,
   heading = 'Three things only you know',
   helper = 'Answer what you can — skip the rest, and everything here stays editable later.',
   look = 'default',
   onBack,
-  fromScan = null,
+  fromScan,
 }: {
   voiceId: string | null
   /** ⚠️ CALLED ONLY WHEN ALL THREE ARE RESOLVED (answered or skipped). The
@@ -79,46 +77,6 @@ export function StoryInterview({
    *  that a scan finishing early took the screen away with an answer
    *  half-typed. */
   onDone: () => void
-  /** ⚠⚠ THE NICHE ARRIVES LATE, AND THAT IS WHY THESE READ AS GENERIC. These
-   *  three are asked WHILE THE SCAN RUNS, so at first render there is no niche
-   *  to word them with and `creatorQuestionsFor` correctly returns the plain
-   *  bank. But the parent already parks the finished scan until these are done,
-   *  so for most creators the profile LANDS while they are still answering — and
-   *  from that moment the wording can be theirs. Null until then, never a guess. */
-  niche?: string | null
-  /** ⚖️ WHAT SHE SELLS OUTRANKS HER NICHE FOR ONE QUESTION, and
-   *  `creatorQuestionsFor` states why: the bucket says what her WORLD is, `sells`
-   *  says what her RELATIONSHIP to her audience is. A template seller has buyers,
-   *  not clients, and must not be asked the coach's "when a founder comes to you
-   *  stuck". Null during onboarding, where no product exists yet. */
-  sells?: SellsKind | 'none' | null
-  /** ⚠️ UNDER 1,000 FOLLOWERS THE RESULT QUESTION HAS NO ANSWER, and asking for
-   *  a number she does not have reads as an accusation. Replaces `best_result`
-   *  only, and only at that band. */
-  stageBand?: string | null
-  /** ⚠️ THE SCAN'S OWN PHRASE FOR THE WORK — "custom Bible rebinding", not
-   *  "business". The bucket flattens an account onto one of eight words, and a
-   *  creator can tell: "everyone in your industry" reads as written for someone
-   *  else. Measured on 57 voices, `sub_niche` is populated on 52.
-   *
-   *  ⚠️ IT ARRIVES WITH THE PROFILE, SO IT IS NULL AT FIRST RENDER, exactly like
-   *  `niche` — and `anchorAllToSubNiche` refuses anything that is not a short
-   *  noun phrase, so a null or a sentence leaves the wording alone. */
-  subNiche?: string | null
-  /** WHICH questions this instance asks. Defaults to the story three.
-   *
-   *  ⚖️ ONE RENDERER, TWO PLACEMENTS, AND THAT IS THE POINT. The scan step also
-   *  needs to ask — the wait is there — and a second component would mean a
-   *  second write path. This one already resolves EVERY field as answered or
-   *  skipped before `onDone`, records `shown` separately, and persists a draft
-   *  as she types; duplicating that is how two screens come to disagree about
-   *  what was asked.
-   *
-   *  ⚠️ AND DEDUPE DEPENDS ON IT BEING THIS PATH. `answerQuestion` /
-   *  `skipQuestion` write `creator_questions_put`, which is what forbids
-   *  `nextQuestion` from ever putting the same question again. A bespoke field
-   *  on the scan screen would have re-asked a creator her own answer later. */
-  questionIds?: readonly string[]
   /** ⚠️ THE HEADER WAS HARD-CODED "Three things" AND THE SCAN SCREEN RENDERED
    *  TWO BOXES UNDER IT. A caller asking a different set names its own header;
    *  the default is the story screen's, unchanged. */
@@ -130,9 +88,9 @@ export function StoryInterview({
   look?: 'default' | 'reading' | 'stories'
   /** Reading look only: the step's Back button. */
   onBack?: () => void
-  /** AFTER THE SCAN (owner, 10 Dec night): questions worded from her own posts (`scan-questions`). When present
-   *  (2 or more), they replace the bank three on this screen; same write path, same never-ask-twice ids. */
-  fromScan?: readonly CreatorQuestion[] | null
+  /** Questions worded from her own posts (`scan-questions`), 1 to 3. The only source: there is no generic bank
+   *  fallback (owner, 12-14 Dec). Same write path, same never-ask-twice ids. */
+  fromScan: readonly CreatorQuestion[]
 }) {
   // ⚠️ THE BANK WAS READ RAW HERE AND THE NICHE-AWARE BUILDER WAS NEVER CALLED.
   // `creatorQuestionsFor` has existed and been correct; `CreatorQuestionCard`
@@ -143,39 +101,7 @@ export function StoryInterview({
   // only the words do. `CreatorQuestion.id` is what "already answered" and
   // "already skipped" are keyed on, so a creator who answered `first_thing_asked`
   // must never meet it again wearing different wording.
-  const questions = useMemo(() => {
-    // ⚖️ AFTER THE SCAN ONLY HER OWN-POST QUESTIONS, ANY NUMBER FROM 1 TO 3 (owner, 12 Dec: no generic fallback).
-    if (fromScan) return [...fromScan]
-    // ⚖️ TWO PASSES, AND THE ORDER IS THE POINT. `creatorQuestionsFor` words
-    // by NICHE BUCKET and covers a different three ids; `openingQuestionsFor`
-    // words THESE three by what she SELLS, which is the axis that actually
-    // decides whether a question can be answered honestly. Sells runs second so
-    // it wins on the ids it owns.
-    // ⚠️ `subNiche` IS PASSED AS EVIDENCE, NOT ONLY AS WORDING. It already
-    // anchored the sentence below; it now also decides the BUCKET when `niche`
-    // matches nothing — a re-scan that broadened "Handmade candle crafting" to
-    // "Home Decor" had silently returned that creator to the generic bank.
-    const byNiche = creatorQuestionsFor(
-      niche, CREATOR_QUESTIONS, sells === 'none' ? null : sells, subNiche)
-    const worded = openingQuestionsFor(byNiche, sells, stageBand)
-    // ⚠️⚠️ THREE, AND IT WENT TO FIVE ONCE BY MY MISREADING. The owner asked for
-    // extra depth questions on the SCAN screen, where the wait already is, and I
-    // appended two here instead — onto the one screen whose whole purpose is the
-    // three questions the DNA can word. `Onboarding.tsx` records why they live
-    // here and nowhere else: "on this screen the DNA does not exist yet and they
-    // could never be worded in her world." Adding to this set spends the
-    // creator's attention on the screen that is already earning it.
-    //
-    // ⚖️ THE EXTRA DEPTH QUESTIONS BELONG WITH `profileQuestionsFor`, on the
-    // building step, which already asks categorical questions one at a time and
-    // already parks the finished scan until the creator taps Done.
-    const set = questionIds
-      .map((id) => worded.find((x) => x.id === id))
-      .filter((q): q is CreatorQuestion => !!q)
-    // ⚠️ ANCHORED LAST. The niche rewrite decides WHICH words; this decides whose
-    // work they name, and it must see the final wording to find the placeholder.
-    return anchorAllToSubNiche(set, subNiche)
-  }, [niche, sells, stageBand, subNiche, questionIds, fromScan])
+  const questions = useMemo(() => [...fromScan], [fromScan])
 
   // ⚠️⚠️ SEEDED FROM THE DRAFT, BECAUSE THERE WAS NO SAVE UNTIL "Continue".
   // Measured 2026-09-09: of eleven creators who reached these three questions,

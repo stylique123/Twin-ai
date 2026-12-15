@@ -46,12 +46,12 @@ const ANSWERED = {
   commercialTies: ['none'],
 } as const
 
-/** Everything answered except the ending — the reported state, exactly. */
+/** Everything answered except the account read. (The ending used to be the
+ *  missing piece; the CTA area was removed 13 Dec — endings live on "This is you".) */
 const ALMOST: SetupInput = {
   answers: ANSWERED,
-  dnaReady: true,
-  dnaConfirmed: true,
-  cta: null,
+  dnaReady: false,
+  dnaConfirmed: false,
   conflicts: [],
   productCount: 1,
   brandKit: null,
@@ -77,27 +77,12 @@ describe('the headline never states a fraction', () => {
   })
 
   it('still gets out of the way when everything is done', () => {
-    const done = summaryFor({ ...ALMOST, cta: 'Use my code VICKIE and get 10% off' })
+    const done = summaryFor({ ...ALMOST, dnaReady: true, dnaConfirmed: true })
     expect(done.headline).not.toMatch(/\d+\s+of\s+\d+/)
     expect(done.headline).toMatch(/Twin has what it needs/)
   })
 })
 
-describe('the CTA is why it said needs_setup, and that was true', () => {
-  it('an unconfirmed CTA is not ready', () => {
-    // ⚖️ THE CHECK IS NOT LOOSENED HERE. `hasConfirmedCta` must keep requiring a
-    // person's sentence — the palette meter is the precedent for what happens
-    // when a meter ticks off something Twin wrote for itself.
-    const cta = setupAreas(ALMOST).find((a) => a.action === 'edit_cta')!
-    expect(cta.state).toBe('needs_setup')
-  })
-
-  it('and confirming one moves it, without any other change', () => {
-    const cta = setupAreas({ ...ALMOST, cta: 'Tag that friend' })
-      .find((a) => a.action === 'edit_cta')!
-    expect(cta.state).toBe('ready')
-  })
-})
 
 // ── AND THE GROWING COUNT IS ON THE SCREEN THAT SHOWED THE FRACTION ───────
 const SETTINGS = readFileSync(join(

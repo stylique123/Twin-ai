@@ -19,6 +19,7 @@ import {
 import type { LedgerItem } from './inventionGate.js'
 import { normalizeNumbers } from './inventionGate.js'
 import { ANGLE_KINDS } from './ideaQuestions.js'
+import type { SkipNote } from './factsOnly.js'
 
 // ── 1. REQUEST STATE ───────────────────────────────────────────────────────
 export type FlowState = 'first_build' | 'answered' | 'skipped' | 'regenerate'
@@ -833,11 +834,14 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // THIN = ASK, NEVER WRITE (owner, 10 Dec). Not one true line of hers to say, a plan under the thin bar (40 spoken words, 3
   // sentences), or only a price or the offer left: no script. The stop carries free questions (her answers save like any other).
   const onlyOffer = !beatPlan.beats.some((b) => b.role !== 'cta' && b.role !== 'product') && beatPlan.beats.filter((b) => b.role === 'product').length < 2
-  if (!beatPlan.beats.some((b) => b.role !== 'cta') || count.thin || onlyOffer || !!beatPlan.momentMissing) {
-    if (beatPlan.momentMissing) missing.push(`Your request asks for ${beatPlan.momentMissing}, and nothing you have told Twin tells it yet. Tell it in your own words and it will be the script.`)
+  // WRITE ANYWAY (owner, 15 Dec): a moment she chose to skip never stops the script; it is written from her other material.
+  // Not skipped, the moment is still asked for first (above) and a plan without it is not written.
+  const momentBlocks = !!beatPlan.momentMissing && !i.skip
+  if (!beatPlan.beats.some((b) => b.role !== 'cta') || count.thin || onlyOffer || momentBlocks) {
+    if (momentBlocks) missing.push(`Your request asks for ${beatPlan.momentMissing}, and nothing you have told Twin tells it yet. Tell it in your own words and it will be the script.`)
     // QE v2 CARD STOP (3.L): the would-be questions go back with the stop under their real keys, so her answers save like any other.
     // An update request with nothing new said asks what changed, under this request's own key (her answer then closes the gap).
-    const momentQ = beatPlan.momentMissing ? requestMomentQuestion(i.req) : null
+    const momentQ = momentBlocks ? requestMomentQuestion(i.req) : null
     if (momentQ && !qs.some((x) => x.key === momentQ.key)) qs.unshift(momentQ)
     const retry = gap?.kind === 'news' ? [{ key: `mn:fo:request:${thisRequest}:what_changed`, kind: 'opinion' as const, question: 'What changed? Tell Twin the one thing that is new since last time.' }] : [...qs]
     if (!retry.length) for (const q of [i.req.product ? productMomentQuestion(i.req) : null, firstStoryQuestion(i.req)]) if (q && !retry.some((x) => x.key === q.key)) retry.push(q)
@@ -2334,11 +2338,18 @@ export function leadsNextStepQuestion(req: FoRequest): FoQuestion {
 }
 /** Her answer to the next-step question: the call to action of a leads script. */
 export const NEXT_STEP_KEY = /^mn:fo:request:.*:next_step$/
+/** Owner, 15 Dec (option 1 with a note): the one line she sees when she taps Skip on a moment question. */
+export const MOMENT_SKIP_NOTE: SkipNote = {
+  title: 'This is the part only you can tell',
+  body: 'Twin asks only when your real moment is what makes viewers stop and trust you. Without it, your script will be more general.',
+  answer: 'Go back and answer',
+  writeAnyway: 'Write anyway',
+}
 /** The one question for a moment the request names and nothing of hers tells. */
 export function requestMomentQuestion(req: FoRequest): FoQuestion | null {
   const m = requestMoment(req.note, req.product?.name ? [String(req.product.name)] : [])
   if (!m) return null
-  return { key: `mn:fo:request:${foSlug(String(req.note ?? ''))}:moment:${m.key}`, kind: 'story', question: `For "${String(req.note ?? '').replace(/\s+/g, ' ').trim()}": tell ${m.what.replace(/^your /, 'your own ').replace(/^the /, 'the real ')} in your own words. When was it, what happened, and what did you do next?` }
+  return { skipNote: MOMENT_SKIP_NOTE, key: `mn:fo:request:${foSlug(String(req.note ?? ''))}:moment:${m.key}`, kind: 'story', question: `For "${String(req.note ?? '').replace(/\s+/g, ' ').trim()}": tell ${m.what.replace(/^your /, 'your own ').replace(/^the /, 'the real ')} in your own words. When was it, what happened, and what did you do next?` }
 }
 
 // ── 9. THE REQUEST THAT ASKS A QUESTION ────────────────────────────────────
@@ -3771,6 +3782,22 @@ export function flowStepOf(body: { flow_step?: unknown; angle?: unknown }): Flow
   const hasAngle = !!a && (typeof a === 'object' ? !!String((a as { kind?: unknown }).kind ?? '').trim() || !!String((a as { gist?: unknown }).gist ?? '').trim() : !!String(a).trim())
   if (hasAngle) return null
   return body.flow_step === 'questions' || body.flow_step === 'directions' ? body.flow_step : null
+}
+// AT LEAST ONE ANSWER BEFORE WRITING (owner, 12 Dec, "no skipping to write"): a Create never goes on to the directions or
+// the write with no answer of hers in it. Every answer rides every step (flowBody), so this request's answers are the
+// whole Create's. A regenerate rewrites a script she already made, so it is never held. With one answer, skip works as before.
+export function answerNeeded(i: { step: unknown; regenerate: boolean; answers: unknown }): boolean {
+  if (i.regenerate) return false
+  if (i.step !== 'questions' && i.step !== 'directions' && i.step !== 'write') return false
+  const a = i.answers && typeof i.answers === 'object' ? Object.entries(i.answers as Record<string, unknown>) : []
+  return !a.some(([k, v]) => /^mn:fo:/.test(k) && typeof v === 'string' && v.trim().length > 1 && !metaInstruction(v))
+}
+/** The one short question when an answer is needed: the plan's own first question, else a piece of her lead story, else her product moment, else one real story for this idea. Never null. */
+export function oneAnswerQuestion(d: { action: string; questions?: readonly FoQuestion[]; retry?: readonly FoQuestion[] }, req: FoRequest, lead: { id: string; text: string } | null): FoQuestion {
+  const own = (d.action === 'ask' ? d.questions?.[0] : undefined) ?? d.retry?.[0]
+  if (own) return own
+  if (lead?.id && String(lead.text ?? '').trim()) return { key: `mn:fo:piece:${lead.id}:more`, kind: 'story', question: `In your story "${storyAnchor(lead.text)}…", what happened, and how did it end?` }
+  return productMomentQuestion(req) ?? firstStoryQuestion(req) ?? { key: 'mn:fo:story:this-video:new', kind: 'story', question: 'Tell Twin one real moment of yours for this video: what happened, and how did it end?' }
 }
 export type DirectionKind = 'feeling_story' | 'contrarian_claim' | 'result_first' | 'problem_question'
 export interface DirectionCard { kind: DirectionKind; label: string; gist: string; /** The line the script would open on: her own words. */ opening: string | null; /** Her items this direction would use. */ uses: Array<{ id: string; text: string }>; /** What is still missing for it, in plain words (empty: ready). */ needs: string[] }
