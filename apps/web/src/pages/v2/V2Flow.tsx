@@ -19,7 +19,7 @@ import { readCreatorCtas } from '../../lib/creatorCtasRead'
 import { useAuth } from '../../context/AuthContext'
 import {
   callFlow, flowBody, setupProblem, isLinkStart,
-  type FlowSetup, type FlowQuestion, type FlowDirection, type FlowStepName, type FlowCall,
+  type FlowSetup, type FlowQuestion, type SkipNote, type FlowDirection, type FlowStepName, type FlowCall,
 } from '../../lib/createFlowV1'
 import WaitMaking from './WaitMaking'
 import { cn } from '../../lib/cn'
@@ -51,9 +51,10 @@ export default function V2Flow() {
   const [picked, setPicked] = useState<string | null>(null)
   const [pct, setPct] = useState(6)
   const [active, setActive] = useState(0)
-  // Owner 12 Dec: never write with zero answers from her. Skip with nothing
-  // answered opens "Your twin needs a little context" instead (server: 409 NEEDS_ANSWER).
-  const [contextAsk, setContextAsk] = useState(false)
+  // Owner 15 Dec: tapping Skip opens one pop-up (the question's skip note):
+  // "Go back and answer" or "Write anyway". Write anyway always goes on.
+  const [skipAsk, setSkipAsk] = useState(false)
+  const answerRef = useRef<HTMLTextAreaElement | null>(null)
   const transcriptRef = useRef<string | null>(null)
   const answersRef = useRef(answers)
   answersRef.current = answers
@@ -267,7 +268,7 @@ export default function V2Flow() {
       <span className="text-[13px] font-semibold text-label" data-testid="question-count">Question {phase.at + 1} of {phase.questions.length}</span>
       <label className="flex flex-col gap-3">
         <h1 className="m-0 text-[22px] font-bold leading-[1.3]" data-testid="question-text">{q.question}</h1>
-        <textarea value={draft} onChange={(e) => setDraft(e.target.value.slice(0, ANSWER_INPUT_MAX))} rows={4} data-testid="question-answer"
+        <textarea ref={answerRef} value={draft} onChange={(e) => setDraft(e.target.value.slice(0, ANSWER_INPUT_MAX))} rows={4} data-testid="question-answer"
           placeholder="In your own words"
           className="w-full rounded-[14px] border border-white/10 bg-row p-4 font-[inherit] text-[16px] text-cream placeholder:text-label" />
       </label>
@@ -275,27 +276,13 @@ export default function V2Flow() {
         <button type="button" className={btnMain} data-testid="question-next" disabled={!draft.trim()} onClick={next}>{last ? 'Continue' : 'Next question'}</button>
         {(q.canSkip || answered > 0) && (
           <button type="button" className={btnGhost} data-testid="skip-and-write"
-            onClick={() => {
-              if (answered === 0 && !draft.trim()) { setContextAsk(true); return }
-              save(); void step('directions', true)
-            }}>{answered > 0 ? 'Skip the rest and write' : 'Skip and write'}</button>
+            onClick={() => setSkipAsk(true)}>{answered > 0 ? 'Skip the rest and write' : 'Skip and write'}</button>
         )}
       </div>
-      {contextAsk && (
-        <div role="dialog" aria-modal="true" aria-labelledby="ctx-title" data-testid="needs-context"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
-          <div className="flex w-full max-w-[420px] flex-col gap-4 rounded-[24px] border border-white/[0.12] bg-[#121216] p-6">
-            <h2 id="ctx-title" className="m-0 text-[22px] font-extrabold leading-[1.2] tracking-[-0.02em]">Your twin needs a little context.</h2>
-            <p className="m-0 text-[15px] leading-[1.5] text-sand">Even your own team couldn’t film this without knowing the story. One quick answer, and the script sounds like you.</p>
-            <ul className="m-0 flex flex-col gap-2 p-0 text-[14.5px] [list-style:none]">
-              <li className="flex items-center gap-2 text-sand-soft"><span className="text-teal">✓</span>Your idea</li>
-              <li className="flex items-center gap-2 text-sand-soft"><span className="text-teal">✓</span>What the video should do</li>
-              <li className="flex items-center gap-2 font-semibold text-amber"><span>•</span>1 answer only you know</li>
-            </ul>
-            <button type="button" className={btnMain} data-testid="context-answer" autoFocus onClick={() => setContextAsk(false)}>Answer this one</button>
-            <button type="button" className={btnGhost} data-testid="context-later" onClick={() => nav('/v2')}>Leave it for now</button>
-          </div>
-        </div>
+      {skipAsk && (
+        <SkipWarning note={q.skipNote}
+          onAnswer={() => { setSkipAsk(false); requestAnimationFrame(() => answerRef.current?.focus()) }}
+          onWriteAnyway={() => { setSkipAsk(false); save(); void step('directions', true) }} />
       )}
     </>, 'flow-questions')
   }
@@ -345,4 +332,37 @@ export default function V2Flow() {
       ? <button type="button" className={btnMain} onClick={() => { setDraft(answersRef.current[phase.questions[0].key] ?? ''); setPhase({ kind: 'question', questions: phase.questions, at: 0 }) }}>Answer {phase.questions.length === 1 ? 'it' : 'them'}</button>
       : <button type="button" className={btnMain} onClick={() => nav('/v2')}>Back to Create</button>}
   </>, 'flow-stop')
+}
+
+/**
+ * The skip pop-up (owner, 15 Dec; design: phone frame 3.8, laptop "Skip
+ * warning"). A sheet from the bottom on the phone, a centred card on wider
+ * screens. Escape or a tap outside goes back to the question.
+ */
+function SkipWarning({ note, onAnswer, onWriteAnyway }: { note: SkipNote; onAnswer: () => void; onWriteAnyway: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onAnswer() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onAnswer])
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(7,7,10,0.74)] sm:items-center sm:p-4"
+      onClick={(e) => { if (e.target === e.currentTarget) onAnswer() }}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="skip-title" aria-describedby="skip-body" data-testid="skip-warning"
+        className="relative flex w-full max-w-[440px] flex-col items-center overflow-hidden rounded-t-[28px] border border-b-0 border-white/[0.14] bg-[#17171D] px-5 pb-7 pt-7 sm:rounded-[24px] sm:border-b sm:px-8">
+        <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-[-170px] h-[300px] w-[300px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,179,71,0.22)_0%,rgba(255,91,123,0.08)_40%,rgba(255,91,123,0)_70%)]" />
+        <svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" className="relative">
+          <defs><linearGradient id="skip-mark" x1="4" y1="12" x2="20" y2="20" gradientUnits="userSpaceOnUse"><stop stopColor="#FFB347" /><stop offset="0.5" stopColor="#FF5B7B" /><stop offset="1" stopColor="#65E5D8" /></linearGradient></defs>
+          <rect x="6" y="4.6" width="12" height="2.7" rx="1.35" fill="#F6F1E9" /><rect x="10.65" y="7.3" width="2.7" height="4.7" fill="#F6F1E9" />
+          <rect x="10.65" y="12" width="2.7" height="4.7" fill="url(#skip-mark)" /><rect x="6" y="16.7" width="12" height="2.7" rx="1.35" fill="url(#skip-mark)" />
+        </svg>
+        <h2 id="skip-title" className="relative m-0 mt-3.5 text-center text-[26px] font-extrabold leading-[1.12] tracking-[-0.03em] sm:text-[28px]">{note.title}</h2>
+        <p id="skip-body" className="relative m-0 mt-2.5 text-center text-[15.5px] leading-[1.5] text-sand sm:text-[16px]">{note.body}</p>
+        <div className="relative mt-6 flex w-full flex-col gap-2.5">
+          <button type="button" className={btnMain} data-testid="skip-answer" autoFocus onClick={onAnswer}>{note.answer}</button>
+          <button type="button" className={cn(btnGhost, 'text-cream')} data-testid="skip-write-anyway" onClick={onWriteAnyway}>{note.writeAnyway}</button>
+        </div>
+      </div>
+    </div>
+  )
 }

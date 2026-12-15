@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { flowBody, readFlowReply, setupProblem, errorText, type FlowSetup } from './createFlowV1'
+import { flowBody, readFlowReply, DEFAULT_SKIP_NOTE, setupProblem, errorText, type FlowSetup } from './createFlowV1'
 
 const idea: FlowSetup = { start: 'idea', reference_note: 'Why I roast on Mondays', goal: 'teach', target_seconds: 60 }
 
@@ -79,6 +79,11 @@ describe('the live edge shapes (10 Dec): unlabelled write, 409 question or stop'
   it('a question raised during the write is a question step, keyed by field', () => {
     const r = readFlowReply({ code: 'NEEDS_STORY', can_skip: true, questions: [{ field: 'mn:fo:x', kind: 'story', question: 'What happened that morning?' }] })
     expect(r).toMatchObject({ step: 'questions', questions: [{ key: 'mn:fo:x', question: 'What happened that morning?', canSkip: true }] })
+  })
+  it('a question carries the server skip pop-up, or the default one', () => {
+    const note = { title: 'T', body: 'B', answer: 'Go back and answer', writeAnyway: 'Write anyway' }
+    const r = readFlowReply({ code: 'NEEDS_STORY', can_skip: true, questions: [{ field: 'a', question: 'Q1?', skip_note: note }, { field: 'b', question: 'Q2?' }] })
+    expect(r).toMatchObject({ step: 'questions', questions: [{ key: 'a', skipNote: note }, { key: 'b', skipNote: DEFAULT_SKIP_NOTE }] })
   })
   it('a thin stop says what to add, and nothing was kept', () => {
     const r = readFlowReply({ code: 'NEEDS_STORY', questions: [], remedies: ['Add one real result (Your knowledge)'], stop_reason: 'thin', final_writer: true })
