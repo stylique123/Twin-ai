@@ -1,5 +1,5 @@
 // Shared insert for creator-knowledge rows. See the note on the function.
-import { canonicaliseRepeats } from './knowledgeDedupe.js'
+import { canonicaliseRepeats } from './generated/knowledgeDedupe.js'
 
 interface DbError { code?: string; message?: string }
 

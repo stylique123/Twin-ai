@@ -4,7 +4,7 @@ process.env.SUPABASE_URL ||= 'https://stub.supabase.co'
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'stub-service-role-key'
 
 const { buildVisualWasteStream, buildDirectorSummaries } = await import('../jobs/editorDirector.js')
-const { MAX_SUMMARY_BYTES, MAX_VISUAL_WASTE, VISUAL_WASTE_CLASSES } = await import('../jobs/directorContract.js')
+const { MAX_SUMMARY_BYTES, MAX_VISUAL_WASTE, VISUAL_WASTE_CLASSES } = await import('../generated/director.js')
 const { canonicalJson } = await import('../jobs/editorManifest.js')
 
 describe('§3.5 runtime wiring: visual-waste stream from the pinned visual component', () => {

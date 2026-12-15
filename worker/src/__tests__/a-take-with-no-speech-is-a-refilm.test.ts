@@ -4,8 +4,7 @@
 // first, before any paid call, with a code the creator can act on.
 import { describe, it, expect } from 'vitest'
 import { countSpokenWords, MIN_SPOKEN_WORDS } from '../jobs/spokenWords.js'
-import { explainFailure } from '../jobs/failureExplain.js'
-import { explainFailure as sharedExplain } from '../../../packages/shared/src/editor/failureExplain.js'
+import { explainFailure } from '../../../packages/shared/src/editor/failureExplain.js'
 
 const w = (...texts: string[]) => ({ words: texts.map((text) => ({ text })) })
 
@@ -23,8 +22,8 @@ describe('a take with no speech is a re-film, not a 1.6 s video', () => {
   it('a short real sentence clears the bar', () => {
     expect(countSpokenWords(w('I', 'bring', 'these', 'five', 'craft'))).toBeGreaterThanOrEqual(MIN_SPOKEN_WORDS)
   })
-  it('both explain copies tell her to film again, and a Director timeout is worth a retry', () => {
-    for (const ex of [explainFailure, sharedExplain]) {
+  it('the explain copy tells her to film again, and a Director timeout is worth a retry', () => {
+    for (const ex of [explainFailure]) {
       const e = ex('edit_no_speech')
       expect(e.failureClass).toBe('refilm')
       expect(e.message).toMatch(/could not hear you/)

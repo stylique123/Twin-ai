@@ -55,7 +55,7 @@ import { applyReviewOverlay, reviewOverlaySha256, validateReviewOverlay } from '
 import {
   SPEECH_CANDIDATE_KINDS, CANDIDATE_CONFIDENCE_CODES, VISUAL_WASTE_CLASSES,
   visualWasteSelectionEnabled, type DirectorDecision,
-} from './directorContract.js'
+} from '../generated/director.js'
 
 function bad(message: string, code = 'edit_plan_invalid'): never {
   throw new EditPlanError(`compile input: ${message}`, code)

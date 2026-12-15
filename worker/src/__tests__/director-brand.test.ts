@@ -4,7 +4,7 @@
 // from absent brand, and Twin never treats an absent element as present.
 import { describe, it, expect } from 'vitest'
 import { projectBrandSnapshot } from '../jobs/brandSnapshot.js'
-import { MAX_SUMMARY_BYTES } from '../jobs/directorContract.js'
+import { MAX_SUMMARY_BYTES } from '../generated/director.js'
 import { canonicalJson } from '../jobs/editorManifest.js'
 
 describe('director brand summary: bounded + honestly aware', () => {

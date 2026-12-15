@@ -1,21 +1,42 @@
-// ⚠️ DERIVED FROM `packages/shared/src/referenceExtraction.ts`, NOT REWRITTEN.
-// The worker has no runtime dependency on @twinai/shared (see directorContract.ts),
-// so the validator that guards ~3,946 unsupervised calls has to exist twice. It was
-// produced by slicing the shared file, and `referenceExtractionParity.test.ts` lifts
-// every function body from both copies and fails on any character of drift.
+// GENERATED FROM packages/shared/src/referenceExtraction.ts — DO NOT EDIT.
+// Run: node scripts/ci/generate_shared_pilot_core.mjs
+// Edit the source instead. CI regenerates this file and fails on a diff.
+// TURNING A MODEL'S ANSWER INTO A PROFILE, WITHOUT BELIEVING IT ON SIGHT.
 //
-// ⚖️ IF YOU ARE EDITING THIS FILE BY HAND, EDIT THE SHARED ONE AND RE-DERIVE.
-// A fix applied here alone is a rule that stops matching the rule the tests cover
-// — the exact failure the scan-target parity test was written after.
-import type { Assessed } from './assessedTypes.js'
-import { unchecked, indeterminate, isKnown } from './assessedTypes.js'
+// ⚠️ THE EXTRACTION IS THE ONLY PLACE THE BATCH CAN LIE, and it will be run
+// ~3,943 times where nobody is watching any individual result. A prompt that
+// says "include evidence" is a request; this file is the part that can refuse.
+// Every rule below is a CONTRACT CHECK on the response rather than an
+// instruction in the prompt, because the defect is decidable from the response
+// alone — which is exactly the case where a check beats a rule.
+//
+// ⚖️ AND THE FAILURE MODE IS ALWAYS "WE DID NOT LEARN THIS", NEVER A COERCION.
+// A container the model invented, an audience with no quote behind it, a rehook
+// pointing at a beat that does not exist — each drops the FIELD and records why.
+// It never repairs the value, because a repaired field is indistinguishable from
+// an observed one the moment it is written to the database.
+//
+// ── THE THREE OUTCOMES A FIELD CAN HAVE ───────────────────────────────────
+//
+//   observed        the model gave a value AND a quote to stand on
+//   indeterminate   the model explicitly said the transcript does not say
+//   not_checked     the response was unusable here — so try again later
+//
+// ⚠️ A REJECTED FIELD MUST LAND ON `not_checked`, NOT `indeterminate`. The second
+// means "asked and answered, stop paying to ask"; a malformed response has not
+// answered anything, and filing it as finished would silently retire a question
+// nobody has actually put to the transcript.
+
+import type { Assessed } from './assessed.js'
+import { unchecked, indeterminate, isKnown } from './assessed.js'
 import {
   CONTAINER_TYPES, HOOK_MECHANISMS, PAYOFF_TYPES, SOPHISTICATION, LIKELY_GOALS,
-  REQUIREMENT, CONTENT_SLOT_KINDS, BEAT_ROLES, CTA_MECHANISMS,
-  CANONICAL_RELATIONSHIPS,
+  REQUIREMENT, CONTENT_SLOT_KINDS, BEAT_ROLES,
   emptyContentProfile,
   type ReferenceContentProfile, type Beat, type ContentSlot,
-} from './referenceProfileTypes.js'
+} from './referenceContentProfile.js'
+import { CTA_MECHANISMS } from './cta.js'
+import { CANONICAL_RELATIONSHIPS } from './profileAssembler.js'
 
 /** The literal the model must use when the source does not answer a field.
  *  ⚖️ SPELLED OUT RATHER THAN INFERRED FROM AN EMPTY STRING, because "" is what a

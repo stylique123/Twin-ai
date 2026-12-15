@@ -101,8 +101,7 @@ export const env = {
   // Which job types this worker process handles.
   // 'transcribe' removed — it was registered + claimed but nothing ever enqueues it
   // (ingest-reference enqueues type 'ingest'). 'autoedit' removed with the old AI
-  // editor. build_dna stays edge-driven (dna-poll), never add it here or the worker
-  // would dead-letter it.
+  // editor. (build_dna, the old edge-driven scan, was removed 13 Dec.)
   // purge_media is in the DEFAULT set deliberately. It is enqueued by a
   // database trigger (0099), so nothing in application code would reveal its
   // absence: every deletion would queue a job no worker claims, it would sit

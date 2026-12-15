@@ -37,6 +37,8 @@ function* sources(dir: string): Generator<string> {
   for (const e of entries) {
     const p = join(dir, e)
     if (e === 'node_modules' || e === 'dist') continue
+    // A generated copy of a shared module is not a reader of it (worker/src/generated).
+    if (e === 'generated' && dir.endsWith(join('worker', 'src'))) continue
     if (statSync(p).isDirectory()) { yield* sources(p); continue }
     if (/\.(ts|tsx)$/.test(e)) yield p
   }

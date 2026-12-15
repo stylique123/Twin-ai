@@ -9,39 +9,10 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { transcriptBudgetFor, TRANSCRIPT_BUDGET, FREE_TRANSCRIPT_BUDGET } from '../transcriptSelection.js'
+import { transcriptBudgetFor, TRANSCRIPT_BUDGET, FREE_TRANSCRIPT_BUDGET } from '../generated/transcriptSelection.js'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
-const SHARED = readFileSync(join(REPO, 'packages/shared/src/transcriptSelection.ts'), 'utf8')
-const WORKER = readFileSync(join(REPO, 'worker/src/transcriptSelection.ts'), 'utf8')
 const SCAN = readFileSync(join(REPO, 'worker/src/jobs/scrapeDna.ts'), 'utf8')
-
-describe('worker ↔ shared budget parity', () => {
-  const lift = (s: string, name: string) => {
-    const i = s.search(new RegExp(`export function ${name}[<(]`))
-    if (i < 0) throw new Error(`could not lift ${name}`)
-    const at = s.indexOf('\n}', i)
-    return s.slice(i, at < 0 ? s.length : at).replace(/\s+/g, ' ').trim()
-  }
-
-  it('decides the budget by the same rule', () => {
-    expect(lift(WORKER, 'transcriptBudgetFor')).toBe(lift(SHARED, 'transcriptBudgetFor'))
-  })
-
-  it('carries the same two numbers', () => {
-    const nums = (s: string) => [
-      s.match(/TRANSCRIPT_BUDGET = (\d+)/)![1],
-      s.match(/FREE_TRANSCRIPT_BUDGET = (\d+)/)![1],
-    ]
-    expect(nums(WORKER)).toEqual(nums(SHARED))
-  })
-
-  it('agrees on which platforms are free', () => {
-    const set = (s: string) => s.slice(s.indexOf('FREE_TRANSCRIPT_PLATFORMS'))
-      .match(/'[a-z]+'/g)?.slice(0, 3)
-    expect(set(WORKER)).toEqual(set(SHARED))
-  })
-})
 
 describe('the scan actually passes it', () => {
   it('hands the platform budget to the selector', () => {
@@ -56,7 +27,7 @@ describe('the scan actually passes it', () => {
     // order". Pinning the exact import list made this fail when `scrapePoolFor`
     // joined it, which is a passing test breaking on a change it has no opinion
     // about. Assert what the name is and where it comes from.
-    expect(SCAN).toMatch(/import \{[^}]*\btranscriptBudgetFor\b[^}]*\} from '\.\.\/transcriptSelection\.js'/)
+    expect(SCAN).toMatch(/import \{[^}]*\btranscriptBudgetFor\b[^}]*\} from '\.\.\/generated\/transcriptSelection\.js'/)
     expect(SCAN).not.toMatch(/transcriptBudgetFor\s*=\s*\d/)
   })
 })
