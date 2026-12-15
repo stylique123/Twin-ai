@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import {
   buildBeatPlan, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, selectStories, finalGapStep, finalRepeatCleanup,
-  sameEvent, eventCommonWords, requestMoment, CONVERSATION_SOURCE, spokenClause, scriptFromPlan, finalScriptThin,
+  sameEvent, eventCommonWords, requestMoment, requestMomentQuestion, CONVERSATION_SOURCE, spokenClause, scriptFromPlan, finalScriptThin,
   type BeatPlan, type PlanBeat,
 } from '../finalWriter'
 import type { WriterItem } from '../factsOnly'
@@ -277,6 +277,12 @@ describe('7. follow the request', () => {
     expect(requestMoment('how our launch went')?.key).toBe('launch')
     const items = [story('s1', 'I fixed the export bug live on a call while our first customer watched.'), note('how our launch went')]
     expect(planOf(items, 'how our launch went').momentMissing).toBeTruthy()
+  })
+  it('"Calm Cream launch" (her product named): sells the product as new, never asks for her launch-day story', () => {
+    expect(requestMoment('Calm Cream launch', ['Calm Cream'])).toBeNull()
+    expect(requestMoment('Calm Cream launch')?.key).toBe('launch')
+    expect(requestMoment('how our launch went', ['Calm Cream'])?.key).toBe('launch')
+    expect(requestMomentQuestion({ note: 'Calm Cream launch', product: { id: 'p1', name: 'Calm Cream' } } as never)).toBeNull()
   })
   it('a script built only from what fits is never thin-shipped: a thin plan reads as thin', () => {
     const items = [story('s1', 'I fixed the export bug live.'), note('the export bug')]
