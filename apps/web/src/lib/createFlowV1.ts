@@ -32,7 +32,19 @@ export interface FlowSetup {
 
 export const GOALS_NEEDING_PRODUCT: ReadonlySet<FlowGoal> = new Set(['sell', 'leads'])
 
-export interface FlowQuestion { key: string; ingredient: Ingredient | null; question: string; canSkip: boolean }
+/**
+ * The pop-up she sees when she taps Skip (owner, 15 Dec). The server sends it
+ * on a question as `skip_note` (#1563); a question without one gets
+ * DEFAULT_SKIP_NOTE. "Write anyway" always goes on to write.
+ */
+export interface SkipNote { title: string; body: string; answer: string; writeAnyway: string }
+export const DEFAULT_SKIP_NOTE: SkipNote = {
+  title: 'This is the part only you can tell',
+  body: 'Twin asks only when your real moment is what makes viewers stop and trust you. Without it, your script will be more general.',
+  answer: 'Go back and answer',
+  writeAnyway: 'Write anyway',
+}
+export interface FlowQuestion { key: string; ingredient: Ingredient | null; question: string; canSkip: boolean; skipNote: SkipNote }
 export interface FlowDirection {
   kind: string
   label: string
@@ -102,6 +114,16 @@ export function flowBody(o: {
   return body
 }
 
+function readSkipNote(v: unknown): SkipNote {
+  const o = (v ?? {}) as Record<string, unknown>
+  return {
+    title: str(o.title) || DEFAULT_SKIP_NOTE.title,
+    body: str(o.body) || DEFAULT_SKIP_NOTE.body,
+    answer: str(o.answer) || DEFAULT_SKIP_NOTE.answer,
+    writeAnyway: str(o.writeAnyway) || DEFAULT_SKIP_NOTE.writeAnyway,
+  }
+}
+
 function readQuestions(v: unknown): FlowQuestion[] {
   return arr(v).flatMap((q) => {
     const o = (q ?? {}) as Record<string, unknown>
@@ -109,7 +131,7 @@ function readQuestions(v: unknown): FlowQuestion[] {
     const key = str(o.key) || str(o.field); const question = str(o.question)
     if (!key || !question) return []
     const ing = str(o.ingredient)
-    return [{ key, question, ingredient: INGREDIENTS.includes(ing) ? (ing as Ingredient) : null, canSkip: o.can_skip !== false }]
+    return [{ key, question, ingredient: INGREDIENTS.includes(ing) ? (ing as Ingredient) : null, canSkip: o.can_skip !== false, skipNote: readSkipNote(o.skip_note) }]
   }).slice(0, 3)
 }
 

@@ -27,7 +27,8 @@ vi.mock('../../lib/api', async (orig) => ({
 import V2Flow from './V2Flow'
 
 const ok = (reply: unknown) => ({ ok: true, reply })
-const Q = (n: number) => ({ key: `mn:fo:k${n}`, ingredient: 'proof', question: `What happened the morning it sold out? (${n})`, canSkip: true })
+const Q = (n: number) => ({ key: `mn:fo:k${n}`, ingredient: 'proof', question: `What happened the morning it sold out? (${n})`, canSkip: true,
+  skipNote: { title: 'Skip title', body: 'Skip body', answer: 'Go back and answer', writeAnyway: 'Write anyway' } })
 const D = [
   { kind: 'result_first', label: 'Show it working', gist: 'Lead with the sell-out.', hook: 'We sold out by nine.', uses: [], needs: [] },
   { kind: 'feeling_story', label: 'Tell the moment', gist: 'The first morning.', hook: null, uses: [], needs: [] },
@@ -92,27 +93,43 @@ describe('the order', () => {
     expect(bodies().slice(0, 3).every((b) => !('idempotency_key' in b))).toBe(true)
   })
 
-  it('Skip and write needs one answer, then goes to the directions with skip_questions', async () => {
+  it('Skip opens the skip pop-up: Go back keeps the question, Write anyway goes on with skip_questions', async () => {
+    const note = { title: 'This is the part only you can tell', body: 'Without it, your script will be more general.', answer: 'Go back and answer', writeAnyway: 'Write anyway' }
     call
-      .mockResolvedValueOnce(ok({ step: 'questions', questions: [Q(1)], goalResolved: null }))
+      .mockResolvedValueOnce(ok({ step: 'questions', questions: [{ ...Q(1), skipNote: note }], goalResolved: null }))
       .mockResolvedValueOnce(ok({ step: 'directions', directions: D, goalResolved: null }))
       .mockResolvedValueOnce(ok({ step: 'write', id: 'g2', body: { id: 'g2', blueprint: {} } }))
     mount()
     await screen.findByTestId('flow-questions')
-    // Nothing answered: skip asks for context instead of writing (owner 12 Dec).
     fireEvent.click(screen.getByTestId('skip-and-write'))
-    expect(screen.getByTestId('needs-context')).toBeTruthy()
+    expect(screen.getByTestId('skip-warning')).toBeTruthy()
+    expect(screen.getByText(note.title)).toBeTruthy()
+    expect(screen.getByText(note.body)).toBeTruthy()
     expect(bodies()).toHaveLength(1)
-    fireEvent.click(screen.getByTestId('context-answer'))
-    expect(screen.queryByTestId('needs-context')).toBeNull()
-    fireEvent.change(screen.getByTestId('question-answer'), { target: { value: 'Gone by nine.' } })
+    fireEvent.click(screen.getByTestId('skip-answer'))
+    expect(screen.queryByTestId('skip-warning')).toBeNull()
+    expect(screen.getByTestId('question-text')).toBeTruthy()
+    // Write anyway works with nothing answered (owner, 15 Dec).
     fireEvent.click(screen.getByTestId('skip-and-write'))
+    fireEvent.click(screen.getByTestId('skip-write-anyway'))
     await screen.findByTestId('flow-directions')
     expect(bodies()[1]).toMatchObject({ flow_step: 'directions', skip_questions: true })
-    expect(bodies()[1].readiness_answers).toMatchObject({ 'mn:fo:k1': 'Gone by nine.' })
     fireEvent.click(screen.getByTestId('let-twin-pick'))
     await screen.findByText('script ready')
     expect(bodies()[2].direction).toEqual({ kind: 'result_first', gist: 'Lead with the sell-out.' })
+  })
+
+  it('Write anyway keeps an answer typed before the skip', async () => {
+    call
+      .mockResolvedValueOnce(ok({ step: 'questions', questions: [Q(1), Q(2)], goalResolved: null }))
+      .mockResolvedValueOnce(ok({ step: 'directions', directions: D, goalResolved: null }))
+    mount()
+    await screen.findByTestId('flow-questions')
+    fireEvent.change(screen.getByTestId('question-answer'), { target: { value: 'Gone by nine.' } })
+    fireEvent.click(screen.getByTestId('skip-and-write'))
+    fireEvent.click(screen.getByTestId('skip-write-anyway'))
+    await screen.findByTestId('flow-directions')
+    expect(bodies()[1].readiness_answers).toMatchObject({ 'mn:fo:k1': 'Gone by nine.' })
   })
 
   it('a lost write is re-sent once with the same key', async () => {
