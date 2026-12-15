@@ -268,7 +268,7 @@ export default function V2Create() {
         </button>}
         {wide && <div className="flex flex-col gap-5">
           <h1 className="m-0 text-[36px] font-extrabold leading-[1.1] tracking-[-0.03em]">What are we making today?</h1>
-          <div className="grid grid-cols-4 gap-3" data-testid="create-starts" role="group" aria-label="What are you starting from?">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="create-starts" role="group" aria-label="What are you starting from?">
             {STARTS.map(({ id, label, blurb, icon: Icon }) => {
               const on = start === id
               return (
@@ -282,7 +282,7 @@ export default function V2Create() {
             })}
           </div>
         </div>}
-        <div className="flex flex-col gap-7 md:grid md:grid-cols-[1.1fr_1fr] md:items-start md:gap-10">
+        <div className="flex flex-col gap-7 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:items-start md:gap-10">
         <div className="flex flex-col gap-7">
 
         {start === 'idea' && (
