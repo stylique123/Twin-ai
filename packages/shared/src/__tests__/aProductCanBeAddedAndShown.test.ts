@@ -58,7 +58,7 @@ describe('a product added from the Library is not born unshowable', () => {
   it('an answered account capability reaches showability', () => {
     const withAnswer = attestedEntity({
       relationship: 'AFFILIATE', personalUse: 'CONFIRMED', type: 'PHYSICAL_PRODUCT',
-      name: 'A book', flags: { canFilmObjects: true, canRecordScreen: null },
+      name: 'A book', flags: { canFilmObjects: true },
     })
     expect(withAnswer.showability).toBe('ALWAYS')
   })
@@ -69,7 +69,7 @@ describe('a product added from the Library is not born unshowable', () => {
   it('an unanswered capability still yields UNKNOWN, never a permission', () => {
     const noAnswer = attestedEntity({
       relationship: 'AFFILIATE', personalUse: 'CONFIRMED', type: 'PHYSICAL_PRODUCT',
-      name: 'A book', flags: { canFilmObjects: null, canRecordScreen: null },
+      name: 'A book', flags: { canFilmObjects: null },
     })
     expect(noAnswer.showability).toBe('UNKNOWN')
     expect(inferShowability('PHYSICAL_PRODUCT', {})).toBe('UNKNOWN')

@@ -40,7 +40,7 @@ describe('the answer reaches the entity', () => {
 
   it('ALWAYS still reaches the entity', () => {
     const e = attestedEntity({
-      ...base, type: 'SAAS', showability: 'ALWAYS', flags: { canRecordScreen: true },
+      ...base, type: 'SAAS', showability: 'ALWAYS', flags: {},
     })
     expect(e.showability).toBe('ALWAYS')
   })
@@ -70,11 +70,11 @@ describe('answeredShowability', () => {
   })
 
   it('a service is talking-only whatever anybody answers', () => {
-    expect(answeredShowability('SERVICE', 'ALWAYS', { canRecordScreen: true })).toBe('NEVER')
+    expect(answeredShowability('SERVICE', 'ALWAYS')).toBe('NEVER')
   })
 
   it('a community is showable whatever anybody answers', () => {
-    expect(answeredShowability('COMMUNITY', 'NEVER', { canRecordScreen: false })).toBe('ALWAYS')
+    expect(answeredShowability('COMMUNITY', 'NEVER')).toBe('ALWAYS')
   })
 
   it('never returns a value the vocabulary does not carry, for any type', () => {

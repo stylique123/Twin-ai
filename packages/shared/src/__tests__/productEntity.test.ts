@@ -354,7 +354,7 @@ describe('showability — derived from the capability answers, never asked again
     // record a screen cannot show their SaaS, and vice versa — crossing the
     // wires would hand a screen-capture instruction to someone holding a bottle.
     expect(inferShowability('SAAS', { canFilmObjects: true })).toBe('UNKNOWN')
-    expect(inferShowability('PHYSICAL_PRODUCT', { canRecordScreen: true })).toBe('UNKNOWN')
+    expect(inferShowability('PHYSICAL_PRODUCT')).toBe('UNKNOWN')
   })
 
   it('a SERVICE can never be shown, and no flag changes that', () => {
@@ -362,7 +362,7 @@ describe('showability — derived from the capability answers, never asked again
     // to point a camera at, so this is a fact about the world rather than about
     // the creator's setup.
     expect(inferShowability('SERVICE', { canFilmObjects: true })).toBe('NEVER')
-    expect(inferShowability('SERVICE', { canRecordScreen: true })).toBe('NEVER')
+    expect(inferShowability('SERVICE')).toBe('NEVER')
     expect(inferShowability('SERVICE')).toBe('NEVER')
   })
 
@@ -371,7 +371,7 @@ describe('showability — derived from the capability answers, never asked again
     // a scene type from everyone who was never asked.
     expect(inferShowability('SAAS')).toBe('UNKNOWN')
     expect(inferShowability('SAAS', {})).toBe('UNKNOWN')
-    expect(inferShowability('SAAS', { canRecordScreen: null })).toBe('UNKNOWN')
+    expect(inferShowability('SAAS')).toBe('UNKNOWN')
     expect(inferShowability('PHYSICAL_PRODUCT', { canFilmObjects: null })).toBe('UNKNOWN')
   })
 

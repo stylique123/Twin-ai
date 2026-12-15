@@ -42,7 +42,7 @@ describe('Twin never asks for a screen recording', () => {
 describe('a community is filmed, not recorded', () => {
   it('a community is showable without being asked a capability question', () => {
     expect(inferShowability('COMMUNITY', {})).toBe('ALWAYS')
-    expect(inferShowability('COMMUNITY', { canRecordScreen: false })).toBe('ALWAYS')
+    expect(inferShowability('COMMUNITY')).toBe('ALWAYS')
     // ⚖️ NO QUESTION, because no answer could change the outcome. Holding your
     // own phone up needs no permission and no second device.
     expect(capabilityQuestion({ type: 'COMMUNITY', relationship: 'OWN_PRODUCT' })).toBeNull()
@@ -54,6 +54,6 @@ describe('a community is filmed, not recorded', () => {
   // covering instruction is unconditional in the direction a creator reads.
 
   it('a service is still not filmable, and that has not changed', () => {
-    expect(inferShowability('SERVICE', { canRecordScreen: true })).toBe('NEVER')
+    expect(inferShowability('SERVICE')).toBe('NEVER')
   })
 })
