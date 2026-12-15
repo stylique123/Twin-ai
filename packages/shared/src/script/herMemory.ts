@@ -15,11 +15,11 @@
 //    storyPrompt() says what to ask when she runs low.
 //  - Rank by strength, not newest. Skip what a recent script already used.
 
-export const MAX_AUDIENCE_PHRASES = 2
+import { storyStrength as textStrength, MAX_AUDIENCE_PHRASES } from './finalWriter.js'
+export { MAX_AUDIENCE_PHRASES }
 export const MAX_POWER_WORDS = 6
 export const LOW_STORY_RUNWAY = 5
 const RECENT_USE_DAYS = 21
-const MAX_PHRASE_WORDS = 14
 
 export interface KnowledgeRow {
   id: string
@@ -49,14 +49,12 @@ export interface PassageRow {
 }
 export interface ResultRow { knowledge_ids: string[]; views: number; account_median?: number | null }
 export interface VocabTerm { term: string; creators?: number }
-export interface RedditItem { kind?: string; text?: string; threads?: number }
 
 export interface MemoryInput {
   knowledge: readonly KnowledgeRow[]
   passages?: readonly PassageRow[]
   results?: readonly ResultRow[]
   vocab?: readonly VocabTerm[]
-  reddit?: readonly RedditItem[]
   productId?: string | null
   now?: Date
 }
@@ -78,7 +76,6 @@ export interface HerMemory {
   offers: { id: string; text: string }[]
   results: { id: string; text: string; lift: number }[]
   powerWords: string[]            // niche words, gap-filler only
-  audiencePhrases: string[]       // Reddit, gap-filler only, ≤ MAX_AUDIENCE_PHRASES
   runningLow: boolean
 }
 
@@ -98,23 +95,15 @@ function daysSince(iso: string | null | undefined, now: Date): number {
   return Number.isFinite(t) ? (now.getTime() - t) / 86_400_000 : Infinity
 }
 
-/** Specific detail makes a story usable on camera: a number, a time, a named thing. */
-function specificity(text: string): number {
-  let s = 0
-  if (/\d/.test(text)) s += 0.5
-  if (/\b(?:first|last|one (?:day|morning|night)|when I|that (?:day|week|night))\b/i.test(text)) s += 0.5
-  if (/\b(?:I|we)\s+\w+/i.test(text)) s += 0.5
-  return s
-}
-
 /** Strength of one story. Her confirmed words and her answers count most. */
-export function storyStrength(r: KnowledgeRow, now: Date = new Date()): number {
+export function rowStrength(r: KnowledgeRow, now: Date = new Date()): number {
   const conf = Number(r.confidence ?? 0.5)
   let s = (Number.isFinite(conf) ? conf : 0.5) * 2
   if (r.creator_confirmed_at) s += 2
   if (r.source === 'asked') s += 1
   s += Math.min(3, Math.log2(1 + Math.max(0, r.times_seen ?? 0)))
-  s += specificity(r.text)
+  // The story itself: the writer's one scorer (feeling, turn, result, a number; rambling counts against).
+  s += textStrength(r.text).score * 0.5
   const w = words(r.text)
   if (w < 6) s -= 1.5
   if (daysSince(r.last_used_at, now) < RECENT_USE_DAYS) s -= 4
@@ -123,29 +112,13 @@ export function storyStrength(r: KnowledgeRow, now: Date = new Date()): number {
 }
 
 function passageStrength(p: PassageRow): number {
-  return 2.5 + (p.complete ? 1.5 : 0) + specificity(p.text)
+  return 2.5 + (p.complete ? 1.5 : 0) + textStrength(p.text).score * 0.5
 }
 
 /** Drops a passage that repeats a story she already has (same first words). */
 function isDuplicate(text: string, seen: readonly string[]): boolean {
   const n = norm(text).split(' ').slice(0, 8).join(' ')
   return n.length > 0 && seen.some((s) => s.startsWith(n) || n.startsWith(s.split(' ').slice(0, 8).join(' ')))
-}
-
-/** Short audience phrases from Reddit: complaints and questions, ≤ 14 words. Never her facts. */
-export function audiencePhrasesFrom(items: readonly RedditItem[] | undefined, max = MAX_AUDIENCE_PHRASES): string[] {
-  const out: string[] = []
-  const ranked = [...(items ?? [])]
-    .filter((i) => typeof i?.text === 'string' && (i.kind === 'complaint' || i.kind === 'question'))
-    .sort((a, b) => (b.threads ?? 0) - (a.threads ?? 0))
-  for (const i of ranked) {
-    const t = String(i.text).replace(/\s+/g, ' ').trim()
-    if (words(t) > MAX_PHRASE_WORDS || /\b(?:I|my|me|we|our)\b/.test(t)) continue
-    if (out.some((o) => norm(o) === norm(t))) continue
-    out.push(t)
-    if (out.length >= max) break
-  }
-  return out
 }
 
 export function powerWordsFrom(vocab: readonly VocabTerm[] | undefined, max = MAX_POWER_WORDS): string[] {
@@ -166,7 +139,7 @@ export function readHerMemory(input: MemoryInput): HerMemory {
       id: r.id,
       text: r.text.trim(),
       origin: (r.source === 'asked' ? 'answer' : 'video') as StoryOrigin,
-      strength: storyStrength(r, now),
+      strength: rowStrength(r, now),
       used: (r.used_count ?? 0) > 0,
       usedRecently: daysSince(r.last_used_at, now) < RECENT_USE_DAYS,
     }))
@@ -180,7 +153,7 @@ export function readHerMemory(input: MemoryInput): HerMemory {
 
   const byStrength = (kinds: Set<string>) => rows
     .filter((r) => kinds.has(r.kind))
-    .sort((a, b) => storyStrength(b, now) - storyStrength(a, now) || a.id.localeCompare(b.id))
+    .sort((a, b) => rowStrength(b, now) - rowStrength(a, now) || a.id.localeCompare(b.id))
     .map((r) => ({ id: r.id, text: r.text.trim() }))
 
   const offers = rows
@@ -202,7 +175,6 @@ export function readHerMemory(input: MemoryInput): HerMemory {
     offers,
     results,
     powerWords: powerWordsFrom(input.vocab),
-    audiencePhrases: audiencePhrasesFrom(input.reddit),
     runningLow: unusedStories < LOW_STORY_RUNWAY,
   }
 }
@@ -255,4 +227,89 @@ export async function loadHerMemoryRows(db: Db, voiceId: string): Promise<Pick<M
       .eq('voice_id', voiceId).eq('kind', 'story').limit(200),
   ]).catch(() => [{ data: [] }, { data: [] }])
   return { knowledge: (k?.data ?? []) as KnowledgeRow[], passages: (p?.data ?? []) as PassageRow[] }
+}
+
+// ── HER NICHE'S PLAYBOOK (folded in from the old separate readers, 15 Dec) ──
+//
+// The winners' playbook (table niche_playbooks, worker learning loop) is structure only: which openings and hook
+// moves the best videos in her niche use for this goal. It is read here, ONCE per step, with ONE key order and ONE
+// pick, by the questions, directions and write steps. It never supplies a fact about her.
+
+export interface PlaybookRow { key: string; videos: number; playbook: { opening?: Array<{ id: string; share: number }>; hook?: { moves?: Array<{ id: string; share: number }> } } | null }
+export type NichePlaybook = PlaybookRow & { label?: string | null }
+/** Her niche labels as the edge resolves them (raw labels; never prompted or logged). nicheKey = nicheKeyOf(lookupNiche). */
+export interface PlaybookLabels { lookupKey: string; nicheKey: string; lookupBucket: string | null }
+
+/** Lookup order for one niche: niche#goal, niche, bucket:<b>#goal, bucket:<b>. */
+export function playbookKeys(nicheKey: string | null | undefined, goal: string | null | undefined, bucket?: string | null): string[] {
+  const n = String(nicheKey ?? '').trim()
+  const g = String(goal ?? '').trim()
+  const b = String(bucket ?? '').trim()
+  const out: string[] = []
+  if (n && g) out.push(`${n}#${g}`)
+  if (n) out.push(n)
+  if (b && g) out.push(`bucket:${b}#${g}`)
+  if (b) out.push(`bucket:${b}`)
+  return out
+}
+
+/** Her full key order: sub-niche#goal, sub-niche, niche#goal, niche, bucket:<b>#goal, bucket:<b>. Every step uses this. */
+export function nichePlaybookKeys(labels: PlaybookLabels, goal: string | null | undefined): string[] {
+  const g = goal ? String(goal) : null
+  return [...new Set([...playbookKeys(labels.lookupKey, g, null), ...playbookKeys(labels.nicheKey, g, labels.lookupBucket)])].filter(Boolean)
+}
+
+/** The first key with a real playbook (10+ read videos) wins. */
+export function pickPlaybook<T extends PlaybookRow>(rows: readonly T[] | null | undefined, keys: readonly string[]): T | null {
+  for (const k of keys) {
+    const r = (rows ?? []).find((x) => x && x.key === k && x.videos >= 10 && !!x.playbook)
+    if (r) return r
+  }
+  return null
+}
+
+/** One read of niche_playbooks for the given keys. Fail-open: no table, no row, a slow read (timeoutMs) or an error is null. */
+export async function readNichePlaybook(db: Db, keys: readonly string[], timeoutMs = 1500): Promise<NichePlaybook | null> {
+  if (!keys.length) return null
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+  try {
+    const { data } = await db.from('niche_playbooks').select('key, videos, playbook, label').in('key', [...keys]).abortSignal(ctrl.signal)
+    return pickPlaybook((data ?? []) as NichePlaybook[], keys)
+  } catch { return null } finally { clearTimeout(timer) }
+}
+
+/**
+ * GAP-FILLERS STAY IN HOOK AND BRIDGE LINES (second brain, owner 12 Dec; spec/second-brain-plan.md §4). Her audience's
+ * phrases (Reddit, learning-loop pains) may shape the hook or a fact-free bridge line, at most MAX_AUDIENCE_PHRASES per
+ * script. On the DELIVERED script: the first beat (or a beat marked hook) is the hook; a beat none of whose sentences
+ * traces to her material is a bridge; anything else is her content. A sentence that carries an audience phrase where it
+ * may not is cut (an emptied beat is dropped), never rewritten. Pure; the caller re-syncs the shot list.
+ */
+export function cutGapFillerViolations<T extends { line?: unknown; section?: unknown }>(
+  beats: readonly T[],
+  traced: ReadonlyArray<{ beat: number; sentence: string; from: readonly unknown[] }>,
+  phrases: readonly string[],
+): { beats: T[]; cut: Array<{ beat: number; reason: 'gap_filler_outside_hook_bridge'; sentence: string }> } {
+  if (!phrases.length || !beats.length) return { beats: [...beats], cut: [] }
+  const role = (b: T, i: number): string => {
+    if (i === 0 || String(b.section ?? '').toLowerCase() === 'hook') return 'hook'
+    const mine = traced.filter((t) => t.beat === i)
+    return mine.length > 0 && mine.every((t) => t.from.length === 0) ? 'bridge' : String(b.section ?? 'body')
+  }
+  // Sentence by sentence, in order, so the cap counts uses across the whole script.
+  const rows: Array<{ beat: number; text: string; role: string }> = []
+  beats.forEach((b, i) => {
+    const line = typeof b.line === 'string' ? b.line : ''
+    for (const sentence of line.split(/(?<=[.!?])\s+/).filter((x) => x.trim())) rows.push({ beat: i, text: sentence, role: role(b, i) })
+  })
+  const bad = new Set(gapFillerViolations(rows, phrases))
+  if (!bad.size) return { beats: [...beats], cut: [] }
+  const cut = [...bad].map((k) => ({ beat: rows[k].beat, reason: 'gap_filler_outside_hook_bridge' as const, sentence: rows[k].text }))
+  const out = beats.map((b, i) => {
+    const drop = new Set(cut.filter((c) => c.beat === i).map((c) => c.sentence))
+    if (!drop.size || typeof b.line !== 'string') return b
+    return { ...b, line: rows.filter((r) => r.beat === i && !drop.has(r.text)).map((r) => r.text).join(' ').trim() }
+  }).filter((b) => !(typeof b.line === 'string' && !b.line.trim()))
+  return { beats: out, cut }
 }
