@@ -52,6 +52,7 @@ drop policy if exists creator_role_models_owner_read on public.creator_role_mode
 create policy creator_role_models_owner_read on public.creator_role_models
   for select to authenticated using (owner_id = auth.uid());
 -- Writes are service-role only (the worker).
+revoke insert, update, delete, truncate, references, trigger on public.creator_role_models from anon, authenticated;
 
 comment on table public.creator_role_models is
   'Creators she wants to be like (pre_script_brief.roleModels). Structure and style only, never their words: '
