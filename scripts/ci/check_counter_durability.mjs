@@ -280,6 +280,11 @@ const EVENTS = {
     why: 'Outcomes of one deep-read tick. Durable per video in `corpus_deep_reads` (status, '
       + 'read_at, cost_usd), so progress and spend are a query.',
   },
+  role_model_read: {
+    kind: 'counter_ephemeral',
+    why: 'One role model read end to end. Durable per role model in `creator_role_models` (status, '
+      + 'videos_read, cost_usd, read_at); spend also in `learning_spend` (ref rm:<id>).',
+  },
   niche_playbooks: {
     kind: 'counter_ephemeral',
     why: 'How many playbooks one refresh wrote. Durable in `niche_playbooks` (videos, computed_at).',
@@ -825,6 +830,7 @@ const EVENTS = {
   note_moment_spine: { kind: 'counter_ephemeral', why: 'Per script (trial): her note held a first-person moment and was made the spine.' },
   provenance: { kind: 'counter_ephemeral', why: 'Per script (trial): ids of the facts, stories and lessons the writer was shown and which fed each sentence (ids only, brief v2 1.4). Edge logs only, 24h.' },
   robot_phrases: { kind: 'counter', stored: 'generations.blueprint', why: 'Owner A4, trial: robot-phrase blacklist and spoken-cadence pass per script. Stored as blueprint.robot_phrases (phrase ids with hit counts, lines repaired/dropped, cadence flagged/split). Ids and counts only.' },
+  gap_filler_check: { kind: 'counter_ephemeral', why: 'Second brain (12 Dec): how many audience phrases the writer was offered and how many sentences were cut for using one outside a hook or bridge line. Each cut sentence is stored on the blueprint as guardrail_report reason gap_filler_outside_hook_bridge; this count line is not persisted.' },
   outside_selected: { kind: 'counter', stored: 'generations.blueprint', why: 'Owner A4, trial: outside items offered to the relevance cut, how many reached the writer, and the minimum score. Stored as blueprint.outside_selected. Counts only.' },
   invention_gate_queued: { kind: 'counter', stored: 'generations.blueprint', why: 'Per trial script: the edge handed the zero-invention gate to the durable worker step (owner decision 13 Oct). Stored as blueprint.invention_gate (outcome unchecked, reason queued), blueprint.check_status unchecked and blueprint.gate_progress step queued; the invention_recheck job owns it.' },
   invention_gate_perf: { kind: 'counter', stored: 'generations.blueprint', why: 'Per worker gate run: ms total, per-judge-call ms, judge calls, escalations to the stronger model, prefiltered and judged sentence counts (numbers only). Stored on blueprint.invention_gate.perf when the run finishes; a failed attempt is counted on jobs.error.' },
@@ -924,6 +930,7 @@ const EVENTS = {
   final_writer_plan: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): whether a lead and a supporting story were chosen, how many other stories were shown as context, and where the request is in the flow. Counts only; the blueprint carries the per-line record.' },
   final_writer_check: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): the single check on the edge and in the worker; counts of lines cut, replaced by her own words, restored and added to length. The per-line table is on the blueprint.' },
   final_answer_not_saved: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): a non-answer to a question (the skip text, "just write it") was not saved as hers. Reason only, no text. Read from the edge logs during a proof run.' },
+  role_model_used: { kind: 'counter_ephemeral', why: 'Idol (owner, 11 Dec): her role models were folded into the picked niche playbook for one step (where, how many models, which fields blended or filled). No words. Durable source: creator_role_models (status ready, playbook); read from the edge logs for the prod check.' },
   questions_sharpened: { kind: 'counter_ephemeral', why: 'Ask thread (owner, 10 Dec): per questions step, how many picked questions were re-worded from her material vs kept, refusal reasons, ms and whether a playbook/pains were present. No text. The durable record of what was asked is question_asks.wording (the sharpened sentence is what is recorded there). Read from the edge logs for the prod check.' },
   scan_questions: { kind: 'counter_ephemeral', why: 'Ask thread (owner, 10 Dec): onboarding post-scan questions built from her posts: rows read, anchors, rewritten, shown, ms. No text. What she answers is durable in creator_knowledge (source asked, source_ref asked:scan_*) and creator_questions_put.' },
   final_flow_step: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (owner, 9 Dec): the free questions or directions step of the questions → directions → write flow, with counts only (questions, cards, ready cards). Nothing is written or spent on these steps. Read from the edge logs during a proof run.' },

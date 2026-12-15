@@ -16,13 +16,14 @@
 import { overlap } from './meaningOverlap.ts'
 import {
   chooseStory, eventFit, questionRulesOk, relevantItems, needsFor, foSlug, knownPieces, storyAnchor, NEXT_STEP_PLACES,
-  FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO, ORPHAN_OPENER,
+  FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO,
   feelingsOf, productScope, otherProductWords, ctaCheck, numbersOf, statesAFact, resolveSourceIds, scriptThin, STORY_PIECES, pieceKey, askPart, thinStopBody,
   type StoryPiece, type FoQuestion, type FoRequest, type WriterItem, type FoNextStep,
 } from './factsOnly.ts'
 import type { LedgerItem } from './inventionGate.ts'
 import { normalizeNumbers } from './inventionGate.ts'
 import { ANGLE_KINDS } from './ideaQuestions.ts'
+import type { SkipNote } from './factsOnly.ts'
 
 // ── 1. REQUEST STATE ───────────────────────────────────────────────────────
 export type FlowState = 'first_build' | 'answered' | 'skipped' | 'regenerate'
@@ -837,11 +838,14 @@ export function finalGapStep(i: GapStepInput): GapStepResult {
   // THIN = ASK, NEVER WRITE (owner, 10 Dec). Not one true line of hers to say, a plan under the thin bar (40 spoken words, 3
   // sentences), or only a price or the offer left: no script. The stop carries free questions (her answers save like any other).
   const onlyOffer = !beatPlan.beats.some((b) => b.role !== 'cta' && b.role !== 'product') && beatPlan.beats.filter((b) => b.role === 'product').length < 2
-  if (!beatPlan.beats.some((b) => b.role !== 'cta') || count.thin || onlyOffer || !!beatPlan.momentMissing) {
-    if (beatPlan.momentMissing) missing.push(`Your request asks for ${beatPlan.momentMissing}, and nothing you have told Twin tells it yet. Tell it in your own words and it will be the script.`)
+  // WRITE ANYWAY (owner, 15 Dec): a moment she chose to skip never stops the script; it is written from her other material.
+  // Not skipped, the moment is still asked for first (above) and a plan without it is not written.
+  const momentBlocks = !!beatPlan.momentMissing && !i.skip
+  if (!beatPlan.beats.some((b) => b.role !== 'cta') || count.thin || onlyOffer || momentBlocks) {
+    if (momentBlocks) missing.push(`Your request asks for ${beatPlan.momentMissing}, and nothing you have told Twin tells it yet. Tell it in your own words and it will be the script.`)
     // QE v2 CARD STOP (3.L): the would-be questions go back with the stop under their real keys, so her answers save like any other.
     // An update request with nothing new said asks what changed, under this request's own key (her answer then closes the gap).
-    const momentQ = beatPlan.momentMissing ? requestMomentQuestion(i.req) : null
+    const momentQ = momentBlocks ? requestMomentQuestion(i.req) : null
     if (momentQ && !qs.some((x) => x.key === momentQ.key)) qs.unshift(momentQ)
     const retry = gap?.kind === 'news' ? [{ key: `mn:fo:request:${thisRequest}:what_changed`, kind: 'opinion' as const, question: 'What changed? Tell Twin the one thing that is new since last time.' }] : [...qs]
     if (!retry.length) for (const q of [i.req.product ? productMomentQuestion(i.req) : null, firstStoryQuestion(i.req)]) if (q && !retry.some((x) => x.key === q.key)) retry.push(q)
@@ -1471,7 +1475,7 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
   let tic = false
   for (const b of ordered) if (TIC.test(b.text)) { if (tic) { const rest = b.text.replace(TIC, ''); b.text = rest.charAt(0).toUpperCase() + rest.slice(1) } tic = true }
   const names = prods.map((p) => p.name)
-  const momentAsk = requestMoment(note)
+  const momentAsk = requestMoment(note, names)
   const momentMissing = momentAsk && !items.some((it) => usable(it) && (it.origin === 'her_story' || it.origin === 'her_answer') && (momentAsk.test(it.text) || (it.origin === 'her_answer' && it.id.includes(`:moment:${momentAsk.key}`)))) ? momentAsk.what : null
   return { ...(opts.reference ? { shape: listItems >= 2 ? 'list' as const : shape === 'list' ? null : shape, hookPromise: opts.reference.hookPromise, pacing: /\b(?:pacing|pace|rhythm|structure|format|same way|like this|copy)\b/i.test(note) && opts.reference.beats.length >= 2 ? opts.reference.beats.slice(0, 8) : null } : {}), ...(momentMissing ? { momentMissing } : {}), cuts, goal: opts.goal ?? null, beats: ordered, words: ordered.reduce((n, b) => n + wc(b.text), 0), budget: opts.budget, lead: lead?.id ?? null, support: sup?.id ?? null, product: targetId, unanswered: items.some((it) => usable(it) && it.origin === 'her_answer' && (storyOf(it.id) === thisRequest || it.id.includes(`mn:fo:${thisRequest}`))) ? null : requestUnanswered(note, items, names) ?? requestFormatGap(note, items)?.noun ?? null }
 }
@@ -1544,18 +1548,22 @@ export function goalEnding(goal: string | null, hasCta: boolean): string {
  * and her planned lines; the closest few become the words her fact-free craft lines (the hook frame, the line to the viewer,
  * a bridge) may use. Never a fact about her: her facts still come word for word from her items only.
  */
+/** At most this many outside audience phrases reach one script, hook and bridge lines only (second brain, owner 12 Dec). */
+export const MAX_AUDIENCE_PHRASES = 2
 const AUDIENCE_ORIGINS = new Set(['background', 'outside_research', 'outside_moment', 'niche_note', 'audience_question', 'outside', 'audience', 'niche', 'world'])
 const AUDIENCE_PREFIX = /^(?:Her audience says \(outside research, never her experience\):|Her audience:|Her niche:|Her content pillar:|Reddit \w*:|Niche \w*:)\s*/i
-export function audienceWordsFrom(items: readonly WriterItem[], plan: BeatPlan, note: string, max = 6): string[] {
+export function audienceWordsFrom(items: readonly WriterItem[], plan: BeatPlan, note: string, max = 1 + MAX_AUDIENCE_PHRASES): string[] {
   const want = craftTopic([note, ...plan.beats.filter((b) => !b.optional).map((b) => b.text)])
   const seen = new Set<string>()
   // A question a TEST viewer asked (the old viewer panel filed them as niche objections, body 'asked by a test viewer') is not her audience.
   const rows = items.filter((it) => it.layer === 'background' && !it.opinion && !it.profile && AUDIENCE_ORIGINS.has(String(it.origin)) && !/asked by a test viewer/i.test(String(it.text ?? '')))
     .map((it, i) => ({ t: String(it.text ?? '').replace(AUDIENCE_PREFIX, '').replace(/\s+/g, ' ').trim(), i, aud: /^Her audience:/i.test(String(it.text ?? '')) }))
     .filter((r) => r.t.length >= 8 && r.t.length <= 240 && !seen.has(r.t.toLowerCase()) && (seen.add(r.t.toLowerCase()), true))
+    // An outside phrase is a short line in THEIR words: never first person (it would read as her claim), at most 14 words.
+    .filter((r) => r.aud || (r.t.split(/\s+/).length <= 14 && !/\b(?:I|my|me|we|our)\b/.test(r.t)))
     .map((r) => ({ ...r, s: tok(r.t).map(stemW).filter((w) => w.length > 2 && !COMMON.has(w) && want.has(w)).length }))
   const aud = rows.filter((r) => r.aud).slice(0, 1)
-  const rest = rows.filter((r) => !r.aud).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, Math.max(0, max - aud.length))
+  const rest = rows.filter((r) => !r.aud).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, Math.min(MAX_AUDIENCE_PHRASES, Math.max(0, max - aud.length)))
   return [...aud, ...rest].map((r) => r.t)
 }
 /** The words her audience's own lines add to a craft line's topic: never a word about other people, never a number or a quantity. */
@@ -1773,7 +1781,6 @@ export interface PlanCheckOpts {
 /** A line that only announces what comes next says nothing. */
 /** "Here is what changed after that.": a promise the next line rarely keeps (the blind grader marked it filler 4 times in offline real12). */
 const HERE_IS = /^(?:so,?\s+)?here(?:'s| is| are)\b/i
-const ANNOUNCE = /^(?:here(?:'s| is| are)|this is|that is|that's|let me|now for|so remember)\b/i
 /** Her story turned into a promise to the viewer ("…can cut your inbox in half") is advice she never gave. */
 const SECOND_PERSON = /\b(?:you|your|yours|you'll|you're|you've)\b/i
 const ADVICE = /^(?:stop|don'?t|do not|never|always|start|try|make sure|remember to|you (?:should|need to|have to|must))\b/i
@@ -2321,9 +2328,12 @@ const MOMENTS: ReadonlyArray<{ ask: RegExp; has: RegExp; what: string; key: stri
   { key: 'first_customer', ask: /\bfirst (?:ever )?(?:customer|sale|order|client|buyer|booking)\b/i, has: /\bfirst (?:ever )?(?:customer|sale|order|client|buyer|booking)\b/i, what: 'your first customer or sale' },
   { key: 'launch', ask: /\blaunch(?:ed|ing|es)?\b|\bgo(?:ing)? live\b|\bopening day\b/i, has: /\blaunch(?:ed|ing|es)?\b|\bwent live\b|\bopening day\b|\bopened (?:the|my|our) (?:shop|doors|store)\b/i, what: 'your launch: what launched, when, and what happened' },
 ]
-export function requestMoment(note: unknown): { key: string; what: string; test: (text: string) => boolean } | null {
+export function requestMoment(note: unknown, productNames: readonly string[] = []): { key: string; what: string; test: (text: string) => boolean } | null {
   const n = String(note ?? '')
-  const m = MOMENTS.find((x) => x.ask.test(n))
+  // "Calm Cream launch" (full-path round 1, request 5): a request that names her product and says launch is selling the
+  // product as new, not asking for the story of her launch day. Her product's facts and her stories about it carry it.
+  const namesProduct = productNames.some((p) => p.trim().length > 2 && n.toLowerCase().includes(p.trim().toLowerCase()))
+  const m = MOMENTS.find((x) => x.ask.test(n) && !(x.key === 'launch' && namesProduct))
   return m ? { key: m.key, what: m.what, test: (t: string) => m.has.test(String(t ?? '')) } : null
 }
 /** The question for a leads script with no call to action on file: her next step for the viewer, in her exact words. */
@@ -2332,11 +2342,18 @@ export function leadsNextStepQuestion(req: FoRequest): FoQuestion {
 }
 /** Her answer to the next-step question: the call to action of a leads script. */
 export const NEXT_STEP_KEY = /^mn:fo:request:.*:next_step$/
+/** Owner, 15 Dec (option 1 with a note): the one line she sees when she taps Skip on a moment question. */
+export const MOMENT_SKIP_NOTE: SkipNote = {
+  title: 'This is the part only you can tell',
+  body: 'Twin asks only when your real moment is what makes viewers stop and trust you. Without it, your script will be more general.',
+  answer: 'Go back and answer',
+  writeAnyway: 'Write anyway',
+}
 /** The one question for a moment the request names and nothing of hers tells. */
 export function requestMomentQuestion(req: FoRequest): FoQuestion | null {
-  const m = requestMoment(req.note)
+  const m = requestMoment(req.note, req.product?.name ? [String(req.product.name)] : [])
   if (!m) return null
-  return { key: `mn:fo:request:${foSlug(String(req.note ?? ''))}:moment:${m.key}`, kind: 'story', question: `For "${String(req.note ?? '').replace(/\s+/g, ' ').trim()}": tell ${m.what.replace(/^your /, 'your own ').replace(/^the /, 'the real ')} in your own words. When was it, what happened, and what did you do next?` }
+  return { skipNote: MOMENT_SKIP_NOTE, key: `mn:fo:request:${foSlug(String(req.note ?? ''))}:moment:${m.key}`, kind: 'story', question: `For "${String(req.note ?? '').replace(/\s+/g, ' ').trim()}": tell ${m.what.replace(/^your /, 'your own ').replace(/^the /, 'the real ')} in your own words. When was it, what happened, and what did you do next?` }
 }
 
 // ── 9. THE REQUEST THAT ASKS A QUESTION ────────────────────────────────────
@@ -2444,7 +2461,6 @@ export function classifyRequest(note0: unknown): RequestKind {
 }
 /** A line of hers that dates itself as recent: only such a line is an update on file. */
 const RECENT_NEWS = /\b(?:this (?:week|month)|today|yesterday|last (?:week|month)|as of|just (?:launched|released|added|changed|shipped|moved|switched|started|updated))\b/i
-const STEP_LIKE = /\b(?:first|then|next|after|before|finally|step|steps|once|until)\b/i
 const CHANGE_LIKE = /\b(?:before|after|used to|now|since|until|no longer|stopped|started|halved|doubled|went from|instead|anymore|finally)\b/i
 const SAYS_OPINION = /\bi (?:think|believe|reckon|find|don'?t think|do not think)\b|\bin my (?:experience|view|opinion)\b/i
 export interface RequestNeed { kind: Exclude<RequestKind, 'topic'>; /** What is missing, in a few words. */ what: string }
@@ -3153,7 +3169,6 @@ export function hookPieces(sentence: string): string[] {
   return out
 }
 /** A hook that promises or claims ("the best…", "you will never…"). */
-const CLAIM_HOOK = /\b(?:you(?:'ll| will)|will change|changed my life|guarantee|secret to|the truth about|nobody tells you|no one tells you)\b/i
 export function hookOk(h: string): boolean {
   const t = String(h ?? '').trim()
   if (!t || wc(t) < 4 || wc(t) > HOOK_WHOLE_MAX_WORDS) return false
@@ -3177,7 +3192,6 @@ export function buildHooks(plan: BeatPlan, items: readonly WriterItem[], modelHo
   // A script that is only her product's facts opens on one of them: still her own stated line, never a made one.
   const factsOnly = hers.length === 0
   const own = factsOnly ? plan.beats.filter((b) => b.role === 'product') : hers
-  const planText = own.map((b) => b.text).join(' ')
   // 6 (owner, 10 Dec): 3 TO 5 HOOKS. With one event planned, her OTHER tellings of that same event (kept out of the script as repeats) still give
   // her own opening lines about it. Each is traced to its source row exactly like a planned line; nothing else is ever a hook.
   const leadB = plan.beats.find((b) => b.role === 'lead')
@@ -3839,3 +3853,4 @@ export function directionCards(i: { note: string; items: readonly WriterItem[]; 
   out.push(card('result_first', result, 'A result you saw, with a number if you have one.', 'Lead with what changed.'))
   return i.all ? out : out.slice(0, 3)
 }
+
