@@ -375,3 +375,16 @@ describe('the assembled input is what the compiler expects', () => {
     expect(JSON.stringify(assemble())).toBe(JSON.stringify(assemble()))
   })
 })
+
+describe('emphasis always shows (owner, 13 Dec)', () => {
+  it('no emphasis from the Director: its emphasis_word zoom anchors become the emphasis', () => {
+    const input = assemble({ decision: decision({ emphasisWordIndices: [], zoomRequests: [
+      { anchorWordIndex: 4, intensity: 'subtle', reasonCode: 'emphasis_word' },
+      { anchorWordIndex: 2, intensity: 'medium', reasonCode: 'retention_beat' },
+    ] } as Partial<DirectorDecision>) })
+    expect(input.decision.emphasisWordIndices).toEqual([4])
+  })
+  it('the Director\'s own emphasis words are kept as they are', () => {
+    expect(assemble().decision.emphasisWordIndices).toEqual([0, 4])
+  })
+})

@@ -30,6 +30,7 @@ import { EditPlanError, editPlanSha256, type EditPlanV1 } from './editPlanContra
 import type { DirectorDecision } from '../generated/director.js'
 import { watchCancellation } from './editorCancel.js'
 import { env } from '../env.js'
+import { loadRenderCatalog } from './editorRender.js'
 
 /** Postgres `undefined_table`. Named rather than inlined so the one place that
  *  treats a database error as a normal state says which error, out loud. */
@@ -203,7 +204,10 @@ export async function runCompilingStage(
     const origin = capture?.origin ?? 'upload'
     const acceptedWindows = sourceAcceptedWindows(origin, capture)
 
+    const captionOutlines = Object.fromEntries(
+      Object.entries(loadRenderCatalog().captionPresets).map(([id, p]) => [id, p.outlineColourAss]))
     const input = buildCompileInput({
+      captionOutlines,
       identity: {
         projectId,
         generationId,
