@@ -32,7 +32,6 @@
 // this ordering is what hid it for weeks.
 import { supabase } from './supabase'
 import { typedMaterialToKnowledge } from '@twinai/shared'
-import type { StoreCounts } from '@twinai/shared'
 import { answerToKnowledge, type CreatorQuestion, type StoredKnowledgeItem } from '@twinai/shared'
 
 /**
@@ -50,6 +49,11 @@ import { answerToKnowledge, type CreatorQuestion, type StoredKnowledgeItem } fro
  * Its absence understates the denominator, which is the honest direction to
  * fail: it can only make the answer rate look BETTER than it is, never worse.
  */
+/** Answered elsewhere (My Twin story question): never ask this id twice. */
+export async function markQuestionAnswered(questionId: string): Promise<boolean> {
+  return markPut(questionId, 'answered')
+}
+
 export async function markQuestionShown(questionId: string): Promise<void> {
   try { await markPut(questionId, 'shown') } catch { /* an unrecorded impression is not the creator's problem */ }
 }
@@ -194,46 +198,6 @@ async function markPut(questionId: string, outcome: 'answered' | 'skipped' | 'sh
  *
  *  ⚖️ READ-ONLY, AND IT WRITES NOTHING. Showing a creator their own sentence is
  *  not the creator saying it. Nothing lands in the store until they confirm. */
-/**
- * How many knowledge rows of each kind this creator has, for deficit weighting.
- *
- * ⚠️ EVERY SOURCE, UNLIKE `loadExtractedKnowledge`. That one filters to spoken
- * transcript material because it feeds story SUGGESTIONS, where a caption never
- * attested anything. This counts the STORE, and an answered question fills the
- * store just as truly as an extracted one — filtering by source here would
- * report a creator who has answered five questions as having none, and ask them
- * the same kind forever.
- *
- * ⚠️ NULL MEANS UNREADABLE, NEVER EMPTY. `nextQuestionByDeficit` treats null as
- * "fall back to bank order"; returning `{}` on a failed read would claim every
- * kind is scarce and silently disable the weighting while looking like it works.
- */
-export async function loadKnowledgeCounts(): Promise<StoreCounts | null> {
-  try {
-    const { data: auth } = await supabase.auth.getUser()
-    const ownerId = auth?.user?.id
-    if (!ownerId) return null
-    const { data, error } = await supabase
-      .from('creator_knowledge')
-      .select('kind')
-      .eq('owner_id', ownerId)
-      .limit(1000)
-    if (error) {
-      console.warn('knowledge counts not read', error.message)
-      return null
-    }
-    const counts: Record<string, number> = {}
-    for (const row of data ?? []) {
-      const k = String((row as { kind?: unknown }).kind ?? '').trim()
-      if (k) counts[k] = (counts[k] ?? 0) + 1
-    }
-    return counts as StoreCounts
-  } catch (err) {
-    console.warn('knowledge counts not read', err)
-    return null
-  }
-}
-
 /** Mark an extracted row as personally confirmed by the creator.
  *
  * ⚠️⚠️ THIS IS NOT AN ANSWER, AND THE DISTINCTION IS THE WHOLE POINT (0219). The
@@ -396,94 +360,6 @@ export async function loadExtractedKnowledge(
     return scoped as StoredKnowledgeItem[]
   } catch (err) {
     console.warn('extracted knowledge not read', err)
-    return null
-  }
-}
-
-/**
- * The rows the PLAN SCREEN needs — THE SAME ROWS THE WRITER WILL SEE.
- *
- * ⚠️ `kind, text, source` — NOT `kind` ALONE. Counts can answer "no story" (no
- * `experience` row) and CANNOT answer "no numbers": `carriesFigure` tests the
- * TEXT. A plan built from counts would state the numbers gap as a guess.
- *
- * ⚠️⚠️ AND IT MIRRORS `generate-blueprint`'s TWO READS EXACTLY, BECAUSE A
- * PANEL THAT READS DIFFERENT ROWS IS PREDICTING RATHER THAN REPORTING. The
- * first draft of this function filtered by `voice_id`, took 500 rows and
- * imposed no ordering. The server does none of those things, so the two would
- * have answered from different data and the third line could have named a gap
- * the writer did not have — the same class as a refusal screen predicting a
- * refund instead of reading `credit_events`.
- *
- * The writer's input is a UNION of two queries (index.ts:4062 and :4079):
- *
- *   owner_id only, ORDER BY times_seen DESC, LIMIT 40
- *   owner_id + source='asked', ORDER BY created_at DESC, LIMIT 20
- *
- * ⚖️ THE SECOND EXISTS BECAUSE THE FIRST CANNOT SEE AN ANSWERED QUESTION.
- * `times_seen` counts how many videos carried a position, so a row the creator
- * STATED once is a 1, and on a caption-derived store forty rows of 2-and-3 sit
- * above it. Dropping that half here would re-open the bug it was added to
- * close, one surface over — and the plan would tell a creator their own answer
- * is not there.
- *
- * ⚠️ NO `voice_id` FILTER, DELIBERATELY, EVEN THOUGH IT LOOKS LIKE AN
- * IMPROVEMENT. The server reads across the owner; narrowing here would hide
- * rows the writer will still use.
- *
- * ⚠️ null IS NOT AN EMPTY STORE. A failed read must not render as "I have
- * nothing from you" — that is a claim about the creator made out of our own
- * outage. The caller shows no plan at all on null.
- */
-export async function loadKnowledgeForPlan(): Promise<
-  Array<{ id: string; kind: string; text: string; source: string | null; creator_excluded_at: string | null; serves: string[] | null }> | null
-> {
-  try {
-    const { data: auth } = await supabase.auth.getUser()
-    const ownerId = auth?.user?.id
-    if (!ownerId) return null
-
-    const [top, asked] = await Promise.all([
-      supabase.from('creator_knowledge')
-        .select('id, kind, text, source, creator_excluded_at, serves')
-        .eq('owner_id', ownerId)
-        .order('times_seen', { ascending: false })
-        .limit(40),
-      supabase.from('creator_knowledge')
-        .select('id, kind, text, source, creator_excluded_at, serves')
-        .eq('owner_id', ownerId)
-        // Her confirmed comment questions ride the same second read as her answers,
-        // exactly as the writer reads them (generate-blueprint `askedRead`).
-        .in('source', ['asked', 'comment'])
-        .order('created_at', { ascending: false })
-        .limit(20),
-    ])
-    // ⚖️ EITHER FAILING MEANS WE DO NOT KNOW THE SET. Rendering the half that
-    // arrived would show a gap that only exists because a query failed.
-    if (top.error || asked.error) {
-      console.warn('[plan] knowledge not read', top.error?.message ?? asked.error?.message)
-      return null
-    }
-    const rows = [...(top.data ?? []), ...(asked.data ?? [])].map((r) => ({
-      id: String((r as { id?: unknown }).id ?? ''),
-      kind: String((r as { kind?: unknown }).kind ?? ''),
-      text: String((r as { text?: unknown }).text ?? ''),
-      source: ((r as { source?: unknown }).source ?? null) as string | null,
-      // 0253: she left it out of an earlier video. Shown, switched off.
-      creator_excluded_at: ((r as { creator_excluded_at?: unknown }).creator_excluded_at ?? null) as string | null,
-      // 0268: what the fact is for; the screen holds back exactly what the writer does.
-      serves: (Array.isArray((r as { serves?: unknown }).serves) ? (r as { serves: unknown[] }).serves.map(String) : null),
-    }))
-    // The two queries overlap; the writer sees each row once and so must this.
-    const seen = new Set<string>()
-    return rows.filter((r) => {
-      const k = `${r.kind}\u0000${r.text}`
-      if (seen.has(k)) return false
-      seen.add(k)
-      return true
-    })
-  } catch (e) {
-    console.warn('[plan] knowledge read threw', e)
     return null
   }
 }

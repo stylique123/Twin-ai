@@ -234,3 +234,19 @@ export function withV1Stop(body: Record<string, unknown>, refunded: boolean): Re
   const missing = Array.isArray(body.missing) ? (body.missing as unknown[]).map(String) : []
   return { ...body, flow_step: 'stop', reason: String(body.stop_reason ?? 'no_material'), missing, questions, refunded }
 }
+
+// THE MODE EVERY SCRIPT WAS MADE IN (ticket T12). Saved on the script so a
+// per-mode count (start x goal) can be read off generations without guessing.
+// Only what the request said: a missing start stays null, never a default.
+export interface CreateMode { start: V1Start | null; goal_picked: V1Goal | null; goal: string | null; target_seconds: number | 'same' | null }
+export function createModeOf(body: { start?: unknown; target_seconds?: unknown }, picked: unknown, writerGoal: unknown): CreateMode | null {
+  const s = String(body.start ?? '').trim()
+  const start = (V1_STARTS as readonly string[]).includes(s) ? (s as V1Start) : null
+  const goal_picked = isV1Goal(picked) ? picked : null
+  const g = String(writerGoal ?? '').trim()
+  const goal = g ? g.slice(0, 40) : null
+  const t = body.target_seconds
+  const target_seconds = t === 'same' ? 'same' : typeof t === 'number' && Number.isFinite(t) ? t : null
+  if (!start && !goal_picked && !goal) return null
+  return { start, goal_picked, goal, target_seconds }
+}

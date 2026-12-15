@@ -257,6 +257,12 @@ async function main() {
   const dir = await mkdtemp(join(tmpdir(), 'phase4-'))
   const [fix, uA, uB] = await Promise.all([makeFixtures(dir), makeUser('p4a'), makeUser('p4b')])
   const [cA, cB] = await Promise.all([login(uA.email), login(uB.email)])
+  // Baseline, not zero: a database with EVERY migration (the one-copy
+  // full-loop check) records signup credit events when the user is created.
+  // K5 asserts that inspection changed nothing beyond that.
+  const { count: creditsBefore, error: creditsBeforeErr } = await admin.from('credit_events')
+    .select('id', { count: 'exact', head: true }).in('user_id', [uA.id, uB.id])
+  if (creditsBeforeErr || typeof creditsBefore !== 'number') throw new Error(`credit baseline unreadable: ${creditsBeforeErr?.message ?? 'no count'}`)
 
   // Settle strays from earlier matrices (same persistent staging DB).
   await admin.from('jobs').update({ status: 'done', result: { drained_by: 'phase4-setup' }, locked_at: null, locked_by: null })
@@ -572,8 +578,8 @@ async function main() {
       .select('id', { count: 'exact', head: true }).eq('kind', 'output').in('owner_id', [uA.id, uB.id]),
       "this run's output assets")
     check('K4 zero output assets for THIS RUN\'s users', outputs === 0, `got ${outputs}`)
-    const { count: credits } = await admin.from('credit_events').select('id', { count: 'exact', head: true }).in('user_id', [uA.id, uB.id])
-    check('K5 zero credit changes for this run', (credits ?? 0) === 0)
+    const credits = await scopedCount(admin.from('credit_events').select('id', { count: 'exact', head: true }).in('user_id', [uA.id, uB.id]), "this run's credit_events")
+    check('K5 zero credit changes for this run', credits === creditsBefore, `before=${creditsBefore} after=${credits}`)
     // Fallback probes ran ONLY where the matrix forced the upgrade path.
     let fallbacks = 0; let reuses = 0; let dirty = 0
     for (const pid of allProjects) {

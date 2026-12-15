@@ -14,7 +14,7 @@ describe('the gallery matches on her words, not letters (owner 2026-10-02)', () 
     expect(SQL).not.toMatch(/same_bucket/)
   })
   it('"For you" is only what matched once the corpus answered — no padding with other niches', () => {
-    expect(PAGE).toMatch(/if \(isForYou && brainMatch\.size > 0\) \{[\s\S]{0,400}out = out\.filter\(\(c\) => rank\(c\) < 2\)/)
+    expect(PAGE).toMatch(/if \(isForYou && brainMatch\.size > 0 && !otherNichesOnly\) \{[\s\S]{0,400}out = out\.filter\(\(c\) => rank\(c\) < 2\)/)
     expect(PAGE).not.toMatch(/the rest below are from your wider category/)
   })
 })

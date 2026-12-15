@@ -46,6 +46,6 @@ describe('the cohort-yield measurement counts only the scan that ran', () => {
   })
 
   it('is passed the voice it just built', () => {
-    expect(VOICE).toMatch(/measureCohortYield\(ownerId, urls, before, voiceId\)/)
+    expect(VOICE).toMatch(/measureCohortYield\(ownerId, urls, [^)]*before, voiceId\)/)
   })
 })

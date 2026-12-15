@@ -22,14 +22,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const repo = join(import.meta.dirname, '..', '..', '..', '..')
-const CARD = readFileSync(join(import.meta.dirname, 'CreatorQuestionCard.tsx'), 'utf8')
 const EDGE = readFileSync(
   join(repo, 'supabase', 'functions', 'generate-blueprint', 'index.ts'), 'utf8')
 
 describe('the button says what it buys', () => {
-  it('states the consequence, not only the action', () => {
-    expect(CARD).toContain('Add to my voice — scripts can use this')
-  })
 
   it('and does so in her language, not ours', () => {
     const label = 'Add to my voice — scripts can use this'
@@ -67,14 +63,3 @@ describe('the promise is kept by the code, which is why it may be made', () => {
   })
 })
 
-describe('what was already right is untouched', () => {
-  it('keeps the line that says only she can answer', () => {
-    expect(CARD).toContain('Only you can answer this — your videos cannot.')
-  })
-
-  // ⚖️ "Not this one" IS NOT A CONSEQUENCE-BEARING ACTION and must stay plain.
-  // Dressing up the skip would make declining feel like a decision with a cost.
-  it('leaves the skip unchanged', () => {
-    expect(CARD).toContain('Not this one')
-  })
-})

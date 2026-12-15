@@ -63,6 +63,22 @@ jobs:
           LABEL: ${{ inputs.label }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      # THE ONE BLIND GRADER (quality thread, 10 Dec): every script in blind.md (no key)
+      # graded 3 times with one fixed rubric on gemini-2.5-pro, averaged; the score per
+      # goal goes into the job summary and grades.json into the blind artifact.
+      # Method and calibration: /mnt/project-files/live38/grading-method.md.
+      - name: Blind grade (one rubric, one model)
+        if: ${{ !contains(inputs.label, '+') }}
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/grade"
+          node scripts/quality/blindGrade.mjs "$RUNNER_TEMP/pack/blind.md" --out="$RUNNER_TEMP/grade" --samples=3 > "$RUNNER_TEMP/grade/summary.md" || { echo "::warning::blind grade failed"; exit 0; }
+          cp "$RUNNER_TEMP/grade/grades.json" "$RUNNER_TEMP/upload/"
+          { echo "## Blind grade: $LABEL"; echo; cat "$RUNNER_TEMP/grade/summary.md"; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/grade/summary.md"
+        env:
+          LABEL: ${{ inputs.label }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - name: Upload blind.md and report.json (never key.json)
         uses: actions/upload-artifact@v4
         with:

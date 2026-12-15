@@ -25,6 +25,9 @@ export interface FlowSetup {
   target_seconds: FlowLength
   /** "Make a new version" of a link she already used: a new script on purpose, never a replay. */
   regenerate?: boolean
+  /** How this video ends (Create's "End this video with"): her ending's text, `null` = "No ask",
+   *  left out = the server picks her best fit. Rides every step, like the goal. */
+  cta?: string | null
 }
 
 export const GOALS_NEEDING_PRODUCT: ReadonlySet<FlowGoal> = new Set(['sell', 'leads'])
@@ -87,6 +90,8 @@ export function flowBody(o: {
     if (str(o.transcriptId ?? '')) body.transcript_id = str(o.transcriptId ?? '')
   }
   body.selected_product_id = str(s.selected_product_id ?? '') || null
+  if (s.cta === null) body.cta = null
+  else if (str(s.cta ?? '')) body.cta = str(s.cta ?? '')
   if (o.step === 'write') {
     if (!o.direction) throw new Error('A write needs a direction')
     body.direction = { kind: o.direction.kind, gist: o.direction.gist }

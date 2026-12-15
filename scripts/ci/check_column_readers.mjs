@@ -71,6 +71,10 @@ const MIG = join(REPO, 'supabase', 'migrations')
 // ⚠️ EVERY ENTRY IS A DECISION SOMEBODY MADE, WITH A DATE. An unregistered
 // unread column fails the build; a registered one is a debt that was named.
 export const REGISTRY = {
+  'fact_purpose_votes.generation_key': {
+    why: 'The table had 0 rows ever and its only writer (generate-blueprint, on_by_her_ids) was removed 2026-12-12 as dead code (no screen sends it). '
+      + 'The table is not dropped: a drop is a migration and needs a staging slot.',
+  },
   'visual_pilot_claims.canonical_values': {
     why: 'Kept data from the retired visual pilot / watched-session (D1) tools (pages and functions removed in #1457, '
       + 'CLI and edge copies removed 2026-12-10, one flow). The table is not dropped: dropping data is the owner\'s call.',
@@ -260,6 +264,30 @@ export const REGISTRY = {
     why: 'Kept data from the retired shadow-run system (code removed 2026-12-10, clean-up: one flow, '
       + 'every component is served new since #1460). The table is not dropped: dropping data is the owner\'s call. '
       + 'DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_mentions.outlet': {
+    why: 'Kept data from the mentions sweep (worker nicheBrain/mentions, 0 mentions ever on prod) and its "Is this you?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_shifts.earlier_at': {
+    why: 'Kept data from the shifts sweep (worker nicheBrain/shifts) and its "Did your view change?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_shifts.earlier_id': {
+    why: 'Kept data from the shifts sweep (worker nicheBrain/shifts) and its "Did your view change?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_shifts.earlier_text': {
+    why: 'Kept data from the shifts sweep (worker nicheBrain/shifts) and its "Did your view change?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'creator_shifts.later_id': {
+    why: 'Kept data from the shifts sweep (worker nicheBrain/shifts) and its "Did your view change?" card, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
+  },
+  'talking_head_overrides.frames_looked_at': {
+    why: 'Kept data from the talking-head override log written by the v2 reference picker, removed 11 Dec (clean-up, one flow). '
+      + 'Table not dropped: dropping data is the owner\'s call. DECIDE with the owner: keep as history or drop the table.',
   },
   'visual_pilot_labels.corrected_value': {
     why: 'Kept data from the retired visual pilot (pages and edge functions removed 10 Dec, '

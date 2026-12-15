@@ -70,6 +70,14 @@ const ALLOWED: Record<string, { ops: string[]; sources: string[]; why: string }>
     sources: ['asked'],
     why: 'A creator\'s own typed answer (question card / typed material); update only stamps creator_confirmed_at.',
   },
+  // 2026-12-12 second brain ("What Twin knows", owner approved): she edits her
+  // own row in her own words (stamped confirmed), hides it, marks it "not me"
+  // (superseded), or adds a story / answers the running-low story question.
+  'apps/web/src/lib/herMemoryScreen.ts': {
+    ops: ['insert', 'update'],
+    sources: ['asked'],
+    why: 'The creator editing, hiding or retiring her own memory rows, or typing a story herself (source asked).',
+  },
   // 2026-09-30: "Not mine" on a product suggestion stamps creator_excluded_at
   // on her own row; it writes no text.
   'packages/shared/src/api.ts': {
@@ -89,13 +97,7 @@ const ALLOWED: Record<string, { ops: string[]; sources: string[]; why: string }>
     sources: ['asked'],
     why: 'The creator\'s typed answer to the rotating objective question (objectiveAnswer.text).',
   },
-  // 2026-10-02 (0268): labels what each fact is FOR; writes serves /
-  // serves_basis / serves_at only, never text.
-  'worker/src/nicheBrain/factPurposeLabeler.ts': {
-    ops: ['update'],
-    sources: [],
-    why: 'The purpose labeler: stamps serves / serves_basis / serves_at on existing rows; writes no text.',
-  },
+
   // 2026-10-04 (0279): private by meaning; can only set sensitive=true and
   // stamp privacy_checked_at; writes no text and never un-marks.
   'worker/src/nicheBrain/privacyByMeaning.ts': {
@@ -117,6 +119,13 @@ const ALLOWED: Record<string, { ops: string[]; sources: string[]; why: string }>
     ops: ['delete', 'insert'],
     sources: ['asked'],
     why: 'Seeds the fictional panel accounts\' made-up stories from a committed fixture; never a real creator, never writer output.',
+  },
+  // 2026-12-11: the one-copy full-loop check seeds a fixture creator's answers
+  // into a THROWAWAY database built inside the CI runner (never staging/prod).
+  'scripts/full-loop/coreLoop.mjs': {
+    ops: ['insert'],
+    sources: ['asked'],
+    why: 'CI-only: seeds fixture answers into the throwaway full-loop database; never a real creator, never writer output.',
   },
   'worker/src/knowledgeInsert.ts': {
     ops: ['rpc:merge_creator_knowledge', 'insert', 'update'],
