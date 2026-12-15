@@ -36,8 +36,12 @@
  *    4  (owner, 11 Dec: "mine her own videos deeper") the re-mine also stores
  *       her story passages for everyone (classified by the model) and her
  *       voice record (`profile.voice_mined`: sentence length, pet phrases,
- *       verbatim best lines). Every voice with stored speech is re-read once. */
-export const EXTRACTOR_VERSION = 4
+ *       verbatim best lines). Every voice with stored speech is re-read once.
+ *    5  (12 Dec, real-creator question test: 6 of 12 after-scan questions asked
+ *       for what the creator had already said) every experience/example/claim
+ *       item keeps HOW IT ENDED and its numbers inside the row text; opinions
+ *       keep their reason. Every voice is re-read once more by the sweep. */
+export const EXTRACTOR_VERSION = 5
 
 /** Would the current extractor produce something this row's did not?
  *
