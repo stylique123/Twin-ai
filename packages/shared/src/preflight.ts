@@ -1,6 +1,6 @@
 // PREFLIGHT — the decision half of the check that runs BEFORE the camera rolls.
 //
-// Phase 11 item 6, named in docs/twinai-master-build-plan.md as the panel's #1
+// Phase 11 item 6, named by the viewer panel as its #1
 // gap: "room echo, backlight, orientation, head cropped, mic source. Nothing in
 // the pipeline addresses the actual failures of video #1." Every stage that
 // exists today — captions, cuts, zooms, loudness — improves a take that was

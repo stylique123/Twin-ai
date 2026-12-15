@@ -8,6 +8,7 @@
 
 import { createClient } from 'jsr:@supabase/supabase-js@2.112.2'
 import { serviceKeyFrom } from '../_shared/serviceKey.ts'
+import { refuseReference } from '../_shared/referenceGate.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -112,6 +113,41 @@ Deno.serve(async (req: Request) => {
       return url.toLowerCase().trim()
     }
   })()
+  // ⚠️ THE REFERENCE GATE ON THE CACHE PATH (owner, 12 Dec). A cached read
+  // skips the worker, where the gate runs, so the cached copy is checked here
+  // first: over 90 s, not English, almost no talking, or a video the visual
+  // pass / gallery already knows is not a talking head is refused with the
+  // same reason the worker would give (script/referenceGate.ts). Nothing is
+  // cloned and no job is made for a refused video.
+  {
+    const { data: src } = await admin.from('transcripts')
+      .select('duration_sec, language, words')
+      .eq('url_key', urlKey).not('structure', 'is', null)
+      .gte('created_at', new Date(Date.now() - 30 * 86_400_000).toISOString())
+      .order('created_at', { ascending: false }).limit(1).maybeSingle()
+    const { data: prof } = await admin.from('reference_content_profiles')
+      .select('visual_profile, duration_sec').eq('url', url).not('visual_profile', 'is', null).limit(1).maybeSingle()
+    const { data: gal } = await admin.from('gallery_items')
+      .select('id, requires_screen_recording').eq('url', url).limit(1).maybeSingle()
+    const { data: deep } = gal
+      ? await admin.from('corpus_deep_reads').select('status').eq('gallery_item_id', gal.id).limit(1).maybeSingle()
+      : { data: null }
+    const dur = src?.duration_sec ?? (prof?.duration_sec != null ? Number(prof.duration_sec) : null)
+    const pm = (prof?.visual_profile as { primaryMode?: { value?: unknown } } | null)?.primaryMode?.value
+    const refused = refuseReference({
+      durationSec: typeof dur === 'number' && Number.isFinite(dur) ? dur : null,
+      language: src?.language ?? null,
+      words: Array.isArray(src?.words) ? src.words.length : null,
+      primaryMode: typeof pm === 'string' ? pm : null,
+      requiresScreenRecording: gal ? gal.requires_screen_recording === true : null,
+      deepRead: typeof deep?.status === 'string' ? deep.status : null,
+    })
+    if (refused) {
+      console.log(JSON.stringify({ event: 'reference_refused', where: 'cache', reason: refused }))
+      return json({ job_id: null, status: 'refused', refused, duration_sec: typeof dur === 'number' ? dur : null })
+    }
+  }
+
   const { data: cachedId } = await admin.rpc('clone_cached_transcript', { p_url_key: urlKey, p_owner: user.id })
   if (cachedId) {
     const { data: doneJob } = await admin

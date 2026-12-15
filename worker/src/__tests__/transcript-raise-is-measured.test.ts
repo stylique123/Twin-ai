@@ -50,7 +50,8 @@ describe('what positions 6-10 bought is recorded, not guessed', () => {
     // moment" is exactly "canonical row that did not exist before". Reading the
     // clock after the insert would race it.
     const i = VOICE_JOB.indexOf('const before = new Date().toISOString()')
-    const j = VOICE_JOB.indexOf('await insertKnowledge(db as never, fresh as never)')
+    // lastIndexOf: the first-wave helper above inserts too; this is the full pass's write.
+    const j = VOICE_JOB.lastIndexOf('await insertKnowledge(db as never, fresh as never)')
     expect(i).toBeGreaterThan(-1)
     expect(i).toBeLessThan(j)
   })
