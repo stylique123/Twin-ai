@@ -253,6 +253,16 @@ describe('7. follow the request', () => {
     expect(g.plan.action).toBe('ask')
     if (g.plan.action === 'ask') expect(g.plan.questions[0]!.key).toMatch(/:moment:almost_quit$/)
   })
+  it('she skips the moment question: Twin writes from her other stories, never stops for it (owner, 15 Dec)', () => {
+    const texts = ['The first winter the shop sold almost nothing. I paid the rent on the shop from my savings three months in a row.', 'One night in the shop I counted forty unsold candles on the shelf and sat on the floor until the heater clicked off.', 'My sister came to the shop the next morning, poured the new batch with me, and we wrote a list of every market in the county.']
+    const items = [...texts.map((t, k) => story(`s${k + 1}`, t)), note('the night I almost quit the shop')]
+    const args = { req: { note: 'the night I almost quit the shop', goal: 'educate', product: null }, knowledgeRows: texts.map((t, k) => ({ id: `s${k + 1}`, kind: 'experience', text: t })), savedRows: [], history: [], closedKeys: [], items, storyKinds: new Set(['experience']) }
+    const asked = finalGapStep(args)
+    expect(asked.plan.action).toBe('ask')
+    if (asked.plan.action === 'ask') expect(asked.plan.questions[0]!.skipNote?.writeAnyway).toBe('Write anyway')
+    const skipped = finalGapStep({ ...args, skip: true })
+    expect(skipped.plan.action).toBe('write')
+  })
   it('her own almost-quit moment on file is the lead', () => {
     const items = [story('s1', 'I sold my first forty candles at a winter market in one afternoon.'), story('s2', 'After the third empty market in a row I almost quit, and I had the shop listing half deleted before my sister talked me out of it.'), note('the night I almost quit the shop')]
     const p = planOf(items, 'the night I almost quit the shop')
