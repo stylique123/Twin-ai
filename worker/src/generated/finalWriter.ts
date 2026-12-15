@@ -2343,8 +2343,8 @@ export function leadsNextStepQuestion(req: FoRequest): FoQuestion {
 export const NEXT_STEP_KEY = /^mn:fo:request:.*:next_step$/
 /** Owner, 15 Dec (option 1 with a note): the one line she sees when she taps Skip on a moment question. */
 export const MOMENT_SKIP_NOTE: SkipNote = {
-  title: 'This moment is what makes it yours',
-  body: 'Twin only asks when your real moment is the part viewers remember. Without it, the script is more general.',
+  title: 'This is the part only you can tell',
+  body: 'Twin asks only when your real moment is what makes viewers stop and trust you. Without it, your script will be more general.',
   answer: 'Go back and answer',
   writeAnyway: 'Write anyway',
 }
