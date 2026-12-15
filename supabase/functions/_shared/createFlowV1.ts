@@ -2,6 +2,7 @@
 // Run: node scripts/ci/generate_shared_pilot_core.mjs
 // Edit the source instead. CI regenerates this file and fails on a diff.
 // @ts-nocheck
+import type { PlaybookRow } from './herMemory.ts'
 // CREATE FLOW v1 (owner-approved 10 Dec; spec /mnt/project-files/spec/create-flow-final.md, "## Contract").
 //
 // One flow for everyone: Start -> goal -> 1-3 questions -> 3 directions -> write.
@@ -140,28 +141,7 @@ export function angleFromDirection(direction: unknown): { kind: string; gist: st
 // still built only from her items. The playbook only decides which 3 of her
 // possible openings are offered, and in what order.
 
-export interface PlaybookRow { key: string; videos: number; playbook: { opening?: Array<{ id: string; share: number }>; hook?: { moves?: Array<{ id: string; share: number }> } } | null }
-
-/** Lookup order: niche#goal, niche, bucket:<b>#goal, bucket:<b>. */
-export function playbookKeys(nicheKey: string | null | undefined, goal: string | null | undefined, bucket?: string | null): string[] {
-  const n = String(nicheKey ?? '').trim()
-  const g = String(goal ?? '').trim()
-  const b = String(bucket ?? '').trim()
-  const out: string[] = []
-  if (n && g) out.push(`${n}#${g}`)
-  if (n) out.push(n)
-  if (b && g) out.push(`bucket:${b}#${g}`)
-  if (b) out.push(`bucket:${b}`)
-  return out
-}
-
-export function pickPlaybook(rows: readonly PlaybookRow[] | null | undefined, keys: readonly string[]): PlaybookRow | null {
-  for (const k of keys) {
-    const r = (rows ?? []).find((x) => x && x.key === k && x.videos >= 10 && !!x.playbook)
-    if (r) return r
-  }
-  return null
-}
+// The playbook row, its keys and its pick live in herMemory.ts (the one reader of her memory and her niche's playbook).
 
 type Kind = 'feeling_story' | 'contrarian_claim' | 'result_first' | 'problem_question'
 const KIND_OF_OPENING: Record<string, Kind> = {

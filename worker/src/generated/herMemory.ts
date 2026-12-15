@@ -232,6 +232,56 @@ export async function loadHerMemoryRows(db: Db, voiceId: string): Promise<Pick<M
   return { knowledge: (k?.data ?? []) as KnowledgeRow[], passages: (p?.data ?? []) as PassageRow[] }
 }
 
+// ── HER NICHE'S PLAYBOOK (folded in from the old separate readers, 15 Dec) ──
+//
+// The winners' playbook (table niche_playbooks, worker learning loop) is structure only: which openings and hook
+// moves the best videos in her niche use for this goal. It is read here, ONCE per step, with ONE key order and ONE
+// pick, by the questions, directions and write steps. It never supplies a fact about her.
+
+export interface PlaybookRow { key: string; videos: number; playbook: { opening?: Array<{ id: string; share: number }>; hook?: { moves?: Array<{ id: string; share: number }> } } | null }
+export type NichePlaybook = PlaybookRow & { label?: string | null }
+/** Her niche labels as the edge resolves them (raw labels; never prompted or logged). nicheKey = nicheKeyOf(lookupNiche). */
+export interface PlaybookLabels { lookupKey: string; nicheKey: string; lookupBucket: string | null }
+
+/** Lookup order for one niche: niche#goal, niche, bucket:<b>#goal, bucket:<b>. */
+export function playbookKeys(nicheKey: string | null | undefined, goal: string | null | undefined, bucket?: string | null): string[] {
+  const n = String(nicheKey ?? '').trim()
+  const g = String(goal ?? '').trim()
+  const b = String(bucket ?? '').trim()
+  const out: string[] = []
+  if (n && g) out.push(`${n}#${g}`)
+  if (n) out.push(n)
+  if (b && g) out.push(`bucket:${b}#${g}`)
+  if (b) out.push(`bucket:${b}`)
+  return out
+}
+
+/** Her full key order: sub-niche#goal, sub-niche, niche#goal, niche, bucket:<b>#goal, bucket:<b>. Every step uses this. */
+export function nichePlaybookKeys(labels: PlaybookLabels, goal: string | null | undefined): string[] {
+  const g = goal ? String(goal) : null
+  return [...new Set([...playbookKeys(labels.lookupKey, g, null), ...playbookKeys(labels.nicheKey, g, labels.lookupBucket)])].filter(Boolean)
+}
+
+/** The first key with a real playbook (10+ read videos) wins. */
+export function pickPlaybook<T extends PlaybookRow>(rows: readonly T[] | null | undefined, keys: readonly string[]): T | null {
+  for (const k of keys) {
+    const r = (rows ?? []).find((x) => x && x.key === k && x.videos >= 10 && !!x.playbook)
+    if (r) return r
+  }
+  return null
+}
+
+/** One read of niche_playbooks for the given keys. Fail-open: no table, no row, a slow read (timeoutMs) or an error is null. */
+export async function readNichePlaybook(db: Db, keys: readonly string[], timeoutMs = 1500): Promise<NichePlaybook | null> {
+  if (!keys.length) return null
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+  try {
+    const { data } = await db.from('niche_playbooks').select('key, videos, playbook, label').in('key', [...keys]).abortSignal(ctrl.signal)
+    return pickPlaybook((data ?? []) as NichePlaybook[], keys)
+  } catch { return null } finally { clearTimeout(timer) }
+}
+
 /**
  * GAP-FILLERS STAY IN HOOK AND BRIDGE LINES (second brain, owner 12 Dec; spec/second-brain-plan.md §4). Her audience's
  * phrases (Reddit, learning-loop pains) may shape the hook or a fact-free bridge line, at most MAX_AUDIENCE_PHRASES per
