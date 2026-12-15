@@ -76,6 +76,8 @@ export const EXCLUDED = {
     'Learning loops L5 fix: niche_reddit_due() now makes a failed Reddit run (refused, aborted, HTTP error) due again after 12 hours; real empty answers keep 7 days. Function only; the editor matrix never runs the brain sweep; NOT yet applied (file only, owner applies by hand).',
   '0319_post_views_and_comments_due':
     'Home views and comments (owner 10 Dec): post_view_checks, post_views_due() and a new comments_due(). Read posts/brand_voices/scraped_posts/comment_reads and video_key from 0315, which staging does not have; the editor matrix never runs the brain sweep. NOT yet applied (file only, owner applies by hand after 0315).',
+  '0328_gallery_only_what_create_accepts':
+    'Replaces gallery_for_me again (same signature): only talking heads of 90 s or less in English, and an other_niche fallback only when her niche has none. Reads gallery_items/corpus_deep_reads/reference_content_profiles like 0320, which staging does not have (gallery_items is guarded off in staging); read by the Gallery page only, which the editor matrix never opens. NOT yet applied (file only, owner applies by hand).',
   '0320_gallery_shows_her_niche_talking_heads':
     'Replaces gallery_for_me (her niche label first, talking heads only, best first) and corpus_ranked (skips known non-talking-head and non-English videos), and adds the not_english corpus_deep_reads status; read by the Gallery page and the worker corpus deep read only. Reads gallery_items/corpus_reads/reference_content_profiles/corpus_deep_reads, which staging does not have; the editor matrix never touches them. NOT yet applied (file only, owner applies by hand).',
   '0315_corpus_top100_playbooks':

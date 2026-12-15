@@ -35,7 +35,7 @@ First-party (the user's own) data, for contrast: `creator_knowledge` by source: 
 
 ## Notes for counsel
 
-- No Reddit usernames are stored; Reddit post titles are (see `docs/ops/ops-audit-2026-10-26.md` §1).
+- No Reddit usernames are stored; Reddit post titles are.
 - There is no general consent record or account-deletion path in production today
   (`eval_consents` exists for eval participants, 0 rows). A design is in
   `docs/legal/consent-and-deletion.md`, behind a flag that is off.

@@ -17,6 +17,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Link2, Lightbulb, Package, Compass, ChevronLeft } from 'lucide-react'
+import { ProductKindIcon, ProductKindTag } from '../../components/ProductKindIcon'
+import { productKindOf, KIND_PROMISE, NO_PRICE_LINE, type ProductKind } from '../../lib/productKind'
 import { AddProductDialog } from '../../components/CreateProductDialogs'
 import { LogoMark } from '../../components/Logo'
 import { useHideTabBar } from '../../components/tabBar'
@@ -34,6 +36,8 @@ import '../../styles/app.css'
 import { cn } from '../../lib/cn'
 import { GOALS_NEEDING_PRODUCT, type FlowSetup, type FlowGoal } from '../../lib/createFlowV1'
 import { loadOpenIdeas, markIdeaUsed, dismissIdea, ideaText, goalForIdea, type CreatorIdea } from '../../lib/creatorIdeas'
+import { readCreatorCtas } from '../../lib/creatorCtasRead'
+import { pickableEndings, bestEnding, chosenEnding } from '../../lib/herEndings'
 
 /** The four starts. Gallery is "a video I liked" with the link filled in. */
 export type CreateStart = 'idea' | 'video' | 'gallery' | 'product'
@@ -103,6 +107,10 @@ export default function V2Create() {
   const [dup, setDup] = useState<string | null>(null)
   const [ideas, setIdeas] = useState<CreatorIdea[]>([])
   const [ideaId, setIdeaId] = useState<string | null>(null)
+  // How she ends her videos (her own, from her videos). `endPick` undefined = she has
+  // not touched the row, so the best fit for the goal stands; null = "No ask".
+  const [endings, setEndings] = useState<string[]>([])
+  const [endPick, setEndPick] = useState<string | null | undefined>(undefined)
   // The goal step has its own sticky Continue: the phone tab bar must not cover it.
   useHideTabBar(start !== null)
 
@@ -115,6 +123,7 @@ export default function V2Create() {
       .then((b) => { if (alive) setBrands(b.filter((x) => x.confirmed && (x.name ?? '').trim() !== '').map((x) => ({ id: x.id, name: x.name }))) })
       .catch(() => { /* brands are optional here */ })
     void loadOpenIdeas().then((rows) => { if (alive) setIdeas(rows) })
+    void readCreatorCtas().then((c) => { if (alive) setEndings(pickableEndings(c)) })
     return () => { alive = false }
   }, [])
 
@@ -169,6 +178,9 @@ export default function V2Create() {
     return (pickable.find((p) => p.id === id)?.name ?? '').trim()
   }
 
+  const best = bestEnding(goalId, endings, text)
+  const ending = chosenEnding({ goal: goalId, endings, topic: text, picked: endPick })
+
   const go = async () => {
     if (!ready) return
     const t = text.trim()
@@ -197,6 +209,7 @@ export default function V2Create() {
       goal: (goalId ?? 'decide') as FlowGoal,
       target_seconds: len ?? 60,
       ...(o.regenerate ? { regenerate: true } : {}),
+      ...(ending !== undefined ? { cta: ending } : {}),
     }
     nav('/v2/building', { state: { setup } })
   }
@@ -218,15 +231,20 @@ export default function V2Create() {
     on ? 'border-coral bg-[rgba(255,91,123,0.10)]' : 'border-white/10 bg-row')
   const chip = (on: boolean) => cn(tap, 'rounded-[14px] border px-4 py-3 font-[inherit] text-[15px] font-semibold text-cream',
     on ? 'border-coral bg-[rgba(255,91,123,0.10)]' : 'border-white/10 bg-row')
-  const productRow = (id: string, name: string, sub: string, tag?: string) => (
+  // Owner 13 Dec (canvas frame 4): grouped by what it is, with a type tag and
+  // icon. The icon, tag and disclosure line come from lib/productKind, shared
+  // with the laptop "Brands & products" page.
+  const productRow = (id: string, name: string, sub: string, kind: ProductKind, warn = false) => (
     <button key={id} type="button" role="radio" aria-checked={productId === id} data-testid={`product-${id}`}
       onClick={() => setProductId(productId === id && !productRequired ? null : id)} className={row(productId === id)}>
+      <ProductKindIcon kind={kind} />
       <span className="flex min-w-0 flex-grow flex-col gap-[2px]">
-        <span className="break-words font-semibold">{name}{tag && <span className="ml-2 text-[11px] font-bold text-label">{tag}</span>}</span>
-        {sub && <span className="text-[12.5px] text-label">{sub}</span>}
+        <span className="flex min-w-0 items-center gap-2"><span className="truncate font-semibold">{name}</span><ProductKindTag kind={kind} /></span>
+        {sub && <span className={cn('text-[12.5px]', warn ? 'text-amber' : 'text-label')}>{sub}</span>}
       </span>
     </button>
   )
+  const groupLabel = (t: string) => <span className="mt-1 text-[11px] font-bold uppercase tracking-[0.08em] text-label">{t}</span>
 
   return (
     <div className="page-glow relative min-h-[100dvh] overflow-clip text-cream">
@@ -296,6 +314,28 @@ export default function V2Create() {
           </div>
         </section>
 
+        {endings.length > 0 && (
+          <section className="flex flex-col gap-3" aria-label="End this video with">
+            <div className="flex items-baseline justify-between gap-3">
+              <b className="text-[18px]">End this video with</b>
+              <span className="text-[12.5px] text-label">From your videos</span>
+            </div>
+            <div role="radiogroup" aria-label="End this video with" className="flex flex-col gap-2" data-testid="ending-list">
+              {[...endings, null].map((e) => {
+                const on = ending === e
+                return (
+                  <button key={e ?? 'none'} type="button" role="radio" aria-checked={on} onClick={() => setEndPick(e)} className={row(on)}>
+                    <span aria-hidden className={cn('h-[18px] w-[18px] shrink-0 rounded-full', on ? 'border-[5px] border-coral' : 'border-[1.5px] border-white/30')} />
+                    <span className="min-w-0 flex-1">{e ?? 'No ask'}</span>
+                    {e !== null && e === best && <span className="shrink-0 text-[11.5px] font-bold text-teal">Best fit</span>}
+                  </button>
+                )
+              })}
+            </div>
+            {ending === undefined && <span className="text-[13px] text-label">Twin picks the one that fits best.</span>}
+          </section>
+        )}
+
         <section className="flex flex-col gap-3" aria-label="Product">
           <div className="flex items-baseline justify-between gap-3">
             <b className="text-[18px]">{start === 'product' ? 'Which product?' : 'Add a product'}</b>
@@ -307,15 +347,24 @@ export default function V2Create() {
             <p className="m-0 text-[14px] text-sand-muted">We could not read your products just now. <button type="button" onClick={() => nav('/products')} className="border-0 bg-transparent p-0 font-[inherit] text-coral-soft underline">Open your library</button></p>
           ) : (
             <div role="radiogroup" aria-label="Which product?" className="flex flex-col gap-2" data-testid="product-list">
-              {brands.map((b) => productRow(`${BRAND_CHOICE_PREFIX}${b.id}`, b.name, 'The whole business'))}
-              {own.map((p) => productRow(p.id, (p.name ?? '').trim(), (p.offer ?? '').trim() || 'Needs a price first'))}
-              {others.map((p) => productRow(p.id, (p.name ?? '').trim(), 'You promote it for another brand', p.relationship === 'SPONSOR' ? 'SPONSORED' : p.relationship === 'AFFILIATE' ? 'AFFILIATE' : undefined))}
+              {brands.length > 0 && groupLabel('Your business')}
+              {brands.map((b) => productRow(`${BRAND_CHOICE_PREFIX}${b.id}`, b.name, 'The whole business, not one item', 'brand'))}
+              {own.length > 0 && groupLabel('Yours to sell')}
+              {own.map((p) => {
+                const offer = (p.offer ?? '').trim()
+                return productRow(p.id, (p.name ?? '').trim(), offer || NO_PRICE_LINE, productKindOf(p), !offer)
+              })}
+              {others.length > 0 && groupLabel('You promote')}
+              {others.map((p) => {
+                const kind = productKindOf(p)
+                return productRow(p.id, (p.name ?? '').trim(), KIND_PROMISE[kind] ?? '', kind)
+              })}
               {pickable.length === 0 && brands.length === 0 && (
                 <p className="m-0 text-[14px] text-sand">Nothing in your library yet. Add it once and Twin knows what it may say about it.</p>
               )}
             </div>
           )}
-          <button type="button" onClick={() => setAddOpen(true)} className={cn(tap, 'rounded-[14px] border border-dashed border-white/20 bg-transparent px-4 font-[inherit] text-[15px] font-semibold text-sand-soft')}>+ Add a product</button>
+          <button type="button" onClick={() => setAddOpen(true)} className={cn(tap, 'rounded-[14px] border border-dashed border-white/20 bg-transparent px-4 font-[inherit] text-[15px] font-semibold text-sand-soft')}>+ Add a product or deal</button>
         </section>
 
         <section className="flex flex-col gap-3" aria-label="How long?">

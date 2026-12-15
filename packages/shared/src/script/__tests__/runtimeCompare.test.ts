@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { compareRuntime, runtimeComparisonSentence, RUNTIME_CEILING_SEC } from '../runtimeCompare'
-import { DEFAULT_REFERENCE_BOUNDS } from '../../editor/referenceCheck'
 
 function words(n: number): string {
   return Array(n).fill('word').join(' ')
 }
 
-describe('the ceiling is reused, not invented', () => {
-  it('equals the reference-eligibility bound', () => {
-    expect(RUNTIME_CEILING_SEC).toBe(DEFAULT_REFERENCE_BOUNDS.maxDurationSec)
+describe('the finished-script ceiling', () => {
+  it('stays 180 s (its own number since the reference gate moved to 90 s)', () => {
+    expect(RUNTIME_CEILING_SEC).toBe(180)
   })
 })
 

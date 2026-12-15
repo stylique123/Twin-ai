@@ -165,7 +165,7 @@ and **enqueues jobs** for heavy work. In `supabase/functions/`:
   production; see `docs/editor-v2-speech-analysis.md`). The old AI editor's
   auto-edit job type and premium renderer were removed and must not return
   (CI guard `scripts/ci/check_single_deploy_path.mjs`). Historical removal
-  detail lives in `docs/ai-editor-removal-inventory.md`.
+  detail is in git history (docs/ai-editor-removal-inventory.md, removed 12 Dec).
 - **Python helpers:** `whisper_transcribe.py`, `youtube_transcript.py`. ffmpeg and
   faster-whisper stay in the image — the rebuilt editor reuses them.
 - **Stateless & horizontally scalable:** run N containers with distinct

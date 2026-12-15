@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ctaJob, looksLikeCta, pickHerCta, ctaFitsTopic, isHedgedCta, closeDescribesOffer, offerClose, offerIsSpeakable } from '../ctaAllocation.js'
+import { ctaJob, looksLikeCta, pickHerCta, ctaFitsTopic, isHedgedCta, closeDescribesOffer, offerClose, offerIsSpeakable, isHerAsk } from '../ctaAllocation.js'
 
 const HERS = [
   "If you're just here for the beans, you'll find a link to my website in my bio.",
@@ -23,12 +23,13 @@ describe('her CTAs, each in its place', () => {
     expect(pickHerCta('followers', { recurring: HERS })?.text).toBe(HERS[2])
     expect(pickHerCta('entertain', { recurring: HERS })?.job).toBe('follow')
   })
-  it('a typed ask with no action word is still her commercial CTA', () => {
-    expect(pickHerCta('sell', { typed: 'Try Twin free', recurring: HERS })?.text).toBe('Try Twin free')
+  it('her pick in Create ends the video, whatever the goal; "No ask" ends it on none (owner, 13 Dec)', () => {
+    expect(pickHerCta('sell', { chosen: 'Try Twin free', recurring: HERS })?.text).toBe('Try Twin free')
+    expect(pickHerCta('teach', { chosen: 'Book a planning call from my bio', recurring: HERS })?.text).toBe('Book a planning call from my bio')
+    expect(pickHerCta('sell', { chosen: null, recurring: HERS })).toBeNull()
   })
-  it('the typed CTA wins when it is a real ask for this goal; nothing invented when none fits', () => {
-    expect(pickHerCta('leads', { typed: 'Book a planning call from my bio', recurring: HERS })?.text).toBe('Book a planning call from my bio')
-    expect(pickHerCta('sell', { typed: '12oz bag — $18\n5lb — $65', recurring: [] })).toBeNull()
+  it('nothing invented when none of hers fits', () => {
+    expect(pickHerCta('sell', { recurring: [] })).toBeNull()
     expect(pickHerCta('conversations', { recurring: HERS })).toBeNull()
   })
 })
@@ -40,16 +41,12 @@ describe('batch part-14: a CTA about one subject never closes a video about anot
     expect(ctaFitsTopic(HERS[0]!, 'anything at all')).toBe(true)
     expect(pickHerCta('followers', { recurring: HERS, topic: 'my morning routine at the roastery' })).toBeNull()
   })
-  it('a typed sign-off with no ask in it closes only a video about what it names (test account, 6 Dec)', () => {
+  it('a sign-off with no ask in it closes only a video about what it names (test account, 6 Dec)', () => {
     const signOff = 'Go clean your machine, okay?'
     const craftFair = 'I bring these 5 craft fair essentials to every single market. A prepared booth gives you an easy, profitable day.'
     // Its "?" reads as a comment ask, so a comment-goal video took it as the close.
-    expect(pickHerCta('conversations', { typed: signOff, topic: craftFair })).toBeNull()
-    expect(pickHerCta('conversations', { typed: signOff, recurring: [signOff], topic: craftFair })).toBeNull()
-    expect(pickHerCta('conversations', { typed: signOff, topic: 'descaling my espresso machine every Sunday' })?.text).toBe(signOff)
-    expect(pickHerCta('sell', { typed: 'Try Twin free', topic: 'how Twin writes my scripts' })?.text).toBe('Try Twin free')
-    // A real ask is not topic-checked: "Book a call" stays on any leads video.
-    expect(pickHerCta('leads', { typed: 'Book a planning call from my bio', topic: craftFair })?.text).toBe('Book a planning call from my bio')
+    expect(pickHerCta('conversations', { recurring: [signOff], topic: craftFair })).toBeNull()
+    expect(pickHerCta('conversations', { recurring: [signOff], topic: 'descaling my espresso machine every Sunday' })?.text).toBe(signOff)
   })
 })
 
@@ -74,5 +71,12 @@ describe('a price list is never spoken as the close (blind set 3 #1, #3)', () =>
   it('only a one-sentence offer is speakable', () => {
     expect(offerIsSpeakable('12oz bag — $18\n5lb bulk bag — $65\nIncludes: 12oz bag: one 12oz bag, whole bean or ground.')).toBe(false)
     expect(offerIsSpeakable('A 60-minute 1:1 video call for $75 to plan your coffee cart: equipment, menu, and first market.')).toBe(true)
+  })
+})
+
+describe('real creators (Apify, 13 Dec): only real asks are her CTAs', () => {
+  it('keeps pointers to her link, app, channel or text line; drops advice, jokes and template blanks', () => {
+    for (const c of ['Find my Best of series down below.', 'Text join Hyram to HH79.', 'Comment below with what you think.', 'Check out the kit at compassrosetools.com', 'If you want more personalized help, check out my app at builtwithscience.com.']) expect(isHerAsk(c)).toBe(true)
+    for (const c of ['Comment [KEYWORD] and I\'ll send it to you.', 'Get in a bigger room.', 'If you can\'t get it working in a day, buy it.', 'Make sure you check your pump before you drive off', 'You can stop watching the short, I already got credit for the view.']) expect(isHerAsk(c)).toBe(false)
   })
 })

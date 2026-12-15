@@ -49,9 +49,9 @@ describe('the CTA rule is stated twice and must not drift', () => {
     // The edge states the same carve-out to the model.
   })
 
-  it('the edge reads the real column, not a field nobody writes', () => {
-    // `cta.ts` names `defaultCta` as the only source of truth for WORDING.
-    expect(EDGE).toMatch(/brief\.defaultCta/)
+  it('the edge reads her own CTAs, not the retired single typed field (owner, 13 Dec)', () => {
+    expect(EDGE).not.toMatch(/brief\.defaultCta/)
+    expect(EDGE).toMatch(/herCtasOf\(/)
   })
 
   it('neither invents a sentence when there is nothing to base an ask on', () => {

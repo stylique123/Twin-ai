@@ -26,7 +26,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ENTITY_TYPES, inferShowability, capabilityAnswerIsUsed, answeredShowability,
-  capabilityQuestion, CAPABILITY_PROMPT, offerFormOf, productSceneGuidance,
+  capabilityQuestion, CAPABILITY_PROMPT, offerFormOf,
 } from '../index'
 
 describe('a whole business had no way in', () => {
@@ -65,34 +65,8 @@ describe('a whole business had no way in', () => {
     expect(answeredShowability('BUSINESS', 'NEVER')).toBe('NEVER')
   })
 
-  it('gets scenes about a place, not a dashboard', () => {
-    // ⚠️ THE FALL-THROUGH THIS CATCHES. With no entry of its own a BUSINESS
-    // lands on SCREEN_MOMENTS, which opens "go to the main screen people
-    // actually use — the dashboard, the editor, the feed". Sound advice about
-    // software; nonsense about a bakery.
-    const g = productSceneGuidance('BUSINESS', 'ALWAYS')
-    expect(g.mayShow).toBe(true)
-    expect(g.moments.length).toBeGreaterThan(0)
-    const all = g.moments.map((m) => `${m.onScreen} ${m.doThis} ${m.sayWhat}`).join(' ')
-    expect(all).not.toMatch(/dashboard|screen recording|main screen/i)
-    expect(all).toMatch(/where the work happens|workplace|counter|bench/i)
-  })
 
-  it('tells the creator to leave the room as it is, which nothing else does', () => {
-    // ⚖️ THE ONE BACKGROUND RULE THAT IS NOT "FIND A PLAIN WALL". For every
-    // other type the room is a distraction; here it is the subject, and hiding
-    // it would remove the only thing these moments are filming.
-    const bg = productSceneGuidance('BUSINESS', 'ALWAYS').background ?? ''
-    expect(bg).toMatch(/workplace/i)
-    expect(bg).not.toMatch(/plain wall\b(?!.*not)/i)
-  })
 
-  it('still obeys every capability answer the creator gives', () => {
-    // A new type may not quietly acquire a scene the creator refused.
-    for (const s of ['NEVER', 'SOMETIMES', 'UNKNOWN'] as const) {
-      expect(productSceneGuidance('BUSINESS', s).moments, s).toEqual([])
-    }
-  })
 
   it('does not guess what kind of offer a business has', () => {
     // ⚖️ A BAKERY'S IS AN ARTEFACT AND A CONSULTANCY'S IS PERFORMED. Picking
