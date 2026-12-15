@@ -15,7 +15,7 @@
 import { overlap } from './meaningOverlap.js'
 import {
   chooseStory, eventFit, questionRulesOk, relevantItems, needsFor, foSlug, knownPieces, storyAnchor, NEXT_STEP_PLACES,
-  FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO, ORPHAN_OPENER,
+  FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO,
   feelingsOf, productScope, otherProductWords, ctaCheck, numbersOf, statesAFact, resolveSourceIds, scriptThin, STORY_PIECES, pieceKey, askPart, thinStopBody,
   type StoryPiece, type FoQuestion, type FoRequest, type WriterItem, type FoNextStep,
 } from './factsOnly.js'
@@ -1776,7 +1776,6 @@ export interface PlanCheckOpts {
 /** A line that only announces what comes next says nothing. */
 /** "Here is what changed after that.": a promise the next line rarely keeps (the blind grader marked it filler 4 times in offline real12). */
 const HERE_IS = /^(?:so,?\s+)?here(?:'s| is| are)\b/i
-const ANNOUNCE = /^(?:here(?:'s| is| are)|this is|that is|that's|let me|now for|so remember)\b/i
 /** Her story turned into a promise to the viewer ("…can cut your inbox in half") is advice she never gave. */
 const SECOND_PERSON = /\b(?:you|your|yours|you'll|you're|you've)\b/i
 const ADVICE = /^(?:stop|don'?t|do not|never|always|start|try|make sure|remember to|you (?:should|need to|have to|must))\b/i
@@ -2447,7 +2446,6 @@ export function classifyRequest(note0: unknown): RequestKind {
 }
 /** A line of hers that dates itself as recent: only such a line is an update on file. */
 const RECENT_NEWS = /\b(?:this (?:week|month)|today|yesterday|last (?:week|month)|as of|just (?:launched|released|added|changed|shipped|moved|switched|started|updated))\b/i
-const STEP_LIKE = /\b(?:first|then|next|after|before|finally|step|steps|once|until)\b/i
 const CHANGE_LIKE = /\b(?:before|after|used to|now|since|until|no longer|stopped|started|halved|doubled|went from|instead|anymore|finally)\b/i
 const SAYS_OPINION = /\bi (?:think|believe|reckon|find|don'?t think|do not think)\b|\bin my (?:experience|view|opinion)\b/i
 export interface RequestNeed { kind: Exclude<RequestKind, 'topic'>; /** What is missing, in a few words. */ what: string }
@@ -3156,7 +3154,6 @@ export function hookPieces(sentence: string): string[] {
   return out
 }
 /** A hook that promises or claims ("the best…", "you will never…"). */
-const CLAIM_HOOK = /\b(?:you(?:'ll| will)|will change|changed my life|guarantee|secret to|the truth about|nobody tells you|no one tells you)\b/i
 export function hookOk(h: string): boolean {
   const t = String(h ?? '').trim()
   if (!t || wc(t) < 4 || wc(t) > HOOK_WHOLE_MAX_WORDS) return false
@@ -3180,7 +3177,6 @@ export function buildHooks(plan: BeatPlan, items: readonly WriterItem[], modelHo
   // A script that is only her product's facts opens on one of them: still her own stated line, never a made one.
   const factsOnly = hers.length === 0
   const own = factsOnly ? plan.beats.filter((b) => b.role === 'product') : hers
-  const planText = own.map((b) => b.text).join(' ')
   // 6 (owner, 10 Dec): 3 TO 5 HOOKS. With one event planned, her OTHER tellings of that same event (kept out of the script as repeats) still give
   // her own opening lines about it. Each is traced to its source row exactly like a planned line; nothing else is ever a hook.
   const leadB = plan.beats.find((b) => b.role === 'lead')
