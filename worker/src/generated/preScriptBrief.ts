@@ -285,7 +285,7 @@ export interface BriefAnswers {
   commercialTies?: readonly string[] | null
   ownProductKind?: string | null
   ownServiceKind?: string | null
-  /** ⚠️ USER-TYPED ONLY. `cta.ts` refuses to write a generated sentence here. */
+  /** RETIRED 13 Dec 2026: nothing writes or reads it (see BRIEF_STORED_KEYS). */
   defaultCta?: string | null
   /** ⚠️ THE FACTS THE CREATOR TYPED ABOUT THEIR OWN PRODUCT, and the field whose
    *  absence from this interface is why it was never stored. `generate-blueprint`
@@ -535,10 +535,9 @@ export const BRIEF_STORED_KEYS = [
   // them for the one creator who said they sell nothing.
   'audienceKnowledge', 'contentGoals', 'desiredFormats',
   'formatExploration', 'commercialTies', 'ownProductKind', 'ownServiceKind',
-  // ⚖️ THE CREATOR'S OWN CTA WORDING, AND ONLY EVER THEIRS. A generated line is
-  // produced per video and never written back here — see `cta.ts`. That is what
-  // makes provenance structural: a field generated text cannot reach cannot
-  // later be mistaken for a preference somebody expressed.
+  // RETIRED 13 Dec 2026: nothing writes or reads `defaultCta` (her endings are
+  // profile.recurring_ctas). Listed only because the database's brief CHECK still
+  // names it; dropping it there needs a migration, not this file.
   'defaultCta',
   // ⚖️ WHETHER THE CREATOR IS IN FRAME. Read by generate-blueprint, which uses
   // it to decide whether physical staging direction may be written at all.
@@ -628,7 +627,7 @@ export function sanitizeBriefForWrite(answers: BriefAnswers): Record<string, unk
   // these two: #766 added the card, the draft field and the reader, and
   // `savePreScriptBrief` never named them, so every "Yes, that's them" since
   // has been discarded when the tab closed.
-  for (const k of ['audienceKnowledge', 'formatExploration', 'ownProductKind', 'ownServiceKind', 'defaultCta', 'onCamera', 'confirmedAudiencePain', 'confirmedDreamOutcome', 'background'] as const) {
+  for (const k of ['audienceKnowledge', 'formatExploration', 'ownProductKind', 'ownServiceKind', 'onCamera', 'confirmedAudiencePain', 'confirmedDreamOutcome', 'background'] as const) {
     const v = (answers as Record<string, unknown>)[k]
     if (typeof v === 'string' && v.trim() !== '') out[k] = v.trim()
   }
