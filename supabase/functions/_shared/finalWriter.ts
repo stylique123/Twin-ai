@@ -1471,7 +1471,7 @@ export function buildBeatPlan(items0: readonly WriterItem[], opts: BeatPlanOpts)
   let tic = false
   for (const b of ordered) if (TIC.test(b.text)) { if (tic) { const rest = b.text.replace(TIC, ''); b.text = rest.charAt(0).toUpperCase() + rest.slice(1) } tic = true }
   const names = prods.map((p) => p.name)
-  const momentAsk = requestMoment(note)
+  const momentAsk = requestMoment(note, names)
   const momentMissing = momentAsk && !items.some((it) => usable(it) && (it.origin === 'her_story' || it.origin === 'her_answer') && (momentAsk.test(it.text) || (it.origin === 'her_answer' && it.id.includes(`:moment:${momentAsk.key}`)))) ? momentAsk.what : null
   return { ...(opts.reference ? { shape: listItems >= 2 ? 'list' as const : shape === 'list' ? null : shape, hookPromise: opts.reference.hookPromise, pacing: /\b(?:pacing|pace|rhythm|structure|format|same way|like this|copy)\b/i.test(note) && opts.reference.beats.length >= 2 ? opts.reference.beats.slice(0, 8) : null } : {}), ...(momentMissing ? { momentMissing } : {}), cuts, goal: opts.goal ?? null, beats: ordered, words: ordered.reduce((n, b) => n + wc(b.text), 0), budget: opts.budget, lead: lead?.id ?? null, support: sup?.id ?? null, product: targetId, unanswered: items.some((it) => usable(it) && it.origin === 'her_answer' && (storyOf(it.id) === thisRequest || it.id.includes(`mn:fo:${thisRequest}`))) ? null : requestUnanswered(note, items, names) ?? requestFormatGap(note, items)?.noun ?? null }
 }
@@ -2324,9 +2324,12 @@ const MOMENTS: ReadonlyArray<{ ask: RegExp; has: RegExp; what: string; key: stri
   { key: 'first_customer', ask: /\bfirst (?:ever )?(?:customer|sale|order|client|buyer|booking)\b/i, has: /\bfirst (?:ever )?(?:customer|sale|order|client|buyer|booking)\b/i, what: 'your first customer or sale' },
   { key: 'launch', ask: /\blaunch(?:ed|ing|es)?\b|\bgo(?:ing)? live\b|\bopening day\b/i, has: /\blaunch(?:ed|ing|es)?\b|\bwent live\b|\bopening day\b|\bopened (?:the|my|our) (?:shop|doors|store)\b/i, what: 'your launch: what launched, when, and what happened' },
 ]
-export function requestMoment(note: unknown): { key: string; what: string; test: (text: string) => boolean } | null {
+export function requestMoment(note: unknown, productNames: readonly string[] = []): { key: string; what: string; test: (text: string) => boolean } | null {
   const n = String(note ?? '')
-  const m = MOMENTS.find((x) => x.ask.test(n))
+  // "Calm Cream launch" (full-path round 1, request 5): a request that names her product and says launch is selling the
+  // product as new, not asking for the story of her launch day. Her product's facts and her stories about it carry it.
+  const namesProduct = productNames.some((p) => p.trim().length > 2 && n.toLowerCase().includes(p.trim().toLowerCase()))
+  const m = MOMENTS.find((x) => x.ask.test(n) && !(x.key === 'launch' && namesProduct))
   return m ? { key: m.key, what: m.what, test: (t: string) => m.has.test(String(t ?? '')) } : null
 }
 /** The question for a leads script with no call to action on file: her next step for the viewer, in her exact words. */
@@ -2337,7 +2340,7 @@ export function leadsNextStepQuestion(req: FoRequest): FoQuestion {
 export const NEXT_STEP_KEY = /^mn:fo:request:.*:next_step$/
 /** The one question for a moment the request names and nothing of hers tells. */
 export function requestMomentQuestion(req: FoRequest): FoQuestion | null {
-  const m = requestMoment(req.note)
+  const m = requestMoment(req.note, req.product?.name ? [String(req.product.name)] : [])
   if (!m) return null
   return { key: `mn:fo:request:${foSlug(String(req.note ?? ''))}:moment:${m.key}`, kind: 'story', question: `For "${String(req.note ?? '').replace(/\s+/g, ' ').trim()}": tell ${m.what.replace(/^your /, 'your own ').replace(/^the /, 'the real ')} in your own words. When was it, what happened, and what did you do next?` }
 }
