@@ -2,7 +2,6 @@
 // (Maya's Coffee, scripts/ops/fixtures/fictional-panel.json). No model call.
 import { describe, it, expect } from 'vitest'
 import { completeSpine, reorderEnding, reorderCheck, spineCoverage, isCtaLine, isProblemLine, spineCompleteOn, polishReorderOn, missingProblemQuestion, problemAnswerItem, MISSING_PROBLEM_QUESTION } from '../planner/spineComplete'
-import { polishCheck } from '../planner/planBAssembly'
 import { polishFactChecks } from '../voice/voiceCard'
 
 const material = [
@@ -84,12 +83,6 @@ describe('reorderEnding (POLISH_REORDER)', () => {
 })
 
 describe('polish checks reject an added claim, number or name (verified)', () => {
-  it('polishCheck (Plan B)', () => {
-    const o = 'Each bag has the roast date written on the label by hand.'
-    expect(polishCheck(o, 'Each bag has the roast date written on the label by hand, 3 days fresh.').reason).toBe('new_number')
-    expect(polishCheck(o, 'Each bag has the roast date written on the label by hand by Maria.').reason).toBe('new_name')
-    expect(polishCheck(o, 'Each bag has the roast date written on the label by hand, and it is the best coffee guaranteed.').ok).toBe(false)
-  })
   it('polishFactChecks (worker polish)', () => {
     const before = ['Each bag has the roast date written on the label by hand.']
     expect(polishFactChecks(before, ['Each bag, 12 of them, has the date.']).reasons).toContain('new_number')

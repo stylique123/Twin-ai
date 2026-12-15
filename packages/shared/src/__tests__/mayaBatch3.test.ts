@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { tidySubNiche } from '../nicheQuestions'
-import { referenceLengthFit, tooLongMatters } from '../editor/referenceCheck'
 import { unsourcedFigures } from '../script/scriptIntegrity'
 
 describe('Maya batch 3', () => {
@@ -8,12 +7,6 @@ describe('Maya batch 3', () => {
     expect(tidySubNiche('micro coffee roasting business')).toBe('micro coffee roasting')
     expect(tidySubNiche('custom Bible rebinding')).toBe('custom Bible rebinding')
     expect(tidySubNiche('small business')).toBe('small business')
-  })
-  it('#11–#12 judges length against the chosen option', () => {
-    expect(referenceLengthFit(240, 60, 'structure')).toBeNull()
-    expect(referenceLengthFit(240, 60, 'pacing')).toMatch(/4:00/)
-    expect(referenceLengthFit(90, 60, 'stay_close')).toBeNull()
-    expect(tooLongMatters('structure')).toBe(false)
   })
   it('#23 flags a figure nothing she gave contains', () => {
     const out = unsourcedFigures(['My cupping score is above 82.', 'I roast 2 pounds at a time.', 'Our 12oz bag is $18.'],

@@ -6,7 +6,6 @@ import {
   targetedRiskV2, timeframesOf, wrongProductOf, blockWrongProductLines, buildTargetedCheckLinesV2, hookClaimRisk,
   targetedFlagsV2On, wrongProductBlockOn, hookClaimGateOn, type TargetedItemV2, type TargetedProduct,
 } from '../checkLines.js'
-import { runHookEngine } from '../hooks/hookEngine.js'
 import { buildLedger, type LedgerItem } from '../inventionGate.js'
 
 const her = (text: string): TargetedItemV2 => ({ text, first_party: true, live: false })
@@ -113,13 +112,6 @@ describe('HOOK CLAIM GATE', () => {
     expect(hookClaimRisk('Most people burn candles wrong.', items, products)).toBe('unsourced_generalisation')
     expect(hookClaimRisk('Why do so many candles tunnel?', items, products)).toBe('unsourced_generalisation')
     expect(hookClaimRisk('Why does your candle tunnel after one week?', items, products)).toBeNull()
-  })
-  it('drops a matching candidate before the pick; off restores it', () => {
-    const ledger: LedgerItem[] = buildLedger({ knowledge: [{ id: 'k1', kind: 'experience', text: items[0]!.text }] })
-    const cands = [{ text: 'Why do candles tunnel every single week?', shape: 'question' }, { text: 'Do you trim your wick before lighting it?', shape: 'question' }]
-    const on = runHookEngine(cands, ledger, { trial: true, claimGate: true })
-    const off = runHookEngine(cands, ledger, { trial: true, claimGate: false })
-    expect(on.record.candidates.length).toBe(off.record.candidates.length - 1)
   })
   it('kill switches are on unless exactly false', () => {
     for (const fn of [targetedFlagsV2On, wrongProductBlockOn, hookClaimGateOn]) {

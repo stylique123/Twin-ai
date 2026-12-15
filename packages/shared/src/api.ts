@@ -1,4 +1,5 @@
 import type { IdeaRead } from './script/ideaQuestions'
+import { isReferenceRefusal, type ReferenceRefusal } from './script/referenceGate'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { planFor } from './brand'
 import {
@@ -375,11 +376,11 @@ export interface IngestJob {
         transcript_id?: string
         duration_sec?: number
         words?: number
-        /** ⚠️ PUBLISHED MID-JOB, BEFORE TRANSCRIPTION. The talking-head check
-         *  runs first and writes its three answers here so the screen — which is
-         *  polling this row already — can warn in seconds rather than after the
-         *  whole analysis. Every field is nullable: null means "we could not
-         *  tell", which judgeFit reads as `unsure` and lets straight through. */
+        /** The reference gate's answer (worker ingest): set on a FINISHED job
+         *  Twin will not use; the screen shows that reason's refusal. */
+        refused?: string
+        /** Published mid-job by the early talking-head look (the worker's gate
+         *  reads it; null fields mean "could not tell", which never refuses). */
         early_look?: {
           someoneTalkingToCamera: boolean | null
           peopleOnCamera: 'none' | 'one' | 'multiple' | null
@@ -413,7 +414,7 @@ export interface IngestJob {
 // token → finalize → validate_source, which is `uploadToSignedTarget` above.
 
 // Kick off real analysis of a reference URL. Returns the worker job id to watch.
-export async function ingestReference(url: string, platform?: string): Promise<{ jobId: string; transcriptId?: string }> {
+export async function ingestReference(url: string, platform?: string): Promise<{ jobId: string; transcriptId?: string; refused?: ReferenceRefusal; durationSec?: number | null }> {
   const { data, error } = await supabase.functions.invoke('ingest-reference', {
     body: { url, platform },
   })
@@ -432,8 +433,12 @@ export async function ingestReference(url: string, platform?: string): Promise<{
   }
   // On a cache hit the function returns the transcript_id directly — the caller
   // can skip polling entirely (instant instead of a multi-second transcribe wait).
-  const d = data as { job_id: string; transcript_id?: string }
-  return { jobId: d.job_id, transcriptId: d.transcript_id }
+  // A cached video the reference gate refuses comes back as `refused` (no job).
+  const d = data as { job_id: string; transcript_id?: string; refused?: unknown; duration_sec?: number | null }
+  return {
+    jobId: d.job_id, transcriptId: d.transcript_id,
+    refused: isReferenceRefusal(d.refused) ? d.refused : undefined, durationSec: d.duration_sec ?? null,
+  }
 }
 
 // Poll a worker job (RLS lets a user read only their own jobs).
@@ -1825,20 +1830,10 @@ export interface GalleryItem {
  * (0258): the whole library ranked by how close each video's own sub-niche and
  * topic are to hers, with the level that matched. [] on any failure.
  */
-export async function galleryForMe(subNiche: string, niche: string, bucket: string | null): Promise<Array<{ item: GalleryItem; match: 'sub_niche' | 'niche' | 'bucket' | 'other' }>> {
+export async function galleryForMe(subNiche: string, niche: string, bucket: string | null): Promise<Array<{ item: GalleryItem; match: 'sub_niche' | 'niche' | 'bucket' | 'other_niche' }>> {
   const { data, error } = await supabase.rpc('gallery_for_me', { p_sub_niche: subNiche, p_niche: niche, p_bucket: bucket ?? '', p_limit: 120 })
   if (error || !Array.isArray(data)) return []
-  return (data as Array<{ item: GalleryItem; match: 'sub_niche' | 'niche' | 'bucket' | 'other' }>).filter((r) => r && r.item)
-}
-
-export async function listGalleryItems(): Promise<GalleryItem[]> {
-  const { data, error } = await supabase
-    .from('gallery_items')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(200)
-  if (error) return []
-  return (data ?? []) as GalleryItem[]
+  return (data as Array<{ item: GalleryItem; match: 'sub_niche' | 'niche' | 'bucket' | 'other_niche' }>).filter((r) => r && r.item)
 }
 
 /**
