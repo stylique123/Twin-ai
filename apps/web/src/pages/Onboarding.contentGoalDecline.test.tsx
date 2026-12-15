@@ -31,7 +31,7 @@ const draftOf = (patch: Partial<OnboardingDraft> = {}): OnboardingDraft => ({
   profile: PROFILE, audience: '', product: '', goal: '', workKind: null,
   ...emptyProfileAnswers(),
   workKindOther: null, forbiddenClaims: null, q4: null, ownsEntity: null,
-  offerFromCreator: false, canRecordScreen: null, canFilmObjects: null,
+  offerFromCreator: false, canFilmObjects: null,
   ...patch,
 } as OnboardingDraft)
 

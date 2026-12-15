@@ -9,12 +9,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, Navigate } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import {
-  buildRecordingScript, saveRecordingScript, ingestReference, getJob, judgeFit, warningForPickedVideo,
-  classifyReferenceRead, REFERENCE_UNREAD_TEXT, isReadCapacityExhausted,
-  type FitWarning,
+  buildRecordingScript, saveRecordingScript, ingestReference, getJob,
+  REFERENCE_UNREAD_TEXT, isReadCapacityExhausted,
 } from '../../lib/api'
-import { platformFromUrl, ANSWER_INPUT_MAX } from '@twinai/shared'
-import { TalkingHeadWarning } from '../../components/TalkingHeadWarning'
+import {
+  platformFromUrl, isSupportedReference, isSingleVideoUrl, isReferenceRefusal, ANSWER_INPUT_MAX,
+  type ReferenceRefusal,
+} from '@twinai/shared'
+import { ReferenceRefused } from '../../components/ReferenceRefused'
 import { readCreatorCtas } from '../../lib/creatorCtasRead'
 import { useAuth } from '../../context/AuthContext'
 import {
@@ -33,8 +35,7 @@ type Phase =
   | { kind: 'writing' }
   | { kind: 'stop'; missing: string[]; questions: FlowQuestion[]; refunded: boolean }
   | { kind: 'error'; text: string; retry: () => void }
-  | { kind: 'fit'; warning: FitWarning; resolve: (useIt: boolean) => void }
-  | { kind: 'lowSpeech'; text: string; resolve: (useIt: boolean) => void }
+  | { kind: 'refused'; reason: ReferenceRefusal; durationSec: number | null }
 
 const WRITE_STEPS = ['Reading what you told Twin', 'Finding the strongest hook', 'Writing your script', 'Writing your caption and title']
 const tap = 'min-h-12 [touch-action:manipulation]'
@@ -51,11 +52,14 @@ export default function V2Flow() {
   const [picked, setPicked] = useState<string | null>(null)
   const [pct, setPct] = useState(6)
   const [active, setActive] = useState(0)
+  // Owner 12 Dec: never write with zero answers from her. Skip with nothing
+  // answered opens "Your twin needs a little context" instead (server: 409 NEEDS_ANSWER).
+  const [contextAsk, setContextAsk] = useState(false)
   const transcriptRef = useRef<string | null>(null)
   const answersRef = useRef(answers)
   answersRef.current = answers
   const alive = useRef(true)
-  useEffect(() => () => { alive.current = false }, [])
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
   const handle = async (call: FlowCall, from: FlowStepName, onRetry: () => void, writeKeyUsed?: string) => {
     if (!alive.current) return
@@ -83,7 +87,7 @@ export default function V2Flow() {
       return
     }
     if (r.step === 'stop' && r.reason === 'reference_unread') {
-      setPhase({ kind: 'error', text: REFERENCE_UNREAD_TEXT.read_failed, retry: () => nav('/v2') })
+      setPhase({ kind: 'refused', reason: 'read_failed', durationSec: null })
       return
     }
     if (r.step === 'stop') {
@@ -131,49 +135,46 @@ export default function V2Flow() {
     if (alive.current) nav(`/result/${id}`, { replace: true })
   }
 
-  // ── A video she liked: read it first (ingest-reference), with the fit and low-speech warnings, then ask. ──
-  const ask = <K extends 'fit' | 'lowSpeech'>(make: (resolve: (useIt: boolean) => void) => Phase & { kind: K }) =>
-    new Promise<boolean>((resolve) => setPhase(make(resolve)))
+  // ── A video she liked: read it first (ingest-reference). The worker's reference
+  // gate (≤90 s, talking head, English, someone talking, public) answers with
+  // `refused: <reason>`; each reason has its own screen and there is no "use it
+  // anyway" (owner, 12 Dec). ──
+  const refuse = (reason: ReferenceRefusal, durationSec: number | null = null): 'stop' => {
+    setPhase({ kind: 'refused', reason, durationSec })
+    return 'stop'
+  }
   const readReference = async (url: string): Promise<'ok' | 'stop'> => {
+    if (!isSupportedReference(url)) return refuse('unsupported_site')
+    if (!isSingleVideoUrl(url)) return refuse('not_one_video')
     setPhase({ kind: 'loading', label: 'Watching the video you liked' })
-    let warned = false
     try {
-      const { jobId, transcriptId } = await ingestReference(url, platformFromUrl(url) ?? undefined)
-      if (transcriptId) { transcriptRef.current = transcriptId; return 'ok' }
+      const started = await ingestReference(url, platformFromUrl(url) ?? undefined)
+      if (started.refused) return refuse(started.refused, started.durationSec ?? null)
+      if (started.transcriptId) { transcriptRef.current = started.transcriptId; return 'ok' }
       for (let i = 0; i < 60; i++) {
         await new Promise((r) => setTimeout(r, 1200))
         if (!alive.current) return 'stop'
-        const job = await getJob(jobId)
+        const job = await getJob(started.jobId)
         if (!job) continue
-        const early = job.result?.early_look
-        if (early && !warned) {
-          warned = true
-          const decision = judgeFit(early)
-          const warning = warningForPickedVideo(decision)
-          if (warning) {
-            const useIt = await ask((resolve) => ({ kind: 'fit', warning, resolve }))
-            if (!useIt) { nav('/v2', { replace: true }); return 'stop' }
-            setPhase({ kind: 'loading', label: 'Watching the video you liked' })
-          }
-        }
-        if (job.status === 'done' && job.result?.transcript_id) {
-          const read = classifyReferenceRead({ status: job.status, error: job.error ?? null, transcriptId: job.result.transcript_id, durationSec: job.result.duration_sec ?? null, words: job.result.words ?? null })
-          if (read.cls === 'usable' || read.cls === 'too_long') { transcriptRef.current = job.result.transcript_id; return 'ok' }
-          if (read.cls === 'low_speech') {
-            const useIt = await ask((resolve) => ({ kind: 'lowSpeech', text: read.message ?? '', resolve }))
-            if (!useIt) { nav('/v2', { replace: true }); return 'stop' }
-            transcriptRef.current = job.result.transcript_id
-            return 'ok'
-          }
-          setPhase({ kind: 'error', text: read.message ?? REFERENCE_UNREAD_TEXT.read_failed, retry: () => nav('/v2') })
+        const why = job.result?.refused
+        if (job.status === 'done' && isReferenceRefusal(why)) return refuse(why, job.result?.duration_sec ?? null)
+        if (job.status === 'done' && job.result?.transcript_id) { transcriptRef.current = job.result.transcript_id; return 'ok' }
+        if (isReadCapacityExhausted(job.error)) {
+          setPhase({ kind: 'error', text: REFERENCE_UNREAD_TEXT.read_unavailable, retry: () => nav('/v2') })
           return 'stop'
         }
-        if (isReadCapacityExhausted(job.error)) break
         if (job.status === 'failed' || job.status === 'done') break
       }
     } catch (e) { console.warn('[flow] reference read failed', e) }
-    setPhase({ kind: 'error', text: REFERENCE_UNREAD_TEXT.read_failed, retry: () => nav('/v2') })
-    return 'stop'
+    return refuse('read_failed')
+  }
+
+  // "Try again" after an our-side failure re-reads the same link.
+  const retryRead = () => {
+    if (!setup) return
+    void (async () => {
+      if ((await readReference(String(setup.reference_url))) === 'ok') void step('questions', false)
+    })()
   }
 
   const started = useRef(false)
@@ -209,17 +210,10 @@ export default function V2Flow() {
     return shell(<p role="status" aria-live="polite" className="m-0 text-[17px] text-sand-muted">{phase.label}…</p>, 'flow-loading')
   }
 
-  if (phase.kind === 'fit') {
-    const r = phase.resolve
-    return shell(<TalkingHeadWarning warning={phase.warning} onPickAnother={() => r(false)} onUseAnyway={() => r(true)} />, 'flow-fit')
-  }
-  if (phase.kind === 'lowSpeech') {
-    const r = phase.resolve
-    return shell(<>
-      <p role="alert" className="m-0 text-[16px] leading-[1.5] text-sand">{phase.text}</p>
-      <button type="button" className={btnMain} onClick={() => r(true)}>Use it anyway</button>
-      <button type="button" className={btnGhost} onClick={() => r(false)}>Pick another</button>
-    </>, 'flow-low-speech')
+  if (phase.kind === 'refused') {
+    return shell(<ReferenceRefused reason={phase.reason} url={String(setup.reference_url ?? '')} durationSec={phase.durationSec}
+      onPasteAnother={phase.reason === 'read_failed' ? retryRead : () => nav('/v2', { replace: true })}
+      onPickFromNiche={() => nav('/gallery')} />, 'flow-refused')
   }
 
   if (phase.kind === 'writing') {
@@ -240,7 +234,14 @@ export default function V2Flow() {
   if (phase.kind === 'question') {
     const q = phase.questions[phase.at]
     const last = phase.at === phase.questions.length - 1
-    const save = () => setAnswers((a) => (draft.trim() ? { ...a, [q.key]: draft.trim() } : a))
+    const answered = Object.values(answersRef.current).filter((v) => v.trim()).length
+    // Write the typed answer into the ref too, so the very next call carries it.
+    const save = () => {
+      if (!draft.trim()) return
+      const merged = { ...answersRef.current, [q.key]: draft.trim() }
+      answersRef.current = merged
+      setAnswers(merged)
+    }
     const next = () => {
       const merged = draft.trim() ? { ...answersRef.current, [q.key]: draft.trim() } : answersRef.current
       answersRef.current = merged
@@ -263,8 +264,30 @@ export default function V2Flow() {
       </label>
       <div className="flex flex-col gap-3">
         <button type="button" className={btnMain} data-testid="question-next" disabled={!draft.trim()} onClick={next}>{last ? 'Continue' : 'Next question'}</button>
-        <button type="button" className={btnGhost} data-testid="skip-and-write" onClick={() => { save(); void step('directions', true) }}>Skip and write</button>
+        {(q.canSkip || answered > 0) && (
+          <button type="button" className={btnGhost} data-testid="skip-and-write"
+            onClick={() => {
+              if (answered === 0 && !draft.trim()) { setContextAsk(true); return }
+              save(); void step('directions', true)
+            }}>{answered > 0 ? 'Skip the rest and write' : 'Skip and write'}</button>
+        )}
       </div>
+      {contextAsk && (
+        <div role="dialog" aria-modal="true" aria-labelledby="ctx-title" data-testid="needs-context"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
+          <div className="flex w-full max-w-[420px] flex-col gap-4 rounded-[24px] border border-white/[0.12] bg-[#121216] p-6">
+            <h2 id="ctx-title" className="m-0 text-[22px] font-extrabold leading-[1.2] tracking-[-0.02em]">Your twin needs a little context.</h2>
+            <p className="m-0 text-[15px] leading-[1.5] text-sand">Even your own team couldn’t film this without knowing the story. One quick answer, and the script sounds like you.</p>
+            <ul className="m-0 flex flex-col gap-2 p-0 text-[14.5px] [list-style:none]">
+              <li className="flex items-center gap-2 text-sand-soft"><span className="text-teal">✓</span>Your idea</li>
+              <li className="flex items-center gap-2 text-sand-soft"><span className="text-teal">✓</span>What the video should do</li>
+              <li className="flex items-center gap-2 font-semibold text-amber"><span>•</span>1 answer only you know</li>
+            </ul>
+            <button type="button" className={btnMain} data-testid="context-answer" autoFocus onClick={() => setContextAsk(false)}>Answer this one</button>
+            <button type="button" className={btnGhost} data-testid="context-later" onClick={() => nav('/v2')}>Leave it for now</button>
+          </div>
+        </div>
+      )}
     </>, 'flow-questions')
   }
 

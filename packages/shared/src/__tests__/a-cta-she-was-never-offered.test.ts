@@ -141,28 +141,30 @@ const SETTINGS = readFileSync(join(
   dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..',
   'apps', 'web', 'src', 'pages', 'Settings.tsx'), 'utf8')
 
-describe('the suggestion reaches the one screen that asks', () => {
-  it('Settings computes it from her extracted endings', () => {
-    expect(SETTINGS).toMatch(/suggestedCta\(\s*\(voiceProfile as \{ recurring_ctas\?: unknown\[\] \} \| null\)\?\.recurring_ctas\)/)
+const ENDINGS_UI = readFileSync(join(
+  dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..',
+  'apps', 'web', 'src', 'components', 'HerEndings.tsx'), 'utf8')
+
+// Owner 13 Dec: her extracted endings are no longer a one-line suggestion for a
+// typed box. They ARE the list (profile.recurring_ctas): she sees, edits and
+// confirms them in My Twin, and picks one per video in Create.
+describe('her extracted endings reach the one screen that edits them', () => {
+  it('Settings shows her extracted list itself', () => {
+    expect(SETTINGS).toMatch(/cleanEndings\(voiceProfile\?\.recurring_ctas\)/)
   })
 
-  it('seeds the DRAFT, never the stored value', () => {
-    // ⚠️⚠️ THE WHOLE SAFETY PROPERTY IN ONE LINE. Seeding the stored value would
-    // tick readiness off a sentence she never read — the palette-meter failure
-    // exactly. Seeding the draft leaves Save as the only thing that confirms.
-    expect(SETTINGS).toMatch(/useState\(ctaText \|\| \(ctaSuggestion\?\.text \?\? ''\)\)/)
+  it('only her own action confirms them', () => {
+    // Showing the list never confirms it; a save (edit, remove, add, or "Yes,
+    // these are mine") is the only write, and it marks them hers.
+    expect(SETTINGS).toMatch(/recurring_ctas: next, ctas_confirmed: true/)
     expect(SETTINGS).not.toMatch(/savePreScriptBrief\([^)]*suggestedCta/)
   })
 
-  it('says where the sentence came from', () => {
-    expect(SETTINGS).toContain('We took this from your own posts')
-    expect(SETTINGS).toContain('cta-suggestion-note')
+  it('says where the sentences came from', () => {
+    expect(ENDINGS_UI).toContain('Found in your videos')
   })
 
   it('the invented placeholder is gone', () => {
-    // ⚖️ "Try Twin free" WAS A SENTENCE ABOUT US, shown to a creator as an
-    // example of her own ending, on the field whose emptiness produced four
-    // invented CTAs.
     expect(SETTINGS).not.toContain('placeholder="Try Twin free"')
   })
 })
