@@ -23,6 +23,7 @@ import { runAvailabilitySweep } from './availabilitySweep.js'
 import { runShapeSweep } from './shapeSweep.js'
 import { runCorpusDeepRead } from '../learning/deepRead.js'
 import { runPlaybookRefresh } from '../learning/playbooks.js'
+import { runRoleModelRead } from '../learning/roleModels.js'
 import { runVocabularyRefresh } from '../learning/vocabulary.js'
 import { runProductResearch } from '../learning/productResearch.js'
 import { runAccountRescan } from './accountRescan.js'
@@ -179,6 +180,8 @@ export function kickBrainSweep(log: Log): void {
     // research. All under the learning spend cap ($50 until the owner raises it).
     await step('corpus_deep_read', runCorpusDeepRead)
     await step('playbooks', runPlaybookRefresh)
+    // Role models (owner, 11 Dec): the creators she wants to be like, read with the same deep read.
+    await step('role_models', runRoleModelRead)
     await step('vocabulary', runVocabularyRefresh)
     await step('product_research', runProductResearch)
     // L3 (owner, 10 Dec): re-read real creators' accounts monthly.

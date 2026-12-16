@@ -101,7 +101,8 @@ describe('create flow v1: the edge', () => {
   })
 })
 
-import { playbookKeys, pickPlaybook, v1Directions, type V1Card } from '../createFlowV1'
+import { v1Directions, type V1Card } from '../createFlowV1'
+import { playbookKeys, pickPlaybook } from '../herMemory'
 describe('create flow v1: directions from the niche playbook', () => {
   const card = (kind: string, needs: string[] = []): V1Card => ({ kind, label: kind, gist: 'g', opening: needs.length ? null : `her line for ${kind}`, uses: needs.length ? [] : [{ id: kind, text: `her line for ${kind}` }], needs })
   const cards = [card('feeling_story'), card('contrarian_claim'), card('result_first'), card('problem_question', ['x'])]

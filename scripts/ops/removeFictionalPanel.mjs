@@ -84,6 +84,7 @@ export const RESIDUAL_TABLES = [
   { table: 'transcripts', col: 'owner_id', cleanup: 'cascade' },
   { table: 'posts', col: 'owner_id', cleanup: 'delete' },
   { table: 'post_view_checks', col: 'owner_id', cleanup: 'cascade' },
+  { table: 'creator_role_models', col: 'owner_id', cleanup: 'cascade' },
   { table: 'gallery_items', col: 'owner_id', cleanup: 'cascade' },
   { table: 'subscriptions', col: 'user_id', cleanup: 'cascade' },
   { table: 'notifications', col: 'user_id', cleanup: 'cascade' },

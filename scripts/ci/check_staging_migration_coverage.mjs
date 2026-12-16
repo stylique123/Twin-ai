@@ -72,6 +72,8 @@ const MIGRATIONS = join(REPO, 'supabase', 'migrations')
  * the case this guard exists to surface.
  */
 export const EXCLUDED = {
+  '0327_creator_role_models':
+    'Role models (owner 11 Dec): creator_role_models, written by the worker brain sweep (learning/roleModels.ts) and read by the writer and Settings. References brand_voices, which the editor matrix does not exercise; the editor never reads it. NOT yet applied (file only, owner applies by hand after 0323).',
   '0325_reddit_failed_runs_retry':
     'Learning loops L5 fix: niche_reddit_due() now makes a failed Reddit run (refused, aborted, HTTP error) due again after 12 hours; real empty answers keep 7 days. Function only; the editor matrix never runs the brain sweep; NOT yet applied (file only, owner applies by hand).',
   '0319_post_views_and_comments_due':
@@ -100,6 +102,8 @@ export const EXCLUDED = {
     'Drops the one-off scratch table tmp_visual_baseline_pro, which nothing reads or writes; the editor matrix never touches it. NOT yet applied (file only, owner applies by hand).',
   '0307_a_running_scan_is_not_stuck':
     'Security audit #17: reap_stuck_scrape_dna fails a running scrape_dna job only after the 40-minute lease, and reap_stuck_dna_builds skips voices with a live scrape_dna job. Function bodies only; the editor matrix never runs DNA scans or these crons; NOT yet applied (file only, owner applies by hand).',
+  '0329_creator_ideas_story_ref':
+    'Second brain (12 Dec): adds story_ref to creator_ideas, which only 0232_ideas_for_her creates and 0232 is excluded (staging has no creator_ideas). The editor never reads ideas.',
   '0306_a_post_points_only_at_her_own_video':
     'Security audit #14: posts insert/update policies also require media_path in the owner\'s folder and generation/edit project/output asset visible to the caller. The editor matrix never writes posts as a user; NOT yet applied (file only, owner applies by hand).',
   '0305_only_twin_changes_a_voice_status':

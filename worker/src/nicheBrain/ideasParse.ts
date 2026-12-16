@@ -13,6 +13,8 @@ export interface Idea {
   title: string; premise: string; mode: string | null; goal: string | null
   why: string | null; hook: string | null; product_id: string | null
   basis: string | null; event_day: string | null
+  /** Her story this idea starts from (second brain, 12 Dec): an id from HER UNUSED STORIES, or null. */
+  story_ref: string | null
   /** DERIVED here, never taken from the model: see `isReadyDraft`. */
   ready: boolean
 }
@@ -38,6 +40,9 @@ export const IDEAS_SYSTEM = [
   'Good: "Packaging videos do well for small coffee brands like yours." Good: "Your coffee-cart cost breakdown is your most-watched video."',
   'You also get her OPEN ideas (do not repeat them), ideas she HID (never bring back the same idea unless there is a clearly new reason),',
   'and LAST YEAR AROUND NOW (dated ideas from this season last year and whether she used them — raise the good ones again, freshly).',
+  'HER UNUSED STORIES come first (owner rule: her own material is the core): build at least half of the ideas on one of them,',
+  'and give that story\'s id as story_ref. An idea on her story keeps to what the story says: no new events, numbers or names.',
+  'Niche news, trends and patterns only shape the angle and the hook of an idea; they are never facts about her.',
 ].join('\n')
 
 const S = { type: 'STRING', nullable: true }
@@ -54,7 +59,7 @@ export const IDEAS_SCHEMA = {
           goal: { type: 'STRING', nullable: true, enum: [...IDEA_GOALS] },
           why: S, hook: S, product_id: S,
           basis: { type: 'STRING', nullable: true, enum: [...IDEA_BASES] },
-          event_day: S,
+          event_day: S, story_ref: S,
         },
         required: ['title', 'premise'],
       },
@@ -86,8 +91,14 @@ export function isReadyDraft(i: Pick<Idea, 'basis' | 'event_day' | 'mode' | 'goa
   return i.basis === 'own' && !i.event_day && i.mode !== 'sell' && i.goal !== 'sales'
 }
 
+/** A story_ref is kept only if it names one of her own stories we sent. */
+function storyRef(v: unknown, storyIds: ReadonlySet<string>): string | null {
+  const id = t(v, 80)
+  return id && storyIds.has(id) ? id : null
+}
+
 /** Clamp model output; a product_id is kept only if it is one of hers. */
-export function normalizeIdeas(raw: unknown, productIds: ReadonlySet<string>): Idea[] {
+export function normalizeIdeas(raw: unknown, productIds: ReadonlySet<string>, storyIds: ReadonlySet<string> = new Set()): Idea[] {
   const list = (raw as { ideas?: unknown[] } | null)?.ideas
   if (!Array.isArray(list)) return []
   const out: Idea[] = []
@@ -114,6 +125,7 @@ export function normalizeIdeas(raw: unknown, productIds: ReadonlySet<string>): I
       why: cleanWhy(o.why), hook: t(o.hook, 160),
       product_id: pid && productIds.has(pid) ? pid : null,
       basis, event_day, ready: false,
+      story_ref: storyRef(o.story_ref, storyIds),
     }
     idea.ready = isReadyDraft(idea)
     out.push(idea)
