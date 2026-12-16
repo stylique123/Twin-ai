@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CreatorTypePicker from '../components/CreatorTypePicker'
 import { useNavigate, Navigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -9,7 +9,7 @@ import { pollDna, saveCapabilityDefaults, savePreScriptBrief, saveDNA, saveVoice
 import type { Platform, Profile, VoiceProfile } from '../lib/types'
 import { asksForbiddenClaims, BRIEF_GOALS, type BriefWorkKind, type BriefGoal } from '../lib/api'
 import {
-  profileQuestionsFor, asksProductCapability,
+  asksProductCapability,
   ONBOARDING_SELLS_ANSWERS, sellsAnswerOf, SELLS_ANSWER_TO_TIES, handleShapeError, NOT_A_HANDLE,
   type OnboardingSellsAnswer,
   AUDIENCE_KNOWLEDGE, goalFromCtas, goalConfirmationLine,
@@ -154,19 +154,18 @@ const ENTITY_TYPE_LABEL: Record<EntityType, string> = {
 }
 import { EASE } from '../components/motion'
 import { cn } from '../lib/cn'
-import type { SellsKind, CreatorQuestion } from '@twinai/shared'
+import type { CreatorQuestion, StoredKnowledgeItem } from '@twinai/shared'
 import { loadProductEntities, sellsAnswerWithLibrary, type LibraryProductView } from '@twinai/shared'
 import { manualVoiceCardOn, sanitizeManualVoiceAnswers, MANUAL_VOICE_KEY } from '@twinai/shared'
 import { isHerAsk } from '@twinai/shared'
 import { otherPlatforms } from '@twinai/shared'
 import { AUDIENCE_FACES, AUDIENCE_FACE_LABEL, cleanRoleModels, ROLE_MODEL_HINT, ROLE_MODEL_MAX } from '@twinai/shared'
 import { RoleModelField } from '../components/RoleModelField'
-import { StoryInterview } from '../components/StoryInterview'
+import { MicField } from '../components/MicField'
+import { LogoMark } from '../components/Logo'
 import { prefetchScanQuestions } from '../lib/scanQuestions'
-import { answerQuestion } from '../lib/creatorAnswers'
-import { loadSellsFacet } from '../lib/ownSellsLoad'
+import { answerQuestion, skipQuestion, markQuestionShown, loadExtractedKnowledge, confirmExtractedRow } from '../lib/creatorAnswers'
 import { clearStoryDraft } from '../lib/storyDraft'
-import { loadVoiceStageBand } from '../lib/voiceNicheLoad'
 import {
   ONBOARDING_DRAFT_VERSION,
   clearOnboardingDraft,
@@ -748,7 +747,10 @@ function PlatformIcon({ p }: { p: Platform }) {
 // ONE MOMENT (owner, 12 Dec): asked while the scan runs. Saved as her own story (asked:mn:fo:story:first-moment), which the
 // writer treats like a story she told, so it can lead a script from her first Create.
 const ONBOARDING_MOMENT: CreatorQuestion = { id: 'onboarding_moment', ask: 'What’s one moment from your work you still tell people about?', kind: 'experience', hint: 'What happened, and how did it end? One or two sentences.', sourceRef: 'mn:fo:story:first-moment' }
-const MOMENT_TAB = 2
+
+// THE THREE QUESTIONS THAT OPEN WHILE THE SCAN RUNS (owner, 16 Dec): role + do you sell, who it is for, how much they know.
+// They appear on their own, none can be skipped, and the scan waits for the creator — never the other way round.
+const QUESTION_COUNT = 3
 
 function BuildingStep({
   draft,
@@ -777,59 +779,17 @@ function BuildingStep({
     return () => { alive = false }
   }, [])
   const [, setErr] = useState<string | null>(null)
-  // ⚠️ THE CLASSIFIED FAILURE, BESIDE THE RAW STRING RATHER THAN INSTEAD OF IT.
-  // `err` still drives anything that only needs a sentence; this decides whether
-  // the creator is told to go and change something, and it is the difference
-  // between "your account may be private" and "this is on our side".
 
-  // THE QUESTIONS RUN AT THE CREATOR'S PACE, THE SCAN AT ITS OWN.
-  //
-  // Version one advanced the question with the scan STAGE, which meant a
-  // stage timer decided how long someone had to think — and a scan that
-  // finished early took the screen away with an answer half-typed. Tying the
-  // two together made the faster scan the worse experience, which is the same
-  // inversion the confirm screen had.
-  //
-  // They are now independent. `qIndex` moves only when the creator answers or
-  // skips. `readyProfile` parks the finished scan until they are done, so
-  // finishing early means WAITING, never interrupting. The last one to finish
-  // hands over, whichever it is.
-  // ⚠⚠ THE THREE STORY QUESTIONS ARE NO LONGER ASKED HERE. They moved to their
-  // own step AFTER the scan (`mode === 'stories'`), because on this screen the
-  // DNA does not exist yet and they could never be worded in her world. What is
-  // left here is only what genuinely needs no scan: the categorical questions.
+  // THE QUESTIONS RUN AT THE CREATOR'S PACE, THE SCAN AT ITS OWN. `tab` moves only when she taps Next; `readyProfile`
+  // parks the finished scan until she is done, so finishing early means WAITING, never interrupting. FINISHING IS
+  // SOMETHING SHE DOES (the Done tap), not a comparison that can flip while she is still reading.
   const [readyProfile, setReadyProfile] = useState<VoiceProfile | null>(null)
-  // ⚠️ FINISHING IS SOMETHING THE CREATOR DOES, NOT SOMETHING A COMPARISON
-  // DECIDES. `qIndex >= asked.length` LOOKED equivalent and was not: the list is
-  // recomputed from the answers and SHRINKS under them — answering question one
-  // can remove a later question — so the comparison flipped to true while
-  // somebody was still reading question two. With a parked profile waiting, that
-  // handed the screen over mid-answer, which is exactly the interruption the
-  // parking was built to prevent. Reported from a real run: five questions
-  // announced, three seen, the rest gone.
-  //
-  // ⚖️ SO THE ONLY TWO WAYS OUT ARE `Done` AND `Skip all`, both of them taps.
-  // The scan may finish whenever it likes; it waits.
   const [finished, setFinished] = useState(false)
-  // ⚠️ THE DEPTH QUESTIONS GATE THE HANDOVER TOO, for the reason this file has
-  // already learned twice: a scan that finishes early must WAIT, never take the
-  // screen away mid-answer. `StoryInterview` resolves every field before it
-  // calls `onDone`, so this flips only on a tap.
-  const depthDone = true
-  const asked = profileQuestionsFor(profileAnswersOf(draft))
-  // ⚠️ AND A SHRINKING LIST CLAMPS RATHER THAN SKIPS. Standing on question five
-  // when the list becomes four means seeing question four, not being thrown out
-  // of the set entirely.
-  const questionsDone = finished || asked.length === 0
-
-  // Hand over only when BOTH halves are finished — and, per the Reading board,
-  // on the creator's tap ("Twin has your voice." → Continue), never mid-answer.
-  const canHandOver = !!(questionsDone && depthDone && readyProfile)
   const [tab, setTab] = useState(0)
-  // Build the after-scan questions while she is on the LAST during-scan step: late enough that her first
+  // Build the after-scan questions while she is on the LAST during-scan question: late enough that her first
   // transcript facts have landed (~2-3 min after the scan starts), early enough that the next screen does not wait.
-  useEffect(() => { if (readyProfile && draft.voiceId && (tab >= 3 || questionsDone)) void prefetchScanQuestions(draft.voiceId) }, [readyProfile, draft.voiceId, tab, questionsDone])
-  const wide = useWide()
+  useEffect(() => { if (readyProfile && draft.voiceId && (tab >= QUESTION_COUNT - 1 || finished)) void prefetchScanQuestions(draft.voiceId) }, [readyProfile, draft.voiceId, tab, finished])
+
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => {
@@ -934,33 +894,23 @@ function BuildingStep({
 
   const set = (patch: Partial<OnboardingDraft>) => onDraftChange({ ...draft, ...patch })
   const shownSells = sellsAnswerWithLibrary(draft.commercialTies, library)
-  const [roleModelSlots, setRoleModelSlots] = useState(1)
-  const answered = [
-    draft.workKind != null || draft.commercialTies.length > 0,
-    draft.audienceFace != null || draft.audienceSeg != null || !!draft.audience.trim(),
-    !!draft.storyMoment.trim(),
-    draft.audienceKnowledge != null || draft.roleModels.some((x) => x.trim()),
-  ]
-  const TABS = [
-    { short: 'About you', q: 'First, a little about you' },
-    { short: 'Your audience', q: 'Who’s watching your videos?' },
-    { short: 'One moment', q: 'One moment only you know' },
-    { short: 'More about them', q: 'A little more about them' },
-  ]
-  // Skip all on any step finishes the questions and the depth question both;
-  // nothing is written for an unanswered question.
-  // ONE MOMENT (owner, 12 Dec): saved as HER story the moment she leaves the step, so her first Create can lead with it.
-  const momentSaved = useRef('')
-  const saveMoment = () => {
-    const v = draft.storyMoment.trim()
-    if (!v || v === momentSaved.current) return
-    momentSaved.current = v
-    void answerQuestion(ONBOARDING_MOMENT, v, draft.voiceId ?? null).then((r) => { if (!r.ok) console.warn('storyMoment save failed', r.reason) })
-  }
-  useEffect(() => { if (tab !== MOMENT_TAB || finished) saveMoment() }, [tab, finished]) // eslint-disable-line react-hooks/exhaustive-deps -- saveMoment reads the latest draft
-  const skipEverything = () => { setFinished(true) }
-  const next = () => { if (tab + 1 >= TABS.length) setFinished(true); else setTab(tab + 1) }
-  const asking = !(questionsDone && depthDone)
+
+  // ⚖️ THE THREE QUESTIONS THAT CANNOT BE SKIPPED (owner, 16 Dec): what she does, whether she sells, who it is for.
+  // Twin cannot write for someone without them, so nothing offers to pass them and the Next button waits for them.
+  const roleOk = draft.workKind != null
+  const sellsOk = shownSells.answer != null
+  const audienceOk = draft.audienceFace != null || draft.audienceSeg != null || !!draft.audience.trim()
+  const needed = [roleOk && sellsOk, audienceOk, true]
+  const canGo = needed[tab]
+  const lastTab = QUESTION_COUNT - 1
+  const next = () => { if (!canGo) return; if (tab >= lastTab) setFinished(true); else setTab(tab + 1) }
+  const asking = !finished
+
+  // The questions open on their own, and the scan hands over on its own: no "Continue" tap in between.
+  const handed = useRef(false)
+  useEffect(() => {
+    if (finished && readyProfile && !handed.current) { handed.current = true; onReady(readyProfile) }
+  }, [finished, readyProfile, onReady])
 
   // Honest progress (owner decision): the scan reports only building / ready /
   // failed, so the first stage is active while it runs and all three are done
@@ -971,194 +921,79 @@ function BuildingStep({
   const stages = STAGES.map((x, i) => ({
     t: x[0], sub: i === stageAt ? x[1] : i < stageAt ? 'Done' : 'Waiting',
     c: i < stageAt ? '#65E5D8' : i === stageAt ? '#FF5B7B' : 'rgba(255,255,255,0.15)',
-    fg: i <= stageAt ? '#F6F1E9' : '#6E675C', mark: i < stageAt ? '✓' : String(i + 1), on: i === stageAt,
+    fg: i <= stageAt ? '#F6F1E9' : '#6E675C', mark: i < stageAt ? '✓' : String(i + 1),
   }))
 
-  const QHead = ({ n, title, hint }: { n: number; title: string; hint?: string }) => (
-    <div className="flex items-start gap-[11px]">
-      <span className="mt-[1px] flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] bg-[rgba(255,179,71,0.14)] text-[12.5px] font-extrabold text-amber">{n}</span>
-      <span className="flex flex-col gap-[3px]">
-        <span className={`${wide ? 'text-[17px]' : 'text-[16px]'} font-[650] leading-[1.3] text-cream`}>{title}</span>
-        {hint && <span className="text-[13px] leading-[1.45] text-label">{hint}</span>}
-      </span>
-    </div>
-  )
-  const Opt = ({ on, onClick, children, center, pad = 'px-3 py-[10px]', size = 'text-[13.5px]' }: { on: boolean; onClick: () => void; children: React.ReactNode; center?: boolean; pad?: string; size?: string }) => (
+  const Opt = ({ on, onClick, children, center, pad = 'px-3 py-[10px]', size = 'text-[14px]' }: { on: boolean; onClick: () => void; children: React.ReactNode; center?: boolean; pad?: string; size?: string }) => (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className={`min-h-[44px] cursor-pointer rounded-[12px] border leading-[1.25] transition-all duration-150 ${pad} ${size} ${center ? 'text-center' : 'text-left'}`}
-      style={{ borderColor: on ? '#FF5B7B' : 'rgba(255,255,255,0.09)', background: on ? '#FF5B7B' : '#17171D', color: on ? '#07070A' : '#D8CFC2', fontWeight: on ? 600 : 500 }}>
+      className={`min-h-[48px] cursor-pointer rounded-[14px] border leading-[1.25] transition-all duration-150 ${pad} ${size} ${center ? 'text-center' : 'text-left'}`}
+      style={{ borderColor: on ? '#F6F1E9' : 'rgba(255,255,255,0.12)', background: on ? '#F6F1E9' : '#13131A', color: on ? '#07070A' : '#D8CFC2', fontWeight: on ? 700 : 500 }}>
       {children}
     </button>
   )
+  const QHead = ({ title, hint }: { title: string; hint?: string }) => (
+    <div className="flex flex-col gap-[3px]">
+      <span className="text-[16px] font-[650] leading-[1.3] text-cream">{title}</span>
+      {hint && <span className="text-[13px] leading-[1.45] text-label">{hint}</span>}
+    </div>
+  )
   const divider = 'flex flex-col gap-3 border-t border-white/[0.07] pt-5'
-  /** The Reading board's option grid, fed by the same value lists and labels
-   *  the rest of onboarding uses — one source of truth for what is offered. */
-  function OptGrid<T extends string>({ values, label, chosen, onPick, cls, center, pad, size }: {
-    values: readonly T[]; label: Record<T, string>; chosen: T | null | undefined; onPick: (v: T) => void
-    cls: string; center?: boolean; pad?: string; size?: string
-  }) {
-    return (
-      <div className={cls}>
-        {values.map((v) => <Opt key={v} center={center} pad={pad} size={size} on={chosen === v} onClick={() => onPick(v)}>{label[v]}</Opt>)}
-      </div>
-    )
-  }
+  const TITLES = [
+    ['What do you do?', 'Twin needs this to write for you.'],
+    ['Who are your videos for?', 'Pick the closest one, then say it in a line.'],
+    ['How much do your viewers already know?', 'So Twin knows what to explain and what to skip.'],
+  ]
 
-  const about = (
-    <div className="ob-pop flex flex-col gap-5">
-      <div className="flex flex-col gap-3">
-        <QHead n={1} title="What best describes what you do?" />
-        <OptGrid cls="grid grid-cols-2 gap-2"
-          values={ONBOARDING_WORK_KINDS} label={WORK_KIND_LABEL} chosen={draft.workKind}
-          onPick={(k) => set({ workKind: draft.workKind === k ? null : k })} />
+  const screens = [
+    <div key="q1" className="ob-pop flex flex-col gap-5">
+      <div className="grid grid-cols-2 gap-2">
+        {ONBOARDING_WORK_KINDS.map((k) => (
+          <Opt key={k} on={draft.workKind === k} onClick={() => set({ workKind: k })}>{WORK_KIND_LABEL[k]}</Opt>
+        ))}
       </div>
       <div className={divider}>
-        <QHead n={2} title="Do you sell or promote anything in your videos?" hint="A product, a service, a course, a cart. You add the details later in Brands & products." />
+        <QHead title="Do you sell something?" hint="A product, a service, a course, a cart. You add the details later in Brands & products." />
         <div className="grid grid-cols-2 gap-2">
           {ONBOARDING_SELLS_ANSWERS.map((a) => (
             <Opt key={a} center pad="px-3 py-3" size="text-[14.5px]" on={shownSells.answer === a}
-              onClick={() => set({ commercialTies: shownSells.answer === a && !shownSells.fromLibrary ? [] : [...SELLS_ANSWER_TO_TIES[a]] })}>{SELLS_LABEL[a]}</Opt>
+              onClick={() => set({ commercialTies: [...SELLS_ANSWER_TO_TIES[a]] })}>{SELLS_LABEL[a]}</Opt>
           ))}
         </div>
         {shownSells.reason && <p className="m-0 text-[12px] text-label">{shownSells.reason}</p>}
       </div>
-    </div>
-  )
-  const audience = (
-    <div className="ob-pop flex flex-col gap-5">
-      {/* OWNER, 11 DEC (Persona §4): "Everyday people" said nothing. Who the videos are for picks the persona
-          face, her one line replaces the chip with real words, and what stops them feeds the objection line. */}
-      <div className="flex flex-col gap-3">
-        <QHead n={1} title="Who are your videos mostly for?" />
-        <OptGrid cls="grid grid-cols-1 gap-2 sm:grid-cols-3" pad="px-[10px] py-2" size="text-[13px]"
-          values={AUDIENCE_FACES} label={AUDIENCE_FACE_LABEL} chosen={draft.audienceFace}
-          onPick={(a) => set({ audienceFace: draft.audienceFace === a ? null : a })} />
+    </div>,
+    <div key="q2" className="ob-pop flex flex-col gap-5">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {AUDIENCE_FACES.map((a) => (
+          <Opt key={a} center pad="px-[10px] py-2" size="text-[13.5px]" on={draft.audienceFace === a} onClick={() => set({ audienceFace: a })}>{AUDIENCE_FACE_LABEL[a]}</Opt>
+        ))}
       </div>
       <div className={divider}>
-        <QHead n={2} title="Describe them in one line." hint="For example: new moms getting back into training at home." />
-        <input className="ob-fld" type="text" aria-label="Describe your audience in one line" maxLength={160}
-          value={draft.audience} placeholder="Who they are, in your words"
-          onChange={(e) => set({ audience: e.target.value.slice(0, 160) })} />
+        <QHead title="In one line" hint="For example: new moms getting back into training at home." />
+        <MicField single label="Describe your audience in one line" maxLength={160} value={draft.audience}
+          placeholder="Who they are, in your words" onChange={(v) => set({ audience: v })} />
       </div>
-    </div>
-  )
-  // Owner, 11 Dec (approved plan): how much they know, then the optional role model (Idol), on their own screen.
-  const moment = (
-    <div className="ob-pop flex flex-col gap-3">
-      <span className="text-[12px] font-bold tracking-[.12em] text-label">OPTIONAL</span>
-      <QHead n={1} title={ONBOARDING_MOMENT.ask} hint={ONBOARDING_MOMENT.hint} />
-      <textarea className="ob-fld min-h-[96px] resize-none" aria-label="One moment from your work" maxLength={600}
-        value={draft.storyMoment} placeholder="What happened, in your words"
-        onChange={(e) => set({ storyMoment: e.target.value.slice(0, 600) })} />
-      <p className="m-0 text-[13px] leading-[1.45] text-label">Twin can open a video with this. Only you know it.</p>
-    </div>
-  )
-  const knowledge = (
-    <div className="ob-pop flex flex-col gap-5">
-      <div className="flex flex-col gap-3">
-        <QHead n={1} title="How much do they already know?" hint="So Twin knows what to explain and what to skip." />
-        <OptGrid cls="grid grid-cols-2 gap-2 lg:grid-cols-4" center pad="px-[6px] py-2" size="text-[13px]"
-          values={AUDIENCE_KNOWLEDGE} label={KNOWLEDGE_LABEL} chosen={draft.audienceKnowledge}
-          onPick={(k) => set({ audienceKnowledge: draft.audienceKnowledge === k ? null : k })} />
+    </div>,
+    <div key="q3" className="ob-pop flex flex-col gap-5">
+      <div className="grid grid-cols-1 gap-2">
+        {AUDIENCE_KNOWLEDGE.map((k) => (
+          <Opt key={k} on={draft.audienceKnowledge === k} onClick={() => set({ audienceKnowledge: k })}>{KNOWLEDGE_LABEL[k]}</Opt>
+        ))}
       </div>
       {/* IDOL (owner, 11 Dec): optional, last. Style only (pacing, hooks, energy), never their words. */}
       <div className={divider}>
-        <QHead n={2} title="Is there a creator you want to be like?" hint={`${ROLE_MODEL_HINT} You can add up to ${ROLE_MODEL_MAX}.`} />
-        {(draft.roleModels.length ? draft.roleModels : ['']).concat(roleModelSlots > Math.max(1, draft.roleModels.length) ? [''] : []).slice(0, 2).map((v, i) => (
-          <RoleModelField key={i} n={i + 1} value={v}
-            onChange={(val) => {
-              const next = [...draft.roleModels]
-              next[i] = val
-              set({ roleModels: next.slice(0, ROLE_MODEL_MAX) })
-            }} />
-        ))}
-        {roleModelSlots < 2 && draft.roleModels.length < 2 && !!draft.roleModels[0]?.trim() && (
-          <button type="button" onClick={() => setRoleModelSlots(2)} className="cursor-pointer self-start border-0 bg-transparent p-0 text-[13px] text-label underline">+ add another</button>
-        )}
+        <QHead title="A creator you look up to" hint={`Optional. ${ROLE_MODEL_HINT}`} />
+        <RoleModelField n={1} value={draft.roleModels[0] ?? ''}
+          onChange={(val) => set({ roleModels: val.trim() ? [val, ...draft.roleModels.slice(1)].slice(0, ROLE_MODEL_MAX) : draft.roleModels.slice(1) })} />
       </div>
-    </div>
-  )
-  const footer = (
-    <div className="mt-auto flex items-center gap-[10px] pt-2">
-      {tab > 0 && <button type="button" onClick={() => setTab(tab - 1)} className="btn-outline">Back</button>}
-      <span className="flex-grow" />
-      <button type="button" onClick={skipEverything} className="min-h-11 cursor-pointer rounded-[10px] border-0 bg-transparent px-[10px] text-[13px] text-label">Skip all</button>
-      <button type="button" onClick={next} className="btn-light !px-6">Next</button>
-    </div>
-  )
-  const stepsRow = (
-    <div className="flex items-center gap-[6px]">
-      {TABS.map((t, i) => {
-        const cur = i === tab
-        const dot = cur ? 'linear-gradient(135deg,#FFB347,#FF5B7B)' : answered[i] ? '#65E5D8' : 'rgba(255,255,255,0.08)'
-        const dfg = cur || answered[i] ? '#07070A' : '#8D8475'
-        const mark = answered[i] && !cur ? '✓' : String(i + 1)
-        return (
-          <Fragment key={t.short}>
-            {wide ? (
-              <button type="button" onClick={() => setTab(i)} aria-current={cur ? 'step' : undefined}
-                className="flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border-0 py-[5px] pl-[5px] pr-[11px] text-[13px] font-semibold"
-                style={{ background: cur ? 'rgba(255,255,255,0.06)' : 'transparent', color: cur ? '#F6F1E9' : answered[i] ? '#8FEDE3' : '#6E675C' }}>
-                <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full text-[12px] font-extrabold" style={{ background: dot, color: dfg }}>{mark}</span>{t.short}
-              </button>
-            ) : (
-              <button type="button" onClick={() => setTab(i)} aria-label={t.short} aria-current={cur ? 'step' : undefined}
-                className="h-[26px] w-[26px] cursor-pointer rounded-full border-0 p-0 text-[12px] font-extrabold [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 [@media(pointer:coarse)]:bg-clip-content [@media(pointer:coarse)]:p-[9px]"
-                style={{ background: dot, color: dfg }}>{mark}</button>
-            )}
-            {i < TABS.length - 1 && <span className={`h-px ${wide ? 'w-[22px] bg-white/[0.12]' : 'w-[18px] bg-white/[0.14]'}`} />}
-          </Fragment>
-        )
-      })}
-      {!wide && <span className="ml-[6px] text-[13.5px] font-semibold">{TABS[tab].short}</span>}
-    </div>
-  )
-  const card = (
-    <div className={`relative flex flex-col gap-[18px] ${wide ? 'min-h-[560px] rounded-[20.5px] bg-[#131318] px-7 py-[26px]' : 'flex-grow'}`}>
-      {asking && (
-        <div className="flex flex-grow flex-col gap-5">
-          <div className={`flex flex-col ${wide ? 'gap-3' : 'gap-[10px]'}`}>
-            <span className="flex items-baseline justify-between">
-              <span className="text-[12px] font-bold tracking-[.12em] text-amber">{wide ? 'WHILE WE READ · 3 QUICK STEPS' : 'WHILE WE READ'}</span>
-              <span className="text-[12px] text-stone-dim">{wide ? 'all optional' : `Step ${tab + 1} of 3 · all optional`}</span>
-            </span>
-            {stepsRow}
-          </div>
-          <h2 key={tab} className={`ob-pop m-0 mt-[2px] font-bold leading-[1.2] tracking-[-0.02em] ${wide ? 'text-[26px]' : 'text-[22px]'}`}>{TABS[tab].q}</h2>
-          {tab === 0 && about}
-          {tab === 1 && audience}
-          {tab === 2 && moment}
-          {tab === 3 && knowledge}
-          {footer}
-          {/* OWNER, 11 DEC (approved plan): the "Only you know" depth question is gone from the wait screen. The questions
-              built from her own posts, right after the scan, ask the same thing with her real material. */}
-        </div>
-      )}
-      {!asking && !canHandOver && (
-        <div className="ob-pop flex flex-grow flex-col items-center justify-center gap-[14px] text-center" aria-live="polite">
-          <span className="ob-dots inline-flex gap-[5px]" aria-hidden="true"><span /><span /><span /></span>
-          <h2 className={cn('m-0 font-bold', wide ? 'text-[24px]' : 'text-[22px]')}>Thanks. Finishing the scan…</h2>
-          {wide
-            ? <p className="m-0 max-w-[380px] text-[14.5px] leading-[1.5] text-sand-muted">Then three things only you know, and your voice.</p>
-            : <p className="m-0 text-[14px] leading-[1.5] text-sand-muted">Then we’ll show you your voice.</p>}
-        </div>
-      )}
-      {canHandOver && (
-        <div className="ob-pop flex flex-grow flex-col items-center justify-center gap-[14px] text-center" aria-live="polite">
-          <span className="ob-ringp flex h-[60px] w-[60px] items-center justify-center rounded-full bg-[linear-gradient(135deg,#FFB347,#FF5B7B)] text-[26px] font-extrabold text-ink">✓</span>
-          <h2 className="m-0 text-[26px] font-bold">Twin has your voice.</h2>
-          <p className="m-0 max-w-[400px] text-[14.5px] leading-[1.5] text-sand-muted">Twin read your posts. Now three things only you can tell us, then your voice.</p>
-          <button type="button" onClick={() => readyProfile && onReady(readyProfile)} className="ob-cta ob-gbtn cursor-pointer rounded-[13px] border-0 px-[26px] py-[14px] text-[15px] font-bold text-ink">Continue →</button>
-        </div>
-      )}
-    </div>
-  )
+    </div>,
+  ]
 
-  if (!wide) {
-    return (
-      <>
-        <div className="mx-5 mt-4 flex flex-col gap-[9px] rounded-[14px] border border-white/[0.07] bg-card px-[14px] py-3" aria-live="polite">
-          <span className="flex justify-between text-[13px]"><b>Studying your recent posts…</b><span className="text-label">{readyProfile ? 'Done' : ''}</span></span>
+  return (
+    <div className="flex flex-grow justify-center px-5 pb-8 pt-4 md:px-6 md:pt-10">
+      <section className="flex w-full max-w-[560px] flex-col gap-4">
+        <div className="flex flex-col gap-[9px] rounded-[14px] border border-white/[0.07] bg-card px-[14px] py-3" aria-live="polite">
+          <span className="flex justify-between text-[13px]"><b>{readyProfile ? 'Twin has your voice' : 'Twin is reading your posts'}</b><span className="text-label">{readyProfile ? 'Done' : ''}</span></span>
           <div className="h-1 overflow-hidden rounded-[9px] bg-white/[0.07]">
             <div className={`ob-gbtn h-full ${readyProfile ? 'w-full' : 'ob-indet w-full opacity-40'}`} />
           </div>
@@ -1170,35 +1005,35 @@ function BuildingStep({
             ))}
           </span>
         </div>
-        <section className="mx-5 mb-6 mt-[14px] flex flex-grow flex-col">{card}</section>
-      </>
-    )
-  }
-
-  return (
-    <div className="flex flex-grow flex-wrap justify-center gap-7 px-6 pt-10 lg:px-20">
-      <section className="pin d2 flex w-full max-w-[440px] flex-col gap-[14px]">
-        <h1 className="m-0 text-[30px] font-bold leading-[1.1] tracking-[-0.03em]">Studying your recent posts…</h1>
-        <p className="m-0 text-[14.5px] text-sand-muted">Picking up how you open, your pace and your favourite phrases.</p>
-        <div className="flex flex-col gap-[14px] rounded-[18px] border border-white/[0.07] bg-card p-[18px]" aria-live="polite">
-          <div className="h-[5px] overflow-hidden rounded-[9px] bg-white/[0.07]">
-            <div className={`ob-gbtn h-full transition-[width] duration-300 ${readyProfile ? 'w-full' : 'ob-indet w-full opacity-40'}`} />
-          </div>
-          {stages.map((g) => (
-            <div key={g.t} className="flex items-center gap-3">
-              <span className={`flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[12px] font-extrabold text-ink ${g.on && !readyProfile ? 'ob-ringp' : ''}`} style={{ background: g.c }}>{g.mark}</span>
-              <span className="flex flex-col gap-[1px]">
-                <span className="text-[14.5px] font-semibold" style={{ color: g.fg }}>{g.t}</span>
-                <span className="text-[12.5px] text-label">{g.sub}</span>
-              </span>
+        {asking ? (
+          <div className="flex flex-col gap-5 rounded-[20px] border border-white/[0.12] bg-[#13131A] px-5 py-6">
+            <div className="flex items-center gap-[6px]" aria-label={`Question ${tab + 1} of ${QUESTION_COUNT}`}>
+              {TITLES.map((_, i) => (
+                <span key={i} className="h-1 flex-1 rounded-[9px]" style={{ background: i < tab ? '#65E5D8' : i === tab ? 'linear-gradient(90deg,#FFB347,#FF5B7B)' : 'rgba(255,255,255,0.1)' }} />
+              ))}
             </div>
-          ))}
-          <span className="text-[12px] text-stone-dim">Steps move when Twin actually finishes them.</span>
-        </div>
-      </section>
-      <section className="pin d3 relative w-full max-w-[640px] self-start overflow-clip rounded-[22px] p-[1.5px]">
-        <div aria-hidden="true" className="ob-spinb absolute left-1/2 top-1/2 -ml-[700px] -mt-[700px] h-[1400px] w-[1400px] bg-[conic-gradient(from_0deg,rgba(255,179,71,0),rgba(255,179,71,0.7),rgba(255,91,123,0.75),rgba(101,229,216,0.6),rgba(255,179,71,0)_40%)]" />
-        {card}
+            <div className="flex flex-col gap-[6px]">
+              <span className="text-[12px] font-bold uppercase tracking-[.12em] text-stone">Question {tab + 1} of {QUESTION_COUNT}</span>
+              <h2 key={tab} className="ob-pop m-0 text-[26px] font-extrabold leading-[1.15] tracking-[-0.02em]">{TITLES[tab][0]}</h2>
+              <p className="m-0 text-[14.5px] leading-[1.5] text-sand-muted">{TITLES[tab][1]}</p>
+            </div>
+            {screens[tab]}
+            <div className="mt-1 flex items-center gap-[10px]">
+              {tab > 0 && <button type="button" onClick={() => setTab(tab - 1)} className="btn-outline">Back</button>}
+              <span className="flex-grow" />
+              <button type="button" onClick={next} disabled={!canGo} className="ob-gbtn min-h-14 cursor-pointer rounded-[16px] border-0 px-8 text-[16px] font-bold text-ink disabled:cursor-default disabled:opacity-40">
+                {tab >= lastTab ? 'Done' : 'Next'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="ob-pop flex flex-col items-center gap-4 rounded-[20px] border border-white/[0.12] bg-[#13131A] px-6 py-12 text-center" aria-live="polite">
+            <span className="ob-ringp inline-flex rounded-[18px] p-3"><LogoMark size={56} /></span>
+            <h2 className="m-0 text-[26px] font-extrabold leading-[1.15]">Thanks. Finishing the scan…</h2>
+            <p className="m-0 max-w-[380px] text-[14.5px] leading-[1.5] text-sand-muted">Twin is almost done reading your posts. The next questions open on their own.</p>
+            <span className="ob-dots inline-flex gap-[5px]" aria-hidden="true"><span /><span /><span /></span>
+          </div>
+        )}
       </section>
     </div>
   )
@@ -1210,23 +1045,10 @@ function BuildingStep({
 // inputs. A pure helper could not have caught it. Same reason `ProfileQuestion`
 // is exported above.
 /**
- * THE THREE QUESTIONS NO SCAN CAN ANSWER, ASKED ONCE IT HAS.
- *
- * ⚠⚠ THEY USED TO RENDER DURING THE SCAN AND THAT IS WHY THEY READ AS GENERIC.
- * At that moment there is no niche, no `sells` and no follower count, so every
- * creator met the same three sentences — including "what does almost everyone in
- * your NICHE believe", asked before her niche had been read. The wording table
- * existed and could not be used, because its inputs arrive after the screen.
- *
- * ⚖️ THE INTENTS DO NOT CHANGE AND NEITHER DO THE IDS. A costly lesson, a
- * specific result, a contrarian belief — `expensive_lesson`, `best_result`,
- * `contrarian`. Only the words change, because the ids are what "already
- * answered" and "already skipped" are keyed on.
- *
- * ⚠️ AND IT NEVER BLOCKS ON THE LOOKUP. `sells` is read in the background; until
- * it lands, or if it fails, the plain bank renders. No spinner, no error, no
- * empty screen — a creator who is ready to type must never wait on a lookup that
- * only changes the wording.
+ * THE TWO WRITTEN QUESTIONS (owner, 16 Dec): they open on their own the moment the scan lands, both optional, each with
+ * a mic. One comes from her own posts (the scan-questions function); a seller's second is what stops her audience from
+ * buying. With nothing strong in her posts, her one-moment question stands in for the first. Answers are saved exactly as
+ * the old story step saved them (`answerQuestion` / the pre-script brief), so every reader downstream is untouched.
  */
 function StoryStep({
   draft, onDone,
@@ -1234,180 +1056,100 @@ function StoryStep({
   draft: OnboardingDraft
   onDone: () => void
 }) {
-  const [sells, setSells] = useState<SellsKind | 'none' | null>(null)
-  const [band, setBand] = useState<string | null>(null)
-  // ⚖️ AFTER THE SCAN, HER OWN POSTS (owner, 10 Dec night: generic questions before the scan, realistic ones after).
-  // `undefined` = still reading (a short wait, at most 12 s), `null` = none could be built, so the bank three stay.
+  // `undefined` = still reading (a short wait, at most 12 s), `null` = none could be built.
   const [fromScan, setFromScan] = useState<CreatorQuestion[] | null | undefined>(undefined)
   useEffect(() => {
     let alive = true
-    void loadSellsFacet().then((v) => { if (alive) setSells(v) })
-    void loadVoiceStageBand(draft.voiceId ?? null).then((v) => { if (alive) setBand(v) })
     void prefetchScanQuestions(draft.voiceId ?? null).then((v) => { if (alive) setFromScan(v) })
     return () => { alive = false }
   }, [draft.voiceId])
 
-  const wide = useWide()
-  const worded = draft.profile?.sub_niche || draft.profile?.niche || ''
-  // THIS IS YOU (owner, 12 Dec): the scanned topic, confirmed in one tap (or said her way), instead of a typed "what you do".
-  const [youDone, setYouDone] = useState(!(draft.profile?.niche || draft.profile?.sub_niche))
-  const [youEdit, setYouEdit] = useState(false)
-  const [youText, setYouText] = useState(worded)
-  // HOW SHE ENDS HER VIDEOS (owner, 13 Dec): the 2-3 CTAs the scan heard in her videos, confirmed with her topic in one tap.
-  // Saved as profile.recurring_ctas + ctas_confirmed; the writer ends her scripts on them, said her way. None heard: one line.
-  const heardCtas = (Array.isArray((draft.profile as { recurring_ctas?: unknown } | null)?.recurring_ctas) ? (draft.profile as { recurring_ctas: unknown[] }).recurring_ctas : [])
-    .filter((c): c is string => typeof c === 'string' && isHerAsk(c)).map((c) => c.trim()).slice(0, 3)
-  const [ctas, setCtas] = useState<string[]>(heardCtas)
-  const [ctaAt, setCtaAt] = useState<number | null>(null) // the chip being edited; ctas.length = a new one
-  const [ctaText, setCtaText] = useState('')
-  const putCta = () => {
-    const v = ctaText.replace(/\s+/g, ' ').trim().slice(0, 160)
-    if (ctaAt != null) setCtas((xs) => (v ? (ctaAt < xs.length ? xs.map((x, i) => (i === ctaAt ? v : x)) : [...xs, v]) : xs.filter((_, i) => i !== ctaAt)).slice(0, 3))
-    setCtaAt(null); setCtaText('')
-  }
-  const saveYou = (endings: readonly string[] = ctas) => {
-    const v = youText.trim().slice(0, 120)
-    const list = endings.map((c) => c.trim()).filter(Boolean).slice(0, 3)
-    if (draft.voiceId && draft.profile) {
-      const next = { ...draft.profile, ...(v && v !== worded ? { niche: v, sub_niche: v } : {}), recurring_ctas: list, ctas_confirmed: true } as typeof draft.profile
-      void saveVoiceProfile(draft.voiceId, next).catch((e) => console.warn('this-is-you save failed', e))
-    }
-    setYouDone(true)
-  }
-  // OWNER, 11 DEC (approved plan, Persona §4 Q3): for a seller, one of the three after-scan questions is what stops
-  // her audience from buying or starting, with the pain the scan found as a tap-to-use answer. Saved to her brief.
+  // OWNER, 11 DEC (Persona §4 Q3): for a seller, what stops her audience from buying or starting, with the pain the
+  // scan found offered as a tap-to-use answer. Saved to her brief.
   const askBlocker = sellsAnswerOf(draft.commercialTies) === 'yes' && !draft.audienceBlocker.trim()
   const scannedPain = scannedAudienceFacts(draft.profile).find((f) => f.field === 'audience_pain')?.text ?? null
   const [blocker, setBlocker] = useState('')
-  const [blockerDone, setBlockerDone] = useState(!askBlocker)
-  const [blockerOther, setBlockerOther] = useState(false)
-  const saveBlocker = (text: string) => {
-    const v = text.trim().slice(0, 300)
-    const vid = draft.voiceId
-    const saveBrief = savePreScriptBrief // the onboarding guard tests read the first direct call as the confirm-step write
-    if (v && vid) void saveBrief(vid, { audienceBlocker: v }).catch((e) => console.warn('audienceBlocker save failed', e))
-    setBlockerDone(true)
-  }
-  const scanQs = fromScan && askBlocker ? fromScan.slice(0, 2) : fromScan
-  // ⚖️ NOTHING STRONG IN HER POSTS = NO STEP (owner, 12 Dec: never a generic fallback). Create asks about her stories later.
-  const noneToAsk = youDone && blockerDone && fromScan !== undefined && !(scanQs && scanQs.length)
+  const scanQs = (fromScan ?? []).slice(0, askBlocker ? 1 : 2)
+  // The one-moment question stands in only when her posts gave nothing to ask about.
+  const written: CreatorQuestion[] = scanQs.length ? scanQs : (fromScan === undefined ? [] : [ONBOARDING_MOMENT])
+  const [text, setText] = useState<Record<string, string>>({})
+  const [saving, setSaving] = useState(false)
+  const nothing = fromScan !== undefined && written.length === 0 && !askBlocker
   const skipped = useRef(false)
-  useEffect(() => { if (noneToAsk && !skipped.current) { skipped.current = true; onDone() } }, [noneToAsk, onDone])
+  useEffect(() => { if (nothing && !skipped.current) { skipped.current = true; onDone() } }, [nothing, onDone])
+  useEffect(() => { for (const q of written) void markQuestionShown(q.id) }, [written.map((q) => q.id).join('|')]) // eslint-disable-line react-hooks/exhaustive-deps -- once per set of questions
+
+  const submit = async () => {
+    setSaving(true)
+    for (const q of written) {
+      const a = (text[q.id] ?? '').trim()
+      if (a) await answerQuestion(q, a, draft.voiceId ?? null).catch((e) => console.warn('written answer save failed', e))
+    }
+    const v = blocker.trim().slice(0, 300)
+    const saveBrief = savePreScriptBrief // the onboarding guard tests read the first direct call as the confirm-step write
+    if (askBlocker && v && draft.voiceId) await saveBrief(draft.voiceId, { audienceBlocker: v }).catch((e) => console.warn('audienceBlocker save failed', e))
+    setSaving(false)
+    onDone()
+  }
+  const skipAll = async () => {
+    for (const q of written) await skipQuestion(q.id)
+    onDone()
+  }
+
   return (
-    <div className={`flex flex-grow justify-center ${wide ? 'px-6 pb-[50px] pt-10' : 'px-5 pb-8 pt-6'}`}>
-    <section className="flex w-full max-w-[760px] flex-col gap-[22px]">
-      <div className="pin d2 flex flex-col gap-[10px]">
-        {/* Stories board copy. The set is the opening three by default. */}
-        <span className="text-[12px] font-bold tracking-[.12em] text-teal-soft">STEP 3 · FROM YOUR POSTS</span>
-        <h1 className={`m-0 font-bold leading-[1.08] tracking-[-0.03em] ${wide ? 'text-[38px]' : 'text-[30px]'}`}>The things your videos <span className="ob-grad">can't tell us.</span></h1>
-        <p className="m-0 text-[15.5px] leading-[1.5] text-sand-muted">
-          We read your account. These are the parts only you know, and they’re what give a script something real to say.
-          {worded && <> Worded for <b className="text-cream">{worded}</b>, from your scan.</>}
-        </p>
-      </div>
-      {!youDone ? (
-        <div className="ob-pop flex flex-col gap-4">
-          <span className="text-[12px] font-bold tracking-[.12em] text-teal-soft">FROM YOUR VIDEOS</span>
-          <h2 className={`m-0 font-bold leading-[1.2] ${wide ? 'text-[24px]' : 'text-[21px]'}`}>This is you</h2>
-          {youEdit ? (
-            <>
-              <input className="ob-fld" type="text" aria-label="What your videos are about, your way" maxLength={120} autoFocus
-                value={youText} placeholder="Say it your way" onChange={(e) => setYouText(e.target.value.slice(0, 120))} />
-              <div className="flex items-center gap-[10px]">
-                <button type="button" onClick={() => { setYouText(worded); setYouEdit(false) }} className="btn-outline">Cancel</button>
-                <span className="flex-grow" />
-                <button type="button" disabled={!youText.trim()} onClick={() => setYouEdit(false)} className="btn-light !px-6">Save</button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="rounded-[14px] border border-white/[0.09] bg-[#17171D] px-4 py-4">
-                <b className="block text-[20px] leading-[1.25] text-cream">{youText.trim() && youText.trim() !== worded ? youText.trim() : draft.profile?.niche || worded}</b>
-                {!(youText.trim() && youText.trim() !== worded) && draft.profile?.sub_niche && draft.profile.sub_niche !== draft.profile.niche && <span className="mt-1 block text-[14.5px] text-sand-muted">{draft.profile.sub_niche}</span>}
-              </div>
-              {heardCtas.length ? (
-                <div className="flex flex-col gap-[10px]">
-                  <span className="text-[13px] font-bold text-sand-muted">How you usually end your videos</span>
-                  <div className="flex flex-wrap gap-2">
-                    {ctas.map((c, i) => ctaAt === i ? null : (
-                      <span key={`${i}-${c}`} className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/[0.12] bg-[#17171D] py-[7px] pl-[14px] pr-[6px] text-[14px] text-cream">
-                        <button type="button" className="min-w-0 truncate text-left" aria-label={`Edit: ${c}`} onClick={() => { setCtaAt(i); setCtaText(c) }}>{c}</button>
-                        <button type="button" aria-label={`Remove: ${c}`} className="grid h-6 w-6 place-items-center rounded-full text-sand-muted hover:text-cream" onClick={() => setCtas((xs) => xs.filter((_, j) => j !== i))}>×</button>
-                      </span>
-                    ))}
-                    {ctaAt == null && ctas.length < 3 && <button type="button" onClick={() => { setCtaAt(ctas.length); setCtaText('') }} className="rounded-full border border-dashed border-white/[0.18] px-[14px] py-[7px] text-[14px] text-sand-muted">+ Add one</button>}
-                  </div>
-                  {ctaAt != null && (
-                    <div className="flex items-center gap-[10px]">
-                      <input className="ob-fld flex-grow" type="text" aria-label="How you end a video" maxLength={160} autoFocus value={ctaText}
-                        placeholder="e.g. Link in bio for the full guide" onChange={(e) => setCtaText(e.target.value.slice(0, 160))} onKeyDown={(e) => { if (e.key === 'Enter') putCta() }} />
-                      <button type="button" onClick={putCta} className="btn-light !px-5">Done</button>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="flex flex-col gap-[8px]">
-                  <span className="text-[13px] font-bold text-sand-muted">How do you usually end a video?</span>
-                  <input className="ob-fld" type="text" aria-label="How do you usually end a video?" maxLength={160} value={ctaText}
-                    placeholder="e.g. Link in bio for the full guide" onChange={(e) => setCtaText(e.target.value.slice(0, 160))} />
-                  <span className="text-[13px] text-sand-muted">Optional. Twin ends your scripts this way, in your words.</span>
-                </div>
-              )}
-              <div className="flex items-center gap-[10px]">
-                <button type="button" onClick={() => setYouEdit(true)} className="btn-outline">Change</button>
-                <span className="flex-grow" />
-                <button type="button" onClick={() => saveYou(heardCtas.length ? (ctaAt != null && ctaText.trim() ? (ctaAt < ctas.length ? ctas.map((x, i) => (i === ctaAt ? ctaText.trim() : x)) : [...ctas, ctaText.trim()]) : ctas) : (ctaText.trim() ? [ctaText.trim()] : []))} className="ob-gbtn cursor-pointer rounded-[13px] border-0 px-[22px] py-[12px] text-[15px] font-bold text-ink">Yes, that’s me</button>
-              </div>
-            </>
-          )}
+    <div className="flex flex-grow justify-center px-5 pb-8 pt-4 md:px-6 md:pt-10">
+      <section className="flex w-full max-w-[560px] flex-col gap-4">
+        <div className="flex flex-col gap-[9px] rounded-[14px] border border-white/[0.07] bg-card px-[14px] py-3" aria-live="polite">
+          <span className="flex justify-between text-[13px]"><b>Twin has your voice</b><span className="text-label">Done</span></span>
+          <div className="h-1 overflow-hidden rounded-[9px] bg-white/[0.07]"><div className="ob-gbtn h-full w-full" /></div>
         </div>
-      ) : !blockerDone ? (
-        <div className="ob-pop flex flex-col gap-4">
-          <span className="text-[12px] font-bold tracking-[.12em] text-amber">FROM YOUR POSTS</span>
-          <h2 className={`m-0 font-bold leading-[1.2] ${wide ? 'text-[24px]' : 'text-[21px]'}`}>What stops them from buying or starting?</h2>
-          {scannedPain && (
-            <button type="button" onClick={() => saveBlocker(scannedPain)}
-              className="min-h-[44px] cursor-pointer rounded-[12px] border border-white/[0.09] bg-[#17171D] px-4 py-3 text-left text-[14px] leading-[1.45] text-sand">
-              <span className="mb-1 block text-[11.5px] font-bold tracking-[.1em] text-teal-soft">SEEN IN YOUR POSTS · TAP TO USE</span>
-              “{scannedPain}”
-            </button>
-          )}
-          {blockerOther || !scannedPain ? (
-            <input className="ob-fld" type="text" aria-label="What stops your audience from buying or starting" maxLength={300} autoFocus={!!scannedPain}
-              value={blocker} placeholder="In your words" onChange={(e) => setBlocker(e.target.value.slice(0, 300))} />
-          ) : (
-            <button type="button" onClick={() => setBlockerOther(true)} className="btn-outline self-start">Something else</button>
-          )}
-          <div className="flex items-center gap-[10px]">
-            <button type="button" onClick={() => setBlockerDone(true)} className="min-h-11 cursor-pointer rounded-[10px] border-0 bg-transparent px-[10px] text-[13px] text-label">I do not know this one</button>
-            <span className="flex-grow" />
-            <button type="button" disabled={!blocker.trim()} onClick={() => saveBlocker(blocker)} className="btn-light !px-6">Next question</button>
+        {fromScan === undefined ? (
+          <div className="ob-pop flex flex-col items-center gap-4 rounded-[20px] border border-white/[0.12] bg-[#13131A] px-6 py-12 text-center" aria-live="polite">
+            <span className="ob-ringp inline-flex rounded-[18px] p-3"><LogoMark size={56} /></span>
+            <h2 className="m-0 text-[22px] font-extrabold">Reading your posts for the right questions…</h2>
+            <span className="ob-dots inline-flex gap-[5px]" aria-hidden="true"><span /><span /><span /></span>
           </div>
-        </div>
-      ) : fromScan === undefined ? (
-        <div className="flex items-center gap-3 text-[15px] text-sand-muted" aria-live="polite">
-          <span className="ob-dots inline-flex gap-[5px]" aria-hidden="true"><span /><span /><span /></span>
-          Reading your posts for the right questions…
-        </div>
-      ) : (
-      <StoryInterview
-        voiceId={draft.voiceId ?? null}
-        onDone={onDone}
-        niche={draft.profile?.niche ?? null}
-        sells={sells}
-        stageBand={band}
-        /* ⚠️ THE PROFILE WAS ALREADY HERE AND ONLY `niche` WAS READ OUT OF IT.
-           `sub_niche` sits in the same object — populated on 52 of 57 voices —
-           and is the difference between "everyone in your industry" and
-           "everyone in custom Bible rebinding". Extracted, available, and one
-           caller reading a single field of it: the defect class this codebase
-           keeps closing. */
-        subNiche={draft.profile?.sub_niche ?? null}
-        look="stories"
-        fromScan={scanQs ?? null}
-      />
-      )}
-    </section>
+        ) : (
+          <div className="ob-pop flex flex-col gap-5 rounded-[20px] border border-white/[0.12] bg-[#13131A] px-5 py-6">
+            <div className="flex flex-col gap-[6px]">
+              <h2 className="m-0 text-[26px] font-extrabold leading-[1.15] tracking-[-0.02em]">{written.length + (askBlocker ? 1 : 0) === 1 ? 'One quick one' : 'Two quick ones'}</h2>
+              <p className="m-0 text-[14.5px] leading-[1.5] text-sand-muted">Optional. A line is enough. Tap the mic to say it instead.</p>
+            </div>
+            {written.map((q) => (
+              <div key={q.id} className="flex flex-col gap-2">
+                <span className="text-[12px] font-bold uppercase tracking-[.12em] text-teal-soft">{q.from ? 'From your post' : 'Only you know'}</span>
+                {q.from && <span className="text-[13px] italic leading-[1.45] text-label">“{q.from.slice(0, 160)}”</span>}
+                <span className="text-[16.5px] font-[650] leading-[1.35]">{q.ask}</span>
+                <MicField label={q.ask} maxLength={600} rows={3} placeholder="Type your answer"
+                  value={text[q.id] ?? ''} onChange={(v) => setText((t) => ({ ...t, [q.id]: v }))} />
+              </div>
+            ))}
+            {askBlocker && (
+              <div className="flex flex-col gap-2">
+                <span className="text-[12px] font-bold uppercase tracking-[.12em] text-amber">For people who have not bought</span>
+                <span className="text-[16.5px] font-[650] leading-[1.35]">What stops them?</span>
+                {scannedPain && !blocker && (
+                  <button type="button" onClick={() => setBlocker(scannedPain.slice(0, 300))}
+                    className="min-h-[44px] cursor-pointer rounded-[12px] border border-white/[0.09] bg-[#17171D] px-4 py-3 text-left text-[14px] leading-[1.45] text-sand">
+                    <span className="mb-1 block text-[11.5px] font-bold tracking-[.1em] text-teal-soft">SEEN IN YOUR POSTS · TAP TO USE</span>
+                    “{scannedPain}”
+                  </button>
+                )}
+                <MicField label="What stops your audience from buying or starting" maxLength={300} rows={2} placeholder="Type your answer"
+                  value={blocker} onChange={setBlocker} />
+              </div>
+            )}
+            <div className="flex flex-col items-stretch gap-3">
+              <button type="button" disabled={saving} onClick={() => void submit()} className="ob-cta ob-gbtn min-h-14 cursor-pointer rounded-[16px] border-0 px-8 text-[16px] font-bold text-ink disabled:opacity-70">
+                {saving ? 'Saving…' : 'See my voice'}
+              </button>
+              <button type="button" disabled={saving} onClick={() => void skipAll()} className="min-h-11 cursor-pointer border-0 bg-transparent text-[13.5px] text-label underline">
+                Skip these. You can add them later in My Twin.
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   )
 }
@@ -1609,7 +1351,29 @@ export function ConfirmStep({
   // these boxes are a task rather than a record. When there is something to
   // show, `voiceDigest` below summarises it in one line and the section stays
   // one tap away. Nothing is hidden; it just stops being homework.
-  const [showVoice, setShowVoice] = useState(voiceIsEmpty)
+  // ONE SECTIONED REVIEW (owner, 16 Dec): every part of her profile in one screen, each section opens to edit.
+  const [open, setOpen] = useState<string[]>(voiceIsEmpty ? ['voice'] : [])
+  // HOW SHE ENDS HER VIDEOS: the 2-3 usual endings the scan heard, edited here (max 3) and saved with `ctas_confirmed`.
+  const heardEndings = (Array.isArray((draft.profile as { recurring_ctas?: unknown } | null)?.recurring_ctas) ? (draft.profile as { recurring_ctas: unknown[] }).recurring_ctas : [])
+    .filter((c): c is string => typeof c === 'string' && isHerAsk(c)).map((c) => c.trim()).slice(0, 3)
+  const [endings, setEndings] = useState<string[]>(heardEndings)
+  const [endingAt, setEndingAt] = useState<number | null>(null) // the chip being edited; endings.length = a new one
+  const [endingText, setEndingText] = useState('')
+  const putEnding = () => {
+    const v = endingText.replace(/\s+/g, ' ').trim().slice(0, 160)
+    if (endingAt != null) setEndings((xs) => (v ? (endingAt < xs.length ? xs.map((x, i) => (i === endingAt ? v : x)) : [...xs, v]) : xs.filter((_, i) => i !== endingAt)).slice(0, 3))
+    setEndingAt(null); setEndingText('')
+  }
+  // HER STORIES, as far as the scan has read them (they keep landing after this screen).
+  const [stories, setStories] = useState<StoredKnowledgeItem[] | null>(null)
+  const [confirmedStories, setConfirmedStories] = useState<string[]>([])
+  useEffect(() => {
+    let alive = true
+    void loadExtractedKnowledge(draft.voiceId ?? null).then((rows) => {
+      if (alive) setStories(rows ? rows.filter((r) => r.kind === 'experience' && r.text.trim().length > 20).slice(0, 5) : null)
+    })
+    return () => { alive = false }
+  }, [draft.voiceId])
 
   // ⚖️ READ, NEVER SET, ON THIS SCREEN. The value still travels — a creator who
   // answered before this change keeps their answer, and the Product Library
@@ -1702,7 +1466,8 @@ export function ConfirmStep({
       // Plan v6.6 §32: a hand-typed voice also stores her typed answers, labelled
       // manual, so the server can build a voice card with no model call. Behind
       // VITE_MANUAL_VOICE_CARD (default off); a later scan replaces it.
-      await saveVoiceProfile(draft.voiceId, withManualVoiceAnswers(vp, draft, audience, product))
+      const endingsList = endings.map((c) => c.trim()).filter(Boolean).slice(0, 3)
+      await saveVoiceProfile(draft.voiceId, { ...withManualVoiceAnswers(vp, draft, audience, product), recurring_ctas: endingsList, ctas_confirmed: true } as VoiceProfile)
       // The capability answer, stored as this brand's DEFAULT. Written only when
       // there IS one: an unanswered question leaves the column exactly as it was,
       // because `can_record_screen = false` permanently hides a surface and
@@ -1922,7 +1687,6 @@ export function ConfirmStep({
   // Meet / MMeet boards. Desktop column 880, phone 20px gutters.
   const hooks = (vp.sample_hooks ?? []).filter((h) => typeof h === 'string' && h.trim() !== '')
   const hook = hooks.length ? hooks[hookIdx % hooks.length] : ''
-  const hook2 = hooks.length > 1 ? hooks[(hookIdx + 1) % hooks.length] : ''
   const offerName = product.trim() || 'your offer'
   const sellable = (splitItems ?? []).filter((it) => it.kind !== 'content').length
   const goalInferred = goalFromCtas(draft.profile?.recurring_ctas)
@@ -1930,15 +1694,11 @@ export function ConfirmStep({
   const goalDeclined = draft.contentGoals.length === 0 && draft.contentGoalsTouched === true
   const showProductCap = asksProductCapability(profileAnswersOf(draft))
   const patch = (p: Partial<OnboardingDraft>) => onPatch?.({ ...draft, ...p })
-  const plainRows: Array<[string, string | undefined]> = [
-    ['Niche', vp.niche], ['Tone', vp.tone], ['Pacing', vp.pacing],
-    ['Opening style', vp.hook_style], ['What you push against', vp.enemy],
-  ]
-  const sumFields: Array<[string, 'niche' | 'tone' | 'pacing' | 'hook_style']> = [
-    ['Niche', 'niche'], ['Tone', 'tone'], ['Pacing', 'pacing'], ['Opening style', 'hook_style'],
+  const sumFields: Array<[string, 'tone' | 'pacing' | 'hook_style']> = [
+    ['Tone', 'tone'], ['Pacing', 'pacing'], ['Opening style', 'hook_style'],
   ]
   const tagGroups1: Array<[string, keyof VoiceProfile]> = [
-    ['Signature words', 'vocabulary'], ['Recurring endings', 'recurring_ctas'], ['Do', 'dos'], ['Don’t', 'donts'],
+    ['Signature words', 'vocabulary'], ['Do', 'dos'], ['Don’t', 'donts'],
   ]
   const tagGroups2: Array<[string, keyof VoiceProfile]> = [
     ['Your point of view', 'pov'], ['Openings you use', 'hook_patterns'], ['Your video formats', 'formats'],
@@ -1946,60 +1706,131 @@ export function ConfirmStep({
   const pad = wide ? 'px-5 py-[18px]' : 'p-[14px]'
   const smallBtn = 'min-h-11 !px-[14px] !py-[9px] !text-[13.5px] md:min-h-0'
   const linkBtn = 'cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-[13px] [@media(pointer:coarse)]:min-h-11'
+  const toggle = (id: string) => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]))
+  const faceLine = draft.audienceFace ? AUDIENCE_FACE_LABEL[draft.audienceFace] : draft.audienceSeg ? AUDIENCE_LABEL[draft.audienceSeg] : ''
+  const audienceLine = [draft.audience.trim() || audience, faceLine].filter(Boolean)[0] || 'Not set yet'
+  const topicLine = [vp.niche, vp.sub_niche].filter((x, i, a) => typeof x === 'string' && x.trim() && a.indexOf(x) === i).join(', ') || 'Not set yet'
+  const sellLine = sellsAnswerOf(draft.commercialTies) === 'yes' ? (product.trim() ? `${product.trim()}` : 'You sell something') : 'Nothing to sell yet'
+  const roleModels = cleanRoleModels(draft.roleModels)
+  const storiesLine = stories == null ? 'Twin keeps reading your videos' : stories.length ? `${stories.length} ${stories.length === 1 ? 'story' : 'stories'} found` : 'None found yet. Twin keeps listening.'
   const cta = (
     <button
       type="button"
       onClick={() => void confirm()}
       disabled={busy}
       className={cn(
-        'ob-cta ob-gbtn inline-flex cursor-pointer items-center justify-center gap-2 border-0 font-[inherit] font-bold text-ink [touch-action:manipulation] disabled:opacity-70',
-        wide ? 'rounded-[14px] px-7 py-[15px] text-[16px] shadow-[0_14px_36px_-14px_rgba(255,91,123,0.8)]' : 'flex-grow rounded-[14px] p-[15px] text-[15.5px]',
+        'ob-cta ob-gbtn inline-flex min-h-14 cursor-pointer items-center justify-center gap-2 border-0 font-[inherit] font-bold text-ink [touch-action:manipulation] disabled:opacity-70',
+        wide ? 'rounded-[16px] px-8 text-[16px] shadow-[0_14px_36px_-14px_rgba(255,91,123,0.8)]' : 'flex-grow rounded-[16px] text-[16px]',
       )}
     >
-      {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : <>This is me, enter the studio →</>}
+      {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : <>Looks right. Start →</>}
     </button>
   )
 
   return (
     <div className={cn('flex flex-grow flex-col items-center leading-[normal]', wide ? 'px-6 pb-[60px] pt-9' : 'pt-5')}>
-    <div className={cn('flex w-full flex-col', wide ? 'max-w-[880px] gap-[30px]' : 'gap-5 px-5')}>
-      <header className="pin d2 flex flex-col gap-[14px]">
-        <span className="flex items-center gap-2 text-[13.5px] font-semibold text-teal-soft">
-          <span className="flex h-[22px] w-[22px] items-center justify-center rounded-[22px] bg-teal text-[12px] font-black text-ink" aria-hidden="true">✓</span>
-          This is your voice · tweak anything
-        </span>
-        <h1 className={cn('m-0 font-bold leading-[1.15] tracking-[-0.03em]', wide ? 'text-[36px]' : 'text-[25px]')}>
-          {vp.summary || 'Here’s how you sound'}
-        </h1>
-        {hook && (
-          <div className="relative overflow-hidden rounded-[16px] p-[1.5px]">
-            <div aria-hidden="true" className="ob-spinb absolute left-1/2 top-1/2 -ml-[700px] -mt-[700px] h-[1400px] w-[1400px] bg-[conic-gradient(from_0deg,rgba(255,179,71,0),rgba(255,179,71,0.9),rgba(255,91,123,0.8),rgba(255,179,71,0)_35%)] [animation-duration:7s]" />
-            <div className={cn('relative flex flex-col gap-2 rounded-[14.5px] bg-[#15121A]', wide ? 'px-5 py-[18px]' : 'p-[14px]')}>
-              <span className="flex items-center justify-between">
-                <span className="text-[11.5px] font-bold tracking-[.12em] text-amber">AN OPENING I’D WRITE AS YOU</span>
-                {hooks.length > 1 && (
-                  <button type="button" onClick={() => { setHookIdx((i) => i + 1); setHookK(0) }}
-                    className="cursor-pointer rounded-full border border-white/[0.12] bg-transparent px-[10px] py-[5px] font-[inherit] text-[12px] font-semibold text-cream [@media(pointer:coarse)]:min-h-11 [touch-action:manipulation]">
-                    ↻ Another
-                  </button>
-                )}
-              </span>
-              <p className={cn('m-0 font-semibold leading-[1.4]', wide ? 'min-h-[34px] text-[21px]' : 'min-h-[60px] text-[17px]')}>
-                “{hook.slice(0, hookK)}<span className="ob-caret" aria-hidden="true" />”
-                <span className="sr-only">{hook}</span>
-              </p>
-              {hook2 && <p className="m-0 text-[13.5px] leading-[1.45] text-label">or: “{hook2}”</p>}
-            </div>
-          </div>
-        )}
+    <div className={cn('flex w-full flex-col gap-4', wide ? 'max-w-[720px]' : 'px-5')}>
+      <header className="pin d2 flex flex-col gap-[10px]">
+        <h1 className={cn('m-0 font-extrabold leading-[1.15] tracking-[-0.03em]', wide ? 'text-[34px]' : 'text-[28px]')}>This is your voice</h1>
+        <p className="m-0 text-[14.5px] leading-[1.5] text-sand-muted">Tap any section to check it. Change what is off.</p>
       </header>
 
-      <section className="pin d3 flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 className="m-0 text-[20px] font-bold">What Twin needs from you</h2>
-          <p className="m-0 text-[14px] text-sand-muted">No scan can read these, and each one changes what your scripts say.</p>
+      <ReviewSection id="voice" title="Your voice" summary={vp.summary?.trim() || voiceDigest} open={open.includes('voice')} onToggle={toggle}>
+        {hook && (
+          <div className="flex flex-col gap-2 rounded-[14px] bg-[#15121A] p-[14px]">
+            <span className="flex items-center justify-between">
+              <span className="text-[11.5px] font-bold tracking-[.12em] text-amber">AN OPENING I’D WRITE AS YOU</span>
+              {hooks.length > 1 && (
+                <button type="button" onClick={() => { setHookIdx((i) => i + 1); setHookK(0) }}
+                  className="cursor-pointer rounded-full border border-white/[0.12] bg-transparent px-[10px] py-[5px] font-[inherit] text-[12px] font-semibold text-cream [@media(pointer:coarse)]:min-h-11 [touch-action:manipulation]">
+                  ↻ Another
+                </button>
+              )}
+            </span>
+            <p className="m-0 min-h-[40px] text-[17px] font-semibold leading-[1.4]">
+              “{hook.slice(0, hookK)}<span className="ob-caret" aria-hidden="true" />”
+              <span className="sr-only">{hook}</span>
+            </p>
+          </div>
+        )}
+        <div className={cn('grid gap-[10px]', wide ? 'grid-cols-2' : 'grid-cols-1')}>
+          {sumFields.map(([label, key]) => (
+            <label key={key} className="flex flex-col gap-[6px] text-[12.5px] text-label">
+              {label}
+              <input className="ob-fld" value={vp[key] ?? ''} placeholder={voiceIsEmpty ? 'In your words' : ''} onChange={(e) => setField(key, e.target.value)} />
+            </label>
+          ))}
         </div>
+        <CreatorTypePicker value={vp.creator_type} onChange={(t) => setVp({ ...vp, creator_type: t })} />
+        {tagGroups1.map(([label, key]) => (
+          <TagRow key={key} label={label} items={(vp[key] as string[] | undefined) ?? []} onChange={(v) => setList(key, v)} />
+        ))}
+        <label className="flex flex-col gap-[6px] text-[12.5px] text-label">
+          What you push against (your “enemy”)
+          <input className="ob-fld" value={vp.enemy ?? ''} onChange={(e) => setField('enemy', e.target.value)} placeholder="The bad advice or take you argue against" />
+        </label>
+        {tagGroups2.map(([label, key]) => (
+          <TagRow key={key} label={label} items={(vp[key] as string[] | undefined) ?? []} onChange={(v) => setList(key, v)} />
+        ))}
+        <span className="text-[12.5px] text-teal-soft">We’ll sharpen this from how you actually talk on camera within a few minutes. Your spoken voice is the strongest signal.</span>
+      </ReviewSection>
 
+      <ReviewSection id="audience" title="Your audience" summary={audienceLine} open={open.includes('audience')} onToggle={toggle}>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {AUDIENCE_FACES.map((a) => (
+            <button key={a} type="button" aria-pressed={draft.audienceFace === a} onClick={() => patch({ audienceFace: a })}
+              className={cn('min-h-11 cursor-pointer rounded-[12px] border px-[10px] py-2 text-[13.5px]', draft.audienceFace === a ? 'border-cream bg-cream font-bold text-ink' : 'border-white/[0.12] bg-[#17171D] text-sand')}>
+              {AUDIENCE_FACE_LABEL[a]}
+            </button>
+          ))}
+        </div>
+        <label className="flex flex-col gap-[6px] text-[12.5px] text-label">
+          In one line
+          <MicField single label="Describe your audience in one line" maxLength={160} value={draft.audience || audience}
+            placeholder="Who they are, in your words" onChange={(v) => patch({ audience: v })} />
+        </label>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {AUDIENCE_KNOWLEDGE.map((k) => (
+            <button key={k} type="button" aria-pressed={draft.audienceKnowledge === k} onClick={() => patch({ audienceKnowledge: k })}
+              className={cn('min-h-11 cursor-pointer rounded-[12px] border px-[10px] py-2 text-[13.5px]', draft.audienceKnowledge === k ? 'border-cream bg-cream font-bold text-ink' : 'border-white/[0.12] bg-[#17171D] text-sand')}>
+              {KNOWLEDGE_LABEL[k]}
+            </button>
+          ))}
+        </div>
+      </ReviewSection>
+
+      <ReviewSection id="topics" title="Topics you cover" summary={topicLine} open={open.includes('topics')} onToggle={toggle}>
+        <label className="flex flex-col gap-[6px] text-[12.5px] text-label">
+          Your niche
+          <input className="ob-fld" value={vp.niche ?? ''} placeholder="In your words" onChange={(e) => setField('niche', e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-[6px] text-[12.5px] text-label">
+          What you focus on inside it
+          <input className="ob-fld" value={vp.sub_niche ?? ''} placeholder="In your words" onChange={(e) => setField('sub_niche', e.target.value)} />
+        </label>
+      </ReviewSection>
+
+      <ReviewSection id="endings" title="How you end videos" summary={endings.length ? `${endings.length} ${endings.length === 1 ? 'ending' : 'endings'} found` : 'None found. Add one if you have one.'} open={open.includes('endings')} onToggle={toggle}>
+        <span className="text-[13.5px] text-sand-muted">Twin ends your scripts this way, in your words. Up to three. Tap one to change it.</span>
+        <div className="flex flex-wrap gap-2">
+          {endings.map((c, i) => endingAt === i ? null : (
+            <span key={`${i}-${c}`} className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/[0.12] bg-[#17171D] py-[7px] pl-[14px] pr-[6px] text-[14px] text-cream">
+              <button type="button" className="min-w-0 truncate text-left" aria-label={`Edit: ${c}`} onClick={() => { setEndingAt(i); setEndingText(c) }}>{c}</button>
+              <button type="button" aria-label={`Remove: ${c}`} className="grid h-6 w-6 place-items-center rounded-full text-sand-muted hover:text-cream" onClick={() => setEndings((xs) => xs.filter((_, j) => j !== i))}>×</button>
+            </span>
+          ))}
+          {endingAt == null && endings.length < 3 && <button type="button" onClick={() => { setEndingAt(endings.length); setEndingText('') }} className="rounded-full border border-dashed border-white/[0.18] px-[14px] py-[7px] text-[14px] text-sand-muted">+ Add your own</button>}
+        </div>
+        {endingAt != null && (
+          <div className="flex items-center gap-[10px]">
+            <input className="ob-fld flex-grow" type="text" aria-label="How you end a video" maxLength={160} autoFocus value={endingText}
+              placeholder="e.g. Link in bio for the full guide" onChange={(e) => setEndingText(e.target.value.slice(0, 160))} onKeyDown={(e) => { if (e.key === 'Enter') putEnding() }} />
+            <button type="button" onClick={putEnding} className="btn-light !px-5">Done</button>
+          </div>
+        )}
+      </ReviewSection>
+
+      <ReviewSection id="sell" title="What you sell" summary={sellLine} open={open.includes('sell')} onToggle={toggle}>
         {mintsOwnedEntity(workKind) && (
           <div className={cn('flex flex-col gap-3 rounded-[18px] border border-white/[0.07] bg-[#111115]', pad)}>
             <span className="flex items-center gap-[10px]">
@@ -2166,58 +1997,27 @@ export function ConfirmStep({
             <span className="text-[12.5px] text-label">Say no and we stop suggesting shots you cannot film. Skip it and nothing is decided.</span>
           </div>
         )}
-      </section>
+        <span className="text-[13px] text-sand-muted">Add or change products any time in Brands & products.</span>
+      </ReviewSection>
 
-      <section className="pin d4 overflow-hidden rounded-[18px] border border-white/[0.07] bg-[#111115]">
-        <button
-          type="button"
-          onClick={() => setShowVoice((v) => !v)}
-          aria-expanded={showVoice}
-          className={cn('flex w-full cursor-pointer items-center gap-[14px] border-0 bg-transparent text-left font-[inherit] text-cream', wide ? 'px-5 py-[18px]' : 'p-[14px]')}
-        >
-          <span className="flex flex-grow flex-col gap-[3px]">
-            <span className="text-[18px] font-bold">Your voice</span>
-            <span className="text-[13px] leading-[1.45] text-label">
-              {voiceIsEmpty
-                ? 'The scan found nothing to fill these in. Add them now or leave them, and Twin will learn them from how you talk on camera.'
-                : voiceDigest}
-            </span>
-          </span>
-          <span className="shrink-0 rounded-full border border-white/[0.12] px-3 py-[6px] text-[12.5px] text-sand">{showVoice ? 'Hide' : 'Show'}</span>
-        </button>
-        {!showVoice && (
-          <dl className={cn('m-0 flex flex-col', wide ? 'px-5 pb-[18px]' : 'px-[14px] pb-[14px]')} data-testid="voice-plain">
-            {plainRows.map(([k, v]) => (
-              <div key={k} className="flex gap-[14px] border-t border-white/[0.05] py-[9px] text-[13.5px]">
-                <dt className={cn('shrink-0 text-stone-dim', wide ? 'w-[170px]' : 'w-[104px]')}>{k}</dt>
-                <dd className="m-0 leading-[1.4]">{typeof v === 'string' && v.trim() ? v : '—'}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        <div className={cn('ob-pop flex flex-col gap-4', wide ? 'px-5 pb-5' : 'px-[14px] pb-4', !showVoice && 'hidden')}>
-          <div className={cn('grid gap-[10px]', wide ? 'grid-cols-2' : 'grid-cols-1')}>
-            {sumFields.map(([label, key]) => (
-              <label key={key} className="flex flex-col gap-[6px] text-[12.5px] text-label">
-                {label}
-                <input className="ob-fld" value={vp[key] ?? ''} placeholder={voiceIsEmpty ? 'In your words' : ''} onChange={(e) => setField(key, e.target.value)} />
-              </label>
-            ))}
+      <ReviewSection id="stories" title="Your stories" summary={storiesLine} open={open.includes('stories')} onToggle={toggle}>
+        {stories && stories.length > 0 ? stories.map((s) => (
+          <div key={s.id ?? s.text} className="flex flex-col gap-2 rounded-[12px] border border-white/[0.07] bg-[#17171D] p-3">
+            <span className="text-[14px] leading-[1.45] text-cream">{s.text.slice(0, 220)}</span>
+            {s.id && (confirmedStories.includes(s.id) || s.creator_confirmed_at)
+              ? <span className="text-[12.5px] text-teal-soft">✓ Yours</span>
+              : s.id && <button type="button" className={cn(linkBtn, 'self-start text-sand')} onClick={() => { const id = s.id as string; void confirmExtractedRow(id).then((ok) => { if (ok) setConfirmedStories((xs) => [...xs, id]) }) }}>Yes, that is mine</button>}
           </div>
-          <CreatorTypePicker value={vp.creator_type} onChange={(t) => setVp({ ...vp, creator_type: t })} />
-          {tagGroups1.map(([label, key]) => (
-            <TagRow key={key} label={label} items={(vp[key] as string[] | undefined) ?? []} onChange={(v) => setList(key, v)} />
-          ))}
-          <label className="flex flex-col gap-[6px] text-[12.5px] text-label">
-            What you push against (your “enemy”)
-            <input className="ob-fld" value={vp.enemy ?? ''} onChange={(e) => setField('enemy', e.target.value)} placeholder="The bad advice or take you argue against" />
-          </label>
-          {tagGroups2.map(([label, key]) => (
-            <TagRow key={key} label={label} items={(vp[key] as string[] | undefined) ?? []} onChange={(v) => setList(key, v)} />
-          ))}
-          <span className="text-[12.5px] text-teal-soft">We’ll sharpen this from how you actually talk on camera within a few minutes. Your spoken voice is the strongest signal.</span>
-        </div>
-      </section>
+        )) : <span className="text-[13.5px] text-sand-muted">Twin finds your stories in your videos as they are read. You can add your own any time in My Twin.</span>}
+      </ReviewSection>
+
+      <ReviewSection id="models" title="Role models" summary={roleModels.length ? `${roleModels.length} added` : 'None added. Optional.'} open={open.includes('models')} onToggle={toggle}>
+        <span className="text-[13.5px] text-sand-muted">{ROLE_MODEL_HINT} Up to {ROLE_MODEL_MAX}.</span>
+        {(draft.roleModels.length ? draft.roleModels : ['']).concat(draft.roleModels.length && draft.roleModels.length < ROLE_MODEL_MAX ? [''] : []).slice(0, ROLE_MODEL_MAX).map((v, i) => (
+          <RoleModelField key={i} n={i + 1} value={v}
+            onChange={(val) => { const next = [...draft.roleModels]; next[i] = val; patch({ roleModels: next.slice(0, ROLE_MODEL_MAX) }) }} />
+        ))}
+      </ReviewSection>
 
       {err && (
         <div className="rounded-[12px] bg-coral/10 px-3 py-2 text-[14px] text-coral">
@@ -2248,6 +2048,25 @@ export function ConfirmStep({
       </div>
     )}
     </div>
+  )
+}
+
+/** One collapsible block of the review. Closed it shows a one-line summary; open it holds the editable parts. */
+function ReviewSection({ id, title, summary, open, onToggle, children }: {
+  id: string; title: string; summary: string; open: boolean; onToggle: (id: string) => void; children: React.ReactNode
+}) {
+  return (
+    <section className="pin d3 overflow-hidden rounded-[20px] border border-white/[0.12] bg-[#13131A]">
+      <button type="button" onClick={() => onToggle(id)} aria-expanded={open}
+        className="flex min-h-[64px] w-full cursor-pointer items-center gap-[14px] border-0 bg-transparent p-[16px] text-left font-[inherit] text-cream">
+        <span className="flex min-w-0 flex-grow flex-col gap-[3px]">
+          <span className="text-[12px] font-bold uppercase tracking-[.1em] text-stone">{title}</span>
+          <span className="truncate text-[15.5px] font-semibold">{summary}</span>
+        </span>
+        <span className="shrink-0 text-[18px] text-sand-muted" aria-hidden="true">{open ? '⌃' : '⌄'}</span>
+      </button>
+      {open && <div className="ob-pop flex flex-col gap-4 px-[16px] pb-[18px]">{children}</div>}
+    </section>
   )
 }
 
