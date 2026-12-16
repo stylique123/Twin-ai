@@ -39,7 +39,7 @@ fi
 # The Director gets its own model. Phase 8 calls it 2-3 times inside a minute (happy, cancel, flag-off control); on
 # one shared preview model the third call was refused (run 49040126531, C1 director_provider_http) while the first
 # two passed. The lite model has the higher per-minute free limit, so the Director stays on it in every run.
-director="${CI_DIRECTOR_MODEL:-gemini-4-hydrogen}"
+director="${CI_DIRECTOR_MODEL:-gemini-3.5-flash-lite}"
 # The contract moved: the worker reads the generated copy (worker/src/generated/director.ts) now, the old
 # worker/src/jobs/directorContract.ts is gone. Patch whichever exists so CI_DIRECTOR_MODEL still takes effect.
 for df in worker/src/jobs/directorContract.ts worker/src/generated/director.ts; do
