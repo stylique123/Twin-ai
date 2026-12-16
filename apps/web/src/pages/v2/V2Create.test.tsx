@@ -54,7 +54,7 @@ describe('Start', () => {
     mount()
     const starts = screen.getByTestId('create-starts')
     expect(within(starts).getAllByRole('button').map((b) => b.querySelector('b')?.textContent))
-      .toEqual(['My idea', 'A video I liked', 'A style from my niche', 'Something I sell'])
+      .toEqual(['My idea', 'A video I liked', 'What works in my niche', 'Something I sell'])
     expect(within(screen.getByTestId('create-strip')).getAllByRole('listitem').map((l) => l.textContent))
       .toEqual(['Start', 'Goal', 'Questions', 'Angle', 'Write'])
   })

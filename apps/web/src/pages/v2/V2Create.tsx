@@ -50,7 +50,7 @@ export type CreateStart = 'idea' | 'video' | 'gallery' | 'product'
 export const STARTS: ReadonlyArray<{ id: CreateStart; label: string; blurb: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'idea', label: 'My idea', blurb: 'A line or two in your own words.', icon: Lightbulb },
   { id: 'video', label: 'A video I liked', blurb: 'Paste the link. Twin copies its pacing and shape, never its words.', icon: Link2 },
-  { id: 'gallery', label: 'A style from my niche', blurb: 'Pick a video doing well in your niche to copy its shape.', icon: Compass },
+  { id: 'gallery', label: 'What works in my niche', blurb: 'Pick a video doing well in your niche to copy its shape.', icon: Compass },
   { id: 'product', label: 'Something I sell', blurb: 'Pick one thing you sell. It is the topic.', icon: Package },
 ]
 
@@ -406,12 +406,7 @@ export default function V2Create() {
       if (last.goalId) setGoalId(last.goalId)
       if (last.len !== null && (last.len !== 'same' || last.start === 'video')) setLen(last.len as Len)
     }
-    const tabs: ReadonlyArray<{ id: CreateStart; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-      { id: 'video', label: 'A video I liked', icon: Link2 },
-      { id: 'idea', label: 'My own idea', icon: Lightbulb },
-      { id: 'product', label: 'Brand or product', icon: Package },
-      { id: 'gallery', label: 'A style from my niche', icon: Compass },
-    ]
+    const tabs = STARTS.map(({ id, label, icon }) => ({ id, label, icon }))
     const stepHead = (n: number, title: string, required: boolean) => (
       <div className="flex items-center gap-3">
         <span className="grid h-6 w-6 place-items-center rounded-[7px] bg-[rgba(255,179,71,0.14)] text-[12px] font-bold text-amber">{n}</span>
