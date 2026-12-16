@@ -85,6 +85,14 @@ const EVENTS = {
   // all" means the function cannot work. Pooling them would hide an outage
   // inside a migration signal.
 
+  product_variants_saved: {
+    kind: 'counter_ephemeral',
+    why: 'Per product read: how many options/prices were saved from the page. Durable as the product_variants rows themselves.',
+  },
+  product_variants_skipped: {
+    kind: 'counter_ephemeral',
+    why: 'Per product read: saving options failed or 0337 is not applied; the read itself still succeeds and retries on the next read.',
+  },
   objective_has_no_fitting_fact: {
     kind: 'counter_ephemeral',
     why: 'Per generation: no stored fact served the objective and she gave too few words, so one question was asked instead of writing. Visible as the READINESS_INCOMPLETE refusal.',
