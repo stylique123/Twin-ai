@@ -12867,6 +12867,8 @@ This is the video's position. Every field below must serve it. If the reference'
           ...(typeof pr.niche === 'string' && pr.niche.trim() ? [`Her niche: ${pr.niche}`] : []),
           ...(typeof pr.audience === 'string' && pr.audience.trim() ? [`Her audience: ${pr.audience}`] : []),
           ...pillarsFrom(brief, { uncapped: true }).map((p) => `Her content pillar: ${p}`),
+          // Onboarding role models (owner, 16 Dec): style hint only, never their words or facts.
+          ...(Array.isArray(brief.roleModels) ? (brief.roleModels as unknown[]).filter((r): r is string => typeof r === 'string' && r.trim() !== '').slice(0, 2).map((r) => `A creator she wants to sound like (style only, never their words): ${r.trim().slice(0, 80)}`) : []),
           ...loopPainThemes.map((t) => `Her audience says (outside research, never her experience): ${t}`),
         ], foItems.filter((it) => it.layer === 'background').length + 1)
         // FINAL_WRITER: emphasis, not exclusion. Her other stories are shown as
