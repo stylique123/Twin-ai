@@ -197,8 +197,7 @@ describe('the ending is theirs, on every surface that builds one', () => {
       .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
       .join('\n')
     expect(code).not.toContain("'Follow for more'")
-    // cta.ts still defines the sentence for the goal-derived CTA it owns — that
-    // is a different decision, made where a creator can see and change it.
-    expect(read('packages/shared/src/cta.ts')).toContain("follow: 'Follow for more'")
+    // And no goal-generated sentence is left in cta.ts either (removed 13 Dec).
+    expect(read('packages/shared/src/cta.ts')).not.toContain("'Follow for more'")
   })
 })

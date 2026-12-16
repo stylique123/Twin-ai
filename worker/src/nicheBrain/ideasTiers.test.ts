@@ -34,3 +34,14 @@ describe('the why line is one plain sentence', () => {
     expect(cleanWhy('Proven niche pattern for your brand includes showing labels.')).toBeNull()
   })
 })
+
+describe('ideas start from her own stories (second brain, 12 Dec)', () => {
+  it('keeps story_ref only when it is one of the stories we sent', () => {
+    const raw = { ideas: [
+      { title: 'I sold nothing on my first market day', premise: 'p', basis: 'own', story_ref: 'k1' },
+      { title: 'A made-up story', premise: 'p', basis: 'own', story_ref: 'not-hers' },
+    ] }
+    const out = normalizeIdeas(raw, new Set(), new Set(['k1']))
+    expect(out.map((i) => i.story_ref)).toEqual(['k1', null])
+  })
+})

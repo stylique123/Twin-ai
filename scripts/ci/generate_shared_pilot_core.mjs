@@ -262,6 +262,9 @@ const SOURCES = [
   ['packages/shared/src/script/novelDetail.ts', 'worker/src/generated/novelDetail.ts'],
   ['packages/shared/src/script/beatCleanup.ts', 'worker/src/generated/beatCleanup.ts'],
   ['packages/shared/src/script/passages.ts', 'worker/src/generated/passages.ts'],
+  // Second brain (owner 12 Dec): ONE reader of her memory for questions, directions, writer and the ideas worker.
+  ['packages/shared/src/script/herMemory.ts', 'worker/src/generated/herMemory.ts'],
+  ['packages/shared/src/script/herMemory.ts', 'supabase/functions/_shared/herMemory.ts'],
   // Plan v7.1 WP4: the story classifier, run by the re-mine when STORY_CLASSIFY=on.
   ['packages/shared/src/script/storyClassify.ts', 'worker/src/generated/storyClassify.ts'],
   ['packages/shared/src/script/privacyGuard.ts', 'worker/src/generated/privacyGuard.ts'],
@@ -352,6 +355,9 @@ const SOURCES = [
   ['packages/shared/src/script/referenceGate.ts', 'supabase/functions/_shared/referenceGate.ts'],
   // The worker's ingest refuses a reference with it (it has no runtime @twinai/shared).
   ['packages/shared/src/script/referenceGate.ts', 'worker/src/generated/referenceGate.ts'],
+  // Role models (owner, 11 Dec): folded into her niche playbook; the worker reads them, the writer blends them.
+  ['packages/shared/src/script/roleModelMerge.ts', 'supabase/functions/_shared/roleModelMerge.ts'],
+  ['packages/shared/src/script/roleModelMerge.ts', 'worker/src/generated/roleModelMerge.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */

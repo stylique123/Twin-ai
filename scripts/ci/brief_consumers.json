@@ -115,7 +115,7 @@
       "readBy": [],
       "unwiredReason": "As ownProductKind. It shapes what is asked, not what is written."
     },
-    "defaultCta": { "readBy": [], "unwiredReason": "RETIRED (owner, 13 Dec): her CTAs are profile.recurring_ctas (scan + her confirm) and body.cta (her pick in Create). The single typed field is no longer read; the Settings field that writes it is removed by the screens CTA client PR, then this key is dropped." },
+    "defaultCta": { "readBy": [], "unwiredReason": "RETIRED (13 Dec): nothing writes or reads it; her endings are profile.recurring_ctas (scan + her confirm) and body.cta (her pick in Create). Kept in BRIEF_STORED_KEYS only because the brief CHECK (0323) still names it." },
     "onCamera": {
       "readBy": [
         "supabase/functions/generate-blueprint/index.ts"
@@ -154,7 +154,7 @@
     },
     "roleModels": {
       "readBy": [],
-      "unwiredReason": "Asked at onboarding, optional (owner, 11 Dec; Idol). Read by the Idol thread's worker job, which builds the role-model style profile (style only, never their words). Not yet merged."
+      "unwiredReason": "Asked at onboarding, optional (owner, 11 Dec; Idol). Read only by the worker: worker/src/learning/roleModels.ts syncs it into creator_role_models (0327) and builds each role model's playbook (structure and style only, never their words). The writer reads creator_role_models, not the brief."
     }
   }
 }

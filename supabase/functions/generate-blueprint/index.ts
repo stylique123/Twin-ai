@@ -28,7 +28,7 @@ import { validateScript, validateWhatWeCan, outcomeOf } from '../_shared/scriptV
 import { gateStories, recentSupplyCounts, lastSupplied, STORY_KINDS, STORY_REST_AFTER, oneStory, storyTwins } from '../_shared/storyRotation.ts'
 import { scrubPrivate, scrubLike, isPrivate, isHardLimit, guardScript, statedQuantities, rewriteIsSafe, privateParts } from '../_shared/privacyGuard.ts'
 import { traceLines, isInventedMethod, type LineSourceInput } from '../_shared/lineSources.ts'
-import { unpickedNames, namedIn, enforceScriptRules, isFollowAsk } from '../_shared/scriptRules.ts'
+import { unpickedNames, namedIn, enforceScriptRules } from '../_shared/scriptRules.ts'
 import { SHOWN_JOB_RULE, normalizeShownJob, auditShownScript, referenceShownKept } from '../_shared/shownJob.ts'
 import { scriptFamily, normalizeHookMoves, auditHookSet } from '../_shared/scriptFamily.ts'
 import { lessonsPromptBlock, orderLessons, brokenLessons } from '../_shared/creatorLessons.ts'
@@ -110,10 +110,10 @@ import { scriptCleanupV1, finalPassCuts } from '../_shared/scriptCleanupV1.ts'
 import { attachSceneSetups, type NicheSet } from '../_shared/sceneSetup.ts'
 import { referenceTopicNote, referenceLead } from '../_shared/referenceShape.ts'
 import { sharpenQuestions, playbookMoves, buyerLines as qBuyerLines } from '../_shared/questionSharpen.ts'
-import { nicheKeyOf as qNicheKeyOf } from '../_shared/nicheLabels.ts'
-import { playbookKeys as qPlaybookKeys, pickPlaybook as qPickPlaybook, type PlaybookRow as QPlaybookRow } from '../_shared/createFlowV1.ts'
-import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, playbookKeys, pickPlaybook, type PlaybookRow, type WriterGoal, createModeOf } from '../_shared/createFlowV1.ts'
-import { NEXT_STEP_KEY, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, type WriterGoal, createModeOf } from '../_shared/createFlowV1.ts'
+import { withHerRoleModels } from '../_shared/roleModelsRead.ts'
+import { readHerMemory, pickStories, cutGapFillerViolations, nichePlaybookKeys, readNichePlaybook, type NichePlaybook, type KnowledgeRow as MemoryKnowledgeRow } from '../_shared/herMemory.ts'
+import { NEXT_STEP_KEY, answerNeeded, oneAnswerQuestion, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -1938,177 +1938,7 @@ interface BrainNoteInline {
   times_seen: number; total_views: number | string; similarity: number
   mode?: string | null; goal?: string | null; bucket?: string | null
 }
-const BRAIN_MIN_NOTES = 4
-// 🎯 THE BRAIN WAS MODE-BLIND. Retrieval ranked on topic similarity alone, so an
-// entertain/views video got sell/leads closes and a sales video got pure
-// entertainment hooks. Notes carry the mode and goal of the video they came
-// from; rerank so the notes that match THIS video's job come first, and drop
-// sell-mode notes entirely when the video is not allowed to sell.
-const BRAIN_GOAL_MATCH: Record<string, readonly string[]> = {
-  sell: ['sales', 'leads'], leads: ['leads', 'sales'], authority: ['authority'],
-  educate: ['authority'], conversations: ['community'], personal_brand: ['community'],
-  followers: ['views'], entertain: ['views'],
-}
-const BRAIN_MODE_MATCH: Record<string, readonly string[]> = {
-  sell: ['sell'], leads: ['sell', 'educate'], authority: ['educate', 'teach'],
-  educate: ['educate', 'teach'], conversations: ['inspire', 'entertain'],
-  personal_brand: ['inspire'], followers: ['entertain', 'inspire'], entertain: ['entertain'],
-}
-// ⚠️ OTHER ACCOUNTS' VIDEOS WERE LEAKING IN (owner: "cross contaminating").
-// Measured on the coffee roaster: every shared note scored ~0.86 similarity —
-// gym shaker bottles, posture gadgets, a beauty brand's founder story — so the
-// 0.6 floor let all of it through, and her niche bucket ("business") is too
-// broad to fence it. A shared FACT note must name her subject (coffee,
-// roasting) or share her exact sub-niche; a shared SHAPE note (hook, angle,
-// close) needs only her bucket. Her own notes always pass.
-const LANE_FILLER = new Set(['business', 'businesses', 'small', 'journey', 'vlogs', 'vlog', 'specialty', 'micro', 'batch',
-  'content', 'creator', 'creators', 'videos', 'video', 'brand', 'brands', 'life', 'lifestyle', 'daily', 'with', 'from',
-  'about', 'tips', 'online', 'shop', 'store', 'products', 'product', 'owner', 'owners', 'local', 'home', 'based'])
-function laneStems(text: string): string[] {
-  return [...new Set(text.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4 && !LANE_FILLER.has(w)).map((w) => w.slice(0, 5)))]
-}
-function inHerLane(rows: readonly BrainNoteInline[], herBucket: string | null, herSub: string, herNiche: string): BrainNoteInline[] {
-  const sub = herSub.trim().toLowerCase()
-  const stems = laneStems(`${herSub} ${herNiche}`)
-  const mentions = (r: BrainNoteInline) => {
-    const words = laneStems(`${r.title} ${r.body ?? ''} ${r.sub_niche ?? ''}`)
-    return stems.some((s) => words.includes(s))
-  }
-  return rows.filter((r) => {
-    if (!r) return false
-    // ⚠️ AUDIT 2026-09-30: a test viewer's question about a neighbour calling
-    // code enforcement was filed as HER objection and handed to the writer to
-    // "pre-empt". Private matter never reaches the prompt, hers or not; and a
-    // follow-ask close is never offered as one that works.
-    if (isPrivate(`${r.title} ${r.body ?? ''}`)) return false
-    if (r.kind === 'cta' && isFollowAsk(r.title)) return false
-    if (r.is_hers) return true
-    if (sub !== '' && (r.sub_niche ?? '').toLowerCase() === sub) return true
-    // Facts (topics, proof, objections) must be about HER subject.
-    if (mentions(r)) return true
-    // Shapes (hook, angle, close) carry no facts: her bucket is enough.
-    return (r.kind === 'hook' || r.kind === 'angle' || r.kind === 'cta') && herBucket !== null && r.bucket === herBucket
-  })
-}
-function rankBrainNotesForGoal(rows: readonly BrainNoteInline[], videoGoal: string | null | undefined): BrainNoteInline[] {
-  const g = String(videoGoal ?? '')
-  const commercial = g === 'sell' || g === 'leads'
-  const goals = BRAIN_GOAL_MATCH[g] ?? []
-  const modes = BRAIN_MODE_MATCH[g] ?? []
-  return rows
-    .filter((r) => r && (commercial || r.mode !== 'sell' || r.is_hers))
-    .map((r, i) => {
-      let score = Number(r.similarity) || 0
-      if (r.goal && goals.includes(r.goal)) score += 0.08
-      if (r.mode && modes.includes(r.mode)) score += 0.05
-      return { r, score, i }
-    })
-    .sort((a, b) => b.score - a.score || a.i - b.i)
-    .map((x) => x.r)
-}
-const BRAIN_SECTIONS: Array<[string, string, number]> = [
-  ['topic', 'Topics getting attention near this niche', 4],
-  ['hook', 'Openings those videos used (templates, fill with HER specifics)', 4],
-  ['angle', 'How the argument ran (before the ask → the ask → after)', 3],
-  ['proof', 'Proof viewers accepted', 3],
-  ['objection', 'Objections those videos answered', 2],
-  ['cta', 'How they closed', 2],
-]
-function brainViewsInline(v: number | string): string {
-  const n = Number(v)
-  if (!Number.isFinite(n) || n <= 0) return ''
-  return n >= 1e6 ? `${(n / 1e6).toFixed(1)}M views` : n >= 1e3 ? `${Math.round(n / 1e3)}K views` : `${n} views`
-}
-function renderNicheBrainInline(rows: readonly BrainNoteInline[]): string {
-  if (!Array.isArray(rows) || rows.length < BRAIN_MIN_NOTES) return ''
-  const lines: string[] = []
-  for (const [kind, label, max] of BRAIN_SECTIONS) {
-    // ⚠️ LANE CHECK 2026-10-05: "What permits or commercial requirements are
-    // they making you get for ventilation?" — a comment on HER permit story —
-    // reached the writer four times in one sample. Notes skip the privacy read
-    // her facts get, so the same backstop applies here, and a repeated note is
-    // listed once.
-    const seenTitles = new Set<string>()
-    const picked = rows.filter((r) => {
-      if (!r || r.kind !== kind || typeof r.title !== 'string') return false
-      // The ONE private list (storyRotation SENSITIVE via privacyGuard).
-      if (isPrivate(`${r.title} ${r.body ?? ''}`)) return false
-      // A viewer's comment on her own post is a question for HER, not
-      // material: it never reaches the writer as a claim (owner 2026-10-05).
-      if (r.is_hers && r.kind === 'objection') return false
-      if ([...seenTitles].some((t) => nearDuplicate(t, r.title))) return false
-      seenTitles.add(r.title)
-      return true
-    }).slice(0, max)
-    if (picked.length === 0) continue
-    lines.push(`${label}:`)
-    for (const r of picked) {
-      const seen = r.is_hers ? 'from HER OWN posts' : r.times_seen > 1 ? `seen in ${r.times_seen} videos` : 'seen once'
-      const views = brainViewsInline(r.total_views)
-      lines.push(`  - ${r.title.slice(0, 220)} (${[seen, views].filter(Boolean).join(', ')})`)
-    }
-  }
-  if (lines.length === 0) return ''
-  const body = lines.join('\n').split('<<<UNTRUSTED_DATA').join('').split('END_UNTRUSTED_DATA>>>').join('')
-  return `\n\nNICHE INTELLIGENCE — patterns read from real short-form videos close to this creator's niche. Use it to choose the ANGLE, the SHAPE of the hook, the ORDER of the argument, which objection to pre-empt and how to close, so this video fits what is already working and is built for the goal above. RULES: her own stories, DNA and product facts are the substance and always win; never copy these wordings; never present another creator's result, number or story as hers; skip anything that does not fit her product or voice.\n<<<UNTRUSTED_DATA niche intelligence\n${body}\nEND_UNTRUSTED_DATA>>>`
-}
 
-// ── NICHE BRAIN step 3: WHAT IS RISING IN HER LANE, AND HER OWN TRACK RECORD ──
-interface BrainTrendInline { kind: string; label: string; recent: number; prior: number; sample: string | null }
-interface TrackRecordInline {
-  best_posts?: Array<{ caption?: string; plays?: number }>
-  weakest_posts?: Array<{ caption?: string; plays?: number }>
-  median_plays?: number | null
-  recent_scripts?: Array<{ premise?: string; was_filmed?: boolean | null; was_published?: boolean | null; views_7d?: number | null }>
-  posted?: Array<{ caption?: string; views?: number | null }>
-  edits?: Array<{ before_text?: string; after_text?: string }>
-  feedback?: Array<{ stars?: number; tags?: string[]; change_note?: string | null; premise?: string }>
-  lessons?: Array<{ issue?: string; n?: number }>
-}
-function renderTrendsInline(rows: readonly BrainTrendInline[]): string {
-  // ⚠️ ONLY HER LANE. Corpus-wide "moments" measured 2026-09-24 were the
-  // scraper's own search seeds for the week, not the world's — so they are
-  // withheld until an outside source confirms them.
-  const lane = (Array.isArray(rows) ? rows : []).filter((r) => r && (r.kind === 'sub_niche' || r.kind === 'topic')).slice(0, 6)
-  if (lane.length === 0) return ''
-  const lines = lane.map((r) => `  - ${r.kind === 'topic' ? 'topic' : 'sub-niche'}: ${String(r.label).slice(0, 120)} (${r.recent} creators this week vs ${r.prior} in the four weeks before)`)
-  const body = lines.join('\n').split('<<<UNTRUSTED_DATA').join('').split('END_UNTRUSTED_DATA>>>').join('')
-  return `\n\nRISING NOW IN HER LANE — measured from the video library this week. If one fits her product and voice naturally, ride it (as the angle or the hook's topic); never force it.\n<<<UNTRUSTED_DATA rising now\n${body}\nEND_UNTRUSTED_DATA>>>`
-}
-interface MomentInline { name?: string; when?: string | null; angle?: string | null }
-function renderMomentsInline(rows: readonly MomentInline[]): string {
-  const ms = (Array.isArray(rows) ? rows : []).filter((m) => m && typeof m.name === 'string').slice(0, 5)
-  if (ms.length === 0) return ''
-  const lines = ms.map((m) => `  - ${String(m.name).slice(0, 100)}${m.when ? ` (${String(m.when).slice(0, 60)})` : ''}${m.angle ? ` — ${String(m.angle).slice(0, 200)}` : ''}`)
-  const body = lines.join('\n').split('<<<UNTRUSTED_DATA').join('').split('END_UNTRUSTED_DATA>>>').join('')
-  return `\n\nWHAT THE WORLD IS TALKING ABOUT — from today's web search for her niche. Use one ONLY if it connects naturally to her product and this video's goal; a forced tie-in is worse than none.\n<<<UNTRUSTED_DATA world moments\n${body}\nEND_UNTRUSTED_DATA>>>`
-}
-// ⚠️ OWNER 2026-10-01 ("the moat"): every sub-niche a creator brings is
-// researched on its own (worker/src/nicheBrain/nicheResearch.ts, 0259) — dated
-// days, news, new products, competitors, live questions — with real sources only.
-// It is context for the IDEA and the ANGLE, never a fact about her (one source).
-interface NicheResearchItemInline { kind?: string; name?: string; when?: string | null; detail?: string | null }
-function renderNicheResearchInline(items: readonly NicheResearchItemInline[]): string {
-  const rows = (Array.isArray(items) ? items : []).filter((m) => m && typeof m.name === 'string').slice(0, 10)
-  if (rows.length === 0) return ''
-  const label: Record<string, string> = { date: 'coming up', news: 'news', product: 'new product', competitor: 'others in the niche', question: 'people are asking' }
-  const lines = rows.map((m) => `  - [${label[String(m.kind)] ?? 'note'}] ${String(m.name).slice(0, 110)}${m.when ? ` (${String(m.when).slice(0, 60)})` : ''}${m.detail ? ` — ${String(m.detail).slice(0, 200)}` : ''}`)
-  const body = lines.join('\n').split('<<<UNTRUSTED_DATA').join('').split('END_UNTRUSTED_DATA>>>').join('')
-  return `\n\nWHAT IS HAPPENING IN HER SUB-NICHE — researched from the web this week. Use a date, a question or a piece of news ONLY if it fits this video naturally. Never present a competitor's or a product's details as hers, and never state any of this as something she said or did.\n<<<UNTRUSTED_DATA niche research\n${body}\nEND_UNTRUSTED_DATA>>>`
-}
-// ⚠️ OWNER 2026-10-04 ("use Reddit as a big source"): what real people in her
-// sub-niche ask, complain about, argue over and want to buy, from the top
-// Reddit threads of the last year (worker/src/nicheBrain/nicheReddit.ts, 0276).
-// The AUDIENCE's words, for her to answer in hers; never a fact about her.
-interface NicheRedditItemInline { kind?: string; text?: string; weight?: number; threads?: number }
-function renderNicheRedditInline(items: readonly NicheRedditItemInline[]): string {
-  const rows = (Array.isArray(items) ? items : []).filter((m) => m && typeof m.text === 'string').slice(0, 12)
-  if (rows.length === 0) return ''
-  const label: Record<string, string> = { question: 'they ask', complaint: 'they complain', buying: 'what should I buy', debate: 'they argue', phrase: 'their words' }
-  const lines = rows.map((m) => `  - [${label[String(m.kind)] ?? 'they say'}${m.threads && m.threads > 1 ? `, ${m.threads} threads` : ''}] ${String(m.text).slice(0, 220)}`)
-  const body = lines.join('\n').split('<<<UNTRUSTED_DATA').join('').split('END_UNTRUSTED_DATA>>>').join('')
-  return `\n\nWHAT HER AUDIENCE SAYS ON REDDIT — the loudest questions, complaints, buying asks and arguments in her sub-niche this year, loudest first. A hook that names one of these, or a middle that answers one in HER words, is what makes a viewer stop. Never quote a Redditor as if she said it, and never present a product they recommend as hers.\n<<<UNTRUSTED_DATA reddit\n${body}\nEND_UNTRUSTED_DATA>>>`
-}
 function renderTrackRecordInline(r: TrackRecordInline | null): string {
   if (!r) return ''
   const cap = (v: unknown, n = 110) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
@@ -2158,6 +1988,30 @@ function renderTrackRecordInline(r: TrackRecordInline | null): string {
   const body = lines.join('\n').split('<<<UNTRUSTED_DATA').join('').split('END_UNTRUSTED_DATA>>>').join('')
   return `\n\nHER TRACK RECORD — her own results. Weigh them above any niche pattern: what already works for HER audience beats what works for others.\n<<<UNTRUSTED_DATA her track record\n${body}\nEND_UNTRUSTED_DATA>>>`
 }
+
+// ── NICHE BRAIN step 3: WHAT IS RISING IN HER LANE, AND HER OWN TRACK RECORD ──
+interface BrainTrendInline { kind: string; label: string; recent: number; prior: number; sample: string | null }
+interface TrackRecordInline {
+  best_posts?: Array<{ caption?: string; plays?: number }>
+  weakest_posts?: Array<{ caption?: string; plays?: number }>
+  median_plays?: number | null
+  recent_scripts?: Array<{ premise?: string; was_filmed?: boolean | null; was_published?: boolean | null; views_7d?: number | null }>
+  posted?: Array<{ caption?: string; views?: number | null }>
+  edits?: Array<{ before_text?: string; after_text?: string }>
+  feedback?: Array<{ stars?: number; tags?: string[]; change_note?: string | null; premise?: string }>
+  lessons?: Array<{ issue?: string; n?: number }>
+}
+interface MomentInline { name?: string; when?: string | null; angle?: string | null }
+// ⚠️ OWNER 2026-10-01 ("the moat"): every sub-niche a creator brings is
+// researched on its own (worker/src/nicheBrain/nicheResearch.ts, 0259) — dated
+// days, news, new products, competitors, live questions — with real sources only.
+// It is context for the IDEA and the ANGLE, never a fact about her (one source).
+interface NicheResearchItemInline { kind?: string; name?: string; when?: string | null; detail?: string | null }
+// ⚠️ OWNER 2026-10-04 ("use Reddit as a big source"): what real people in her
+// sub-niche ask, complain about, argue over and want to buy, from the top
+// Reddit threads of the last year (worker/src/nicheBrain/nicheReddit.ts, 0276).
+// The AUDIENCE's words, for her to answer in hers; never a fact about her.
+interface NicheRedditItemInline { kind?: string; text?: string; weight?: number; threads?: number }
 
 function nicheVocabulariesInline(
   cardsByNiche: ReadonlyMap<string, ReadonlyArray<{
@@ -5769,7 +5623,7 @@ HOOKS (the single most important field):
   * location: WHERE THE CREATOR PHYSICALLY STANDS, and nothing else. Achievable direction only — "clean neutral wall, facing the brightest window" works in any room at any hour. NEVER assumed inventory ("the walnut chair beside your lamp", "your fully renovated kitchen"), NEVER footage, NEVER an edit instruction.
   * editor_intent: cutaway and return timing, for the EDIT. This is never a place to stand.
   * wardrobe: what the creator wears.
-  * NEVER PUT A HEX COLOUR IN location OR wardrobe. The brand palette belongs to packaging and thumbnails. "A black t-shirt to emphasize the brand colors (#000000)" is not something a person can carry out, and it is removed automatically — write the direction without it.
+  * NEVER WRITE A HEX CODE anywhere: not in the script, location or wardrobe. "A black t-shirt to emphasize the brand colors (#000000)" is not something a person can carry out, and it is removed automatically. A plain colour word from her palette is fine in a setup ("a navy backdrop", "a mustard mug").
 - Leave "background" as an empty string. It is the pre-split field, kept only so older plans still render.
 
 - hook_options: give 5, ordered best first. The FIRST one is your recommended pick. Each hook is one spoken line, scroll-stopping, and must visibly stack at least two of the four triggers above.
@@ -6868,7 +6722,7 @@ async function handle(req: Request): Promise<Response> {
   // The content of the script, decided in code from her own words before the model writes.
   let fwPlan: BeatPlan | null = null
   // The niche playbook row read at the write step (#1455): kept whole for the scene setups (#1490: playbook.set, label).
-  let fwPlaybookRow: (PlaybookRow & { label?: string | null }) | null = null
+  let fwPlaybookRow: NichePlaybook | null = null
   // Filler phrases her last script used: none of them in this one (quality round, fix 2).
   let fwRested: string[] = []
   // Lane A (4 Dec): spoken lines of her last 5 scripts, and this request's question state, for the final path only.
@@ -7380,6 +7234,37 @@ const KNOWLEDGE_COLS_FULL = `${KNOWLEDGE_COLS_BASE}, used_count, last_used_at, e
 /** Read creator knowledge with the rotation columns, or without them if 0215 has
  *  not been applied. `narrow` is reported so the degraded state is visible rather
  *  than looking like a store where nothing has ever been supplied. */
+/** A knowledge row as her memory reads it (the view's columns; private rows never reach here). */
+function asMemoryRow(r: Record<string, unknown>): MemoryKnowledgeRow {
+  const str = (v: unknown) => (v == null ? null : String(v))
+  return {
+    id: String(r.id ?? ''), kind: String(r.kind ?? ''), text: String(r.text ?? ''), source: str(r.source),
+    confidence: (r.confidence as number | string | null | undefined) ?? null, times_seen: typeof r.times_seen === 'number' ? r.times_seen : null,
+    used_count: typeof r.used_count === 'number' ? r.used_count : null, last_used_at: str(r.last_used_at),
+    creator_confirmed_at: str(r.creator_confirmed_at), creator_excluded_at: str(r.creator_excluded_at), superseded_at: str(r.superseded_at),
+    sensitive: r.sensitive === true, product_entity_id: str(r.product_entity_id), created_at: str(r.created_at),
+  }
+}
+
+/**
+ * The writer's knowledge rows in her memory's order (second brain, 12 Dec): stories (best unused first), beliefs,
+ * methods, offers, then every other row in the read's order. Rows are returned as read, so nothing downstream changes
+ * shape. A row her memory drops (empty, excluded) keeps its place in the tail: the old filters still decide.
+ */
+function rankByHerMemory(rows: Array<Record<string, unknown>>, max: number): Array<Record<string, unknown>> {
+  const mem = readHerMemory({ knowledge: rows.map(asMemoryRow) })
+  // Stories lead but never crowd out who she is: her 15 best fresh stories, 10 beliefs, 5 methods, 5 offers; the
+  // rest of the 40 is the read's own order (facts, topics she covered, the remaining items), as before.
+  const order = pickStories(mem, 15).map((x) => x.id)
+    .concat(mem.beliefs.slice(0, 10).map((x) => x.id), mem.methods.slice(0, 5).map((x) => x.id), mem.offers.slice(0, 5).map((x) => x.id))
+  const byId = new Map(rows.map((r) => [String(r.id ?? ''), r]))
+  const out: Array<Record<string, unknown>> = []
+  const seen = new Set<string>()
+  for (const id of order) { const r = byId.get(id); if (r && !seen.has(id)) { seen.add(id); out.push(r) } }
+  for (const r of rows) { const id = String(r.id ?? ''); if (!seen.has(id)) { seen.add(id); out.push(r) } }
+  return out.slice(0, max)
+}
+
 async function readKnowledge(
   build: (cols: string) => { then: unknown },
 ): Promise<{ rows: Array<Record<string, unknown>>; narrow: boolean }> {
@@ -7688,13 +7573,18 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
   // ⚖️ FACT-SCOPING (0252): the writer reads the view that holds no private
   // row. A private fact reaches a script only when she switched it on for this
   // video (the opt-in read below), never by default.
+  // ⚖️ HER MEMORY, ONE READER (second brain, owner 12 Dec; spec/second-brain-plan.md §5-8). The writer used to
+  // take the top 40 by `times_seen` (how many captions repeated a line), so a story she told once never made it
+  // and the same caption lines led every script. Now a wider read of the same private-safe view is ranked by
+  // readHerMemory (the reader questions, directions and ideas use): her best UNUSED stories first, by strength,
+  // skipping ones a recent script used; then beliefs, methods, offers; then the rest. Still 40 rows downstream.
   const rankedRead = await readKnowledge((cols) => scopeToVoice(admin
     .from('creator_knowledge_writable')
     .select(cols)
     .eq('owner_id', ownerId))
     .order('times_seen', { ascending: false })
-    .limit(40))
-  const rankedRows = rankedRead.rows
+    .limit(300))
+  const rankedRows = rankByHerMemory(rankedRead.rows, 40)
   // ⚠️ THE TOP-40-BY-`times_seen` READ CANNOT SEE AN ANSWERED QUESTION, AND WOULD
   // HAVE MADE THAT WHOLE CHANNEL DECORATIVE. `times_seen` counts how many videos
   // carried a position, so a row the creator STATED once is a 1 — and on a
@@ -7718,17 +7608,23 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     .order('created_at', { ascending: false })
     .limit(20))
   const askedRows = askedRead.rows
-  // ⚖️ HER STORIES, VERBATIM (plan v7.1 WP4). The passage store held stories
-  // cut from her own videos and nothing read it, so the planner's "story first"
-  // had no stories. Her two newest COMPLETE story passages ride in with her
-  // answers as her own words (kind 'experience'); the same off-ask and purpose
-  // filters below decide whether they fit this video. WRITER_LOOP stage.
+  // ⚖️ HER STORIES, VERBATIM (plan v7.1 WP4), PICKED BY HER MEMORY (second brain, 12 Dec). Stories cut from her own
+  // videos ride in with her answers as her own words (kind 'experience'); the same off-ask and purpose filters below
+  // decide whether they fit this video. ONE story picker: readHerMemory ranks the passages next to her stored
+  // stories (a passage that repeats a story she already has is dropped), and the two best passages come in.
   if (voice?.id) {
     try {
-      const { data: sp } = await admin.from('story_passages').select('id, text, created_at')
+      const { data: sp } = await admin.from('story_passages').select('id, text, kind, complete, created_at')
         .eq('owner_id', ownerId).eq('voice_id', voice.id).eq('kind', 'story').eq('complete', true)
-        .order('created_at', { ascending: false }).limit(2)
-      const passages = ((sp ?? []) as Array<{ id?: unknown; text?: unknown; created_at?: unknown }>).filter((r) => typeof r.text === 'string' && r.text.trim())
+        .order('created_at', { ascending: false }).limit(60)
+      const rows = ((sp ?? []) as Array<{ id?: unknown; text?: unknown; created_at?: unknown }>).filter((r) => typeof r.text === 'string' && r.text.trim())
+      const byId = new Map(rows.map((r) => [`passage:${String(r.id ?? '')}`, r]))
+      const mem = readHerMemory({
+        knowledge: [...rankedRead.rows, ...askedRows].map(asMemoryRow),
+        passages: rows.map((r) => ({ id: String(r.id ?? ''), text: String(r.text), kind: 'story', complete: true, created_at: String(r.created_at ?? '') })),
+      })
+      const passages = pickStories(mem, mem.stories.length).filter((st) => st.origin === 'passage').slice(0, 2)
+        .map((st) => byId.get(st.id)).filter((r): r is NonNullable<typeof r> => !!r)
       for (const r of passages) {
         const text = String(r.text).replace(/\s+/g, ' ').trim()
         ;(askedRows as unknown as Array<Record<string, unknown>>).push({
@@ -7737,7 +7633,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
           last_observed_at: String(r.created_at ?? ''), evidence: text.slice(0, 4000),
         })
       }
-      if (passages.length) console.log(JSON.stringify({ event: 'feature_fired', feature: 'story_passages_read', rows: passages.length }))
+      if (passages.length) console.log(JSON.stringify({ event: 'feature_fired', feature: 'story_passages_read', rows: passages.length, of: rows.length, unused_stories: mem.unusedStories, running_low: mem.runningLow }))
     } catch { /* a missing table or failed read costs only the stories */ }
   }
   // Her consent wins: a private fact she switched on for this video is read
@@ -7753,6 +7649,18 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     const optIn = await readKnowledge((cols) => admin.from('creator_knowledge').select(cols)
       .eq('owner_id', ownerId).in('id', optInIds).is('superseded_at', null))
     askedRows.push(...optIn.rows)
+  }
+  // ⚖️ THE STORY AN ANSWER BELONGS TO IS READ TOO (Ask, 12 Dec). A piece answer is saved as
+  // `asked:mn:fo:piece:<her row id>:<piece>` and attached to that story by finalGapStep; when the story row is
+  // outside the top-40 read, the answer pointed at a story the writer never saw. Same view (no private row).
+  const pieceStoryIds = [...new Set(askedRows.map((r) => /^asked:mn:fo:piece:([0-9a-f-]{36}):/i.exec(String((r as { source_ref?: unknown }).source_ref ?? ''))?.[1]).filter((id): id is string => !!id))]
+    .filter((id) => !rankedRows.some((r) => String(r.id) === id) && !askedRows.some((r) => String(r.id) === id))
+    .slice(0, 20)
+  if (pieceStoryIds.length) {
+    const pieceStories = await readKnowledge((cols) => scopeToVoice(admin.from('creator_knowledge_writable').select(cols)
+      .eq('owner_id', ownerId).in('id', pieceStoryIds)))
+    askedRows.push(...pieceStories.rows)
+    console.log(JSON.stringify({ event: 'feature_fired', feature: 'answer_story_rows', wanted: pieceStoryIds.length, read: pieceStories.rows.length }))
   }
   // What the final guard must never let through: private rows she did not
   // switch on, and the facts she tapped out on the plan screen.
@@ -8407,6 +8315,20 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     if (p && typeof p.offer === 'string') return { ...p, offer: scrubForeignOffer(p.offer, foreignOffer) }
     return p
   })() as (typeof voice)['profile'] | null
+  // HER NICHE LABELS, ONCE (see the ⚠️ OWNER 13 Oct note at the prompt build): raw labels for lookups, never prompted or logged.
+  const nicheLabels = resolveNicheLabels({
+    scrubbedVoice: vp as { niche?: unknown; sub_niche?: unknown } | null, scrubbedDna: dna as { niche?: unknown; sub_niche?: unknown },
+    rawVoice: (voice?.profile ?? null) as { niche?: unknown; sub_niche?: unknown } | null,
+    rawDna: (profile?.dna ?? null) as { niche?: unknown; sub_niche?: unknown } | null,
+    bucketOf: nicheBucketInline, isSensitive: (t) => isPrivate(t),
+  })
+  // THE ONE PLAYBOOK READ (herMemory.ts): questions, directions and the write step read her niche's playbook with the
+  // same keys (sub-niche, niche, bucket; goal first) and the same pick. Fail-open (null) on no table, no row or a slow read.
+  // Her role models (#1540, owner 11 Dec) are folded in HERE, once, so every step sees the same blend (structure only; none = unchanged).
+  const herPlaybook = async (goal: string | null | undefined, step: 'questions' | 'directions' | 'plan'): Promise<NichePlaybook | null> => {
+    const pb = await readNichePlaybook(admin, nichePlaybookKeys({ lookupKey: nicheLabels.lookupKey, nicheKey: nicheKeyOfLabel(nicheLabels.lookupNiche), lookupBucket: nicheLabels.lookupBucket }, goal))
+    try { return (await withHerRoleModels(admin, ownerId, pb, step)) as NichePlaybook | null } catch { return pb }
+  }
   // ── THE VOICE CARD (owner: the generic AI voice is a bug) ─────────────────
   // Counted off her own `samples` only (after the privacy scrub above). Behind
   // the trial AND a kill-switch: `VOICE_CARD_ENABLED` unset = fictional
@@ -9311,14 +9233,23 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // QUESTIONS → DIRECTIONS → WRITE (owner, 9 Dec), final path only, both steps free (they return here, above `spend_credits`).
     // Her answers were saved at the top of this step, so the directions and the write that follow reuse them.
     const fwStep = flowStepOf(body as { flow_step?: unknown; angle?: unknown })
+    // AT LEAST ONE ANSWER BEFORE WRITING (owner, 12 Dec): no answer of hers in this Create = no directions and no write. She gets
+    // one short question instead (free, nothing written or charged). The Questions step's first round asks it when the plan has none.
+    const fwNeedAnswer = answerNeeded({ step: (body as { flow_step?: unknown }).flow_step, regenerate: fwRegenerate, answers: body.readiness_answers })
+    if (fwNeedAnswer && (fwStep === 'directions' || (body as { flow_step?: unknown }).flow_step === 'write' || (fwStep === 'questions' && d.action !== 'ask'))) {
+      const q = oneAnswerQuestion(d as { action: string; questions?: FoQuestion[]; retry?: FoQuestion[] }, foReq, fwLead ?? null)
+      const one = { field: q.key, key: q.key, ingredient: ingredientOf({ key: q.key, kind: q.kind }), can_skip: false, kind: q.kind, question: q.question }
+      console.log(JSON.stringify({ event: 'final_need_answer', step: String((body as { flow_step?: unknown }).flow_step ?? ''), skip, action: d.action, key_kind: q.key.split(':').slice(0, 3).join(':') }))
+      if (fwStep === 'questions') return json({ flow_step: 'questions', questions: [one], min_answers: 1, final_writer: true, ...v1GoalOut })
+      return json({ code: 'NEEDS_ANSWER', check_status: 'needs_answers', facts_only: true, flow_step: 'questions', final_writer: true, can_skip: false, min_answers: 1, error: 'Your twin needs a little context. Answer this one and it writes.', questions: [one], asked_so_far: fwAskedHere + 1, max_questions: 3, ...v1GoalOut }, 409)
+    }
     if (fwStep === 'directions') {
       const allCards = directionCards({ note: String(foReq.note ?? ''), items: foItemsGap, lead: fwLead ?? null, productNames: ((libraryRows ?? []) as Array<{ name?: unknown }>).map((x) => String(x.name ?? '')).filter((x) => x.trim()), missing: d.action === 'write' ? (d as { missing?: string[] }).missing ?? [] : [], all: true })
-      // CREATE v1: the niche#goal playbook picks WHICH of her openings are offered and in what order
-      // (structure and choice only; every card is still her own words). No playbook yet: her order stands.
-      // The niche#goal playbook read (table niche_playbooks) is added when the learning PR (#1455) that
-      // creates the table merges; until then no playbook exists and her own order stands.
-      const directions = v1Directions(allCards, null, { answerFirst: yesNoRequest(String(foReq.note ?? '')) })
-      console.log(JSON.stringify({ event: 'final_flow_step', step: 'directions', cards: directions.length, ready: directions.filter((c) => !c.needs.length).length, action: d.action, playbook: null }))
+      // CREATE v1: her niche#goal playbook picks WHICH of her openings are offered and in what order
+      // (structure and choice only; every card is still her own words). No playbook: her own order stands.
+      const dirPb = await herPlaybook(typeof body.goal === 'string' ? body.goal : (foReq.goal ?? null), 'directions')
+      const directions = v1Directions(allCards, dirPb, { answerFirst: yesNoRequest(String(foReq.note ?? '')) })
+      console.log(JSON.stringify({ event: 'final_flow_step', step: 'directions', cards: directions.length, ready: directions.filter((c) => !c.needs.length).length, action: d.action, playbook: dirPb ? (dirPb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (dirPb.key.includes('#') ? '+goal' : '') : null }))
       return json({ flow_step: 'directions', directions, final_writer: true, ...v1GoalOut })
     }
     if (fwStep === 'questions' && d.action === 'write') {
@@ -9355,18 +9286,12 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // choosing what to ask. One model call, 9 s; a refused or slow rewrite keeps the old sentence.
     if (d.action === 'ask' && d.questions.length && apiKey) {
       try {
-        const niche = String((vp as { sub_niche?: unknown; niche?: unknown } | null)?.sub_niche ?? (vp as { niche?: unknown } | null)?.niche ?? '').trim() || null
+        // Same labels as every playbook read (nicheLabels, worked out once after `vp`; full-path harness 14 Dec: this step used the scrubbed voice only).
+        const niche = (nicheLabels.promptSubNiche || (nicheLabels.promptNiche !== 'unspecified' ? nicheLabels.promptNiche : '')).trim() || null
         let nicheMoves: string[] = []
-        try {
-          const pbKeys = niche ? [...new Set(qPlaybookKeys(qNicheKeyOf(niche), String(foReq.goal ?? '') || null, null))].filter(Boolean) : []
-          if (pbKeys.length) {
-            const pbCtrl = new AbortController()
-            const pbTimer = setTimeout(() => pbCtrl.abort(), 1200)
-            const { data: pbRows } = await admin.from('niche_playbooks').select('key, videos, playbook').in('key', pbKeys).abortSignal(pbCtrl.signal)
-            clearTimeout(pbTimer)
-            nicheMoves = playbookMoves(qPickPlaybook((pbRows ?? []) as QPlaybookRow[], pbKeys))
-          }
-        } catch { /* no playbook yet: questions are still written from her material */ }
+        // Same playbook read as the directions and write steps (herMemory.ts); null = questions from her material only.
+        const qpb = await herPlaybook(String(foReq.goal ?? '') || null, 'questions')
+        if (qpb) nicheMoves = playbookMoves(qpb)
         // PRODUCT RESEARCH (connection map row 17: built weekly, read by nothing): what buyers of products like hers ask,
         // complain about or miss chooses which detail of HER product a question asks for. Never her facts; 0.8 s, fail-open.
         let buyers: string[] = []
@@ -9396,7 +9321,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         const qc = fwQeCtx(String(foReq.note ?? ''), foReq.product ?? null, fwAngleGist || null)
         await recordShownFinal(admin, d.questions.map((q) => ({ owner_id: user.id, entity_key: foReq.product ? `product:${foReq.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, qc, (d as { qe_tier?: string }).qe_tier ?? d.tier) })))
       }
-      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : d.tier === 'first_story' ? 'One question first: a real story of yours for this script. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, key: q.key, ingredient: ingredientOf({ key: q.key, kind: q.kind }), can_skip: true, kind: q.kind, question: q.question, ...((q as { quick?: readonly string[] }).quick?.length ? { quick: (q as { quick?: readonly string[] }).quick } : {}) })), asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true, ...haveMissing(d.questions), ...(fwStep === 'questions' ? { flow_step: 'questions', ...v1GoalOut } : {}) }, fwStep === 'questions' ? 200 : 409)
+      return json({ code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, ask_first: true, tier: d.tier, can_skip: true, skip_label: 'Skip and write now', error: d.tier === 'deepen' ? 'One question to make this script yours. You can skip it and write now.' : d.tier === 'first_story' ? 'One question first: a real story of yours for this script. You can skip it and write now.' : 'A few specific questions first. You can skip them and write now.', questions: d.questions.map((q) => ({ field: q.key, key: q.key, ingredient: ingredientOf({ key: q.key, kind: q.kind }), can_skip: true, kind: q.kind, question: q.question, ...((q as { skipNote?: unknown }).skipNote ? { skip_note: (q as { skipNote?: unknown }).skipNote } : {}),  ...((q as { quick?: readonly string[] }).quick?.length ? { quick: (q as { quick?: readonly string[] }).quick } : {}) })), asked_so_far: fwAskedHere + d.questions.length, max_questions: 3, final_writer: true, ...haveMissing(d.questions), ...(fwStep === 'questions' ? { flow_step: 'questions', ...v1GoalOut } : {}) }, fwStep === 'questions' ? 200 : 409)
     }
   }
   // The panel final pass's view of her material (panel 13b; read at the end).
@@ -9746,12 +9671,7 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // and `??` never fell back on "". Lookups use the unscrubbed labels (never
     // prompted, never logged); prompt text falls back to the onboarding niche,
     // then "unspecified", or a generic parent category if the label is private.
-    const nicheLabels = resolveNicheLabels({
-      scrubbedVoice: vp as { niche?: unknown; sub_niche?: unknown } | null, scrubbedDna: dna as { niche?: unknown; sub_niche?: unknown },
-      rawVoice: (voice?.profile ?? null) as { niche?: unknown; sub_niche?: unknown } | null,
-      rawDna: (profile?.dna ?? null) as { niche?: unknown; sub_niche?: unknown } | null,
-      bucketOf: nicheBucketInline, isSensitive: (t) => isPrivate(t),
-    })
+    // (nicheLabels is worked out once, right after `vp`, so the questions and directions steps read the same playbook.)
     const niche = nicheLabels.promptNiche
 
     // ── THE NICHE'S OWN VOCABULARY, CACHED WEEKLY ─────────────────────────────
@@ -10015,7 +9935,8 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     // reached a line (measurement only; never a claim's backing).
     const boardMaterial: LineSourceInput[] = []
     gateBoard = boardMaterial as Array<{ id?: unknown; kind?: unknown; text?: unknown }>
-    let brainNoteIds: string[] = []
+    // Her audience's phrases the plan kept (≤ MAX_AUDIENCE_PHRASES), checked on the delivered script.
+    let gapPhrases: string[] = []
     // W12.1 (owner 13 Oct): why research, Reddit and moments read 0 on every
     // run. Each read's failure is recorded (message only, never data) and the
     // lookup inputs are logged as shape, never value.
@@ -10027,49 +9948,9 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
     {
       const ctrl = new AbortController()
       const brainTimer = setTimeout(() => ctrl.abort(), 2500)
-      const brainQuery = [subNiche, niche, typeof offer === 'string' && offer !== 'unspecified' ? offer : '', reference_note]
-        .map((v) => String(v ?? '').trim()).filter(Boolean).join(' | ').slice(0, 1500)
-      // ⚖️ THREE INDEPENDENT READS IN PARALLEL, EACH FAIL-OPEN: a failure or a
-      // timeout in one only drops that one section.
-      const notesP = (async (): Promise<BrainNoteInline[]> => {
-        if (!apiKey || !brainQuery) return []
-        const embRes = await fetch(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent',
-          {
-            method: 'POST', signal: ctrl.signal,
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-            body: JSON.stringify({
-              content: { parts: [{ text: brainQuery }] },
-              taskType: 'SEMANTIC_SIMILARITY', outputDimensionality: 768,
-            }),
-          },
-        )
-        const emb = embRes.ok
-          ? ((await embRes.json()) as { embedding?: { values?: number[] } })?.embedding?.values
-          : null
-        if (!Array.isArray(emb) || emb.length !== 768) return []
-        const { data } = await admin.rpc('brain_brief_scoped', { p_embedding: `[${emb.join(',')}]`, p_owner: ownerId, p_k: 48 })
-          .abortSignal(ctrl.signal)
-        const rows = Array.isArray(data) ? data as BrainNoteInline[] : []
-        const ids = rows.map((r) => r.id).filter((x): x is string => typeof x === 'string')
-        if (ids.length > 0) {
-          const { data: meta } = await admin.from('brain_notes').select('id, mode, goal, bucket').in('id', ids)
-            .abortSignal(ctrl.signal)
-          const byId = new Map((Array.isArray(meta) ? meta : []).map((m: { id: string; mode: string | null; goal: string | null; bucket: string | null }) => [m.id, m]))
-          for (const r of rows) {
-            const m = r.id ? byId.get(r.id) : undefined
-            if (m) { r.mode = m.mode; r.goal = m.goal; r.bucket = m.bucket }
-          }
-        }
-        return rankBrainNotesForGoal(inHerLane(rows, nicheBucketInline(niche), String(subNiche ?? ''), String(niche ?? '')), videoGoal)
-      })().catch((e) => { noteErr('notes')(e); return [] as BrainNoteInline[] })
-      const trendsP = (async (): Promise<BrainTrendInline[]> => {
-        const bucket = lookupBucket
-        if (bucket === null) return []
-        const { data } = await admin.rpc('brain_trends', { p_bucket: bucket, p_sub_niche: lookupSub || null })
-          .abortSignal(ctrl.signal)
-        return Array.isArray(data) ? data as BrainTrendInline[] : []
-      })().catch((e) => { noteErr('trends')(e); return [] as BrainTrendInline[] })
+      // ⚖️ TWO INDEPENDENT READS IN PARALLEL, EACH FAIL-OPEN (second brain, 12 Dec): her own track record (best and
+      // weakest posts, her line edits, her star feedback) and her niche's Reddit. Niche notes (and their embedding call),
+      // trends, moments and research no longer reach the writer, so they are not read.
       const recordP = (async (): Promise<TrackRecordInline | null> => {
         const [rec, edits, feedback, lessons] = await Promise.all([
           admin.rpc('creator_track_record', { p_owner: ownerId, p_voice: voice?.id ?? null }).abortSignal(ctrl.signal),
@@ -10086,23 +9967,6 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
           lessons: Array.isArray(lessons.data) ? lessons.data : [],
         }
       })().catch(() => null)
-      const momentsP = (async (): Promise<MomentInline[]> => {
-        const bucket = lookupBucket
-        if (bucket === null) return []
-        const since = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10)
-        const { data } = await admin.from('brain_moments').select('moments, day')
-          .eq('bucket', bucket).gte('day', since).order('day', { ascending: false }).limit(1)
-          .abortSignal(ctrl.signal)
-        const row = Array.isArray(data) ? data[0] : null
-        return row && Array.isArray(row.moments) ? row.moments as MomentInline[] : []
-      })().catch((e) => { noteErr('moments')(e); return [] as MomentInline[] })
-      const researchP = (async (): Promise<NicheResearchItemInline[]> => {
-        const key = lookupKey
-        if (!key) return []
-        const { data } = await admin.from('niche_research').select('items').eq('niche_key', key).maybeSingle()
-          .abortSignal(ctrl.signal)
-        return Array.isArray((data as { items?: unknown } | null)?.items) ? (data as { items: NicheResearchItemInline[] }).items : []
-      })().catch((e) => { noteErr('research')(e); return [] as NicheResearchItemInline[] })
       const redditP = (async (): Promise<NicheRedditItemInline[]> => {
         // ⚖️ OWNER 13 Oct: Reddit-derived items stay off for real creators until
         // counsel reviews the collection; only the trial account reads them.
@@ -10114,7 +9978,8 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         return Array.isArray((data as { items?: unknown } | null)?.items) ? (data as { items: NicheRedditItemInline[] }).items : []
       })().catch((e) => { noteErr('reddit')(e); return [] as NicheRedditItemInline[] })
       try {
-        const [notes0, trends0, record, moments0, research0, reddit0] = await Promise.all([notesP, trendsP, recordP, momentsP, researchP, redditP])
+        const [record, reddit0] = await Promise.all([recordP, redditP])
+        const notes0: BrainNoteInline[] = [], trends0: BrainTrendInline[] = [], moments0: MomentInline[] = [], research0: NicheResearchItemInline[] = []
         // ⚖️ OWNER A4 (trial first): only the 3-8 outside items relevant to THIS
         // request reach the writer. Selected before the board is built, so the
         // invention-gate ledger (built from gateBoard) is what the writer saw.
@@ -10147,16 +10012,13 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
         routeAvail.research = research.length
         routeAvail.moment = moments.length + trends.length
         const clipM = (t: string) => (t.length > 70 ? `${t.slice(0, 67)}…` : t)
-        for (const r of reddit) if (typeof r?.text === 'string') boardMaterial.push({ kind: 'audience', label: `Reddit ${r.kind ?? ''}: ${clipM(r.text)}`, text: r.text })
-        for (const n of notes as Array<{ kind?: unknown; title?: unknown; body?: unknown }>) {
-          const t = `${String(n.title ?? '')} ${String(n.body ?? '')}`.trim()
-          if (t) boardMaterial.push({ kind: 'niche', label: `Niche ${String(n.kind ?? '')}: ${clipM(t)}`, text: t })
-        }
-        for (const m of research) if (typeof m?.name === 'string') boardMaterial.push({ kind: 'world', label: `Research: ${clipM(m.name)}`, text: `${m.name} ${m.detail ?? ''}` })
-        brainNoteIds = notes.map((n) => n.id).filter((id): id is string => typeof id === 'string')
-        // Her past captions (track record) and the web's items pass the same
-        // private rule as every other reader before the writer sees them.
-        brainBlock = renderNicheBrainInline(notes) + renderTrendsInline(scrubPrivate(trends)) + renderMomentsInline(scrubPrivate(moments)) + renderNicheResearchInline(scrubPrivate(research)) + renderNicheRedditInline(scrubPrivate(reddit)) + renderTrackRecordInline(scrubPrivate(record))
+        // ⚖️ HER RECORD + HER AUDIENCE, NOT FIVE OUTSIDE BLOCKS (second brain, owner 12 Dec; spec §4-8). Her own track
+        // record stays (it is hers). Outside material is a GAP-FILLER only: the Reddit items picked for this request, and
+        // her niche's learning-loop pain themes, are the candidates; ONE selector (audienceWordsFrom, at the plan) keeps
+        // at most MAX_AUDIENCE_PHRASES of them for hook and bridge lines, and the delivered script is checked against it.
+        for (const r of scrubPrivate(reddit)) if (typeof r?.text === 'string' && /^(?:complaint|question|phrase)$/.test(String(r.kind ?? ''))) boardMaterial.push({ kind: 'audience', label: `Reddit ${r.kind ?? ''}: ${clipM(r.text)}`, text: r.text })
+        for (const t of loopPainThemes) boardMaterial.push({ kind: 'audience', label: `Pain: ${clipM(t)}`, text: t })
+        brainBlock = renderTrackRecordInline(scrubPrivate(record))
         console.log(JSON.stringify({
           event: 'niche_brain', notes: brainNotesUsed, trends: trends.length,
           record: record !== null, moments: moments.length, research: research.length, reddit: reddit.length, rendered: brainBlock !== '',
@@ -12056,7 +11918,7 @@ ${partialStyleRules}` : ''}${defaultRegisterCard ? `
 ${defaultRegisterCard}` : ''}${signaturePhrasesLine ? `
 - ${signaturePhrasesLine}` : ''}
 - Platforms (publish_plan MUST use ONLY these, one entry each): ${platforms.join(', ')}${paletteHex ? `
-- Brand colors (the creator's real palette, hex): ${paletteHex}. Weave these into the BACKGROUND, props and wardrobe of each beat's setup so the shoot looks on-brand (e.g. a backdrop, object, or outfit in these colors). Do NOT name hex codes in the script the creator speaks.` : ''}`
+- Brand colors (the creator's real palette, hex): ${paletteHex}. When a beat's setup has a backdrop, prop or outfit, you may name it in a plain colour word from this palette ("a navy backdrop"). Never write a hex code anywhere, in the script or in the setup.` : ''}`
 
     // When we have the real transcript, override the format-pattern caveat: the
     // model IS now reading the actual video, so reference_read must describe THIS clip.
@@ -12825,7 +12687,7 @@ This is the video's position. Every field below must serve it. If the reference'
           answers: [], painThemes: [], noStructure: true,
           voice: { cardBlock: voiceCard ? voiceCardBrief(voiceCard) : null, styleNote: typeof pr.style_note === 'string' ? pr.style_note : null, sampleLines },
         })
-        console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_loop', answers: answers.length, pillars: pillars.length, pains: loopPainThemes.length, voice_card: !!voiceCard, samples: sampleLines.length }))
+        console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_loop', answers: answers.length, pillars: pillars.length, pains: gapPhrases.length, voice_card: !!voiceCard, samples: sampleLines.length }))
         return block
       } catch { return '' }
     })()
@@ -12867,7 +12729,6 @@ This is the video's position. Every field below must serve it. If the reference'
           ...(typeof pr.niche === 'string' && pr.niche.trim() ? [`Her niche: ${pr.niche}`] : []),
           ...(typeof pr.audience === 'string' && pr.audience.trim() ? [`Her audience: ${pr.audience}`] : []),
           ...pillarsFrom(brief, { uncapped: true }).map((p) => `Her content pillar: ${p}`),
-          ...loopPainThemes.map((t) => `Her audience says (outside research, never her experience): ${t}`),
         ], foItems.filter((it) => it.layer === 'background').length + 1)
         // FINAL_WRITER: emphasis, not exclusion. Her other stories are shown as
         // context; another product's facts stay out of a one-product script.
@@ -12889,21 +12750,14 @@ This is the video's position. Every field below must serve it. If the reference'
           // THE NICHE PLAYBOOK (#1455, owner 10 Dec: the craft lines draw on the corpus): how her niche's top videos for this goal
           // hook, open and close. Structure only. Niche+goal, niche, bucket+goal, bucket; fail-open (no table yet = no playbook).
           const fwGoalNow = fwPlan.goal ?? (typeof body.goal === 'string' ? body.goal : null)
-          const fwPbKeys = [...new Set([...playbookKeys(nicheLabels.lookupKey, fwGoalNow, null), ...playbookKeys(nicheKeyOfLabel(nicheLabels.lookupNiche), fwGoalNow, nicheLabels.lookupBucket)])].filter(Boolean)
-          let fwPlaybook: string[] = []
-          try {
-            if (fwPbKeys.length) {
-              const pbCtrl = new AbortController()
-              const pbTimer = setTimeout(() => pbCtrl.abort(), 1500)
-              const { data: pbRows } = await admin.from('niche_playbooks').select('key, videos, playbook, label').in('key', fwPbKeys).abortSignal(pbCtrl.signal)
-              clearTimeout(pbTimer)
-              const pb = pickPlaybook((pbRows ?? []) as PlaybookRow[], fwPbKeys)
-              fwPlaybook = playbookLines(pb as WriterPlaybook | null)
-              fwPlaybookRow = pb as (PlaybookRow & { label?: string | null }) | null
-              console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: !!pb, key_kind: pb ? (pb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (pb.key.includes('#') ? '+goal' : '') : null, videos: pb?.videos ?? 0, lines: fwPlaybook.length }))
-            }
-          } catch (e) { console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: false, read_error: String((e as Error)?.message ?? e).slice(0, 160) })) }
+          // Same read as the questions and directions steps (herMemory.ts): one key order, one pick, fail-open.
+          const pb = await herPlaybook(fwGoalNow, 'plan')
+          const fwPlaybook: string[] = playbookLines(pb as WriterPlaybook | null)
+          fwPlaybookRow = pb
+          console.log(JSON.stringify({ event: 'feature_fired', feature: 'writer_playbook', found: !!pb, key_kind: pb ? (pb.key.startsWith('bucket:') ? 'bucket' : 'niche') + (pb.key.includes('#') ? '+goal' : '') : null, videos: pb?.videos ?? 0, lines: fwPlaybook.length }))
           fwPlan = widenPlan({ ...fwPlan, goal: fwGoalNow }, foItems, { note: fwPlanNote ?? String(reference_note ?? ''), products: fwProductsP, recentLines: fwRecentLines, audience: audienceWordsFrom([...foItems, ...foBackground], fwPlan, String(reference_note ?? '')), playbook: fwPlaybook })
+          // The outside phrases the plan kept (≤ MAX_AUDIENCE_PHRASES): the delivered script is checked against exactly these.
+          { const outsideTexts = new Set(boardMaterial.map((m) => String(m.text ?? '').replace(/\s+/g, ' ').trim().toLowerCase())); gapPhrases = (fwPlan.audience ?? []).filter((t) => outsideTexts.has(t.toLowerCase())) }
           console.log(JSON.stringify({ event: 'feature_fired', feature: 'audience_words', count: fwPlan.audience?.length ?? 0, outside: foItems.filter((it) => it.layer === 'background' && !it.opinion && !it.profile).length, background: foBackground.length }))
           try {
             const { data: lastGen } = await admin.from('generations').select('script:blueprint->script').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
@@ -12977,14 +12831,6 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // the generation row below has to be able to name the same run.
     const scriptRunId = crypto.randomUUID()
     runIdForFailure = scriptRunId
-    // ⚖️ THE SCRIPT LOOP'S LEDGER: which brain notes reached this script, so
-    // brain_learn() can credit them when it is filmed, posted and viewed.
-    // Fire-and-forget; a failed insert costs learning, never the script.
-    if (brainNoteIds.length > 0) {
-      void admin.from('brain_note_uses')
-        .insert(brainNoteIds.map((note_id) => ({ run_id: scriptRunId, note_id, owner_id: ownerId })))
-        .then(() => {}, () => {})
-    }
     writerMaterial = userPrompt
     // ⚖️ DRAFTS, THEN THE BEST ONE (owner 2026-10-04: "how a human creator
     // works"). Behind a gate while it is measured: only the test account may
@@ -16744,6 +16590,18 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           console.warn(JSON.stringify({ event: 'invented_method_removed', sentences: invented.length, emptied: emptied.length }))
           traced = traceLines(b2.script, sources)
         }
+        // ⚖️ GAP-FILLERS ONLY IN HOOK AND BRIDGE LINES, AT MOST MAX_AUDIENCE_PHRASES (second brain, 12 Dec).
+        if (gapPhrases.length) {
+          const b3 = bp as { script: Array<{ line?: unknown; section?: unknown }>; shot_list?: unknown; guardrail_report?: unknown }
+          const gap = cutGapFillerViolations(b3.script, traced, gapPhrases)
+          if (gap.cut.length) {
+            b3.script = gap.beats
+            b3.guardrail_report = [...(Array.isArray(b3.guardrail_report) ? b3.guardrail_report : []), ...gap.cut]
+            if (Array.isArray(b3.shot_list)) b3.shot_list = syncShotListSpokenText(b3.shot_list as Array<{ spoken_text?: unknown }>, b3.script).shots
+            traced = traceLines(b3.script, sources)
+          }
+          console.log(JSON.stringify({ event: 'gap_filler_check', phrases: gapPhrases.length, cut: gap.cut.length }))
+        }
         bp.line_sources = traced
         if (angleCardsRec) bp.angle_cards = angleCardsRec
         // ⚖️ WHICH KNOWLEDGE SHAPED EACH LINE (material board, measurement only).
@@ -17937,7 +17795,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         if (q) await recordShownFinal(admin, [{ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown', ...qeQuestionLink(q, fwQeCtx(String(foReqT.note ?? ''), foReqT.product ?? null, null), 'thin') }])
         else if (q) await admin.from('question_asks').insert({ owner_id: user.id, entity_key: foReqT.product ? `product:${foReqT.product.id}` : 'none', option_id: 'fo', slot_id: q.key, angle: 'facts_only', wording: q.question, outcome: 'shown' }).then(() => {}, () => {})
         return json(q
-          ? { code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, thin: true, error: 'One specific question first: what you have told Twin is not enough for this script yet.', questions: [{ field: q.key, key: q.key, ingredient: ingredientOf({ key: q.key, kind: q.kind }), can_skip: true, kind: q.kind, question: q.question }], can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true, ...haveMissing([{ key: q.key, kind: q.kind }]) }
+          ? { code: 'NEEDS_STORY', check_status: 'needs_answers', facts_only: true, thin: true, error: 'One specific question first: what you have told Twin is not enough for this script yet.', questions: [{ field: q.key, key: q.key, ingredient: ingredientOf({ key: q.key, kind: q.kind }), can_skip: true, ...((q as { skipNote?: unknown }).skipNote ? { skip_note: (q as { skipNote?: unknown }).skipNote } : {}), kind: q.kind, question: q.question }], can_skip: true, skip_label: 'Skip and write now', asked_so_far: fwAskedHere + 1, max_questions: 3, final_writer: true, ...haveMissing([{ key: q.key, kind: q.kind }]) }
           : withV1Stop(finalStopBody(fwThinSteps, { thin: true, reason: fwThinReason }), true), 409)
       }
       {

@@ -193,8 +193,6 @@ export interface CreatorProfile {
    *  relationship, and handing downstream code an array would make every reader
    *  re-derive which member counts — the drift this module exists to end. */
   relationship: Provenanced<CanonicalRelationship> | null
-  /** The creator's own closing words, when they typed some. */
-  defaultCta: Provenanced<string> | null
   /** ⚠️ WHAT THEY WANT TO MAKE — NEVER WHAT THEY HAVE MADE. The whole reason
    *  this field exists separately from `brandTruth.formats` is that somebody
    *  with forty talking-heads in the archive may be here to stop making them.
@@ -211,8 +209,6 @@ export interface CreatorProfile {
  *  creator who never reached the question has not said they sell nothing. */
 export interface AssembleInput {
   answers?: CreatorProfileAnswers | null
-  /** What the creator typed as their standing CTA, if anything. */
-  defaultCta?: string | null
   /** Stamped on every field. Passed in so assembly stays a pure function —
    *  `Date.now()` inside would make the output untestable. */
   now: string
@@ -246,7 +242,6 @@ export function assembleCreatorProfile(input: AssembleInput): CreatorProfile {
   const knowledge = a.audienceKnowledge ?? null
   const ties = a.commercialTies ?? null
   const goals = a.contentGoals ?? null
-  const cta = typeof input.defaultCta === 'string' ? input.defaultCta.trim() : ''
   const modes = preferredModes(a.desiredFormats)
 
   // ⚠️ THE FIRST TIE IN PRECEDENCE ORDER, NOT THE FIRST THE CREATOR TAPPED. Tap
@@ -268,7 +263,6 @@ export function assembleCreatorProfile(input: AssembleInput): CreatorProfile {
     // `RELATIONSHIP_OF[tie]` can be null (`unspecified`), and a null there means
     // the same thing an unanswered question means: no relationship is asserted.
     relationship: tie && RELATIONSHIP_OF[tie] ? confirmed(RELATIONSHIP_OF[tie]!, tie, now) : null,
-    defaultCta: cta !== '' ? confirmed(cta, input.defaultCta, now) : null,
     // ⚖️ `confirmed`, NOT `derived`, AND THE DISTINCTION MATTERS HERE MORE THAN
     // ANYWHERE. `role` is inferred from `workKind` and says so. This is the
     // creator's own answer, translated from the words they were shown into the
@@ -323,7 +317,6 @@ export interface PlannerView {
    *  authorise; it does not re-derive that from a provenance it would have to
    *  interpret. See `mayUseOwnershipLanguage` in `authority.ts`. */
   mayUseOwnershipLanguage: boolean
-  defaultCta: string | null
 }
 
 export function toPlannerView(p: CreatorProfile): PlannerView {
@@ -339,6 +332,5 @@ export function toPlannerView(p: CreatorProfile): PlannerView {
     // An observed or inferred relationship authorises nothing, however strong.
     mayUseOwnershipLanguage: rel?.source === 'user_answer'
       && (rel.value === 'OWN_PRODUCT' || rel.value === 'OWN_SERVICE'),
-    defaultCta: p.defaultCta?.value ?? null,
   }
 }
