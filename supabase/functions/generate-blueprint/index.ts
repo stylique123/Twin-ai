@@ -9,6 +9,7 @@
 // Secrets: supabase secrets set GEMINI_API_KEY=...
 //          (optional) supabase secrets set GEMINI_MODEL=gemini-3.1-pro
 
+import { optionsBlock, isHidden, type OptionRow } from '../_shared/productOptions.ts'
 import { referencePointsFromTranscriptStructure, referenceUrlKey } from '../_shared/transcriptReferencePoints.ts'
 import { renderDirectionGuidance, cleanActionPosing, CATEGORY_DEMO,
   type ProductKind as ProductKindInline,
@@ -9992,6 +9993,24 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       }
     } catch { availabilityBlock = '' }
 
+    // ── OPTIONS AND PRICES (0337) ────────────────────────────────────────────
+    // Each option with ITS OWN price, from the shop's page or the creator, minus
+    // what she switched off. Separate, fail-open reads on purpose: adding the
+    // new column or table to the main product select would reject the WHOLE
+    // select on a database that has not had migration 0337 yet.
+    let optionsPriceBlock = ''
+    try {
+      const ownedId = (ownedEntity as { id?: unknown } | null)?.id
+      if (typeof ownedId === 'string') {
+        const { data: hid } = await admin.from('product_entities').select('hidden_fields').eq('id', ownedId).maybeSingle()
+        const { data: vrows } = await admin.from('product_variants')
+          .select('label, kind, price_text, enabled').eq('product_id', ownedId).order('position', { ascending: true }).limit(40)
+        optionsPriceBlock = optionsBlock(
+          (vrows ?? []) as OptionRow[], (hid as { hidden_fields?: string[] | null } | null)?.hidden_fields ?? [],
+        )
+      }
+    } catch { optionsPriceBlock = '' }
+
     // ── PRODUCT MODE GETS ITS OWN FRESH INPUT (audit 2026-09-25, root cause) ──
     // ⚠️ MEASURED: Idea mode brings new material (her paragraph) and Reference
     // mode new structure (the video); Product mode brought NEITHER — the note on
@@ -11371,7 +11390,13 @@ function freshObjectiveAnswerLine(question: string, answer: string, trial = fals
       const reviewEntityId = String((ownedEntity as { id?: unknown } | null)?.id ?? '')
       if (reviewEntityId !== '' && !chosenBrand) {
         const { data: rv } = await admin.from('product_entities').select('customer_reviews').eq('id', reviewEntityId).maybeSingle()
-        const reviewLine = renderCustomerReviews((rv as { customer_reviews?: unknown } | null)?.customer_reviews)
+        // She can switch reviews off for this product (0337 hidden_fields); a missing column fails open to "on".
+        let reviewsOff = false
+        try {
+          const { data: hv } = await admin.from('product_entities').select('hidden_fields').eq('id', reviewEntityId).maybeSingle()
+          reviewsOff = isHidden((hv as { hidden_fields?: string[] | null } | null)?.hidden_fields, 'reviews')
+        } catch { /* older schema */ }
+        const reviewLine = reviewsOff ? '' : renderCustomerReviews((rv as { customer_reviews?: unknown } | null)?.customer_reviews)
         if (reviewLine) claimLines.push(reviewLine)
       }
     } catch { /* reviews are supporting material; never fail a script on them */ }
@@ -12557,13 +12582,13 @@ ${fenced('reference shape', renderShapeDigest(referenceShapeDigest(ref.text)))}
 - Transcript excerpt (${referenceVerbatimChars} of ${(ref.text ?? '').length} characters, because of that choice):
 ${fenced('reference transcript', referenceVerbatimChars > 0 ? clip(ref.text ?? '', referenceVerbatimChars) : '(withheld at this setting — work from the measured shape above)')}
 - Creator's angle/note:
-${fenced("creator's note", reference_note || '(none provided)')}${premiseInstruction ? `\n\n${premiseInstruction}` : ''}${momentInstruction}${recurrenceInstruction}${subjectSourceInstruction ? `\n\n${subjectSourceInstruction}` : ''}${renderDesiredFormatsInline(briefListInline(briefRaw, 'desiredFormats'), briefTextInline(briefRaw, 'formatExploration'))}${renderOnCameraInline(briefTextInline(briefRaw, 'onCamera'))}${containerBlock}${ownVisualBlock}${vocabBlock}${brainBlock}${grainBlock}${PACING_RULE}${availabilityBlock}${productModeBlock}
+${fenced("creator's note", reference_note || '(none provided)')}${premiseInstruction ? `\n\n${premiseInstruction}` : ''}${momentInstruction}${recurrenceInstruction}${subjectSourceInstruction ? `\n\n${subjectSourceInstruction}` : ''}${renderDesiredFormatsInline(briefListInline(briefRaw, 'desiredFormats'), briefTextInline(briefRaw, 'formatExploration'))}${renderOnCameraInline(briefTextInline(briefRaw, 'onCamera'))}${containerBlock}${ownVisualBlock}${vocabBlock}${brainBlock}${grainBlock}${PACING_RULE}${availabilityBlock}${optionsPriceBlock}${productModeBlock}
 
 ${decompositionInstruction}`
         : `REFERENCE
 - URL: ${reference_url}
 - Creator's angle/note:
-${fenced("creator's note", reference_note || '(none provided)')}${premiseInstruction ? `\n\n${premiseInstruction}` : ''}${momentInstruction}${recurrenceInstruction}${subjectSourceInstruction ? `\n\n${subjectSourceInstruction}` : ''}${renderDesiredFormatsInline(briefListInline(briefRaw, 'desiredFormats'), briefTextInline(briefRaw, 'formatExploration'))}${renderOnCameraInline(briefTextInline(briefRaw, 'onCamera'))}${containerBlock}${ownVisualBlock}${vocabBlock}${brainBlock}${grainBlock}${PACING_RULE}${availabilityBlock}${productModeBlock}
+${fenced("creator's note", reference_note || '(none provided)')}${premiseInstruction ? `\n\n${premiseInstruction}` : ''}${momentInstruction}${recurrenceInstruction}${subjectSourceInstruction ? `\n\n${subjectSourceInstruction}` : ''}${renderDesiredFormatsInline(briefListInline(briefRaw, 'desiredFormats'), briefTextInline(briefRaw, 'formatExploration'))}${renderOnCameraInline(briefTextInline(briefRaw, 'onCamera'))}${containerBlock}${ownVisualBlock}${vocabBlock}${brainBlock}${grainBlock}${PACING_RULE}${availabilityBlock}${optionsPriceBlock}${productModeBlock}
 
 ${decompositionInstruction}`
 

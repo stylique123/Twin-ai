@@ -279,6 +279,8 @@ const SOURCES = [
   ['packages/shared/src/script/corrections.ts', 'supabase/functions/_shared/corrections.ts'],
   // Another product's price or size never reaches this product's script (batch audit 2026-10-03).
   ['packages/shared/src/script/offerScope.ts', 'supabase/functions/_shared/offerScope.ts'],
+  // Each option with its own price, minus what she switched off (product_variants + hidden_fields).
+  ['packages/shared/src/script/productOptions.ts', 'supabase/functions/_shared/productOptions.ts'],
   // The late guards as one check, run on the extension's output and at the finish (part-4 batch 2026-10-04).
   ['packages/shared/src/script/lateGuards.ts', 'supabase/functions/_shared/lateGuards.ts'],
   // Script templates T1/T3/T4 as data + slot filling and checks (quality sprint stage 2, trial only).
