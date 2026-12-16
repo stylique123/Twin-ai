@@ -1,4 +1,4 @@
--- 0335 THE GALLERY SHOWS ONLY WHAT SHE CAN EASILY RECREATE, AND ONLY HER NICHE
+-- 0338 THE GALLERY SHOWS ONLY WHAT SHE CAN EASILY RECREATE, AND ONLY HER NICHE
 -- (owner, 16 Dec). Replaces 0328 (and through it 0320) in one place:
 --   * 'unknown length passes' is gone: a row shows only when its length is
 --     known and <= 90 s, it is read as a talking head, and it is not read as
@@ -107,7 +107,7 @@ language sql stable security definer set search_path = public, extensions as $fn
       left join public.gallery_facts gf on gf.gallery_item_id = (c.g).id
      order by (c.g).url, c.mine desc, (d.status = 'done') desc nulls last
   ),
-  -- 0335: ONLY WHAT SHE CAN EASILY RECREATE. A row shows only when every fact
+  -- 0338: ONLY WHAT SHE CAN EASILY RECREATE. A row shows only when every fact
   -- is KNOWN and passes: length known and <= 90 s, read as a talking head (the
   -- visual pass or a finished deep read), no screen recording, not read as
   -- another language. Unknown is NOT a pass, so a row nobody has checked is

@@ -6,7 +6,7 @@ vi.mock('../env.js', () => ({ env: {} }))
 
 import { factsRow } from '../galleryFacts.js'
 
-// The gallery (0335) shows a row only when its length is KNOWN and <= 90 s.
+// The gallery (0338) shows a row only when its length is KNOWN and <= 90 s.
 // A read that finds no length must be stored as a failure, never as a pass.
 describe('gallery facts', () => {
   it('stores a read length and the declared language', () => {

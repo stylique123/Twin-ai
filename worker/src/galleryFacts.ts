@@ -3,7 +3,7 @@
 //
 // ⚖️ WHY THIS IS A SWEEP AND NOT A BACKFILL. The owner's rule (16 Dec) is that
 // the gallery shows only videos she can easily recreate, every time, whichever
-// path put the row there. gallery_for_me (0335) shows a row only when its
+// path put the row there. gallery_for_me (0338) shows a row only when its
 // length is KNOWN and <= 90 s, so a row nobody has checked is invisible. This
 // sweep is what makes a new row checkable without anyone asking: it reads the
 // next public rows that have no facts yet (gallery_facts_next) and writes one

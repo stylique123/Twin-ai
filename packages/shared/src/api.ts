@@ -1805,7 +1805,7 @@ export interface GalleryItem {
   why: string | null
   reach: string | null
   likes: string | null
-  /** From the deep read, for the video-type chips (gallery_for_me, 0335); null until the video has been read. */
+  /** From the deep read, for the video-type chips (gallery_for_me, 0338); null until the video has been read. */
   goal?: string | null
   has_story?: boolean | null
   // ⚠️ `hidden` IS A THIRD STATE AND NOT A SYNONYM FOR `private`. Private means

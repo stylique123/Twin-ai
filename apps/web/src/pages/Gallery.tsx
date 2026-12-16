@@ -459,7 +459,7 @@ export default function Gallery() {
   // The voice answered (or failed): only then is her niche known, so only then is the gallery asked for.
   const [voiceReady, setVoiceReady] = useState(false)
   // ⚠️ OWNER 12 DEC: THE GALLERY SHOWS ONLY WHAT CREATE WILL ACCEPT. Every card
-  // comes from gallery_for_me (0335): videos in HER niche only, each checked
+  // comes from gallery_for_me (0338): videos in HER niche only, each checked
   // (known length ≤90 s, a verified talking head, English). There is no
   // other-niche fallback and no mixed list; an empty niche shows the empty
   // state, never another niche's videos.
