@@ -65,6 +65,15 @@ try {
   if (!(await page.getByTestId('idea-box').inputValue()).startsWith('The mistake every roaster')) fail('idea: tapping an idea did not fill the box')
   await checkScreen(page, '2a-ideas')
   await page.getByTestId('idea-box').fill('Why my small-batch coffee sells out by nine')
+  // Her own full screen: the length lives here, and Continue waits for it.
+  if (!(await page.getByTestId('create-next').isDisabled())) fail('source: Continue should wait for a length')
+  await page.getByRole('radiogroup', { name: 'How long should the video be?' }).getByRole('radio').nth(1).tap()
+  if (await page.getByTestId('create-next').isDisabled()) fail('source: Continue stays off after an idea and a length')
+  await checkScreen(page, '2b-source')
+  await page.getByTestId('create-next').tap()
+
+  // Goal is its own screen. Sell needs a product, so Continue waits for one.
+  await page.getByTestId('goal-list').waitFor()
   await page.getByTestId('goal-list').getByRole('radio', { name: /Sell/ }).tap()
   if (!(await page.getByTestId('create-continue').isDisabled())) fail('goal: Sell without a product should not continue')
   await page.getByTestId('product-p1').tap()
@@ -74,7 +83,6 @@ try {
   if ((await ends.getByRole('radio', { checked: true }).textContent())?.includes('link in my bio') !== true) fail('ending: Sell did not preselect her shop ending as Best fit')
   await ends.getByRole('radio', { name: /No ask/ }).tap()
   if ((await ends.getByRole('radio', { name: /No ask/ }).getAttribute('aria-checked')) !== 'true') fail('ending: tapping "No ask" did not select it')
-  await page.getByRole('radiogroup', { name: 'How long should the video be?' }).getByRole('radio').nth(1).tap()
   if (await page.getByTestId('create-continue').isDisabled()) fail('goal: Continue stays off after picking a product')
   await checkScreen(page, '2-goal')
 
