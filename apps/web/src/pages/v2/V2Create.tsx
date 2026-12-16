@@ -18,7 +18,7 @@
 // from a Library card, `?product=`). Review-only products are hidden: the server
 // refuses them as a subject.
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Link2, Lightbulb, Package, Compass, ChevronLeft } from 'lucide-react'
 import { MicButton } from '../../components/MicButton'
 import { CreateStrip } from '../../components/CreateStrip'
@@ -102,6 +102,30 @@ export function missingGoal(o: { goalId: string | null; productId: string | null
 
 const tap = 'min-h-12 [touch-action:manipulation]'
 
+/** A laptop: 1024px and up. Phone and iPad keep the one-screen-at-a-time flow. Reads false where
+ *  matchMedia is missing, so the phone flow is the default everywhere else. */
+const LAPTOP_Q = '(min-width: 1024px)'
+function useLaptop(): boolean {
+  const mq = () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(LAPTOP_Q) : null)
+  const [on, setOn] = useState(() => mq()?.matches ?? false)
+  useEffect(() => {
+    const m = mq()
+    if (!m) return
+    const f = () => setOn(m.matches)
+    m.addEventListener('change', f)
+    return () => m.removeEventListener('change', f)
+  }, [])
+  return on
+}
+
+/** "Use my last choices": what she picked last time, kept on this device. */
+const LAST_KEY = 'twinai_create_last'
+type Last = { start: CreateStart; goalId: FlowGoal | null; len: number | 'same' | null }
+const readLast = (): Last | null => {
+  try { const v = JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null') as Last | null; return v && typeof v.start === 'string' ? v : null } catch { return null }
+}
+const saveLast = (l: Last) => { try { localStorage.setItem(LAST_KEY, JSON.stringify(l)) } catch { /* private mode */ } }
+
 export default function V2Create() {
   const nav = useNavigate()
   const { profile, session } = useAuth()
@@ -109,8 +133,9 @@ export default function V2Create() {
   const refParam = params.get('ref')
   const productParam = params.get('product')
   const refIsLink = !!refParam && looksLikeLink(refParam)
+  const laptop = useLaptop()
   const [start, setStart] = useState<CreateStart | null>(
-    refParam ? (refIsLink ? (params.get('from') === 'gallery' ? 'gallery' : 'video') : 'idea') : productParam ? 'product' : null)
+    refParam ? (refIsLink ? (params.get('from') === 'gallery' ? 'gallery' : 'video') : 'idea') : productParam ? 'product' : laptop ? 'idea' : null)
   const [text, setText] = useState(refParam ?? '')
   const [goalId, setGoalId] = useState<FlowGoal | null>(productParam ? 'sell' : null)
   const [productId, setProductId] = useState<string | null>(productParam)
@@ -129,7 +154,7 @@ export default function V2Create() {
   const [endings, setEndings] = useState<string[]>([])
   const [endPick, setEndPick] = useState<string | null | undefined>(undefined)
   // The goal step has its own sticky Continue: the phone tab bar must not cover it.
-  useHideTabBar(start !== null)
+  useHideTabBar(start !== null && !laptop)
 
   useEffect(() => {
     let alive = true
@@ -236,6 +261,7 @@ export default function V2Create() {
       ...(o.regenerate ? { regenerate: true } : {}),
       ...(ending !== undefined ? { cta: ending } : {}),
     }
+    saveLast({ start, goalId, len })
     nav('/v2/building', { state: { setup } })
   }
 
@@ -271,12 +297,14 @@ export default function V2Create() {
   )
   const groupLabel = (t: string) => <span className="mt-1 text-[11px] font-bold uppercase tracking-[0.08em] text-label">{t}</span>
 
-  const productSection = (title: string, required: boolean, hint?: string) => (
+  const productSection = (title: string, required: boolean, hint?: string, headless = false) => (
     <section className="flex flex-col gap-3" aria-label="Product">
-      <div className="flex items-baseline justify-between gap-3">
-        <b className="text-[18px]">{title}</b>
-        <span className={cn('text-[12.5px] font-semibold', required ? 'text-coral-soft' : 'text-label')}>{required ? 'Required' : 'Optional'}</span>
-      </div>
+      {!headless && (
+        <div className="flex items-baseline justify-between gap-3">
+          <b className="text-[18px]">{title}</b>
+          <span className={cn('text-[12.5px] font-semibold', required ? 'text-coral-soft' : 'text-label')}>{required ? 'Required' : 'Optional'}</span>
+        </div>
+      )}
       {hint && <span className="-mt-1 text-[13.5px] text-sand-muted">{hint}</span>}
       {products === null ? (
         <p className="m-0 text-[14px] text-sand-muted">We could not read your products just now. <button type="button" onClick={() => nav('/products')} className="border-0 bg-transparent p-0 font-[inherit] text-coral-soft underline">Open your library</button></p>
@@ -328,6 +356,185 @@ export default function V2Create() {
     </div>
   )
 
+  const endingSection = (
+    endings.length > 0 && (
+      <section className="flex flex-col gap-3" aria-label="End this video with">
+        <div className="flex items-baseline justify-between gap-3">
+          <b className="text-[18px]">End this video with</b>
+          <span className="text-[12.5px] text-label">From your videos</span>
+        </div>
+        <div role="radiogroup" aria-label="End this video with" className="flex flex-col gap-2" data-testid="ending-list">
+          {[...endings, null].map((e) => {
+            const on = ending === e
+            return (
+              <button key={e ?? 'none'} type="button" role="radio" aria-checked={on} onClick={() => setEndPick(e)} className={row(on)}>
+                <span aria-hidden className={cn('h-[18px] w-[18px] shrink-0 rounded-full', on ? 'border-[5px] border-coral' : 'border-[1.5px] border-white/30')} />
+                <span className="min-w-0 flex-1">{e ?? 'No ask'}</span>
+                {e !== null && e === best && <span className="shrink-0 text-[11.5px] font-bold text-teal">Best fit</span>}
+              </button>
+            )
+          })}
+        </div>
+        {ending === undefined && <span className="text-[13px] text-label">Twin picks the one that fits best.</span>}
+      </section>
+    )
+  )
+  const alerts = (
+    <>
+      {dup && (
+        <div role="alert" className="flex flex-col gap-2 rounded-[14px] border border-white/10 bg-row p-4">
+          <b>You already made a script from this link.</b>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => nav(`/result/${dup}`)} className={chip(false)}>Open it</button>
+            <button type="button" onClick={() => { setDup(null); proceed({ regenerate: true }) }} className={chip(false)}>Make a new version</button>
+          </div>
+        </div>
+      )}
+      {out && (
+        <p role="alert" className="m-0 text-[14px] text-amber-soft">You’ve used your free videos. <button type="button" onClick={() => nav('/billing')} className="border-0 bg-transparent p-0 font-[inherit] text-coral-soft underline">See plans</button></p>
+      )}
+    </>
+  )
+
+  // ---- Laptop: ONE centred card, numbered steps (owner's desktop design, 16 Dec) ----
+  if (laptop) {
+    const last = readLast()
+    const useLast = () => {
+      if (!last) return
+      if (last.start === 'gallery') return
+      setStart(last.start)
+      if (last.goalId) setGoalId(last.goalId)
+      if (last.len !== null && (last.len !== 'same' || last.start === 'video')) setLen(last.len as Len)
+    }
+    const tabs: ReadonlyArray<{ id: CreateStart; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+      { id: 'video', label: 'A video I liked', icon: Link2 },
+      { id: 'idea', label: 'My own idea', icon: Lightbulb },
+      { id: 'product', label: 'Brand or product', icon: Package },
+      { id: 'gallery', label: 'A style from my niche', icon: Compass },
+    ]
+    const stepHead = (n: number, title: string, required: boolean) => (
+      <div className="flex items-center gap-3">
+        <span className="grid h-6 w-6 place-items-center rounded-[7px] bg-[rgba(255,179,71,0.14)] text-[12px] font-bold text-amber">{n}</span>
+        <b className="text-[17px]">{title}</b>
+        <span className={cn('rounded-full px-2 py-[2px] text-[11.5px] font-bold', required ? 'bg-[rgba(255,91,123,0.14)] text-coral-soft' : 'bg-white/[0.06] text-label')}>{required ? 'Required' : 'Optional'}</span>
+      </div>
+    )
+    const stillNeeded = missingFor({ start, text, goalId, productId, len })
+    const goalChosen = GOALS.find((g) => g.id === goalId)
+    return <>{addDialog}
+      <div className="page-glow relative min-h-[100dvh] overflow-clip text-cream" data-testid="create-laptop">
+        <main className="relative mx-auto flex w-full max-w-[900px] flex-col gap-6 px-8 pb-16 pt-10">
+          <CreateStrip step={1} />
+          <div className="flex flex-col gap-2">
+            <h1 className="m-0 text-[36px] font-extrabold leading-[1.1] tracking-[-0.03em]">What are we making today?</h1>
+            <p className="m-0 text-[15px] text-sand-muted">Pick what the video is about, what it’s for, and how long.</p>
+          </div>
+          <div role="tablist" aria-label="Start from" data-testid="create-starts" className="grid grid-cols-4 gap-1 rounded-[18px] border border-white/10 bg-[#13131A] p-1">
+            {tabs.map(({ id, label, icon: Icon }) => (
+              <button key={id} type="button" role="tab" aria-selected={start === id} data-testid={`start-${id}`} onClick={() => pickStart(id)}
+                className={cn(tap, 'flex items-center justify-center gap-2 rounded-[14px] border-0 px-3 font-[inherit] text-[14.5px] font-semibold',
+                  start === id ? 'ob-cta ob-gbtn text-ink' : 'bg-transparent text-cream')}>
+                <Icon className="h-4 w-4" />{label}
+              </button>
+            ))}
+          </div>
+
+          <section className="flex flex-col gap-7 rounded-[24px] border border-white/10 bg-[#13131A] p-8">
+            <div className="flex flex-col gap-3">
+              {start === 'product' ? (
+                <>
+                  <div className="flex items-center justify-between">{stepHead(1, 'What’s it about?', true)}
+                    <Link to="/brain/knows" className="text-[13.5px] text-sand-muted no-underline">Edit what Twin knows</Link></div>
+                  {productSection('', true, undefined, true)}
+                </>
+              ) : start === 'idea' ? (
+                <>
+                  {stepHead(1, 'What’s your idea?', true)}
+                  <div className="relative">
+                    <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} data-testid="idea-box" aria-label="Your idea"
+                      placeholder="A line or two, however it comes out."
+                      className="w-full rounded-[16px] border border-white/10 bg-row p-4 pr-16 font-[inherit] text-[16px] text-cream placeholder:text-label" />
+                    <MicButton value={text} onChange={setText} className="absolute bottom-3 right-3" />
+                  </div>
+                  {ideas.length > 0 && (
+                    <div className="flex flex-col overflow-hidden rounded-[16px] border border-white/10 bg-row" data-testid="ideas">
+                      {ideas.map((i, n) => (
+                        <div key={i.id} className={cn('flex items-center', n > 0 && 'border-t border-white/[0.06]', ideaId === i.id && 'bg-[rgba(255,91,123,0.10)]')}>
+                          <button type="button" data-testid={`idea-${i.id}`} aria-pressed={ideaId === i.id} onClick={() => pickIdea(i)}
+                            className={cn(tap, 'flex min-w-0 flex-grow flex-col gap-[2px] border-0 bg-transparent py-3 pl-4 pr-1 text-left font-[inherit] text-cream')}>
+                            <span className="break-words text-[15.5px] font-semibold leading-snug">{i.title}</span>
+                            <span className="truncate text-[13px] text-sand">{i.why || i.premise}</span>
+                          </button>
+                          <button type="button" data-testid={`idea-hide-${i.id}`} aria-label="Hide this idea" onClick={() => hideIdea(i.id)}
+                            className="grid h-11 w-11 shrink-0 place-items-center border-0 bg-transparent font-[inherit] text-[18px] text-label">×</button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  {stepHead(1, 'Which video did you like?', true)}
+                  <input type="url" inputMode="url" value={text} onChange={(e) => { setText(e.target.value); setDup(null) }} data-testid="link-box" aria-label="The video you liked"
+                    placeholder="Paste a TikTok, Instagram or YouTube link"
+                    className="min-h-12 w-full rounded-[14px] border border-white/10 bg-row px-4 font-[inherit] text-[16px] text-cream placeholder:text-label" />
+                  <span className="text-[13px] text-label">Twin copies its pacing and shape. Every word is yours.</span>
+                  {text.trim() !== '' && !(looksLikeLink(text.trim()) && isSupportedReference(text.trim())) && (
+                    <span role="alert" className="text-[13.5px] text-amber-soft">That isn’t a TikTok, Instagram or YouTube video link.</span>
+                  )}
+                </>
+              )}
+            </div>
+
+            {start !== 'product' && productSection('Attach a product', false, 'Only if the video should mention one. It will not become a sales pitch.')}
+
+            <div className="flex flex-col gap-3">
+              {stepHead(2, 'What’s it for?', true)}
+              <div role="radiogroup" aria-label="What should it do?" data-testid="goal-list" className="flex flex-wrap gap-2">
+                {GOALS.map((g) => (
+                  <button key={g.id} type="button" role="radio" aria-checked={goalId === g.id} aria-label={g.label} title={g.hint} onClick={() => setGoalId(g.id)} className={chip(goalId === g.id)}>
+                    {g.label}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[13.5px] text-sand-muted">{goalChosen ? goalChosen.hint : 'Pick what it’s about first, and the right options show here.'}</span>
+            </div>
+
+            {endingSection}
+
+            <div className="flex flex-col gap-3">
+              {stepHead(3, 'How long?', true)}
+              <div role="radiogroup" aria-label="How long should the video be?" className="flex flex-wrap gap-2">
+                {lengthsFor(start).map(([id, label]) => (
+                  <button key={String(id)} type="button" role="radio" aria-checked={len === id} onClick={() => setLen(id)} className={chip(len === id)}>{label}</button>
+                ))}
+              </div>
+            </div>
+
+            {last && (
+              <button type="button" data-testid="use-last" onClick={useLast} className="w-fit border-0 bg-transparent p-0 font-[inherit] text-[14px] text-sand underline">↺ Use my last choices</button>
+            )}
+
+            {alerts}
+
+            <div className="flex items-center justify-between gap-6 rounded-[18px] border border-white/10 bg-ink p-5">
+              <div className="flex min-w-0 flex-col gap-1">
+                <b className="text-[16px]">{start === 'idea' ? 'An idea.' : start === 'product' ? 'A product video.' : 'A video.'}</b>
+                {stillNeeded.length > 0
+                  ? <span className="text-[13.5px] text-amber" data-testid="still-needed">Still needed: {stillNeeded.join(', ')}.</span>
+                  : <span className="text-[13.5px] text-teal">Ready.</span>}
+              </div>
+              <button type="button" data-testid="create-continue" onClick={() => void go()} disabled={!ready || checking}
+                className={cn(tap, 'ob-cta ob-gbtn shrink-0 rounded-[14px] border-0 px-8 py-4 font-[inherit] text-[16px] font-bold text-ink', (!ready || checking) && 'cursor-not-allowed opacity-40')}>
+                {checking ? 'Checking…' : 'Continue →'}
+              </button>
+            </div>
+            <span className="text-[13px] text-label">Nothing is used until you choose an angle.</span>
+          </section>
+        </main>
+      </div></>
+  }
+
   // ---- Step 2: the goal (its own screen) ----
   if (screen === 'goal') {
     return <>{addDialog}{frame(2, <>
@@ -343,43 +550,12 @@ export default function V2Create() {
         ))}
       </div>
 
-      {endings.length > 0 && (
-        <section className="flex flex-col gap-3" aria-label="End this video with">
-          <div className="flex items-baseline justify-between gap-3">
-            <b className="text-[18px]">End this video with</b>
-            <span className="text-[12.5px] text-label">From your videos</span>
-          </div>
-          <div role="radiogroup" aria-label="End this video with" className="flex flex-col gap-2" data-testid="ending-list">
-            {[...endings, null].map((e) => {
-              const on = ending === e
-              return (
-                <button key={e ?? 'none'} type="button" role="radio" aria-checked={on} onClick={() => setEndPick(e)} className={row(on)}>
-                  <span aria-hidden className={cn('h-[18px] w-[18px] shrink-0 rounded-full', on ? 'border-[5px] border-coral' : 'border-[1.5px] border-white/30')} />
-                  <span className="min-w-0 flex-1">{e ?? 'No ask'}</span>
-                  {e !== null && e === best && <span className="shrink-0 text-[11.5px] font-bold text-teal">Best fit</span>}
-                </button>
-              )
-            })}
-          </div>
-          {ending === undefined && <span className="text-[13px] text-label">Twin picks the one that fits best.</span>}
-        </section>
-      )}
+      {endingSection}
 
       {/* A goal that sells needs the thing it sells, and only that goal brings the picker here. */}
       {start !== 'product' && !!goalId && PRODUCT_REQUIRED.has(goalId) && productSection('Which product?', true)}
 
-      {dup && (
-        <div role="alert" className="flex flex-col gap-2 rounded-[14px] border border-white/10 bg-row p-4">
-          <b>You already made a script from this link.</b>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => nav(`/result/${dup}`)} className={chip(false)}>Open it</button>
-            <button type="button" onClick={() => { setDup(null); proceed({ regenerate: true }) }} className={chip(false)}>Make a new version</button>
-          </div>
-        </div>
-      )}
-      {out && (
-        <p role="alert" className="m-0 text-[14px] text-amber-soft">You’ve used your free videos. <button type="button" onClick={() => nav('/billing')} className="border-0 bg-transparent p-0 font-[inherit] text-coral-soft underline">See plans</button></p>
-      )}
+      {alerts}
     </>, footer(missingGl, checking ? 'Checking…' : 'Continue', () => void go(), !ready || checking, 'create-continue'))}</>
   }
 
