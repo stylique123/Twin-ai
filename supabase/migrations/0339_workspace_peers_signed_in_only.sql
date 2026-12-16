@@ -1,4 +1,4 @@
--- 0337 — workspace_peers() IS FOR SIGNED-IN USERS ONLY.
+-- 0339 — workspace_peers() IS FOR SIGNED-IN USERS ONLY.
 --
 -- Supabase security advisor (15 Dec 2026): anon can execute the SECURITY DEFINER
 -- function public.workspace_peers() through /rest/v1/rpc. It reads auth.uid(),
