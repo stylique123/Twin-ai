@@ -47,3 +47,20 @@ export function productShotCounts(checks) {
   }
   return out
 }
+
+// THE FULL SHOT (owner 16 Dec, shotCraft.ts): every spoken beat carries all six fields.
+const FULL_SHOT = ['camera', 'device', 'action_posing', 'gesture', 'in_frame', 'set_up_first']
+
+/** One script: { beats, full } counted in code from the shipped blueprint. */
+export function fullShotCheck(bp) {
+  const beats = (Array.isArray(bp?.script) ? bp.script : []).filter((b) => text(b?.line).trim())
+  return { beats: beats.length, full: beats.filter((b) => FULL_SHOT.every((f) => text(b[f]).trim())).length }
+}
+
+/** Over scripts: { scripts, beats, full, share } (share 1 = every spoken beat carries the full shot). */
+export function fullShotCounts(blueprints) {
+  const out = { scripts: 0, beats: 0, full: 0, share: 0 }
+  for (const bp of blueprints) { const c = fullShotCheck(bp); out.scripts++; out.beats += c.beats; out.full += c.full }
+  out.share = out.beats ? Math.round((out.full / out.beats) * 1000) / 1000 : 0
+  return out
+}

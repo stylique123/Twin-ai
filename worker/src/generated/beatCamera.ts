@@ -36,7 +36,7 @@ export interface CameraBeat {
 }
 
 /** Sections that are always her face: the opening, the talk, the ask. */
-const FRONT_SECTION = /\b(hook|re-?hook|cta|call to action|close|closing|outro|ask|sign[- ]?off)\b/i
+export const FRONT_SECTION = /\b(hook|re-?hook|cta|call to action|close|closing|outro|ask|sign[- ]?off)\b/i
 
 /** Shown jobs that are a showing of the thing itself (same set as shownJob's SHOWING_JOBS). */
 const BACK_JOBS = new Set(['demo', 'sensory', 'process', 'app_payoff'])
@@ -44,7 +44,7 @@ const BACK_JOBS = new Set(['demo', 'sensory', 'process', 'app_payoff'])
 // ⚠️ "HANDS" ALONE IS NOT A DEMONSTRATION — "hands open, palms up" is a talking
 // gesture. A hand counts only when it is the subject of the shot or is doing
 // a process verb. Same for "turn": "turn to the lens" is talk, "turn the bag" is not.
-const BACK_ACTION = new RegExp([
+export const BACK_ACTION = new RegExp([
   // a screen in shot
   String.raw`\b(?:screen|laptop|monitor|dashboard|desktop|browser|tablet|keyboard)\b`,
   String.raw`\b(?:scroll(?:s|ing)?|tap(?:s|ping)?|click(?:s|ing)?)\b`,
@@ -77,7 +77,7 @@ export interface CameraOpts {
   jobFirst?: boolean
 }
 
-const FACE_TO_LENS = /\b(?:eye contact|to (?:the )?(?:lens|camera)|into (?:the )?(?:lens|camera)|at (?:the )?(?:lens|camera)|lean(?:s|ing)? in|open palms?|talking head|nods?|smiles? at)\b/i
+export const FACE_TO_LENS = /\b(?:chest height|beside (?:your|her) face|next to (?:your|her) (?:face|head)|palms? up|eye contact|to (?:the )?(?:lens|camera)|into (?:the )?(?:lens|camera)|at (?:the )?(?:lens|camera)|lean(?:s|ing)? in|open palms?|talking head|nods?|smiles? at)\b/i
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '')
 

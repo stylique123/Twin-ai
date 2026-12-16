@@ -73,6 +73,35 @@ export interface SetupContext {
   nicheSet?: NicheSet | null
   /** Shown in "why" lines, e.g. "skincare". */
   nicheLabel?: string | null
+  /** The arc row (arcShape.arcFor: goal and picked angle): sell, entertain, answer, story, teach. */
+  row?: string | null
+  /** The product this video is about, or '' for none. */
+  productName?: string | null
+}
+
+/**
+ * What is behind her, by the kind of video and whether a product is in it
+ * (owner 16 Dec; reel-psychology 6a: a real place from her work, 1-2 m of
+ * depth, one thing that ties to the topic; never a blank wall). Names no
+ * furniture or room she has not told us: it describes a kind of spot to look for.
+ */
+function behindFor(row: string, product: string): string {
+  const clear = 'Clear away anything moving, messy or bright: no window, lamp or TV behind you.'
+  const p = clean(product).replace(/\s*\([^)]*\)\s*/g, ' ').trim()
+  switch (row) {
+    case 'sell':
+      return `${clear} Film where the ${p || 'thing you sell'} lives or gets used (a shelf, a counter, your work spot), with one or two tidy things from it behind you.`
+    case 'teach':
+      return `${clear} Film where you do this for real, or at a tidy desk with the one tool you teach with in reach. One thing behind you that fits the lesson.`
+    case 'story':
+      return `${clear} Film somewhere that feels like the story: a place from it if you have one, or a calm, lived-in corner with warm light.`
+    case 'entertain':
+      return `${clear} A real, lived-in spot is better than a tidy one. Nothing staged.`
+    case 'answer':
+      return `${clear} A calm, plain spot so the answer is what people watch, with one small thing behind you that fits the question.`
+    default:
+      return `${clear} One or two tidy things that fit your topic are fine.`
+  }
 }
 
 export const MIN_NICHE_VIDEOS = 10
@@ -152,7 +181,7 @@ function baseSetup(ctx: SetupContext): Omit<SceneSetup, 'in_frame' | 'camera' | 
   const place = spot && spot !== 'a plain wall'
     ? `${posture} about 1 m in front of ${spot} if you have one, or any plain wall. Keep the same spot for every scene.`
     : `${posture} about 1 m in front of a plain wall or a tidy shelf. Keep the same spot for every scene.`
-  const behind_you = 'Clear away anything moving, messy or bright: no window, lamp or TV behind you. One or two tidy things that fit your topic are fine.'
+  const behind_you = behindFor(clean(ctx.row), clean(ctx.productName))
   const nicheLight = n?.light ? LIGHT_LINE[n.light] : undefined
   const light = `${nicheLight ?? 'Face a window or a lamp so light falls on your face.'} No window or bright lamp behind you. If the ceiling light puts shadows under your eyes, switch it off.`
   const framing = (n?.framing && FRAMING_LINE[n.framing]) || 'chest-up'

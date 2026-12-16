@@ -152,6 +152,7 @@ const SOURCES = [
   ['packages/shared/src/script/showItBeat.ts', 'supabase/functions/_shared/showItBeat.ts'],
   // How she shows the product, scene by scene (owner 10 Dec): one table for every caller.
   ['packages/shared/src/script/productShots.ts', 'supabase/functions/_shared/productShots.ts'],
+  ['packages/shared/src/script/shotCraft.ts', 'supabase/functions/_shared/shotCraft.ts'],
   // ⚖️ ONE WAY PER JOB (clean-up, 10 Dec). These eight were hand-kept copies,
   // each held to its source by its own parity script. The copier makes them
   // the same mechanism as everything above, so there is one way a shared rule

@@ -117,6 +117,11 @@ console.log('panelBlindPack selftest: ok')
   assert.match(pk.blind, /Product shown and filmable \(code check\): yes/)
   assert.match(pk.blind, /2\. \[BACK\] Flip to the back camera/)
 }
+{
+  const { fullShotCounts } = await import('./productShotScore.mjs')
+  const full = { line: 'a', camera: 'front', device: 'front_camera', action_posing: 'x', gesture: 'y', in_frame: 'z', set_up_first: 'w' }
+  assert.deepEqual(fullShotCounts([{ script: [full, { line: 'b', camera: 'front' }, { line: '' }] }]), { scripts: 1, beats: 2, full: 1, share: 0.5 })
+}
 console.log('product shot score selftest ok')
 
 // FULL FLOW (owner, 10 Dec): questions and answers go in qa.md under the same blind id, never in blind.md.

@@ -19,12 +19,12 @@
     },
     {
       "id": "3.1c",
-      "feature": "Product shown by one playbook, every beat has a camera (owner 10 Dec)",
+      "feature": "Product shown by one playbook, every spoken beat carries the full shot (owner 10 and 16 Dec)",
       "consumer": "supabase/functions/generate-blueprint/index.ts",
       "symbol": "applyProductShots",
       "mustContain": [
         "productShotBrief(",
-        "fillBeatCameras("
+        "fillBeatShots("
       ],
       "event": "product_shown_ensured"
     },

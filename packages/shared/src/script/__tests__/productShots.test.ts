@@ -118,23 +118,10 @@ describe('productShotBrief (what the writer is told before writing)', () => {
   })
 })
 
-describe('fillBeatCameras (live-38-3: 22 of 25 scripts shipped beats with no camera)', () => {
-  it('a beat with no camera is her face, unless its own action is a back-camera move in the body', async () => {
-    const { fillBeatCameras } = await import('../productShots')
-    const r = fillBeatCameras([
-      { section: 'Hook', line: 'a' },
-      { section: 'Body', line: 'b', action_posing: 'Back camera close-up on the glaze.' },
-      { section: 'Body', line: 'c', camera: 'back', action_posing: 'x' },
-      { section: 'Body', line: '' },
-      { section: 'CTA', line: 'd', action_posing: 'Back camera on the mug.' },
-    ])
-    expect(r.script.map((b) => b.camera)).toEqual(['front', 'back', 'back', undefined, 'front'])
-    expect(r.filled).toBe(3)
-  })
-  it('applyProductShots also fills missing cameras, and counts a twisted lid as showing it', () => {
-    const s = [{ section: 'Hook', line: 'Melt Balm hook.' }, { section: 'Body', line: 'Melt Balm is a cleansing balm.', camera: 'back', action_posing: 'Twist the lid off the tin of Melt Balm to reveal the balm inside.' }, { section: 'CTA', line: 'Link below.' }]
+describe('applyProductShots no longer picks cameras (beatCamera and shotCraft own that)', () => {
+  it('counts a twisted lid as showing it', () => {
+    const s = [{ section: 'Hook', line: 'Melt Balm hook.' }, { section: 'Body', line: 'Melt Balm is a cleansing balm.', camera: 'back', action_posing: 'Twist the lid off the tin of Melt Balm to reveal the balm inside.' }]
     const r = applyProductShots(s, { productName: 'Melt Balm', pick: showKindOf('PHYSICAL_PRODUCT', 'ALWAYS'), goal: 'educate' })
-    expect(r.script[0].camera).toBe('front')
     expect(r.script[1].action_posing).toBe('Twist the lid off the tin of Melt Balm to reveal the balm inside.')
   })
 })

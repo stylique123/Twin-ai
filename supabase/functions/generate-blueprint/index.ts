@@ -69,7 +69,8 @@ import { demoteUnsupportedHooks } from '../_shared/hookEntity.ts'
 import { syncShotListSpokenText, collapseDoubledNumbers, carryBeatActions, resyncShotListToScript } from '../_shared/shotListSync.ts'
 import { applyCheckLineDecision, CHECK_LINE_SOURCE } from '../_shared/checkLines.ts'
 import { decideBeatCameras } from '../_shared/beatCamera.ts'
-import { showKindOf, isShowAnswer, productShotBrief, applyProductShots, fillBeatCameras, type ShowPick } from '../_shared/productShots.ts'
+import { showKindOf, isShowAnswer, productShotBrief, applyProductShots, type ShowPick, type ShowKind } from '../_shared/productShots.ts'
+import { fillBeatShots } from '../_shared/shotCraft.ts'
 import { auditSoftwareClose } from '../_shared/softwareClose.ts'
 import { itemFromCreatorKnowledge, itemFromProductFact, slotCoverage, groupProductFactLines, kindReadiness, needCheck } from '../_shared/itemFormat.ts'
 import { pickAngleCards, angleCardsRecord } from '../_shared/angleFit.ts'
@@ -16865,7 +16866,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
           row: videoArc.row,
         })
         bp.script = shown.script
-        bp.product_shots = { kind: shown.kind, device: shown.device, shown: shown.shown, cameras_fixed: shown.camerasFixed, removed: shown.removed, reason: shown.reason }
+        bp.product_shots = { kind: shown.kind, device: shown.device, shown: shown.shown, removed: shown.removed, reason: shown.reason }
         // ⚖️ AND SAID BY NAME (reviewer, part-4 batch 2026-10-04): scripts
         // called the product "it" / "this grinder" and never said its name;
         // arcCheck counts the generic noun as the name. One reference becomes
@@ -16879,7 +16880,7 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
             console.warn(JSON.stringify({ event: 'product_named_aloud', beat: named.at }))
           }
         }
-        console.log(JSON.stringify({ event: 'product_shown_ensured', reason: shown.reason, kind: shown.kind, shown: shown.shown.length, cameras_fixed: shown.camerasFixed, removed: shown.removed, row: videoArc.row }))
+        console.log(JSON.stringify({ event: 'product_shown_ensured', reason: shown.reason, kind: shown.kind, shown: shown.shown.length, removed: shown.removed, row: videoArc.row }))
       }
       // 4. THE CLOSE FITS THE GOAL (selling goals close on her own CTA above).
       if (Array.isArray(bp.script)) {
@@ -17978,25 +17979,29 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
         throw new Error(`${SCRIPT_EMPTIED}: ${spoken.length} spoken lines left after the checks`)
       }
     }
-    // EVERY SPOKEN BEAT NAMES ONE CAMERA (owner 10 Dec, productShots.ts): beats
-    // added or rewritten after the camera step shipped with none (live-38-3:
-    // 22 of 25 scripts). Last step before saving; the shot cards follow.
+    // EVERY SPOKEN BEAT CARRIES ONE FULL SHOT (owner 16 Dec, shotCraft.ts): camera, device, action
+    // (with the how), gesture, in frame, set up first, by mode (arc row), job and product. Last step
+    // before saving; fills only what is empty, never touches a spoken line; the shot cards follow.
     try {
       const bpc = blueprint as Record<string, unknown>
       if (Array.isArray(bpc.script)) {
-        const cams = fillBeatCameras(bpc.script as Array<Record<string, unknown>>)
-        if (cams.filled > 0) {
-          bpc.script = cams.script
-          resyncShotListToScript(bpc)
-          console.log(JSON.stringify({ event: 'beat_cameras_filled', filled: cams.filled }))
-        }
+        const shot = fillBeatShots(bpc.script as Array<Record<string, unknown>>, {
+          row: videoArc.row,
+          productName: ownedEntity ? String((ownedEntity as { name?: unknown }).name ?? '') : '',
+          kind: (bpc.product_shots as { kind?: ShowKind } | undefined)?.kind ?? null,
+          showAction: ownedEntity ? (knowledgeFacts(ownedEntity).find((f) => f.field === 'show_action')?.value ?? '').slice(0, 240) || null : null,
+        })
+        bpc.script = shot.script
+        bpc.shot_craft = { row: videoArc.row, spoken: shot.spoken, complete: shot.complete, filled: shot.filled }
+        resyncShotListToScript(bpc)
+        console.log(JSON.stringify({ event: 'beat_shots_filled', spoken: shot.spoken, complete: shot.complete, ...shot.filled }))
       }
     } catch { /* never fails a generation */ }
     // SCENE SETUP (#1490, owner 10 Dec): every beat carries where to stand, the light and the phone,
     // from her niche's playbook set when one was read at the write step. After the last clean-up and
     // the camera fill, right before the save, so no later step drops it. Never fails a generation.
     try {
-      const n = attachSceneSetups(blueprint as { script?: unknown }, { nicheSet: (fwPlaybookRow?.playbook as { set?: NicheSet } | null | undefined)?.set ?? null, nicheLabel: fwPlaybookRow?.label ?? null })
+      const n = attachSceneSetups(blueprint as { script?: unknown }, { row: videoArc.row, productName: ownedEntity ? String((ownedEntity as { name?: unknown }).name ?? '') : '', nicheSet: (fwPlaybookRow?.playbook as { set?: NicheSet } | null | undefined)?.set ?? null, nicheLabel: fwPlaybookRow?.label ?? null })
       console.log(JSON.stringify({ event: 'feature_fired', feature: 'scene_setup', beats: n, niche_set: !!(fwPlaybookRow?.playbook as { set?: NicheSet } | null | undefined)?.set }))
     } catch (e) {
       console.log(JSON.stringify({ event: 'feature_fired', feature: 'scene_setup', beats: 0, read_error: String((e as Error)?.name ?? 'error') }))
