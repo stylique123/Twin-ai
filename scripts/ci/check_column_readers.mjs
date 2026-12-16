@@ -330,11 +330,6 @@ export const REGISTRY = {
       + 'story, and this one costs a boolean per row. DECIDE when export pricing '
       + 'is next opened: wire it or drop it.',
   },
-  'subscriptions.cancel_at_period_end': {
-    why: 'Standard billing-provider field stored by 0009 against the day the '
-      + 'billing UI shows a pending cancellation. Nothing reads it yet because '
-      + 'that screen does not exist.',
-  },
   'subscriptions.customer_ref': {
     why: 'The provider-side customer id, stored by 0009 so a subscription row can '
       + 'be reconciled against the provider by hand. Deliberately write-only: it '

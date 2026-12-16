@@ -514,6 +514,12 @@ export const EXCLUDED = {
     + 'exercising BOTH classes after the revoke: `reject_new_autoedit_job` still refuses '
     + 'an autoedit insert, and the SECURITY DEFINER `notify_admins_on_ops_alert` still '
     + 'wrote one notification per admin.',
+  '0336_live_plan_and_credits':
+    'Adds `profiles` and `subscriptions` to the supabase_realtime publication and creates '
+    + 'grant_topup_credits(), which updates `profiles.credits` and inserts `credit_events`. '
+    + 'Staging is an editor test bed and has none of those tables (see 0316), so the '
+    + 'statements cannot run there. It is exercised against the real schema, every migration '
+    + 'from zero, by the full-loop-check money suite (top-up case).',
   '0334_typed_cta_into_her_endings':
     'A data backfill that UPDATEs `brand_voices` and reads its `pre_script_brief` and '
     + '`profile` columns. On staging `brand_voices` is a fixture without `pre_script_brief` '

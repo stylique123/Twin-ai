@@ -33,6 +33,10 @@ const PLANS: Record<string, { amount: number; label: string }> = {
   professional: { amount: 2500, label: 'Pro' },
   studio: { amount: 4900, label: 'Studio' },
   agency: { amount: 9900, label: 'Agency' },
+  // One-off top-up packs (never a subscription). Must match REMIX_TOPUPS in
+  // packages/shared/src/brand.ts; the webhook adds the credits.
+  topup_10: { amount: 1500, label: '10 videos' },
+  topup_20: { amount: 2500, label: '20 videos' },
 }
 
 interface CheckoutArgs {
@@ -72,7 +76,7 @@ const PROVIDERS: Record<
           data: {
             type: 'checkouts',
             attributes: {
-              checkout_data: { email, custom: { user_id: userId } },
+              checkout_data: { email, custom: { user_id: userId, ...(plan.startsWith('topup_') ? { sku: plan } : {}) } },
               product_options: { redirect_url: `${appUrl}/billing?ok=1` },
             },
             relationships: {
@@ -99,7 +103,7 @@ const PROVIDERS: Record<
       if (!key || !price)
         return { kind: 'unconfigured', provider: 'stripe', needs: ['STRIPE_SECRET_KEY', `STRIPE_PRICE_${plan.toUpperCase()}`] }
       const form = new URLSearchParams()
-      form.set('mode', 'subscription')
+      form.set('mode', plan.startsWith('topup_') ? 'payment' : 'subscription')
       form.set('line_items[0][price]', price)
       form.set('line_items[0][quantity]', '1')
       form.set('success_url', `${appUrl}/billing?ok=1`)
@@ -107,6 +111,7 @@ const PROVIDERS: Record<
       form.set('customer_email', email)
       form.set('client_reference_id', userId)
       form.set('metadata[user_id]', userId)
+      if (plan.startsWith('topup_')) form.set('metadata[sku]', plan)
       const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -227,7 +232,8 @@ Deno.serve(async (req: Request) => {
 
     // Record a pending intent so the webhook (or admin) can reconcile it. Never
     // grants the plan here — only a verified webhook flips status to active.
-    if (result.kind === 'redirect' || result.kind === 'crypto') {
+    // A top-up is a one-off pack: it must never touch the subscription row.
+    if ((result.kind === 'redirect' || result.kind === 'crypto') && !plan.startsWith('topup_')) {
       await admin.from('subscriptions').upsert(
         {
           user_id: user.id,

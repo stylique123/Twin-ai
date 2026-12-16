@@ -1534,6 +1534,21 @@ function deviceTimeZone(): string {
   } catch { return '' }
 }
 
+// One plain line about the paid state, from the subscriptions row the billing
+// webhook writes. null when the user has never paid (free plan).
+export function planRenewNote(sub: import('../context/AuthContext').SubscriptionState | null): string | null {
+  if (!sub) return null
+  const end = sub.current_period_end ? new Date(sub.current_period_end) : null
+  const when = end && !Number.isNaN(end.getTime()) ? end.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : null
+  if (sub.status === 'active') {
+    if (sub.cancel_at_period_end) return when ? `Ends ${when}` : 'Ends at the end of this period'
+    return when ? `Renews ${when}` : 'Active'
+  }
+  if (sub.status === 'past_due') return 'Payment failed. Update your card'
+  if (sub.status === 'canceled') return 'Canceled'
+  return null
+}
+
 function SettingsBoard({ plan, left, voiceLabel, onSeePlans, onDeleteAccount }: {
   plan: (typeof PLANS)[number]
   left: number
@@ -1541,7 +1556,8 @@ function SettingsBoard({ plan, left, voiceLabel, onSeePlans, onDeleteAccount }: 
   onSeePlans: () => void
   onDeleteAccount: (() => void) | null
 }) {
-  const { profile, signOut } = useAuth()
+  const { profile, subscription, signOut } = useAuth()
+  const renewNote = planRenewNote(subscription)
   const [conns, setConns] = useState<PlatformConnection[] | null>(null)
   const [posts, setPosts] = useState<Post[]>([])
   const [code, setCode] = useState<string | null>(null)
@@ -1644,7 +1660,7 @@ function SettingsBoard({ plan, left, voiceLabel, onSeePlans, onDeleteAccount }: 
 
         <span className="mx-5 mb-2 mt-[22px] text-[12px] font-bold tracking-[0.08em] text-label">PLAN</span>
         <button type="button" onClick={onSeePlans} className="pin d3 mx-4 flex items-center justify-between rounded-2xl border border-solid border-white/[0.07] bg-card p-[14px] text-left font-[inherit] text-cream touch-manipulation">
-          <span className="flex flex-col gap-0.5"><span className="text-[15px] font-semibold">{plan.name} · {videos}</span><span className="text-[12.5px] text-label">Invite a creator, you both get 2</span></span>
+          <span className="flex flex-col gap-0.5"><span className="text-[15px] font-semibold">{plan.name} · {videos}</span><span className="text-[12.5px] text-label">{renewNote ?? 'Invite a creator, you both get 2'}</span></span>
           <span className="text-[13.5px] font-bold text-coral-soft">Upgrade ›</span>
         </button>
 
@@ -1691,7 +1707,7 @@ function SettingsBoard({ plan, left, voiceLabel, onSeePlans, onDeleteAccount }: 
 
         <section className="pin d3 flex flex-col gap-3 rounded-2xl border border-white/[0.07] bg-card p-[18px]">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex flex-col gap-[3px]"><span className="text-[13px] font-bold tracking-[0.08em] text-label">PLAN</span><span className="text-[18px] font-bold">{plan.name} plan · {videos}</span></div>
+            <div className="flex flex-col gap-[3px]"><span className="text-[13px] font-bold tracking-[0.08em] text-label">PLAN</span><span className="text-[18px] font-bold">{plan.name} plan · {videos}</span>{renewNote && <span className="text-[13px] text-label">{renewNote}</span>}</div>
             <button type="button" onClick={onSeePlans} className="ob-cta ob-gbtn shrink-0 cursor-pointer rounded-[11px] border-0 px-[18px] py-2.5 font-[inherit] text-[14px] font-bold text-ink touch-manipulation">See plans</button>
           </div>
           <div className="h-1.5 rounded-[9px] bg-white/[0.07]" role="progressbar" aria-label="Videos left" aria-valuemin={0} aria-valuemax={plan.videos} aria-valuenow={Math.min(left, plan.videos)}>

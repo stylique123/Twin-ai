@@ -93,8 +93,27 @@ async function billing() {
   check('and it raises a critical alarm', alarm.some((a) => a.severity === 'critical'), alarm)
 }
 
+async function topup() {
+  console.log('== billing: a paid top-up pack adds credits once and never touches the plan')
+  const s = await seedCreator({ tag: 'billing-topup', credits: 20 })
+  const id = `evt_fl_${randomUUID().replace(/-/g, '')}`
+  const raw = JSON.stringify({ id, type: 'checkout.session.completed', data: { object: { id: `cs_fl_${randomUUID().slice(0, 8)}`, payment_status: 'paid', client_reference_id: s.owner, metadata: { user_id: s.owner, sku: 'topup_10' } } } })
+  const ok = await hook(raw, sign(raw))
+  check('the top-up event is accepted', ok.status === 200 && ok.json?.topup === 'topup_10', `${ok.status} ${ok.text.slice(0, 200)}`)
+  const p = await profile(s.owner)
+  check('10 videos (100 credits) are added to what she had', p.credits === 120, p)
+  check('her plan is unchanged', p.plan !== 'professional', p)
+  check('no subscription row was created', chk('subscriptions', await admin.from('subscriptions').select('user_id').eq('user_id', s.owner)).length === 0)
+  const replay = await hook(raw, sign(raw))
+  check('a replay is a duplicate and adds nothing', replay.json?.duplicate === true && (await profile(s.owner)).credits === 120, `${replay.status}`)
+  const unpaid = JSON.stringify({ id: `${id}b`, type: 'checkout.session.completed', data: { object: { id: 'cs_x', payment_status: 'unpaid', client_reference_id: s.owner, metadata: { user_id: s.owner, sku: 'topup_10' } } } })
+  await hook(unpaid, sign(unpaid))
+  check('an unpaid session adds nothing', (await profile(s.owner)).credits === 120)
+}
+
 async function main() {
   await billing()
+  await topup()
   await writerDown()
   finish('MONEY')
 }
