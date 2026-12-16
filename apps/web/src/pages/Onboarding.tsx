@@ -154,7 +154,7 @@ const ENTITY_TYPE_LABEL: Record<EntityType, string> = {
 }
 import { EASE } from '../components/motion'
 import { cn } from '../lib/cn'
-import type { CreatorQuestion, StoredKnowledgeItem } from '@twinai/shared'
+import type { CommercialTie, CreatorQuestion, StoredKnowledgeItem } from '@twinai/shared'
 import { loadProductEntities, sellsAnswerWithLibrary, type LibraryProductView } from '@twinai/shared'
 import { manualVoiceCardOn, sanitizeManualVoiceAnswers, MANUAL_VOICE_KEY } from '@twinai/shared'
 import { isHerAsk } from '@twinai/shared'
@@ -752,6 +752,19 @@ const ONBOARDING_MOMENT: CreatorQuestion = { id: 'onboarding_moment', ask: 'What
 // They appear on their own, none can be skipped, and the scan waits for the creator — never the other way round.
 const QUESTION_COUNT = 3
 
+/** "Do you sell something?" (owner canvases, 16 Dec): own, affiliate, or not yet. `affiliate` is a tie every reader already knows;
+ *  "my own" keeps the existing `unspecified` answer so nothing downstream changes meaning. */
+const SELL_CHOICES: ReadonlyArray<{ key: 'own' | 'affiliate' | 'none'; label: string; ties: readonly CommercialTie[] }> = [
+  { key: 'own', label: 'Yes, my own', ties: SELLS_ANSWER_TO_TIES.yes },
+  { key: 'affiliate', label: 'Yes, as an affiliate', ties: ['affiliate'] },
+  { key: 'none', label: 'Not yet', ties: SELLS_ANSWER_TO_TIES.not_right_now },
+]
+function sellChoiceOf(ties: readonly CommercialTie[], answer: OnboardingSellsAnswer | null): 'own' | 'affiliate' | 'none' | null {
+  if (ties.length === 1 && ties[0] === 'affiliate') return 'affiliate'
+  if (answer === 'yes') return 'own'
+  return answer === 'not_right_now' ? 'none' : null
+}
+
 function BuildingStep({
   draft,
   onReady,
@@ -899,6 +912,7 @@ function BuildingStep({
   // Twin cannot write for someone without them, so nothing offers to pass them and the Next button waits for them.
   const roleOk = draft.workKind != null
   const sellsOk = shownSells.answer != null
+  const sellChoice = sellChoiceOf(draft.commercialTies, shownSells.answer)
   const audienceOk = draft.audienceFace != null || draft.audienceSeg != null || !!draft.audience.trim()
   const needed = [roleOk && sellsOk, audienceOk, true]
   const canGo = needed[tab]
@@ -953,12 +967,13 @@ function BuildingStep({
       </div>
       <div className={divider}>
         <QHead title="Do you sell something?" hint="A product, a service, a course, a cart. You add the details later in Brands & products." />
-        <div className="grid grid-cols-2 gap-2">
-          {ONBOARDING_SELLS_ANSWERS.map((a) => (
-            <Opt key={a} center pad="px-3 py-3" size="text-[14.5px]" on={shownSells.answer === a}
-              onClick={() => set({ commercialTies: [...SELLS_ANSWER_TO_TIES[a]] })}>{SELLS_LABEL[a]}</Opt>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {SELL_CHOICES.map((c) => (
+            <Opt key={c.key} center pad="px-3 py-3" size="text-[14.5px]" on={sellChoice === c.key}
+              onClick={() => set({ commercialTies: [...c.ties] })}>{c.label}</Opt>
           ))}
         </div>
+        <p className="m-0 text-[12.5px] text-label">Affiliate means you earn a commission on someone else’s product.</p>
         {shownSells.reason && <p className="m-0 text-[12px] text-label">{shownSells.reason}</p>}
       </div>
     </div>,
@@ -991,7 +1006,7 @@ function BuildingStep({
 
   return (
     <div className="flex flex-grow justify-center px-5 pb-8 pt-4 md:px-6 md:pt-10">
-      <section className="flex w-full max-w-[560px] flex-col gap-4">
+      <section className="flex w-full max-w-[560px] flex-col gap-4 lg:max-w-[640px]">
         <div className="flex flex-col gap-[9px] rounded-[14px] border border-white/[0.07] bg-card px-[14px] py-3" aria-live="polite">
           <span className="flex justify-between text-[13px]"><b>{readyProfile ? 'Twin has your voice' : 'Twin is reading your posts'}</b><span className="text-label">{readyProfile ? 'Done' : ''}</span></span>
           <div className="h-1 overflow-hidden rounded-[9px] bg-white/[0.07]">
@@ -1098,7 +1113,7 @@ function StoryStep({
 
   return (
     <div className="flex flex-grow justify-center px-5 pb-8 pt-4 md:px-6 md:pt-10">
-      <section className="flex w-full max-w-[560px] flex-col gap-4">
+      <section className="flex w-full max-w-[560px] flex-col gap-4 lg:max-w-[640px]">
         <div className="flex flex-col gap-[9px] rounded-[14px] border border-white/[0.07] bg-card px-[14px] py-3" aria-live="polite">
           <span className="flex justify-between text-[13px]"><b>Twin has your voice</b><span className="text-label">Done</span></span>
           <div className="h-1 overflow-hidden rounded-[9px] bg-white/[0.07]"><div className="ob-gbtn h-full w-full" /></div>
@@ -1729,7 +1744,7 @@ export function ConfirmStep({
 
   return (
     <div className={cn('flex flex-grow flex-col items-center leading-[normal]', wide ? 'px-6 pb-[60px] pt-9' : 'pt-5')}>
-    <div className={cn('flex w-full flex-col gap-4', wide ? 'max-w-[720px]' : 'px-5')}>
+    <div className={cn('flex w-full flex-col gap-4', wide ? 'max-w-[760px]' : 'px-5')}>
       <header className="pin d2 flex flex-col gap-[10px]">
         <h1 className={cn('m-0 font-extrabold leading-[1.15] tracking-[-0.03em]', wide ? 'text-[34px]' : 'text-[28px]')}>This is your voice</h1>
         <p className="m-0 text-[14.5px] leading-[1.5] text-sand-muted">Tap any section to check it. Change what is off.</p>
