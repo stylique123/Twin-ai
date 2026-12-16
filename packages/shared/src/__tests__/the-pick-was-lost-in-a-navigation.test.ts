@@ -64,7 +64,7 @@ describe('the pick is held, not navigated on', () => {
   })
 
   it('the button says what will happen next, and what is still missing', () => {
-    expect(CREATE).toContain("{checking ? 'Checking…' : 'Continue'}")
+    expect(CREATE).toContain("checking ? 'Checking…' : 'Continue'")
     expect(CREATE).toContain('Still needed: ')
   })
 })
