@@ -555,10 +555,10 @@ export default function V2Create() {
   }
 
   // ---- Step 1, her own full screen for the start she chose ----
-  const title = start === 'idea' ? 'What is your idea?' : isVideo ? 'Which video did you like?' : 'Which thing do you sell?'
+  const heading = start === 'idea' ? 'What is your idea?' : isVideo ? 'Which video did you like?' : 'Which thing do you sell?'
   return <>{addDialog}{frame(1, <>
     {backBtn('Back', () => setStart(null))}
-    <h1 className="m-0 text-[26px] font-extrabold leading-[1.15] tracking-[-0.03em]">{title}</h1>
+    <h1 className="m-0 text-[26px] font-extrabold leading-[1.15] tracking-[-0.03em]">{heading}</h1>
 
     {start === 'idea' && (
       <div className="flex flex-col gap-2">
