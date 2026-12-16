@@ -91,6 +91,7 @@ export const RESIDUAL_TABLES = [
   { table: 'workspace_members', col: 'owner_id', cleanup: 'cascade' },
   { table: 'workspace_members', col: 'member_id', cleanup: 'cascade' },
   { table: 'workspace_invites', col: 'owner_id', cleanup: 'cascade' },
+  { table: 'product_variants', col: 'owner_id', cleanup: 'cascade' },
   { table: 'oauth_nonce', col: 'owner_id', cleanup: 'cascade' },
   { table: 'media_assets', col: 'owner_id', cleanup: 'cascade' },
   { table: 'edit_projects', col: 'owner_id', cleanup: 'cascade' },
