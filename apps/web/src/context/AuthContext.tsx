@@ -143,7 +143,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // keeps it only on a transient error so a later session can retry.
   const redeemStoredReferral = async () => {
     try {
+      // The code the link carried: this browser's copy first, else the one
+      // stamped into the account at signup (confirmation opened elsewhere).
       const code = localStorage.getItem(REFERRAL_CODE_KEY)
+        || ((await supabase.auth.getUser()).data.user?.user_metadata?.referral_code as string | undefined)
       if (!code) return
       const res = await redeemReferral(code)
       if (res.ok || (res.reason && res.reason !== 'error' && res.reason !== 'rate_limited')) {

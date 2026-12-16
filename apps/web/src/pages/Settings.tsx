@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext'
 import { PrivacyNotice } from '../components/PrivacyNotice'
 import { privacyNoticeOn } from '../lib/privacyNotice'
 import { REPLAY_TOUR_EVENT } from '../components/ProductTour'
-import { saveDNA, startCheckout, listBrandVoices, startDna, pollDna, saveBrandKit, uploadBrandLogo, getWorkspace, createWorkspaceInvite, removeWorkspaceMember, listConnections, startConnect, disconnectPlatform, listPosts, getReferralCode, type WorkspaceState, type PlatformConnection, type Post } from '../lib/api'
+import { saveDNA, startCheckout, listBrandVoices, startDna, pollDna, saveBrandKit, uploadBrandLogo, getWorkspace, createWorkspaceInvite, removeWorkspaceMember, listConnections, startConnect, disconnectPlatform, listPosts, getReferralCode, inviteLink, type WorkspaceState, type PlatformConnection, type Post } from '../lib/api'
 import { PLANS, ADD_ONS, videosFromCredits, PAYMENTS_LIVE } from '../lib/brand'
 import {
   loadProductEntities,
@@ -1586,7 +1586,7 @@ function SettingsBoard({ plan, left, voiceLabel, onSeePlans, onDeleteAccount }: 
   }
   const toggle = (a: (typeof accounts)[number]) => (a.connected ? disconnect(a.platform) : connect(a.platform, a.name))
 
-  const link = code ? `${window.location.origin}/auth?mode=signup&ref=${code}` : ''
+  const link = code ? inviteLink(window.location.origin, code) : ''
   const copy = async () => {
     if (!link) return
     try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1600) } catch { /* clipboard blocked */ }

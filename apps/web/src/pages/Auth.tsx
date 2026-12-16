@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { REFERRAL_CODE_KEY } from '../lib/api'
+
+const storedRef = (): string | null => { try { return localStorage.getItem(REFERRAL_CODE_KEY) } catch { return null } }
 import { Loader2, Eye, EyeOff, Lightbulb, Play, PenLine, CalendarDays } from 'lucide-react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { planFor, PLANS } from '../lib/brand'
@@ -111,7 +113,7 @@ export default function Auth() {
           // can't be spoofed by the client the way localStorage can.
           options: {
             emailRedirectTo: `${window.location.origin}/auth?mode=signin&confirmed=1`,
-            data: { intended_plan: intendedPlan?.id ?? 'free' },
+            data: { intended_plan: intendedPlan?.id ?? 'free', ...(storedRef() ? { referral_code: storedRef() } : {}) },
           },
         })
         if (error) throw error
