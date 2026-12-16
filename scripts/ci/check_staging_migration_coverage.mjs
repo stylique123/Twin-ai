@@ -76,6 +76,8 @@ export const EXCLUDED = {
     'Learning loops L5 fix: niche_reddit_due() now makes a failed Reddit run (refused, aborted, HTTP error) due again after 12 hours; real empty answers keep 7 days. Function only; the editor matrix never runs the brain sweep; NOT yet applied (file only, owner applies by hand).',
   '0319_post_views_and_comments_due':
     'Home views and comments (owner 10 Dec): post_view_checks, post_views_due() and a new comments_due(). Read posts/brand_voices/scraped_posts/comment_reads and video_key from 0315, which staging does not have; the editor matrix never runs the brain sweep. NOT yet applied (file only, owner applies by hand after 0315).',
+  '0335_gallery_recreatable_only':
+    'Gallery shows only checked, recreatable videos: new gallery_facts table (service role only), gallery_facts_next(), and gallery_for_me redefined (known length <= 90 s, verified talking head, her niche only; adds goal and has_story). Reads gallery_items/corpus_deep_reads/reference_content_profiles like 0320 and 0328, which staging does not have (gallery_items is guarded off in staging); read by the Gallery page and the worker gallery-facts sweep only. full-loop-check applies it from zero. NOT yet applied on prod (owner applies by hand).',
   '0328_gallery_only_what_create_accepts':
     'Replaces gallery_for_me again (same signature): only talking heads of 90 s or less in English, and an other_niche fallback only when her niche has none. Reads gallery_items/corpus_deep_reads/reference_content_profiles like 0320, which staging does not have (gallery_items is guarded off in staging); read by the Gallery page only, which the editor matrix never opens. NOT yet applied (file only, owner applies by hand).',
   '0320_gallery_shows_her_niche_talking_heads':

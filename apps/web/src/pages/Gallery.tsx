@@ -459,10 +459,10 @@ export default function Gallery() {
   // The voice answered (or failed): only then is her niche known, so only then is the gallery asked for.
   const [voiceReady, setVoiceReady] = useState(false)
   // ⚠️ OWNER 12 DEC: THE GALLERY SHOWS ONLY WHAT CREATE WILL ACCEPT. Every card
-  // comes from gallery_for_me (0328): talking heads in her niche, ≤90 s, English;
-  // and only when her niche has none, verified talking heads from other niches
-  // (match 'other_niche'), labelled as such. The old mixed list (every public
-  // item, any format, plus a hard-coded featured set) is gone.
+  // comes from gallery_for_me (0335): videos in HER niche only, each checked
+  // (known length ≤90 s, a verified talking head, English). There is no
+  // other-niche fallback and no mixed list; an empty niche shows the empty
+  // state, never another niche's videos.
   useEffect(() => {
     if (!voiceReady) return
     let alive = true
@@ -478,7 +478,6 @@ export default function Gallery() {
     }, () => { if (alive && !COMMUNITY_CACHE) setCommunity([]) })
     return () => { alive = false }
   }, [voiceNiche, voiceSubNiche, voiceReady])
-  const otherNichesOnly = useMemo(() => brainMatch.size > 0 && [...brainMatch.values()].every((m) => m === 'other_niche'), [brainMatch])
   const closeCount = useMemo(() => [...brainMatch.values()].filter((m) => m === 'sub_niche' || m === 'niche').length, [brainMatch])
 
   const all: Card[] = community
@@ -654,7 +653,7 @@ export default function Gallery() {
     // The read corpus when it answered; the old search label only as a fallback.
     const rank = (c: Card) => brainMatch.size > 0 ? brainRank(c)
       : c.niche === mySubNiche ? 0 : c.niche === myNiche ? 1 : related.includes(c.niche) ? 2 : 3
-    if (isForYou && brainMatch.size > 0 && !otherNichesOnly) {
+    if (isForYou && brainMatch.size > 0) {
       // ⚠️ OWNER 2026-10-02: a candle creator was shown kids' crafts and optical
       // illusions to "fill" the page. When the read corpus has answered, "For
       // you" is ONLY what matched her words (0269) — a short honest page beats a
@@ -689,7 +688,7 @@ export default function Gallery() {
     const relevanceOf = (c: Card) =>
       (isForYou ? (3 - rank(c)) * 1_000_000 : 0) + (place.get(c.id) ?? 0)
     return { cards: diversify(out, relevanceOf), widened }
-  }, [all, myNiche, mySubNiche, niche, tab, isClose, formatFilter, q, searchBlobs, related, factsById, decisions, brainMatch, otherNichesOnly])
+  }, [all, myNiche, mySubNiche, niche, tab, isClose, formatFilter, q, searchBlobs, related, factsById, decisions, brainMatch])
 
   // Only the cards actually on screen need a thumbnail. YouTube thumbnails derive
   // straight from the video id; TikTok needs an oembed round-trip; Instagram keeps
@@ -836,12 +835,7 @@ export default function Gallery() {
             Close niches are included too: {related.join(', ')}.
           </div>
         )}
-        {otherNichesOnly && (
-          <div className={cn(notice, 'mx-5 md:mx-0')} data-testid="gallery-other-niches-notice">
-            Nothing from your niche yet, so these are short talking-head videos from other niches.
-          </div>
-        )}
-        {tab === 'niche' && brainMatch.size > 0 && !otherNichesOnly && closeCount < 12 && (
+        {tab === 'niche' && brainMatch.size > 0 && closeCount < 12 && (
           <div className={cn(notice, 'mx-5 md:mx-0')} data-testid="gallery-thin-niche-notice">
             Twin has found {closeCount === 0 ? 'no videos' : closeCount === 1 ? 'one video' : `${closeCount} videos`} close to your niche so far.
             More are added as Twin reads new videos.
