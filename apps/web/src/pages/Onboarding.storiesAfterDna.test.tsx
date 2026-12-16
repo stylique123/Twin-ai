@@ -40,58 +40,31 @@ describe('the flow has a step between the scan and the review', () => {
 })
 
 describe('the scan screen no longer asks them', () => {
-  // ⚠️ RE-ANCHORED. "Racing the DNA" is the hazard, and only a question whose
-  // WORDING needs the DNA can race it. The scan screen now asks two that cannot
-  // — `DEPTH_QUESTION_IDS`, proven niche-free in
-  // `theDepthQuestionsNeedNoNiche` — and the three that can still wait for their
-  // own step. Forbidding the component forbade both.
   it('⚠️ the scan screen never asks a question that races the DNA', () => {
     const building = CODE.slice(CODE.indexOf('function BuildingStep'), CODE.indexOf('function StoryStep'))
-    const mounts = building.match(/<StoryInterview[\s\S]*?\/>/g) ?? []
-    for (const m of mounts) {
-      expect(m).toMatch(/questionIds=\{DEPTH_QUESTION_IDS\}/)
-      expect(m).not.toMatch(/\bniche=/)
-    }
-    // The story three are asked by the `stories` step and nowhere else.
-    const story = CODE.slice(CODE.indexOf('function StoryStep'))
-    expect(story).toMatch(/<StoryInterview/)
+    expect(building).not.toMatch(/<StoryInterview/)
+    expect(building).not.toMatch(/<MicField[^>]*q\.ask/)
   })
 
-  // ⚠️ STILL TRUE, AND "them" MEANS THE STORY THREE. The scan does wait on the
-  // two DNA-free depth questions (`depthDone`), which is the SAME parking this
-  // file already requires for the categorical set: "the finished scan is parked
-  // ... finishing early means WAITING, never interrupting." What must never
-  // return is the scan waiting on questions that could not be worded yet.
-  it('and the scan no longer waits on the story three to finish', () => {
+  it('and the scan no longer waits on the written questions to finish', () => {
     expect(CODE).not.toMatch(/storiesDone/)
-    // The parking that does exist is gated on a tap, never on a comparison.
-    expect(CODE).toMatch(/questionsDone && depthDone && readyProfile/)
+    expect(CODE).toMatch(/finished && readyProfile && !handed\.current/)
   })
 })
 
 describe('the step is given what the scan learned', () => {
   const step = CODE.slice(CODE.indexOf('function StoryStep'), CODE.indexOf('export function ConfirmStep'))
 
-  it('it passes the niche', () => {
-    expect(step).toMatch(/niche=\{draft\.profile\?\.niche \?\? null\}/)
+  it('it reads the questions the scan built from her own posts', () => {
+    expect(step).toMatch(/prefetchScanQuestions\(draft\.voiceId/)
   })
 
-  it('it passes what she sells, read in the background', () => {
-    expect(step).toMatch(/loadSellsFacet\(\)/)
-    expect(step).toMatch(/sells=\{sells\}/)
+  it('it reads the pain the scan found for a seller', () => {
+    expect(step).toMatch(/scannedAudienceFacts\(draft\.profile\)/)
   })
 
-  it('it passes the follower band, which is on the VOICE row and not the profile', () => {
-    expect(step).toMatch(/loadVoiceStageBand\(/)
-    expect(step).toMatch(/stageBand=\{band\}/)
-  })
-
-  it('⚠️ and it NEVER blocks on either lookup', () => {
-    // A creator ready to type must not wait on a read that only changes wording.
-    // Both start as null, which renders the plain bank.
-    expect(step).toMatch(/useState<SellsKind \| 'none' \| null>\(null\)/)
-    expect(step).toMatch(/useState<string \| null>\(null\)/)
-    expect(step).not.toMatch(/if \(!sells\) return/)
-    expect(step).not.toMatch(/Loading|Spinner|spinner/)
+  it('⚠️ and it NEVER blocks on the lookup: no questions means no step', () => {
+    expect(step).toMatch(/const nothing = fromScan !== undefined/)
+    expect(step).toMatch(/onDone\(\)/)
   })
 })

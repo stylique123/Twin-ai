@@ -90,9 +90,11 @@ describe('1. occupation chips: 10 stored values, 8 offered, every one answered',
   // is named for: whatever renders chips offers the SEVEN-chip signup set, never
   // the full ten-value stored type.
   it('the chip render uses the offered set, not the full stored type', () => {
-    expect(ONBOARDING).toMatch(/values=\{ONBOARDING_WORK_KINDS\} label=\{WORK_KIND_LABEL\} chosen=\{draft\.workKind\}/)
-    // And the duplicate is gone rather than merely unused.
-    expect(ONBOARDING).not.toMatch(/\{ONBOARDING_WORK_KINDS\.map\(\(k\) => \(/)
+    // 16 Dec: the required first question draws one chip per OFFERED kind and labels it from WORK_KIND_LABEL.
+    expect(ONBOARDING).toMatch(/\{ONBOARDING_WORK_KINDS\.map\(\(k\) => \(/)
+    expect(ONBOARDING).toMatch(/on=\{draft\.workKind === k\}.*\{WORK_KIND_LABEL\[k\]\}/)
+    // And the full stored type is never what is drawn.
+    expect(ONBOARDING).not.toMatch(/\{BRIEF_WORK_KINDS\.map\(/)
   })
 
   it('the stored type keeps all ten, so nothing already answered is rewritten', () => {

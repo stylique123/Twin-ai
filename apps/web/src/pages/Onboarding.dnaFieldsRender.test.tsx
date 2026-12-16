@@ -25,7 +25,7 @@
 // field, so a component that hardcoded or dropped a field still fails: the point
 // of this file is that the values travel.
 import { describe, it, expect, afterEach } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { ConfirmStep } from './Onboarding'
 import { emptyProfileAnswers, type OnboardingDraft } from '../lib/onboardingDraft'
 import type { VoiceProfile } from '@twinai/shared'
@@ -58,7 +58,12 @@ const draftOf = (patch: Partial<OnboardingDraft> = {}): OnboardingDraft => ({
   ...patch,
 } as OnboardingDraft)
 
-const renderConfirm = (draft: OnboardingDraft) => render(
+// ONE SECTIONED REVIEW (16 Dec): the fields live inside collapsed sections, so a test that looks for a field opens them first.
+const openAll = () => {
+  for (const b of Array.from(document.querySelectorAll('button[aria-expanded="false"]'))) fireEvent.click(b)
+}
+
+const renderClosed = (draft: OnboardingDraft) => render(
   <ConfirmStep
     draft={draft}
     onDraftChange={() => {}}
@@ -66,6 +71,8 @@ const renderConfirm = (draft: OnboardingDraft) => render(
     onBack={() => {}}
   />,
 )
+
+const renderConfirm = (draft: OnboardingDraft) => { const r = renderClosed(draft); openAll(); return r }
 
 // The voice block starts collapsed when the scan found something, so the inputs
 // exist in the DOM but behind a toggle. Reading VALUES rather than visibility is
@@ -119,6 +126,7 @@ describe('a value printed on the screen also reaches its field', () => {
       <ConfirmStep draft={draftOf({ profile: SAMPLE_PROFILE })}
         onDraftChange={() => {}} onDone={async () => {}} onBack={() => {}} />,
     )
+    openAll()
     expect(
       someInputHas('Small-batch coffee & home brewing'),
       'the profile landed and the fields under the summary stayed empty',
@@ -140,6 +148,7 @@ describe('a value printed on the screen also reaches its field', () => {
       <ConfirmStep draft={draftOf({ profile: SAMPLE_PROFILE })}
         onDraftChange={() => {}} onDone={async () => {}} onBack={() => {}} />,
     )
+    openAll()
     expect(someInputHas('good coffee needs')).toBe(true)
   })
 
@@ -160,12 +169,16 @@ describe('a value printed on the screen also reaches its field', () => {
   it('⚠️ neither the audience box nor the offer box is rendered any more', () => {
     // They were asked twice and answered by the scan. Screen 2 owns the
     // audience; the Product Library owns the offer.
-    renderConfirm(draftOf({
+    renderClosed(draftOf({
       profile: SAMPLE_PROFILE,
       audience: 'first-time mums only',
       product: 'the 6-week core reset',
     }))
+    // Closed, nothing of hers is a box. Her audience is editable only inside its own section; the offer lives in the Product Library.
     expect(someInputHas('first-time mums only')).toBe(false)
+    expect(someInputHas('the 6-week core reset')).toBe(false)
+    openAll()
+    expect(someInputHas('first-time mums only')).toBe(true)
     expect(someInputHas('the 6-week core reset')).toBe(false)
   })
 
@@ -205,7 +218,7 @@ describe('the summary line and the fields read the same object', () => {
 
   it('shows the niche in the summary while the NICHE field carries it', () => {
     const { container } = renderConfirm(draftOf({ profile: SAMPLE_PROFILE }))
-    expect(container.textContent).toContain('Small-batch coffee & home brewing · ')
+    expect(container.textContent).toContain('Small-batch coffee & home brewing')
     expect(someInputHas('Small-batch coffee & home brewing')).toBe(true)
   })
 })
