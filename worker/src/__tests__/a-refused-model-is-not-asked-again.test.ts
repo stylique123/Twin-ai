@@ -36,7 +36,7 @@ describe('a model Google refused is not asked again until the named wait is over
     expect(quotaCooldownError('m1', 69_000_001)).toBeNull()
   })
 
-  it('takes the parser's 24h cap and falls back when none is named', () => {
+  it('takes the parser 24h cap and falls back when none is named', () => {
     expect(cooldownMsFor(parseGeminiError(429, body('XPerDayY', '999999999s')))).toBe(24 * 3600_000)
     expect(cooldownMsFor(parseGeminiError(429, body('XPerDayY', null)))).toBe(DAILY_FALLBACK_COOLDOWN_MS)
   })
