@@ -60,8 +60,9 @@ try {
   await step('My idea + goal + length enables Continue', async () => {
     await page.getByTestId('start-idea').click()
     await page.getByTestId('idea-box').fill('The first batch I ever roasted in my garage set off the smoke alarm twice, and what I learned from it.')
-    await page.getByTestId('goal-list').getByRole('radio', { name: 'Tell my story' }).click()
     await page.getByRole('radio', { name: '60s' }).click()
+    await page.getByTestId('create-next').click()
+    await page.getByTestId('goal-list').getByRole('radio', { name: 'Tell a story' }).click()
     const cont = page.getByTestId('create-continue')
     await cont.scrollIntoViewIfNeeded()
     if (await cont.isDisabled()) throw new Error('Continue is still disabled after idea, goal and length')
@@ -77,7 +78,7 @@ try {
     else await cont.click({ timeout: 10_000 })
   })
   await step('questions or directions appear', async () => {
-    await page.locator('[data-testid=question-text], [role=radiogroup][aria-label="Pick a direction"], [data-testid=flow-problem]').first().waitFor({ timeout: 120_000 })
+    await page.locator('[data-testid=question-text], [role=radiogroup][aria-label="Choose an angle"], [data-testid=flow-problem]').first().waitFor({ timeout: 120_000 })
     if (await page.getByTestId('flow-problem').count()) throw new Error(`flow problem: ${await page.getByTestId('flow-problem').innerText()}`)
   })
   let asked = 0
@@ -85,12 +86,12 @@ try {
     asked++
     await page.getByTestId('question-answer').fill('I once kept a bag on my counter for five weeks and the smell went from chocolate to cardboard.')
     await page.getByTestId('question-next').click()
-    await page.locator('[data-testid=question-text], [role=radiogroup][aria-label="Pick a direction"]').first().waitFor({ timeout: 120_000 })
+    await page.locator('[data-testid=question-text], [role=radiogroup][aria-label="Choose an angle"]').first().waitFor({ timeout: 120_000 })
     await page.waitForTimeout(500)
   }
   console.log(`  info  questions answered: ${asked}`)
   await step('pick a direction and write', async () => {
-    const group = page.getByRole('radiogroup', { name: 'Pick a direction' })
+    const group = page.getByRole('radiogroup', { name: 'Choose an angle' })
     await group.waitFor({ timeout: 120_000 })
     const n = await group.locator('[data-testid^=direction-]').count()
     console.log(`  info  directions offered: ${n}`)
@@ -103,7 +104,7 @@ try {
     for (let round = 0; round < 3 && !/\/result\//.test(page.url()); round++) {
       const done = page.waitForURL(/\/result\//, { timeout: 300_000 }).then(() => 'result', () => new Promise(() => {}))
       const asked = page.getByTestId('question-text').waitFor({ timeout: 300_000 }).then(() => 'question', () => new Promise(() => {}))
-      const dir = page.getByRole('radiogroup', { name: 'Pick a direction' }).waitFor({ timeout: 300_000 }).then(() => 'direction', () => new Promise(() => {}))
+      const dir = page.getByRole('radiogroup', { name: 'Choose an angle' }).waitFor({ timeout: 300_000 }).then(() => 'direction', () => new Promise(() => {}))
       const answerBtn = page.getByRole('button', { name: /^Answer (it|them)$/ }).waitFor({ timeout: 300_000 }).then(() => 'answer', () => new Promise(() => {}))
       const stopped = page.waitForFunction(() => /Your video was put back|script writer is unavailable|That didn.t work/.test(document.body.innerText), null, { timeout: 300_000 })
         .then(async () => { await page.waitForTimeout(2000); return (await page.getByRole('button', { name: /^Answer (it|them)$/ }).count()) ? new Promise(() => {}) : 'stop' }, () => new Promise(() => {}))
@@ -116,7 +117,7 @@ try {
         await page.getByTestId('question-answer').fill('A regular kept her Harbor Blend in the fridge next to the onions and said it tasted flat after a week, so I told her to keep it in a jar on the counter.')
         await page.getByTestId('question-next').click()
       } else {
-        await page.getByRole('radiogroup', { name: 'Pick a direction' }).locator('[data-testid^=direction-]').first().click()
+        await page.getByRole('radiogroup', { name: 'Choose an angle' }).locator('[data-testid^=direction-]').first().click()
         await page.getByTestId('direction-write').click()
       }
       await page.waitForTimeout(1000)
