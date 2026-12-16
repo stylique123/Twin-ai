@@ -16,6 +16,9 @@ import { createClient } from 'jsr:@supabase/supabase-js@2.112.2'
 import { serviceKeyFrom } from '../_shared/serviceKey.ts'
 import { shouldRefill, LS_ACTIVE_STATUSES } from '../_shared/billingRefill.ts'
 
+// Credits a top-up pack adds (10 per video). Must match REMIX_TOPUPS in brand.ts.
+const TOPUP_CREDITS: Record<string, number> = { topup_10: 100, topup_20: 200 }
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -57,8 +60,12 @@ interface ParsedEvent {
   active: boolean // true => grant, false => revoke/cancel
   externalId?: string
   periodEnd?: string | null
+  topupPaid?: boolean // the pack is paid (not just started)
+  topupSku?: string // 'topup_10' | 'topup_20' when this event is a one-off pack, from our own checkout metadata
   variantId?: string // the variant/price the user ACTUALLY paid for (anti-spoof)
 }
+
+const skuOf = (v: unknown): string | undefined => (typeof v === 'string' && v in TOPUP_CREDITS ? v : undefined)
 
 // Per-provider verify + parse. Returns ok=false if the signature is invalid.
 async function verifyAndParse(
@@ -87,6 +94,8 @@ async function verifyAndParse(
       externalId: body?.data?.id ? String(body.data.id) : undefined,
       periodEnd: body?.data?.attributes?.renews_at ?? null,
       variantId: body?.data?.attributes?.variant_id != null ? String(body.data.attributes.variant_id) : undefined,
+      topupSku: skuOf(body?.meta?.custom_data?.sku),
+      topupPaid: name === 'order_created' && status === 'paid',
     }
   }
   if (provider === 'stripe') {
@@ -114,6 +123,8 @@ async function verifyAndParse(
       externalId: obj?.subscription ? String(obj.subscription) : obj?.id ? String(obj.id) : undefined,
       periodEnd: obj?.current_period_end ? new Date(obj.current_period_end * 1000).toISOString() : null,
       variantId: obj?.items?.data?.[0]?.price?.id ?? obj?.plan?.id ?? undefined,
+      topupSku: skuOf(obj?.metadata?.sku),
+      topupPaid: type === 'checkout.session.completed' && obj?.payment_status === 'paid',
     }
   }
   // Crypto / Fasset / manual: no provider signature. A trusted operator (admin
@@ -167,6 +178,26 @@ Deno.serve(async (req: Request) => {
   if (!parsed.userId) {
     await markProcessed(admin, parsed.eventId, 'no user_id on event')
     return json({ ok: true, note: 'no user_id' })
+  }
+
+  // ONE-OFF TOP-UP PACK: add credits only. It never changes the plan or the
+  // subscription row. Atomic add in SQL; the idempotency gate above stops a replay.
+  if (parsed.topupSku) {
+    // Any event about a pack is handled here and never falls through to the plan
+    // logic below; only a PAID one adds credits.
+    if (!parsed.topupPaid) {
+      await markProcessed(admin, parsed.eventId, null)
+      return json({ ok: true, provider, topup: parsed.topupSku, note: 'not paid yet; no credits' })
+    }
+    const credits = TOPUP_CREDITS[parsed.topupSku]
+    const { error: topErr } = await admin.rpc('grant_topup_credits', { p_user: parsed.userId, p_amount: credits, p_reason: parsed.topupSku })
+    if (topErr) {
+      console.error('billing-webhook: top-up grant failed', topErr)
+      await admin.from('billing_events').delete().eq('provider', provider).eq('external_event_id', parsed.eventId)
+      return json({ error: 'Could not save top-up; please retry' }, 503)
+    }
+    await markProcessed(admin, parsed.eventId, null)
+    return json({ ok: true, provider, topup: parsed.topupSku, credits })
   }
 
   // ANTI-SPOOF: derive the plan from the variant the user ACTUALLY paid for (in the
