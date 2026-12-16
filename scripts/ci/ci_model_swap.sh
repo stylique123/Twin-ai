@@ -40,7 +40,11 @@ fi
 # one shared preview model the third call was refused (run 49040126531, C1 director_provider_http) while the first
 # two passed. The lite model has the higher per-minute free limit, so the Director stays on it in every run.
 director="${CI_DIRECTOR_MODEL:-gemini-3.5-flash-lite}"
-if [ -n "$director" ] && [ -f worker/src/jobs/directorContract.ts ]; then
-  sed -i -E "s/(DIRECTOR_MODEL *= *['\"])gemini-[0-9a-z.-]+(['\"])/\1${director}\2/" worker/src/jobs/directorContract.ts
-  echo "ci model swap: Director -> $(grep -oE "DIRECTOR_MODEL *= *['\"][^'\"]+" worker/src/jobs/directorContract.ts | head -1)"
-fi
+# The contract moved: the worker reads the generated copy (worker/src/generated/director.ts) now, the old
+# worker/src/jobs/directorContract.ts is gone. Patch whichever exists so CI_DIRECTOR_MODEL still takes effect.
+for df in worker/src/jobs/directorContract.ts worker/src/generated/director.ts; do
+  if [ -n "$director" ] && [ -f "$df" ]; then
+    sed -i -E "s/(DIRECTOR_MODEL *= *['\"])gemini-[0-9a-z.-]+(['\"])/\1${director}\2/" "$df"
+    echo "ci model swap: Director -> $(grep -oE "DIRECTOR_MODEL *= *['\"][^'\"]+" "$df" | head -1) ($df)"
+  fi
+done

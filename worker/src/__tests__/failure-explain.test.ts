@@ -12,7 +12,7 @@ import { join } from 'node:path'
 process.env.SUPABASE_URL ||= 'https://stub.supabase.co'
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'stub-service-role-key'
 
-const { explainFailure, explainedCodes } = await import('../jobs/failureExplain.js')
+const { explainFailure, explainedCodes } = await import('../../../packages/shared/src/editor/failureExplain.js') // the one catalogue (worker copy removed 13 Dec)
 
 /** Every `new PermanentJobError(..., 'code')` in the worker, read from source. */
 function permanentCodesInSource(): string[] {
@@ -69,6 +69,8 @@ describe('COVERAGE — no creator hits a failure nobody classified', () => {
       }
     }
     collect(new URL('../jobs/', import.meta.url).pathname)
+    // Shared rules the worker runs as generated copies throw codes too (e.g. script_binding_shape).
+    collect(new URL('../generated/', import.meta.url).pathname)
     const dead = explainedCodes().filter((c) => !emitted.has(c) && !src.includes(`'${c}'`))
     expect(dead).toEqual([])
   })

@@ -44,4 +44,3 @@ console.log('panel viewer arms selftest: ok')
   assert.equal(never.timed_out, true)
   console.log('panel check-final selftest: ok')
 }
-await import('./panelArmsBlind.selftest.mjs')

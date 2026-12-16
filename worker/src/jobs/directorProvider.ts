@@ -7,9 +7,9 @@
 import { env } from '../env.js'
 import {
   DIRECTOR_MODEL, DECISION_PACING, DECISION_MUSIC, DECISION_HOOK,
-  CAPTION_PRESET_IDS, TRANSITION_POLICIES, ZOOM_INTENSITIES, ZOOM_REASON_CODES,
   DIRECTOR_MAX_OUTPUT_TOKENS, DIRECTOR_THINKING_BUDGET_TOKENS,
-} from './directorContract.js'
+} from '../generated/director.js'
+import { CAPTION_PRESET_IDS, TRANSITION_POLICIES, ZOOM_INTENSITIES, ZOOM_REASON_CODES } from '../generated/catalogs.js'
 
 export class DirectorProviderError extends Error {
   code: string

@@ -25,7 +25,7 @@ describe('enabling the frames pass', () => {
   })
 
   it('feeds the content pass beats into the sampler', () => {
-    // ⚖️ `frameSampleTargets` is described in referenceProfileTypes.ts as "the
+    // ⚖️ `frameSampleTargets` is described in generated/referenceContentProfile.ts as "the
     // reader that justifies storing Beat.startSec at all". Not calling it would
     // strand the field and sample worse frames.
     expect(JOB).toContain('frameSampleTargets(profile)')

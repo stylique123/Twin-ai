@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest'
 import { frameSchedule, DEFAULT_FRAME_COUNT, SCHEDULE_BASES } from '../frameSample.js'
 import { FIELD_QUESTIONS, visualPrompt } from '../visualPrompt.js'
-import { NOT_DETERMINED } from '../referenceExtraction.js'
+import { NOT_DETERMINED } from '../generated/referenceExtraction.js'
 
 describe('the sampling schedule', () => {
   it('never lands on the first or last frame', () => {

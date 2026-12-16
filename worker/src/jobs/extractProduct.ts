@@ -42,9 +42,9 @@ import { withoutSiteButtons, labelUnlabeledPrices } from '../pageFactHygiene.js'
 import { isOwnedStoragePath } from '../generated/storagePath.js'
 import { readExtractedFact, EXTRACTED_FIELDS, EXTRACTION_SOURCES, imageFactAllowed,
   type ExtractedFact, type ExtractedField, type ExtractionSource }
-  from './productExtractionContract.js'
+  from '../generated/productExtraction.js'
 import { mergeExtraction, needsAttention, describeChange }
-  from './productFreshnessContract.js'
+  from '../generated/productFreshness.js'
 
 /** Read a fact back off the row so a merge compares like with like.
  *

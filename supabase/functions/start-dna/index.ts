@@ -1,15 +1,14 @@
 // Supabase Edge Function: start-dna
 // Begins a Brand-DNA build for a creator handle: validates the handle, enforces
-// the plan's brand-voice limit, kicks off the Apify profile scrape, creates (or
-// reuses) a `brand_voices` row plus a `build_dna` job, and returns the ids. The
-// frontend then polls `dna-poll` (or watches the row) until it goes ready.
+// the plan's brand-voice limit, creates (or reuses) a `brand_voices` row plus a
+// worker `scrape_dna` job, and returns the ids. The frontend then polls
+// `dna-poll` (or watches the row) until it goes ready.
 //
 // Deploy:  supabase functions deploy start-dna
 // Secrets: APIFY_TOKEN, GEMINI_API_KEY (shared with generate-blueprint)
 
 import { createClient } from 'jsr:@supabase/supabase-js@2.112.2'
-import { cors, json, normalizeHandle, handleShapeError, HANDLE_TOO_LONG, startApifyRun, apifyRunMaxUsd, type Platform } from '../_shared/dna.ts'
-import { isPanelAccount } from '../_shared/testAccount.ts'
+import { cors, json, normalizeHandle, handleShapeError, HANDLE_TOO_LONG, type Platform } from '../_shared/dna.ts'
 import { monthlyScanCeiling, scanAllowance } from '../_shared/scanCeiling.ts'
 import { serviceKeyFrom } from '../_shared/serviceKey.ts'
 
@@ -343,40 +342,13 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  // ── WHO BUILDS THIS DNA: THE WORKER, OR A BROWSER TAB ────────────────────
-  //
-  // ⚠️ THE `build_dna` PATH BELOW IS ADVANCED ONLY BY A POLLING BROWSER. Close
-  // the tab, lose the connection, or hit the 60/min poll cap and the voice sits
-  // in `building` until a reaper marks it failed 600s later — the infinite
-  // spinner `0018_dna_reaper.sql` names in its own header. The worker's
-  // `scrape_dna` has no such dependency: it claims the job, finishes it, and
-  // flips the row, whether or not anyone is watching.
-  //
-  // ⚖️ AND THE WORKER PATH IS STRICTLY RICHER. It runs `measurePackaging`,
-  // `assessScanTarget` (wrong-account detection) and caption knowledge
-  // extraction — none of which the edge path has any equivalent of — and it
-  // enqueues the `build_voice` upgrade itself, so nothing is lost by moving.
-  //
-  // ⚠️ YOUTUBE MOVES FIRST, INSTAGRAM DELIBERATELY LATER. YouTube is 9 of 27
-  // production voices, currently succeeding 9/9, and its thumbnails are not
-  // signed to the scraping IP the way Meta's are — so it exercises the new route
-  // without also exercising the residential-proxy retry that Instagram depends
-  // on. Instagram is the larger and more fragile half and gets its own flip once
-  // this one has run clean.
-  //
-  // ⚖️ THE LIST IS ENV-OVERRIDABLE SO A BAD FLIP IS A SETTING, NOT A DEPLOY.
-  // `WORKER_DNA_PLATFORMS=tiktok` reverts to the previous behaviour without
-  // shipping anything. An unset or malformed value falls back to the default
-  // rather than to "nothing" — an empty list would silently send every platform
-  // down the browser path and look like the flip simply did not work.
-  const workerPlatforms = new Set(
-    (Deno.env.get('WORKER_DNA_PLATFORMS') ?? 'tiktok,youtube')
-      .split(',').map((p) => p.trim().toLowerCase()).filter(Boolean),
-  )
-  // TikTok is built FREE by the worker (yt-dlp); YouTube and Instagram reach the
-  // same worker job through Apify inside `scrapeProfile`. Same actors either way —
-  // what changes is who drives the run to completion.
-  if (workerPlatforms.has(platform)) {
+  // ── THE WORKER BUILDS EVERY DNA ────────────────────────────────────────
+  // One path for every platform (13 Dec, deep audit N18): the worker's scrape_dna
+  // claims the job, finishes it and flips the row whether or not a tab is open.
+  // TikTok is free (yt-dlp); YouTube and Instagram go through Apify inside
+  // scrapeProfile. The old Apify-in-edge build_dna path and WORKER_DNA_PLATFORMS
+  // are gone.
+  {
     const { data: job } = await admin
       .from('jobs')
       .insert({
@@ -390,59 +362,5 @@ Deno.serve(async (req: Request) => {
       .select('id')
       .single()
     return json({ brand_voice_id: voiceId, job_id: job?.id ?? null, status: 'building', ownership_conflict: ownershipConflict })
-  }
-
-  // Kick the Apify scrape asynchronously. If Apify isn't configured/healthy,
-  // fail the voice cleanly so the UI can fall back to the manual quiz.
-  try {
-    // Apify guardrails v6.4 (plan §30): panel/test accounts never start a run.
-    // A creator's own onboarding read is NEVER refused for money: the run is
-    // RECORDED (0295 apify_reserve_tiered, tier 'creator'; 0294 with no limit
-    // until 0295 is applied) and a ledger error is logged, not a stop.
-    if (isPanelAccount(user) || String(Deno.env.get('APIFY_TEST_MODE') ?? '').trim().toLowerCase() === 'true') {
-      throw new Error('apify stubbed for test accounts')
-    }
-    const runUsd = apifyRunMaxUsd(Deno.env.get('APIFY_CREATOR_RUN_MAX_USD'))
-    try {
-      const rec = await admin.rpc('apify_reserve_tiered', {
-        p_feature: 'dna_scan', p_actor: platform, p_owner: user.id, p_usd: runUsd, p_tier: 'creator',
-        p_daily_usd: 0, p_cycle_usd: 0, p_breaker_x: 3,
-      })
-      if (rec.error) {
-        const old = await admin.rpc('apify_reserve', {
-          p_feature: 'dna_scan', p_actor: platform, p_owner: user.id, p_usd: runUsd, p_daily_usd: 1e9, p_monthly_usd: 1e9,
-        })
-        if (old.error) console.warn(JSON.stringify({ event: 'apify_record_failed', feature: 'dna_scan' }))
-      } else {
-        const r = rec.data as { today_usd?: number; avg_usd?: number } | null
-        if ((r?.avg_usd ?? 0) > 0 && (r?.today_usd ?? 0) > 3 * (r?.avg_usd ?? 0)) {
-          console.warn(JSON.stringify({ event: 'apify_spend_anomaly', feature: 'dna_scan', today_usd: r?.today_usd, avg_usd: r?.avg_usd }))
-        }
-      }
-    } catch {
-      console.warn(JSON.stringify({ event: 'apify_record_failed', feature: 'dna_scan' }))
-    }
-    const runId = await startApifyRun(platform, handle)
-    const { data: job } = await admin
-      .from('jobs')
-      .insert({
-        owner_id: user.id,
-        type: 'build_dna',
-        status: 'running',
-        payload: { brand_voice_id: voiceId, apify_run_id: runId, handle, platform },
-      })
-      .select('id')
-      .single()
-    return json({ brand_voice_id: voiceId, job_id: job?.id ?? null, status: 'building', ownership_conflict: ownershipConflict })
-  } catch (err) {
-    console.error('start-dna: apify start failed', err)
-    await admin
-      .from('brand_voices')
-      .update({ status: 'failed', error: 'Could not reach the scraper.' })
-      .eq('id', voiceId)
-    return json(
-      { error: 'Voice scan is unavailable right now — you can set up your voice manually.', brand_voice_id: voiceId },
-      503,
-    )
   }
 })

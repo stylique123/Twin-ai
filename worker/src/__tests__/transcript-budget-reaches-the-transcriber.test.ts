@@ -19,7 +19,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { selectVideosToTranscribe, transcriptBudgetFor, FREE_TRANSCRIPT_BUDGET, TRANSCRIPT_BUDGET } from '../transcriptSelection.js'
+import { selectVideosToTranscribe, transcriptBudgetFor, FREE_TRANSCRIPT_BUDGET, TRANSCRIPT_BUDGET } from '../generated/transcriptSelection.js'
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..')
 const VOICE = readFileSync(join(SRC, 'jobs', 'voice.ts'), 'utf8')

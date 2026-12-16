@@ -22,36 +22,10 @@
 // real integrity check instead of a routine UI failure.
 import { getClient } from '../api'
 
-export interface ReviewRemoveRange {
-  startWordIndex: number
-  endWordIndex: number
-}
-export interface ReviewRespelling {
-  wordIndex: number
-  text: string
-}
-export interface ReviewOverlayV1 {
-  schemaVersion: 1
-  removeWordRanges: ReviewRemoveRange[]
-  keepSelections: number[]
-  respellWords: ReviewRespelling[]
-  dropZoomAnchors: number[]
-}
-
-export const EMPTY_REVIEW_OVERLAY: ReviewOverlayV1 = {
-  schemaVersion: 1,
-  removeWordRanges: [],
-  keepSelections: [],
-  respellWords: [],
-  dropZoomAnchors: [],
-}
-
-/** Mirrors the server's caps so a UI can stop a creator BEFORE the refusal. */
-export const MAX_REMOVE_RANGES = 200
-export const MAX_KEEP_SELECTIONS = 200
-export const MAX_RESPELLINGS = 200
-export const MAX_DROPPED_ZOOMS = 64
-export const MAX_RESPELL_CHARS = 120
+// The overlay shape and caps live in reviewOverlay.ts so the worker can use a generated copy.
+export * from './reviewOverlay'
+import type { ReviewOverlayV1, ReviewRemoveRange, ReviewRespelling } from './reviewOverlay'
+import { MAX_REMOVE_RANGES, MAX_KEEP_SELECTIONS, MAX_RESPELLINGS, MAX_DROPPED_ZOOMS, MAX_RESPELL_CHARS } from './reviewOverlay'
 
 // ---- what the screen reads --------------------------------------------------
 

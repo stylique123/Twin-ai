@@ -27,7 +27,7 @@ import {
   selectVideosToTranscribe,
   TRANSCRIPT_BUDGET,
   FREE_TRANSCRIPT_BUDGET,
-} from '../transcriptSelection.js'
+} from '../generated/transcriptSelection.js'
 
 const SCAN = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), '..', 'jobs', 'scrapeDna.ts'),

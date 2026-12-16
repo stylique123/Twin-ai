@@ -55,9 +55,7 @@ const REPO = join(fileURLToPath(import.meta.url), '..', '..', '..')
 // is the only difference between an omission and a decision.
 const EVENTS = {
   ai_usage_ledger_write_failed: { kind: 'incident', why: 'A script request\'s model usage could not be written to ai_usage_ledger (fail-open: the script still ships). Per occurrence, because unrecorded spend makes the cost report lie.' },
-  apify_record_failed: { kind: 'incident', why: 'A creator Apify read could not be written to apify_spend_ledger (v6.4: record-only, the read still runs). Per occurrence, because unrecorded spend makes the cost report lie.' },
   scan_failed: { kind: 'incident', why: 'A creator account scan (scrape_dna) failed, with its class (e.g. a Gemini quota 429). Per occurrence: on 26 Oct four real scans died on quota and nothing said so. The job result keeps ok:false and failure_class; account_rescan_due retries quota failures after 24 h.' },
-  apify_spend_anomaly: { kind: 'incident', why: 'Today\'s Apify spend passed 3x the trailing 7-day daily average (plan v6.4 §30 alert). The ledger rows themselves are the durable record; this is the ops alert.' },
   // ── COUNTERS WITH A HOME ────────────────────────────────────────────────
   substance_route_shadow: {
     kind: 'counter',
@@ -279,6 +277,11 @@ const EVENTS = {
     kind: 'counter_ephemeral',
     why: 'Outcomes of one deep-read tick. Durable per video in `corpus_deep_reads` (status, '
       + 'read_at, cost_usd), so progress and spend are a query.',
+  },
+  role_model_read: {
+    kind: 'counter_ephemeral',
+    why: 'One role model read end to end. Durable per role model in `creator_role_models` (status, '
+      + 'videos_read, cost_usd, read_at); spend also in `learning_spend` (ref rm:<id>).',
   },
   niche_playbooks: {
     kind: 'counter_ephemeral',
@@ -825,6 +828,7 @@ const EVENTS = {
   note_moment_spine: { kind: 'counter_ephemeral', why: 'Per script (trial): her note held a first-person moment and was made the spine.' },
   provenance: { kind: 'counter_ephemeral', why: 'Per script (trial): ids of the facts, stories and lessons the writer was shown and which fed each sentence (ids only, brief v2 1.4). Edge logs only, 24h.' },
   robot_phrases: { kind: 'counter', stored: 'generations.blueprint', why: 'Owner A4, trial: robot-phrase blacklist and spoken-cadence pass per script. Stored as blueprint.robot_phrases (phrase ids with hit counts, lines repaired/dropped, cadence flagged/split). Ids and counts only.' },
+  gap_filler_check: { kind: 'counter_ephemeral', why: 'Second brain (12 Dec): how many audience phrases the writer was offered and how many sentences were cut for using one outside a hook or bridge line. Each cut sentence is stored on the blueprint as guardrail_report reason gap_filler_outside_hook_bridge; this count line is not persisted.' },
   outside_selected: { kind: 'counter', stored: 'generations.blueprint', why: 'Owner A4, trial: outside items offered to the relevance cut, how many reached the writer, and the minimum score. Stored as blueprint.outside_selected. Counts only.' },
   invention_gate_queued: { kind: 'counter', stored: 'generations.blueprint', why: 'Per trial script: the edge handed the zero-invention gate to the durable worker step (owner decision 13 Oct). Stored as blueprint.invention_gate (outcome unchecked, reason queued), blueprint.check_status unchecked and blueprint.gate_progress step queued; the invention_recheck job owns it.' },
   invention_gate_perf: { kind: 'counter', stored: 'generations.blueprint', why: 'Per worker gate run: ms total, per-judge-call ms, judge calls, escalations to the stronger model, prefiltered and judged sentence counts (numbers only). Stored on blueprint.invention_gate.perf when the run finishes; a failed attempt is counted on jobs.error.' },
@@ -923,6 +927,7 @@ const EVENTS = {
   final_writer_plan: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): whether a lead and a supporting story were chosen, how many other stories were shown as context, and where the request is in the flow. Counts only; the blueprint carries the per-line record.' },
   final_writer_check: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): the single check on the edge and in the worker; counts of lines cut, replaced by her own words, restored and added to length. The per-line table is on the blueprint.' },
   final_answer_not_saved: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (test accounts only): a non-answer to a question (the skip text, "just write it") was not saved as hers. Reason only, no text. Read from the edge logs during a proof run.' },
+  role_model_used: { kind: 'counter_ephemeral', why: 'Idol (owner, 11 Dec): her role models were folded into the picked niche playbook for one step (where, how many models, which fields blended or filled). No words. Durable source: creator_role_models (status ready, playbook); read from the edge logs for the prod check.' },
   questions_sharpened: { kind: 'counter_ephemeral', why: 'Ask thread (owner, 10 Dec): per questions step, how many picked questions were re-worded from her material vs kept, refusal reasons, ms and whether a playbook/pains were present. No text. The durable record of what was asked is question_asks.wording (the sharpened sentence is what is recorded there). Read from the edge logs for the prod check.' },
   scan_questions: { kind: 'counter_ephemeral', why: 'Ask thread (owner, 10 Dec): onboarding post-scan questions built from her posts: rows read, anchors, rewritten, shown, ms. No text. What she answers is durable in creator_knowledge (source asked, source_ref asked:scan_*) and creator_questions_put.' },
   final_flow_step: { kind: 'counter_ephemeral', why: 'FINAL_WRITER (owner, 9 Dec): the free questions or directions step of the questions → directions → write flow, with counts only (questions, cards, ready cards). Nothing is written or spent on these steps. Read from the edge logs during a proof run.' },
@@ -1168,7 +1173,6 @@ const EVENTS = {
   transcript_cache_hit: { kind: 'counter_ephemeral', why: 'A retry that reused the transcript instead of re-downloading the video. A RATE, not an incident — the whole point is that it should be common. What it measures is the size of the waste 0153 removed: 145 quota-failed jobs were retried up to five times, each attempt paying for a download that had already succeeded. If this number is near zero while retries are happening, the cache is not being read and the saving is imaginary.' },
   transcript_cache_write_failed: { kind: 'counter_ephemeral', why: 'The transcript was obtained and could not be stored, so the next attempt will pay for the download again. Deliberately NOT an incident: the job still succeeds and the only cost is one repeated acquisition, which is exactly the cost we had before. It is a rate because a persistent failure here silently returns us to that old cost while every job still reports success — the failure mode is invisible unless counted.' },
   render_attempt_not_recorded: { kind: 'counter_ephemeral', why: 'The duration observation was obtained and could not be stored. A rate rather than an incident: the render itself is unaffected and the only cost is one missing row in a trend table. It is counted because a persistent failure here silently returns render_attempts to the state 0154 exists to end — the validator knowing the answer and nobody keeping it — while every render still reports success.' },
-  routing_decision_not_recorded: { kind: 'counter_ephemeral', why: 'The routing decision was MADE and could not be stored. A rate rather than an incident, and the distinction matters: the reference is still routed correctly from the transcript in hand, so no creator sees anything wrong and no assessment fails. What is lost is only the record of how far the stored figure had drifted. It is counted because that is precisely the failure mode #66 exposed - 7 of 40 references routed on stale metadata while every job reported success - and a persistent write failure here would return us to that blindness with nothing looking broken.' },
   downloader_probe: { kind: 'incident', why: 'What the CONTAINER can do, asked at boot rather than inferred from requirements.txt. Emitted once per worker start; zero impersonation targets is the line that would have explained a wave of TikTok failures before anybody read 38 error rows.' },
   scrape_dna_reader_failed: { kind: 'incident', why: 'The READER reported a failure of its own — an Apify Actor that times out writes an error into its dataset and exits zero, which used to reach a creator as "your account is private or empty". Per occurrence, because each one is a public account being told it is not.' },
   scrape_dna_unsupported_platform: { kind: 'incident', why: 'A platform the worker does not handle.' },

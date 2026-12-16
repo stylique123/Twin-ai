@@ -27,7 +27,8 @@ function matchingFiles(pattern: string, dirs: readonly string[]): string[] {
       'grep', ['-rl', '--include=*.ts', '--include=*.tsx', pattern, ...present],
       { cwd: repo, encoding: 'utf8' },
     )
-    return out.split('\n').filter(Boolean)
+    // A generated copy of a shared module is not a reader of it (worker/src/generated).
+    return out.split('\n').filter(Boolean).filter((f) => !/worker[\\/]src[\\/]generated[\\/]/.test(f))
   } catch (e) {
     const code = (e as { status?: number }).status
     if (code === 1) return []            // no matches — the expected orphan case
@@ -53,6 +54,7 @@ describe('every ORPHANED verdict is still true today', () => {
       const hits = matchingFiles(q.field, q.absentFrom!)
         // Its own tests are not a downstream reader.
         .filter((f) => !/__tests__|\.test\.|\.selftest\./.test(f))
+
       // If this fails because someone WIRED it: that is good news. Change the
       // verdict to LIVE and delete `absentFrom` — do not weaken the grep.
       expect(hits, `${q.field} now appears in ${hits.join(', ')} — update its verdict`).toEqual([])

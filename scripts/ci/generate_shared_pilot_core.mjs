@@ -257,16 +257,15 @@ const SOURCES = [
   ['packages/shared/src/script/usingBlock.ts', 'supabase/functions/_shared/usingBlock.ts'],
   ['packages/shared/src/script/usingBlock.ts', 'worker/src/generated/usingBlock.ts'],
   ['packages/shared/src/script/beatCamera.ts', 'worker/src/generated/beatCamera.ts'],
-  ['packages/shared/src/script/itemFormat.ts', 'worker/src/generated/itemFormat.ts'],
   ['packages/shared/src/script/storyRotation.ts', 'worker/src/generated/storyRotation.ts'],
-  ['packages/shared/src/script/novelDetail.ts', 'worker/src/generated/novelDetail.ts'],
-  ['packages/shared/src/script/beatCleanup.ts', 'worker/src/generated/beatCleanup.ts'],
   ['packages/shared/src/script/passages.ts', 'worker/src/generated/passages.ts'],
+  // Second brain (owner 12 Dec): ONE reader of her memory for questions, directions, writer and the ideas worker.
+  ['packages/shared/src/script/herMemory.ts', 'worker/src/generated/herMemory.ts'],
+  ['packages/shared/src/script/herMemory.ts', 'supabase/functions/_shared/herMemory.ts'],
   // Plan v7.1 WP4: the story classifier, run by the re-mine when STORY_CLASSIFY=on.
   ['packages/shared/src/script/storyClassify.ts', 'worker/src/generated/storyClassify.ts'],
   ['packages/shared/src/script/privacyGuard.ts', 'worker/src/generated/privacyGuard.ts'],
   // The test-viewer rewrite is held to the same unpicked-product / follow-ask rules (audit 2026-10-01 S1).
-  ['packages/shared/src/script/scriptRules.ts', 'worker/src/generated/scriptRules.ts'],
   ['packages/shared/src/script/scriptFamily.ts', 'worker/src/generated/scriptFamily.ts'],
   ['packages/shared/src/script/ideaQuestions.ts', 'worker/src/generated/ideaQuestions.ts'],
   ['packages/shared/src/script/factPurpose.ts', 'worker/src/generated/factPurpose.ts'],
@@ -352,6 +351,49 @@ const SOURCES = [
   ['packages/shared/src/script/referenceGate.ts', 'supabase/functions/_shared/referenceGate.ts'],
   // The worker's ingest refuses a reference with it (it has no runtime @twinai/shared).
   ['packages/shared/src/script/referenceGate.ts', 'worker/src/generated/referenceGate.ts'],
+  // Role models (owner, 11 Dec): folded into her niche playbook; the worker reads them, the writer blends them.
+  ['packages/shared/src/script/roleModelMerge.ts', 'supabase/functions/_shared/roleModelMerge.ts'],
+  ['packages/shared/src/script/roleModelMerge.ts', 'worker/src/generated/roleModelMerge.ts'],
+  // Worker hand copies replaced by generated ones (deep audit N1/D2/N2, 13 Dec): one source, no parity tests.
+  ['packages/shared/src/transcriptSelection.ts', 'worker/src/generated/transcriptSelection.ts'],
+  ['packages/shared/src/knowledgeSelection.ts', 'worker/src/generated/knowledgeSelection.ts'],
+  ['packages/shared/src/knowledgeDedupe.ts', 'worker/src/generated/knowledgeDedupe.ts'],
+  ['packages/shared/src/productExtraction.ts', 'worker/src/generated/productExtraction.ts'],
+  ['packages/shared/src/productFreshness.ts', 'worker/src/generated/productFreshness.ts'],
+  // Editor contracts (replaces worker/src/jobs directorContract, brandSnapshot, glossary hand copies).
+  ['packages/shared/src/editor/catalogs.ts', 'worker/src/generated/catalogs.ts'],
+  ['packages/shared/src/editor/director.ts', 'worker/src/generated/director.ts'],
+  ['packages/shared/src/editor/brandSnapshot.ts', 'worker/src/generated/brandSnapshot.ts'],
+  ['packages/shared/src/editor/glossary.ts', 'worker/src/generated/glossary.ts'],
+  ['packages/shared/src/editor/contracts.ts', 'worker/src/generated/contracts.ts'],
+  ['packages/shared/src/editor/scriptSnapshot.ts', 'worker/src/generated/scriptSnapshot.ts'],
+  ['packages/shared/src/editor/capture.ts', 'worker/src/generated/capture.ts'],
+  ['packages/shared/src/editor/reviewOverlay.ts', 'worker/src/generated/reviewOverlay.ts'],
+  // The reference/visual extraction rules and everything they import (replaces referenceProfileTypes, referenceExtraction, visualExtractionRules hand copies).
+  ['packages/shared/src/referenceExtraction.ts', 'worker/src/generated/referenceExtraction.ts'],
+  ['packages/shared/src/visualExtraction.ts', 'worker/src/generated/visualExtraction.ts'],
+  ['packages/shared/src/cta.ts', 'worker/src/generated/cta.ts'],
+  ['packages/shared/src/profileAssembler.ts', 'worker/src/generated/profileAssembler.ts'],
+  ['packages/shared/src/referenceContentProfile.ts', 'worker/src/generated/referenceContentProfile.ts'],
+  ['packages/shared/src/referenceProfile.ts', 'worker/src/generated/referenceProfile.ts'],
+  ['packages/shared/src/containerResolution.ts', 'worker/src/generated/containerResolution.ts'],
+  ['packages/shared/src/preScriptBrief.ts', 'worker/src/generated/preScriptBrief.ts'],
+  ['packages/shared/src/videoIntent.ts', 'worker/src/generated/videoIntent.ts'],
+  ['packages/shared/src/authority.ts', 'worker/src/generated/authority.ts'],
+  ['packages/shared/src/creatorProfileQuestions.ts', 'worker/src/generated/creatorProfileQuestions.ts'],
+  ['packages/shared/src/desiredFormatModes.ts', 'worker/src/generated/desiredFormatModes.ts'],
+  ['packages/shared/src/productEvidence.ts', 'worker/src/generated/productEvidence.ts'],
+  ['packages/shared/src/knowledgeResolver.ts', 'worker/src/generated/knowledgeResolver.ts'],
+  ['packages/shared/src/dnaProvenance.ts', 'worker/src/generated/dnaProvenance.ts'],
+  ['packages/shared/src/goalFromCta.ts', 'worker/src/generated/goalFromCta.ts'],
+  ['packages/shared/src/claimStrength.ts', 'worker/src/generated/claimStrength.ts'],
+  ['packages/shared/src/containerTemplates.ts', 'worker/src/generated/containerTemplates.ts'],
+  ['packages/shared/src/creatorKnowledge.ts', 'worker/src/generated/creatorKnowledge.ts'],
+  ['packages/shared/src/slotFill.ts', 'worker/src/generated/slotFill.ts'],
+  ['packages/shared/src/productEntity.ts', 'worker/src/generated/productEntity.ts'],
+  ['packages/shared/src/productStories.ts', 'worker/src/generated/productStories.ts'],
+  ['packages/shared/src/communityMap.ts', 'worker/src/generated/communityMap.ts'],
+  ['packages/shared/src/shotGrammar.ts', 'worker/src/generated/shotGrammar.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */
@@ -382,6 +424,8 @@ const render = (from, src0, to = '') => {
       // A planner/ source imports its parent's modules as `../x.js`; the worker copies are flat siblings.
       .replace(/from\s+'\.\.\/([A-Za-z0-9_-]+)\.js'/g, (m, name) => (/\/(?:templates|planner|hooks)\//.test(from) ? `from './${name}.js'` : m))
       .replace(/(from\s+'\.\/[A-Za-z0-9_-]+)'/g, "$1.js'")
+      // Inline type imports (`import('./x').T`) need the extension too.
+      .replace(/import\('(\.\/[A-Za-z0-9_-]+)'\)/g, "import('$1.js')")
   }
   return `// GENERATED FROM ${from} — DO NOT EDIT.\n`
   + `// Run: node scripts/ci/generate_shared_pilot_core.mjs\n`
