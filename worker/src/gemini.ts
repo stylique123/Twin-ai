@@ -1,6 +1,6 @@
 import { env } from './env.js'
 import { modelForTask } from './modelRouting.js'
-import { parseGeminiError, planRetry, quotaSummary } from './geminiQuota.js'
+import { noteQuotaRefusal, parseGeminiError, planRetry, quotaCooldownError, quotaSummary } from './geminiQuota.js'
 import { readGroundedResponse, type GroundedAnswer } from './productWebSearch.js'
 
 // Minimal Gemini JSON client for the worker (structure derivation, later steps).
@@ -55,6 +55,9 @@ export async function geminiJson(
   // same env var, so nothing moves; what changes is that the choice is now
   // written down in model_routing_v1.json where it can be seen and argued with.
   const m = model ?? modelForTask('profile')
+  // A model Google just refused for the day (or for a named long wait) is not asked again.
+  const cooling = quotaCooldownError(m)
+  if (cooling) throw cooling
   // SPEED: cap the thinking model's reasoning. Unbounded thinking is the biggest
   // latency sink — these are schema-constrained JSON tasks that don't need deep
   // reasoning. Per-call budget wins; else env GEMINI_THINKING_BUDGET; else 2048.
@@ -109,6 +112,7 @@ export async function geminiJson(
         // downstream keeps the front of the string, and the front is now the
         // quota class and its id rather than a sentence identical across every
         // quota Google has.
+        noteQuotaRefusal(m, quota)
         throw new Error(`${quotaSummary(quota)} — ${plan.reason}`)
       }
 
@@ -150,6 +154,8 @@ export async function geminiGroundedSearch(
   onUsage?: OnUsage,
 ): Promise<GroundedAnswer> {
   if (!env.geminiKey) throw new Error('GEMINI_API_KEY not configured')
+  const cooling = quotaCooldownError(model)
+  if (cooling) throw cooling
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   const body = JSON.stringify({
@@ -171,6 +177,7 @@ export async function geminiGroundedSearch(
         const quota = parseGeminiError(res.status, await res.text())
         const plan = planRetry(quota, attempt)
         if (plan.retry) { await new Promise((r) => setTimeout(r, plan.delayMs)); continue }
+        noteQuotaRefusal(model, quota)
         throw new Error(`${quotaSummary(quota)} — ${plan.reason}`)
       }
       if (res.status >= 500 && attempt < 2) {
