@@ -1,4 +1,4 @@
-// CREATE, STEPS 3-5 — Questions → Pick a direction → Write (owner, 10 Dec 2026).
+// CREATE, STEPS 3-5 — Questions → Choose an angle → Write (owner, 10 Dec 2026).
 //
 // Speaks only server contract v1 (lib/createFlowV1.ts). There is no other build
 // screen and no other order, for every account. Nothing is charged before the
@@ -17,6 +17,8 @@ import {
   type ReferenceRefusal,
 } from '@twinai/shared'
 import { ReferenceRefused } from '../../components/ReferenceRefused'
+import { MicButton } from '../../components/MicButton'
+import { CreateStrip, type CreateStep } from '../../components/CreateStrip'
 import { readCreatorCtas } from '../../lib/creatorCtasRead'
 import { useAuth } from '../../context/AuthContext'
 import {
@@ -192,9 +194,10 @@ export default function V2Flow() {
   if (!setup) return <Navigate to="/v2" replace />
   const problem = setupProblem(setup)
 
-  const shell = (children: React.ReactNode, testid: string) => (
+  const shell = (children: React.ReactNode, testid: string, step: CreateStep = 3) => (
     <div className="page-glow relative min-h-[100dvh] overflow-clip text-cream">
       <main className="relative mx-auto flex w-full max-w-[560px] flex-col gap-6 px-4 pb-[calc(env(safe-area-inset-bottom)+48px)] pt-4 md:pt-10" data-testid={testid}>
+        <CreateStrip step={step} />
         <button type="button" onClick={() => nav('/v2')} className={cn(tap, 'flex w-fit items-center gap-1 border-0 bg-transparent p-0 font-[inherit] text-[14px] text-label')}>
           <ChevronLeft className="h-4 w-4" /> Start over
         </button>
@@ -259,9 +262,12 @@ export default function V2Flow() {
       <span className="text-[13px] font-semibold text-label" data-testid="question-count">Question {phase.at + 1} of {phase.questions.length}</span>
       <label className="flex flex-col gap-3">
         <h1 className="m-0 text-[22px] font-bold leading-[1.3]" data-testid="question-text">{q.question}</h1>
-        <textarea ref={answerRef} value={draft} onChange={(e) => setDraft(e.target.value.slice(0, ANSWER_INPUT_MAX))} rows={4} data-testid="question-answer"
-          placeholder="In your own words"
-          className="w-full rounded-[14px] border border-white/10 bg-row p-4 font-[inherit] text-[16px] text-cream placeholder:text-label" />
+        <div className="relative">
+          <textarea ref={answerRef} value={draft} onChange={(e) => setDraft(e.target.value.slice(0, ANSWER_INPUT_MAX))} rows={4} data-testid="question-answer"
+            placeholder="In your own words, or tap the mic"
+            className="w-full rounded-[18px] border border-white/10 bg-row p-4 pr-16 font-[inherit] text-[16px] text-cream placeholder:text-label" />
+          <MicButton value={draft} onChange={(v) => setDraft(v.slice(0, ANSWER_INPUT_MAX))} className="absolute bottom-3 right-3" />
+        </div>
       </label>
       <div className="flex flex-col gap-3">
         <button type="button" className={btnMain} data-testid="question-next" disabled={!draft.trim()} onClick={next}>{last ? 'Continue' : 'Next question'}</button>
@@ -275,7 +281,7 @@ export default function V2Flow() {
           onAnswer={() => { setSkipAsk(false); requestAnimationFrame(() => answerRef.current?.focus()) }}
           onWriteAnyway={() => { setSkipAsk(false); save(); void step('directions', true) }} />
       )}
-    </>, 'flow-questions')
+    </>, 'flow-questions', 3)
   }
 
   if (phase.kind === 'directions') {
@@ -284,11 +290,11 @@ export default function V2Flow() {
       return shell(<>
         <h1 className="m-0 text-[24px] font-bold">Twin needs a little more from you</h1>
         <button type="button" className={btnMain} onClick={() => void step('questions', false)}>Answer a question</button>
-      </>, 'flow-directions')
+      </>, 'flow-directions', 4)
     }
     return shell(<>
-      <h1 className="m-0 text-[24px] font-bold">Pick a direction</h1>
-      <div role="radiogroup" aria-label="Pick a direction" className="flex flex-col gap-3">
+      <h1 className="m-0 text-[24px] font-bold">Choose an angle</h1>
+      <div role="radiogroup" aria-label="Choose an angle" className="flex flex-col gap-3">
         {phase.directions.map((d) => (
           <button key={d.kind} type="button" role="radio" aria-checked={picked === d.kind} data-testid={`direction-${d.kind}`}
             onClick={() => setPicked(d.kind)}
@@ -307,7 +313,7 @@ export default function V2Flow() {
         <button type="button" className={btnGhost} data-testid="let-twin-pick" onClick={() => void write(phase.directions[0])}>Let Twin pick</button>
       </div>
       <p className="m-0 text-[13px] text-label">Writing uses one video. Nothing so far did.</p>
-    </>, 'flow-directions')
+    </>, 'flow-directions', 4)
   }
 
   // stop

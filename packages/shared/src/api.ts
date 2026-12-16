@@ -1370,6 +1370,14 @@ export interface StartDnaResult {
 // session to redeem it against (survives signup + email confirmation).
 export const REFERRAL_CODE_KEY = 'twinai_ref_code'
 
+// The ONE invite link format. Home and Settings both build it here so the two
+// can never drift. The code also rides into the account's own metadata at
+// signup (see Auth.tsx), so a confirmation email opened on another device
+// still pays both sides.
+export function inviteLink(origin: string, code: string): string {
+  return `${origin}/auth?mode=signup&ref=${encodeURIComponent(code)}`
+}
+
 // The caller's own shareable code (lazily allocated server-side).
 export async function getReferralCode(): Promise<string | null> {
   const { data, error } = await supabase.functions.invoke('referral', { body: { action: 'code' } })
