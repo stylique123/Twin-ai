@@ -12867,6 +12867,9 @@ This is the video's position. Every field below must serve it. If the reference'
           ...(typeof pr.niche === 'string' && pr.niche.trim() ? [`Her niche: ${pr.niche}`] : []),
           ...(typeof pr.audience === 'string' && pr.audience.trim() ? [`Her audience: ${pr.audience}`] : []),
           ...pillarsFrom(brief, { uncapped: true }).map((p) => `Her content pillar: ${p}`),
+          // Onboarding answers (owner, 16 Dec): who her videos are for, and what stops them, in her words.
+          ...(brief.audienceFace === 'learners' ? ['Her videos are mostly for people learning to do it'] : brief.audienceFace === 'buyers' ? ['Her videos are mostly for people who buy from her'] : brief.audienceFace === 'both' ? ['Her videos are for both learners and buyers'] : []),
+          ...(typeof brief.audienceBlocker === 'string' && brief.audienceBlocker.trim() ? [`What stops her audience (her words): ${brief.audienceBlocker.trim().slice(0, 300)}`] : []),
           ...loopPainThemes.map((t) => `Her audience says (outside research, never her experience): ${t}`),
         ], foItems.filter((it) => it.layer === 'background').length + 1)
         // FINAL_WRITER: emphasis, not exclusion. Her other stories are shown as
