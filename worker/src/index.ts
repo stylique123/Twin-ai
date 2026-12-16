@@ -23,6 +23,7 @@ import {
 } from './captionSweep.js'
 import { CAPTION_SHAPE_VERSION as CAPTION_SHAPE_VERSION_N } from './generated/captionShape.js'
 import { kickBrainSweep } from './nicheBrain/sweep.js'
+import { kickGalleryFacts } from './galleryFacts.js'
 import { kickAudienceTests } from './nicheBrain/audience.js'
 import { createIdleBackoff } from './idleBackoff.js'
 import { installUsageTracking, runTallied, ledgerRows, isPanelOwner, trafficOf, type UsageStore } from './aiUsage.js'
@@ -457,6 +458,9 @@ async function main() {
       // ⚖️ THE NICHE BRAIN READS THE CORPUS DETACHED: kicked, never awaited, so
       // a slow Gemini read can never delay a creator's job being claimed.
       kickBrainSweep(log)
+      // GALLERY FACTS: same terms. Every public row gets its length read so only
+      // checked, recreatable videos ever reach a creator (0338).
+      kickGalleryFacts(log)
       // TEST VIEWERS: same terms — detached, one script per kick, every 15s.
       kickAudienceTests(log)
       const didWork = await tick()

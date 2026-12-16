@@ -1805,6 +1805,9 @@ export interface GalleryItem {
   why: string | null
   reach: string | null
   likes: string | null
+  /** From the deep read, for the video-type chips (gallery_for_me, 0338); null until the video has been read. */
+  goal?: string | null
+  has_story?: boolean | null
   // ⚠️ `hidden` IS A THIRD STATE AND NOT A SYNONYM FOR `private`. Private means
   // A CREATOR'S OWN ITEM, visible to them; hidden means WITHDRAWN FROM THE FEED
   // by an operator — 689 scraped `/explore/tags/` rows that are hashtag pages
@@ -1830,10 +1833,10 @@ export interface GalleryItem {
  * (0258): the whole library ranked by how close each video's own sub-niche and
  * topic are to hers, with the level that matched. [] on any failure.
  */
-export async function galleryForMe(subNiche: string, niche: string, bucket: string | null): Promise<Array<{ item: GalleryItem; match: 'sub_niche' | 'niche' | 'bucket' | 'other_niche' }>> {
+export async function galleryForMe(subNiche: string, niche: string, bucket: string | null): Promise<Array<{ item: GalleryItem; match: 'sub_niche' | 'niche' | 'bucket' }>> {
   const { data, error } = await supabase.rpc('gallery_for_me', { p_sub_niche: subNiche, p_niche: niche, p_bucket: bucket ?? '', p_limit: 120 })
   if (error || !Array.isArray(data)) return []
-  return (data as Array<{ item: GalleryItem; match: 'sub_niche' | 'niche' | 'bucket' | 'other_niche' }>).filter((r) => r && r.item)
+  return (data as Array<{ item: GalleryItem; match: 'sub_niche' | 'niche' | 'bucket' }>).filter((r) => r && r.item)
 }
 
 /**

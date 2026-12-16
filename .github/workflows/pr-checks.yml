@@ -792,6 +792,13 @@ jobs:
         run: |
           node scripts/ci/check_one_way.mjs --selftest
           node scripts/ci/check_one_way.mjs
+      # THE GALLERY SHOWS ONLY CHECKED, RECREATABLE VIDEOS (owner, 16 Dec): the
+      # rule lives at read (gallery_for_me), so no path that inserts a row can
+      # put an unchecked video in front of a creator.
+      - name: Gallery shows only checked videos
+        run: |
+          node scripts/ci/check_gallery_shows_only_checked.mjs --selftest
+          node scripts/ci/check_gallery_shows_only_checked.mjs
       # PLAN PART 0: a feature in the wiring ledger that is unplugged from its
       # caller, loses its flag argument or stops emitting its event fails here.
       - name: Wiring ledger (a feature nobody calls is not built)

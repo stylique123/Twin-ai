@@ -922,6 +922,8 @@ export interface ReferenceVideoFacts {
   creatorHandle: string | null
   /** The video's length from the same free metadata read (reference gate: >90 s is refused before any download). */
   durationSec: number | null
+  /** The language the platform declares for the video, when it declares one (gallery facts). */
+  language?: string | null
 }
 
 export async function readReferenceVideoFacts(
@@ -949,6 +951,7 @@ export async function readReferenceVideoFacts(
       creatorAudience: int(d.channel_follower_count),
       creatorHandle: str(d.uploader_id) ?? str(d.channel_id) ?? str(d.uploader),
       durationSec: typeof d.duration === 'number' && Number.isFinite(d.duration) && d.duration > 0 ? d.duration : null,
+      language: typeof d.language === 'string' && d.language.trim() !== '' ? d.language.trim().toLowerCase() : null,
     }
   } catch (err) {
     console.warn(JSON.stringify({
