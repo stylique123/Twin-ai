@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { fillBeatShots } from '../shotCraft'
 
 const FIELDS = ['camera', 'device', 'action_posing', 'gesture', 'in_frame', 'set_up_first'] as const
-const script = () => [
+type B = Record<string, unknown>
+const script = (): B[] => [
   { section: 'Hook', line: 'I stopped losing sales in one week.' },
   { section: 'Body', line: 'It started with one bad order.' },
   { section: 'Body', line: 'Then I changed the box.' },
@@ -25,7 +26,7 @@ describe('fillBeatShots: every spoken beat carries the full shot', () => {
     }
   }
   it('never changes a line and keeps a field that was already set', () => {
-    const s = script(); s[1] = { ...s[1], action_posing: 'Her own move.', in_frame: 'Her desk.' } as never
+    const s = script(); s[1] = { ...s[1], action_posing: 'Her own move.', in_frame: 'Her desk.' }
     const r = fillBeatShots(s, { row: 'story' })
     expect(r.script.map((b) => b.line)).toEqual(s.map((b) => b.line))
     expect(r.script[1].action_posing).toBe('Her own move.')
