@@ -51,31 +51,16 @@ describe('#21 the three story questions', () => {
   })
 })
 
-describe('#14 the add form and the panel share the fields', () => {
-  const add = PAGE.slice(PAGE.indexOf('function StartFromLink('))
-  it('both render OfferEditor and StoryFields', () => {
-    expect(add).toMatch(/<OfferEditor /)
-    expect(add).toMatch(/<StoryFields /)
-    expect(PAGE.slice(0, PAGE.indexOf('function StartFromLink('))).toMatch(/<StoryFields /)
-  })
-})
 
 describe('#11 / #19 photos', () => {
   it('replace and remove are always visible controls, not hover-only', () => {
     expect(PAGE).toMatch(/replacePhotoIn\(e, path,/)
     expect(PAGE).not.toMatch(/opacity-0 transition-opacity focus:opacity-100 group-hover:opacity-100/)
   })
-  it('photos added with a new product are stored on it', () => {
-    const claim = PAGE.slice(PAGE.indexOf('async function claim('))
-    expect(claim.slice(0, 6000)).toMatch(/sections: addedPhotos\.map/)
-  })
 })
 
 describe('#12 a bare domain is accepted everywhere', () => {
   it('no url-typed input remains in the add form', () => {
     expect(PAGE.slice(PAGE.indexOf('function StartFromLink('))).not.toMatch(/type="url"/)
-  })
-  it('the brand website fallback is normalised to https', () => {
-    expect(PAGE).toMatch(/normalizeLink\(\(brands \?\? \[\]\)\.find\(\(b\) => b\.id === targetBrand\)\?\.website/)
   })
 })

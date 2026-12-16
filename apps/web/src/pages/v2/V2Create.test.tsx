@@ -94,8 +94,8 @@ describe('What should it do?', () => {
     expect(within(list).queryByText('Borrowed Kettle')).toBeNull()
     expect(within(list).getByText('Partner Grinder')).toBeTruthy()
     expect(within(list).getByText('Small Batch Co')).toBeTruthy()
-    // Grouped by what it is (owner, 13 Dec): business, yours to sell, you promote.
-    expect(within(list).getByText('Your business')).toBeTruthy()
+    // Grouped by what it is (owner, 13 Dec): brands (whole or product by product), yours to sell, you promote.
+    expect(within(list).getByText('Brands')).toBeTruthy()
     expect(within(list).getByText('Yours to sell')).toBeTruthy()
     expect(within(list).getByText('You promote')).toBeTruthy()
     expect(screen.getByTestId('product-p2').textContent).toContain('AFFILIATE')

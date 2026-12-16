@@ -138,9 +138,9 @@ describe('the studio product door is not a dead end', () => {
   it('does not leave the studio at all', () => {
     // ⚠️⚠️ THE PRODUCT START NEVER REDIRECTS TO THE LIBRARY. In the final Create
     // the product is picked in place, on the Goal screen, and a new one is added
-    // there too (AddProductDialog), so nothing navigates away to pick.
+    // there too (AddProductPopup), so nothing navigates away to pick.
     expect(CREATE).not.toMatch(/\/products\?from=studio/)
     expect(CREATE).toMatch(/onClick=\{\(\) => setProductId\(/)
-    expect(CREATE).toMatch(/<AddProductDialog/)
+    expect(CREATE).toMatch(/<AddProductPopup/)
   })
 })

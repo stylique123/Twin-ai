@@ -55,9 +55,6 @@ describe('the detail card can edit the description', () => {
 
   // ⚠️ AND IT SAYS WHY IT MATTERS, because a creator with no website needs to
   // know this is the thing that replaces the link.
-  it('tells the creator what it is for', () => {
-    expect(code).toContain('Used if the page cannot be read')
-  })
 })
 
 describe('the write path it calls is the one that already existed', () => {
@@ -70,11 +67,3 @@ describe('the write path it calls is the one that already existed', () => {
   })
 })
 
-describe('the add form still asks it too', () => {
-  // ⚖️ ONE FIELD SET, TWO SURFACES. The detail card is the add form with values
-  // in it; if the add form stopped collecting this, the card would be editing a
-  // field nothing ever populates.
-  it('the add form still writes creatorSummary on claim', () => {
-    expect(code).toMatch(/creatorSummary: summary\.trim\(\) \|\| null/)
-  })
-})

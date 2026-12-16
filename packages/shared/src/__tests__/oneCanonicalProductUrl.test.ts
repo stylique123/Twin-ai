@@ -59,10 +59,4 @@ describe('the other two inputs still do what they claim', () => {
     expect(code).toMatch(/save\(e\.id,\s*\{\s*productUrl:/)
   })
 
-  it('the add form still carries the link into the claim', () => {
-    // ⚠️ RE-ANCHORED 2026-09-22, CLAIM UNCHANGED. The link still travels into
-    // the claim; it now passes through `normalizeLink` on the way, which is
-    // what lets a creator type `thedogdaysco.com` instead of being refused.
-    expect(code).toMatch(/productUrl:\s*normalizeLink\(link\)/)
-  })
 })

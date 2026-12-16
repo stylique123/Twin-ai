@@ -25,9 +25,6 @@ const codeOf = (src: string) =>
 const edgeCode = codeOf(edge)
 
 describe('the creator still gets asked, and the answer still travels', () => {
-  it('the add form sends the line it collected', () => {
-    expect(codeOf(form)).toMatch(/creatorSummary:\s*summary/)
-  })
 
   it('the api writes it and reads it back', () => {
     const apiCode = codeOf(api)

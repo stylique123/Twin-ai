@@ -56,19 +56,6 @@ describe('and every step between the box and the column exists', () => {
     expect(row.slice(0, 1200)).toMatch(/^\s*offer: entity\.offer,/m)
   })
 
-  it('the add form has an offer input', () => {
-    expect(FORM).toMatch(/id="product-offer"/)
-    expect(FORM).toMatch(/What does it cost, and what do they get\?/)
-  })
 
-  it('and it sends what was typed', () => {
-    expect(FORM).toMatch(/offer: offer\.trim\(\) \|\| null/)
-  })
 
-  it('⚖️ the opened product asks the SAME question, in the same words', () => {
-    // Two wordings for one field is how a creator concludes they are two
-    // fields, and then fills neither.
-    const asks = FORM.match(/What does it cost, and what do they get\?/g) ?? []
-    expect(asks.length).toBeGreaterThanOrEqual(2)
-  })
 })

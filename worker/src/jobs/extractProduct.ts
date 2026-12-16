@@ -36,6 +36,7 @@ function mimeFor(path: string): string {
 import { modelForTask } from '../modelRouting.js'
 import { isShopFront, findShopProduct, variantPriceLines, optionLines } from '../shopProductLookup.js'
 import { ldPriceLines } from '../ldProductPrices.js'
+import { rowsFromShopProduct, rowsFromPriceLines, syncProductVariants } from '../productVariants.js'
 import { ldReviews, type CustomerReviews } from '../ldProductReviews.js'
 import { SCHEMA, SYSTEM } from './extractPrompt.js'
 import { withoutSiteButtons, labelUnlabeledPrices } from '../pageFactHygiene.js'
@@ -578,6 +579,19 @@ async function extractProduct(job: Job): Promise<Record<string, unknown>> {
       if (f) { facts.push(f); seen.add(`price|${line}`) }
     }
     console.log(JSON.stringify({ event: 'product_prices_from_page_data', entity_id: entityId, count: pagePrices.get(url)!.length }))
+  }
+  // ⚖️ OPTIONS AND PRICES, ONE ROW EACH, from the same shop / schema.org data as the
+  // price facts above (never a model's reading). Stored so she can check and switch
+  // them off and the writer can name each option with its own price. Fail-open: the
+  // table may not exist yet on a database that has not had migration 0337.
+  try {
+    const variantRows = shopProduct
+      ? rowsFromShopProduct(shopProduct)
+      : url ? rowsFromPriceLines(pagePrices.get(url) ?? []) : []
+    const saved = await syncProductVariants(db, entityId, ownerId, variantRows)
+    if (saved > 0) console.log(JSON.stringify({ event: 'product_variants_saved', entity_id: entityId, count: saved }))
+  } catch (e) {
+    console.log(JSON.stringify({ event: 'product_variants_skipped', entity_id: entityId, reason: String((e as Error)?.message ?? e).slice(0, 120) }))
   }
   if (url) pagePrices.delete(url)
 

@@ -68,9 +68,7 @@ describe('adding a product happens on top of the library, not inside it', () => 
     // ⚠️ NAMED, OR A SCREEN READER ANNOUNCES "dialog" AND NOTHING ELSE.
     // Resolved by hand — jest-dom's matchers are not installed in this suite,
     // and a name asserted through a matcher that does not exist is no assertion.
-    const labelledBy = dialog.getAttribute('aria-labelledby')
-    expect(labelledBy).toBeTruthy()
-    expect(document.getElementById(labelledBy!)?.textContent).toBe('Add what you sell')
+    expect(dialog.getAttribute('aria-label')).toBe('Add a product')
   })
 
   it('leaves the product list mounted behind it', async () => {

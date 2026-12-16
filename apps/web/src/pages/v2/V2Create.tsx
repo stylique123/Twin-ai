@@ -17,9 +17,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Link2, Lightbulb, Package, Compass, ChevronLeft } from 'lucide-react'
-import { ProductKindIcon, ProductKindTag } from '../../components/ProductKindIcon'
+import { ProductKindTag } from '../../components/ProductKindIcon'
 import { productKindOf, KIND_PROMISE, NO_PRICE_LINE, type ProductKind } from '../../lib/productKind'
-import { AddProductDialog } from '../../components/CreateProductDialogs'
+import { AddProductPopup } from '../../components/add/AddProductPopup'
+import { loadBrandTies, type BrandTie } from '../../lib/productAdd'
 import { LogoMark } from '../../components/Logo'
 import { useHideTabBar } from '../../components/tabBar'
 import { useAuth } from '../../context/AuthContext'
@@ -101,8 +102,10 @@ export default function V2Create() {
   const [productId, setProductId] = useState<string | null>(productParam)
   const [len, setLen] = useState<Len | null>(null)
   const [products, setProducts] = useState<ProductEntityRecord[] | null>([])
-  const [brands, setBrands] = useState<Array<{ id: string; name: string }>>([])
+  const [brands, setBrands] = useState<Array<{ id: string; name: string; website: string | null }>>([])
   const [addOpen, setAddOpen] = useState(false)
+  const [brandTies, setBrandTies] = useState<Record<string, BrandTie>>({})
+  const [openBrand, setOpenBrand] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
   const [dup, setDup] = useState<string | null>(null)
   const [ideas, setIdeas] = useState<CreatorIdea[]>([])
@@ -120,7 +123,8 @@ export default function V2Create() {
       .then((rows) => { if (alive) setProducts(rows.filter((r) => r.archivedAt === null && (r.name ?? '').trim() !== '')) })
       .catch(() => { if (alive) setProducts(null) })
     void loadBrands()
-      .then((b) => { if (alive) setBrands(b.filter((x) => x.confirmed && (x.name ?? '').trim() !== '').map((x) => ({ id: x.id, name: x.name }))) })
+      .then((b) => { if (alive) setBrands(b.filter((x) => x.confirmed && (x.name ?? '').trim() !== '').map((x) => ({ id: x.id, name: x.name, website: x.website ?? null }))) })
+    void loadBrandTies().then((t) => { if (alive) setBrandTies(t) })
       .catch(() => { /* brands are optional here */ })
     void loadOpenIdeas().then((rows) => { if (alive) setIdeas(rows) })
     void readCreatorCtas().then((c) => { if (alive) setEndings(pickableEndings(c)) })
@@ -130,7 +134,10 @@ export default function V2Create() {
   // Owner, 9 Dec: review-only products are hidden (the server refuses them as a subject).
   const pickable = (products ?? []).filter((p) => p.relationship !== 'REVIEW_ONLY')
   const own = pickable.filter((p) => p.relationship === 'OWN_PRODUCT' || p.relationship === 'OWN_SERVICE' || !p.relationship)
-  const others = pickable.filter((p) => !own.includes(p))
+  const brandIds = new Set(brands.map((b) => b.id))
+  const alone = pickable.filter((p) => !p.brandId || !brandIds.has(p.brandId))
+  const aloneOwn = alone.filter((p) => own.includes(p))
+  const aloneOthers = alone.filter((p) => !own.includes(p))
   const out = !!profile && videosFromCredits(profile?.credits ?? 0) <= 0
 
   const pickStart = (s: CreateStart) => {
@@ -234,10 +241,16 @@ export default function V2Create() {
   // Owner 13 Dec (canvas frame 4): grouped by what it is, with a type tag and
   // icon. The icon, tag and disclosure line come from lib/productKind, shared
   // with the laptop "Brands & products" page.
-  const productRow = (id: string, name: string, sub: string, kind: ProductKind, warn = false) => (
+  const avatar = (name: string, tone: 'brand' | 'product') => (
+    <span aria-hidden="true" className={cn('flex h-9 w-9 shrink-0 items-center justify-center text-[15px] font-extrabold',
+      tone === 'brand' ? 'rounded-[12px] bg-[rgba(255,179,71,0.14)] text-amber' : 'rounded-full bg-white/[0.07] text-sand')}>
+      {(name.trim()[0] ?? '?').toUpperCase()}
+    </span>
+  )
+  const productRow = (id: string, name: string, sub: string, kind: ProductKind, warn = false, nested = false) => (
     <button key={id} type="button" role="radio" aria-checked={productId === id} data-testid={`product-${id}`}
-      onClick={() => setProductId(productId === id && !productRequired ? null : id)} className={row(productId === id)}>
-      <ProductKindIcon kind={kind} />
+      onClick={() => setProductId(productId === id && !productRequired ? null : id)} className={cn(row(productId === id), nested && 'ml-6 w-[calc(100%-1.5rem)]')}>
+      {avatar(name, kind === 'brand' ? 'brand' : 'product')}
       <span className="flex min-w-0 flex-grow flex-col gap-[2px]">
         <span className="flex min-w-0 items-center gap-2"><span className="truncate font-semibold">{name}</span><ProductKindTag kind={kind} /></span>
         {sub && <span className={cn('text-[12.5px]', warn ? 'text-amber' : 'text-label')}>{sub}</span>}
@@ -249,11 +262,13 @@ export default function V2Create() {
   return (
     <div className="page-glow relative min-h-[100dvh] overflow-clip text-cream">
       {addOpen && (
-        <AddProductDialog
+        <AddProductPopup
           ownerId={session?.user?.id ?? null}
+          brands={brands}
+          brandTies={brandTies}
           brandId={brands.length === 1 ? brands[0].id : null}
           onClose={() => setAddOpen(false)}
-          onAdded={(p) => { setAddOpen(false); setProducts((prev) => [...(prev ?? []), p]); setProductId(p.id) }}
+          onAdded={(p) => { setAddOpen(false); setProducts((prev) => [...(prev ?? []).filter((x) => x.id !== p.id), p]); setProductId(p.id) }}
         />
       )}
       <main className="relative mx-auto flex w-full max-w-[560px] flex-col gap-7 px-4 pb-[calc(env(safe-area-inset-bottom)+160px)] pt-4 md:pt-10">
@@ -347,15 +362,37 @@ export default function V2Create() {
             <p className="m-0 text-[14px] text-sand-muted">We could not read your products just now. <button type="button" onClick={() => nav('/products')} className="border-0 bg-transparent p-0 font-[inherit] text-coral-soft underline">Open your library</button></p>
           ) : (
             <div role="radiogroup" aria-label="Which product?" className="flex flex-col gap-2" data-testid="product-list">
-              {brands.length > 0 && groupLabel('Your business')}
-              {brands.map((b) => productRow(`${BRAND_CHOICE_PREFIX}${b.id}`, b.name, 'The whole business, not one item', 'brand'))}
-              {own.length > 0 && groupLabel('Yours to sell')}
-              {own.map((p) => {
+              {brands.length > 0 && groupLabel('Brands')}
+              {brands.map((b) => {
+                const inside = pickable.filter((p) => p.brandId === b.id)
+                const open = openBrand === b.id
+                const tie = brandTies[b.id] ?? 'own'
+                const sub = `The whole brand${inside.length ? ` · ${inside.length} product${inside.length === 1 ? '' : 's'}` : ''}${tie === 'own' ? '' : tie === 'affiliate' ? ' · affiliate' : ' · sponsored'}`
+                return (
+                  <div key={b.id} className="flex flex-col gap-2" data-testid={`brand-${b.id}`}>
+                    <div className="flex items-stretch gap-2">
+                      <div className="min-w-0 flex-grow">{productRow(`${BRAND_CHOICE_PREFIX}${b.id}`, b.name, sub, 'brand')}</div>
+                      {inside.length > 0 && (
+                        <button type="button" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} products in ${b.name}`}
+                          onClick={() => setOpenBrand(open ? null : b.id)} className={cn(tap, 'shrink-0 rounded-[14px] border border-white/10 bg-row px-4 font-[inherit] text-[13.5px] font-semibold text-sand-soft')}>
+                          {open ? 'Hide' : 'Products'}
+                        </button>
+                      )}
+                    </div>
+                    {open && inside.map((p) => {
+                      const offer = (p.offer ?? '').trim()
+                      return productRow(p.id, (p.name ?? '').trim(), offer || NO_PRICE_LINE, productKindOf(p), !offer, true)
+                    })}
+                  </div>
+                )
+              })}
+              {aloneOwn.length > 0 && groupLabel('Yours to sell')}
+              {aloneOwn.map((p) => {
                 const offer = (p.offer ?? '').trim()
                 return productRow(p.id, (p.name ?? '').trim(), offer || NO_PRICE_LINE, productKindOf(p), !offer)
               })}
-              {others.length > 0 && groupLabel('You promote')}
-              {others.map((p) => {
+              {aloneOthers.length > 0 && groupLabel('You promote')}
+              {aloneOthers.map((p) => {
                 const kind = productKindOf(p)
                 return productRow(p.id, (p.name ?? '').trim(), KIND_PROMISE[kind] ?? '', kind)
               })}

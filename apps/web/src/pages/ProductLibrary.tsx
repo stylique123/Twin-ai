@@ -44,37 +44,34 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   loadProductEntities, loadProductSuggestions, updateEntityPresentation, rowIsCreatorSupplied,
   normalizeLink, looksLikeBareDomain, READ_DID_NOT_COME_BACK, changeEntityRelationship, pageKindOf, placeFacts, loadBrands, saveBrand, suggestBrand, setProductBrand, deleteBrand,
-  claimProductEntity, deleteProductEntity, archiveProductEntity, restoreProductEntity,
+  deleteProductEntity, archiveProductEntity, restoreProductEntity,
   requestProductExtraction, recordExtractionNeverStarted,
   confirmProductFacts, uploadProductImage,
   webFoundHost, confirmWebFoundProduct, rejectWebFoundProduct,
-  listBrandVoices, ProductLibraryFullError,
   isStale, factAgeDays, SOURCE_LABEL, sourceWarrantsAttention,
   signEditUrls,
   bestSuggestion,
-  asksPersonalUse, ownsIt, capabilityQuestion, CAPABILITY_PROMPT,
+  capabilityQuestion, CAPABILITY_PROMPT,
   type CapabilityAsked,
-  capabilityFlag,
   productLifecycle, LIFECYCLE_MESSAGE, READ_STALLS_AFTER_MS, linkStatus, linkStatusMessage,
   loadProductStories, saveProductStories, type ProductStories,
   loadLookupCandidates, clearLookupCandidates, type LookupCandidate,
   loadProductAvailability, type ProductAvailability,
-  CAPTURE_COPY, PLATFORM_CHOICES, PRIVACY_CHOICES, RATHER_NOT_SAY, FIGURE_HINT,
-  surfaceChoices, buildCommunityMap, whatIsMissing,
   type ProductSuggestion,
   relationshipLabel,
   showabilityContradiction,
 } from '@twinai/shared'
 import { readOnboardingDraft } from '../lib/onboardingDraft'
 import type {
-  ProductEntityRecord, Showability, EntityRelationship, EntityType, PersonalUse,
-  ProductClaim, Brand,
+  ProductEntityRecord, Showability, EntityRelationship, EntityType, Brand,
   ExtractedFact as ProductFact,
-  CommunityPlatform, CommunityProofItem, ShotPrivacy,
-} from '@twinai/shared'
+  } from '@twinai/shared'
 import { useAuth } from '../context/AuthContext'
 import { useWide } from '../hooks/useWide'
 import { AddWhatDialog, type AddWhat } from '../components/AddWhatDialog'
+import { AddProductPopup } from '../components/add/AddProductPopup'
+import { AddBrandPopup } from '../components/add/AddBrandPopup'
+import { loadBrandTies, type BrandTie } from '../lib/productAdd'
 import { ProductKindIcon, ProductKindTag } from '../components/ProductKindIcon'
 import { productKindOf, KIND_PROMISE, NO_PRICE_LINE } from '../lib/productKind'
 
@@ -162,7 +159,6 @@ const SHOW_OPTIONS: Array<{ value: Showability; label: string; askLabel: string;
  * already drifted from the card's list by one whole option; a third copy would
  * only pick a new moment to drift.
  */
-const CAPABILITY_CHOICES = SHOW_OPTIONS.map((o) => ({ value: o.value, label: o.askLabel }))
 
 /** What to call this card when the creator has not named the product yet.
  *
@@ -210,52 +206,6 @@ const FIXED_SHOW_NOTE: Record<string, string> = {
  *  this particular label is worth exactly one copy. */
 
 
-/** The attestation. Two questions, both required, neither derivable.
- *
- *  ⚠️ THERE IS NO "CLAIM" SHORTCUT AND THERE MUST NOT BE. A one-tap button on a
- *  suggestion would write `relationship` and `personalUse` from a gesture that
- *  asserted nothing, which is the permission escalation the whole page is built
- *  to refuse. The cost of an entitlement is answering for it. */
-export function ClaimForm({ suggestion, onCancel, onClaim, busy }: {
-  // ⚠️ OPTIONAL, AND THAT WAS THE BUG. This form shipped reachable ONLY from a
-  // suggestion, so a creator whose product the extractor never saw could not
-  // register it AT ALL. The suggestion only ever saved typing — and, as below,
-  // it is deliberately NOT used to prefill the name.
-  suggestion?: ProductSuggestion | null
-  onCancel: () => void
-  busy: boolean
-  onClaim: (a: ProductClaim) => void
-}) {
-  // ⚠️ GAP #14 (2026-09-23): THREE DOORS, ONE FORM. Claiming from a suggestion
-  // used to ask name/type/relationship/use/filming only — no options & prices,
-  // no story questions, no link, no photos — so a product claimed here was born
-  // thinner than one added by "Add a product" and had to be opened to finish.
-  // It now IS the add form: the same fields (components/ProductFields.tsx), the
-  // same readiness gate, the same `ProductClaim` payload, saved by the same
-  // `claim()` (photos, stories, extraction). Every attestation question is still
-  // asked and still required — there is still no one-tap claim.
-  //
-  // ⚖️ THE SUGGESTION TEXT IS A CLAIM, NOT A NAME — "Early is an iOS alarm app
-  // that requires push-ups" — so it prefills the description, and the name only
-  // when it is short and reads as one (`nameFromMention`).
-  return (
-    <StartFromLink
-      // Keyed per suggestion, so opening another suggestion starts a clean form
-      // rather than carrying the previous one's answers across.
-      key={suggestion?.id ?? 'new'}
-      // ⚠️ REPORTED: "this is mine" opened a blank form, discarding what Twin
-      // had just shown her. What it found is carried in, editable: her own
-      // sentence as the description, and as the name only when it reads as one.
-      initialSummary={suggestion?.text ?? undefined}
-      initialName={suggestion ? nameFromMention(suggestion.text) ?? undefined : undefined}
-      kind="any"
-      busy={busy}
-      onCancel={onCancel}
-      onClaim={onClaim}
-      submitLabel="Add to my products"
-    />
-  )
-}
 
 /** A mention short enough to be a product's name, or null (a sentence is not a name). */
 export function nameFromMention(text: string | null | undefined): string | null {
@@ -340,27 +290,33 @@ export default function ProductLibrary() {
     e.relationship === 'OWN_PRODUCT' || e.relationship === 'OWN_SERVICE'
   const suppliedEntities = (entities ?? []).filter(rowIsCreatorSupplied)
   const [brands, setBrands] = useState<Brand[] | null>(null)
+  const [brandTies, setBrandTies] = useState<Record<string, BrandTie>>({})
+  useEffect(() => { void loadBrandTies().then(setBrandTies) }, [brands])
   // ⚖️ WHICH BRAND "+ Add a product" WAS PRESSED INSIDE, so the new product is
   // filed under it the moment it exists. Null when added from anywhere else.
   const [addingToBrand, setAddingToBrand] = useState<string | null>(null)
   const [addingBrand, setAddingBrand] = useState(false)
   const brandIds = new Set((brands ?? []).map((b) => b.id))
   const underBrand = (e: ProductEntityRecord) => isOwnProduct(e) && !!e.brandId && brandIds.has(e.brandId)
-  const saveBrandAndLink = async (b: BrandDraft) => {
-    const ownerId = session?.user?.id
-    if (!ownerId) return
-    const saved = await saveBrand(ownerId, b)
-    if (!saved) return
+  const afterBrandSaved = async (saved: Brand, tie: BrandTie = 'own') => {
     const next = [...(brands ?? []).filter((x) => x.id !== saved.id), saved]
     setBrands(next)
+    setBrandTies((prev) => ({ ...prev, [saved.id]: tie }))
     setAddingBrand(false)
-    // ⚖️ WITH ONE BRAND, HER OWN PRODUCTS ARE ITS PRODUCTS — no question asked.
-    if (next.length === 1) {
+    // ⚖️ WITH ONE OWN BRAND, HER OWN PRODUCTS ARE ITS PRODUCTS — no question asked.
+    if (next.length === 1 && tie === 'own') {
       const loose = (entities ?? []).filter((e) => isOwnProduct(e) && !e.brandId)
       await Promise.all(loose.map((e) => setProductBrand(e.id, saved.id).catch(() => undefined)))
       setEntities((prev) => (prev ?? []).map((e) =>
         isOwnProduct(e) && !e.brandId ? { ...e, brandId: saved.id } : e))
     }
+  }
+  const saveBrandAndLink = async (b: BrandDraft) => {
+    const ownerId = session?.user?.id
+    if (!ownerId) return
+    const saved = await saveBrand(ownerId, b)
+    if (!saved) return
+    await afterBrandSaved(saved)
   }
   const removeBrand = async (id: string) => {
     await deleteBrand(id)
@@ -417,9 +373,7 @@ export default function ProductLibrary() {
   const [relOpen, setRelOpen] = useState<string | null>(null)
   const [relBusy, setRelBusy] = useState<string | null>(null)
   const [relErr, setRelErr] = useState<string | null>(null)
-  const [claimBusy, setClaimBusy] = useState(false)
   const { session } = useAuth()
-  const [voiceId, setVoiceId] = useState<string | null>(null)
   // ⚠️ THE ARCHIVED LIST USED TO SIT BELOW EVERYTHING, so a creator with four
   // products scrolled past four full editors to reach it — and the suggestions,
   // the one part of the page that asks for a decision, sat below THAT.
@@ -757,12 +711,6 @@ export default function ProductLibrary() {
         const s = await loadProductSuggestions(rows)
           if (alive) setSuggestions(s)
         } catch { /* the page works without them */ }
-        // The voice an OWNED product is scoped to. Only needed to claim one, so
-        // a failure here must not block the rest of the page.
-        try {
-          const voices = await listBrandVoices()
-          if (alive) setVoiceId(voices[0]?.id ?? null)
-        } catch { /* claiming an owned product will report it */ }
       } catch (e) {
         if (alive) setErr(e instanceof Error ? e.message : 'Could not load your products.')
       }
@@ -844,143 +792,6 @@ export default function ProductLibrary() {
     } finally { setRelBusy(null) }
   }
 
-  // ⚠️ ONE PARAMETER TYPE FOR EVERY CLAIM PATH. Both forms above send
-  // `ProductClaim`; restating the fields here was the third copy of the list.
-  async function claim(s: ProductSuggestion | null, a: ProductClaim) {
-    // ⚠️ AN EMPTY OWNER ID MUST NOT REACH THE INSERT. RLS is owner-scoped, so a
-    // blank id fails somewhere deep with a policy error that reads as a bug in
-    // the product form. Say the real thing instead.
-    const ownerId = session?.user?.id
-    if (!ownerId) { setErr('Please sign in again before adding a product.'); return }
-    // An OWNED product is scoped to a voice, and the partial unique index is on
-    // that column — claiming one without a voice would write an unscoped row
-    // that the entitlement reader in generate-blueprint never finds.
-    if ((a.relationship === 'OWN_PRODUCT' || a.relationship === 'OWN_SERVICE') && !voiceId) {
-      setErr('We could not find your brand voice, so this cannot be saved as a product you own yet.')
-      return
-    }
-    setClaimBusy(true); setErr(null)
-    try {
-      const claimed = await claimProductEntity(ownerId, voiceId, a)
-      // ⚖️ FILED UNDER THE BRAND IT WAS ADDED FROM — or, with exactly one brand,
-      // under that one, since there is nothing to choose. Only her OWN products:
-      // an affiliate or sponsored item never belongs to her brand. A failed link
-      // leaves the product unfiled, never unsaved.
-      const targetBrand = claimed && (claimed.relationship === 'OWN_PRODUCT' || claimed.relationship === 'OWN_SERVICE')
-        ? (addingToBrand ?? ((brands ?? []).length === 1 ? brands![0].id : null)) : null
-      let created = claimed
-      if (claimed && targetBrand) {
-        try { await setProductBrand(claimed.id, targetBrand); created = { ...claimed, brandId: targetBrand } }
-        catch { /* stays unfiled; the card still shows it */ }
-      }
-      // ⚠️⚠️ THE PHOTOS ADDED WITH THE PRODUCT WERE NEVER STORED ON IT (#19,
-      // 2026-09-23). `attestedEntity` writes `evidence: null`, and the add form's
-      // paths went only to the extraction job — so the product said "added",
-      // the read ran, and on reload `photoPathsOf` found no photos at all.
-      // ⚖️ WRITTEN HERE, AFTER THE UPLOADS FINISHED (the form's Add button is
-      // disabled while any upload is in flight) and before the read is queued.
-      // A failure costs the gallery, never the product, and is said out loud.
-      const addedPhotos = (a.imagePaths ?? []).filter(Boolean)
-      if (created && addedPhotos.length > 0) {
-        try {
-          const stored = await updateEntityPresentation(created.id, {
-            evidence: {
-              form: 'images', linkRole: 'knowledge', url: null, capturedAt: new Date().toISOString(),
-              sections: addedPhotos.map((imagePath, order) => ({ order, label: '', imagePath })),
-            },
-          })
-          if (stored) created = { ...stored, brandId: created.brandId }
-          void signThumbs([created])
-        } catch {
-          setErr('Added, but the photos could not be attached. Open the product and add them again.')
-        }
-      }
-      // 0225 — the three optional story answers, best effort.
-      if (created && a.stories && Object.values(a.stories).some((v) => (v ?? '').trim() !== '')) {
-        const id = created.id
-        try {
-          const saved = await saveProductStories(id, a.stories)
-          setStories((p) => ({ ...p, [id]: saved }))
-        } catch (e) {
-          setErr(e instanceof Error ? e.message : 'Added, but your answers could not be saved.')
-        }
-      }
-      setAddingToBrand(null)
-      if (created) {
-        setEntities((prev) => [...(prev ?? []), created])
-        // ⚠️ EXTRACTION IS QUEUED, NOT AWAITED, AND ITS FAILURE IS NOT THE
-        // CLAIM'S. The product now exists because a person said it is theirs —
-        // that is the part that had to succeed. Reading the page is a
-        // convenience that runs on the worker minutes later, and a reader that
-        // could undo an attestation would be the wrong shape entirely.
-        // ⚠️ NORMALISED AT THE BOUNDARY, ONCE. `requestProductExtraction`,
-        // the edge function and the worker all require https; the creator does
-        // not have to. See `normalizeLink`.
-        // ⚖️ NO LINK, BUT HER BRAND HAS A SHOP: read the shop, and the worker
-        // looks this product up there by name, so the "here is what we found"
-        // popup still arrives.
-        const url = normalizeLink(a.productUrl ?? '')
-          // ⚠️ A BRAND WEBSITE IS STORED BARE ("thedogdaysco.com"); the extractor
-          // requires https, so it is normalised here like every other link.
-          || normalizeLink((brands ?? []).find((b) => b.id === targetBrand)?.website ?? '')
-        const imgs = a.imagePaths ?? []
-        // Nothing to read: go straight to the product so the rest can be filled in.
-        if (!url && imgs.length === 0) setOpenId(created.id)
-        if (url || imgs.length > 0) {
-          try {
-            await requestProductExtraction(created.id, url, imgs)
-            // ⚖️ THE POPUP OPENS NOW, saying it is reading, and fills in when the
-            // read lands. It belongs to ADDING — editing never raises it.
-            setReviewId(created.id)
-            void waitForReadThenReview(created.id, false)
-          }
-          catch (e) {
-            // ⚠️ THE BANNER USED TO BE THE ONLY THING THAT KNEW. It said "we
-            // could not start reading that page" and wrote nothing, so
-            // `productLifecycle` — seeing a source, no knowledge and no
-            // failure — returned READING and the card underneath said "Twin is
-            // reading the page." Both messages on one screen, from one event.
-            //
-            // ⚖️ RECORDING IT MAKES EVERY READER AGREE: the card derives
-            // IMPORT_FAILED, its Retry button appears, and the banner's promise
-            // that you "can retry from the product below" becomes true.
-            // Best-effort — a failed marker must never cost the creator the
-            // product they just claimed, which is the part that had to succeed.
-            try {
-              await recordExtractionNeverStarted(created.id, e)
-              setEntities((prev) => (prev ?? []).map((x) => (
-                x.id === created.id
-                  ? { ...x, knowledgeFailedAt: new Date().toISOString() }
-                  : x)))
-            } catch { /* the row keeps its old state; the banner still says so */ }
-            setErr('Added, but we could not start reading that page. You can retry from the product below.')
-          }
-        }
-        // Drop it from the suggestions — it is claimed now, and leaving it there
-        // invites a second claim of the same thing.
-        if (s) setSuggestions((prev) => prev.filter((x) => x.id !== s.id))
-      }
-      setClaimingId(null)
-      setAddingNew(false)
-      // ⚖️ NAMED, NOT "SAVED". "Added" alone does not tell a creator WHICH thing
-      // landed, which is the actual question after a form closes.
-      if (created) setJustAdded(cardTitle(created))
-    } catch (e) {
-      // ⚖️ THE ONE-PRODUCT-PER-VOICE REFUSAL GETS ITS OWN MESSAGE. Falling back
-      // to a generic failure would leave a creator retrying a thing that will
-      // never succeed, with no idea why.
-      // ⚖️ TWO SITUATIONS NOW, NOT THREE, AND THE DISTINCTION THAT REMAINS IS THE
-      // ONE THAT MATTERED. A commercial refusal must never wear a correctness
-      // refusal's clothes. The third arm handled `OwnedEntityExistsError` —
-      // "only one owned product per voice" — and 0186 established that rule was
-      // wrong on three of five real accounts, so nothing raises it any more.
-      setErr(e instanceof ProductLibraryFullError
-        ? `${e.message} Archive a product you no longer use, or upgrade your plan.`
-        : e instanceof Error ? e.message : 'Could not add that product.')
-    } finally {
-      setClaimBusy(false)
-    }
-  }
 
   async function archive(id: string) {
     setErr(null)
@@ -2298,14 +2109,19 @@ export default function ProductLibrary() {
             </span>
           )}
           {claimingId === picked.item.id && (
-            <div className="w-full">
-              <ClaimForm
-                suggestion={picked.item}
-                busy={claimBusy}
-                onCancel={() => setClaimingId(null)}
-                onClaim={(a) => void claim(s, a)}
-              />
-            </div>
+            <AddProductPopup
+              ownerId={session?.user?.id ?? null}
+              brands={brands ?? []}
+              brandTies={brandTies}
+              initialName={nameFromMention(picked.item.text) ?? undefined}
+              initialLine={picked.item.text ?? undefined}
+              onClose={() => setClaimingId(null)}
+              onAdded={(p) => {
+                setEntities((prev) => [...(prev ?? []).filter((x) => x.id !== p.id), p])
+                setSuggestions((prev) => prev.filter((x) => x.id !== picked.item.id))
+                setClaimingId(null); setJustAdded(cardTitle(p))
+              }}
+            />
           )}
         </section>
       ))}</>
@@ -2351,75 +2167,22 @@ export default function ProductLibrary() {
         </div>
       )}
 
-      {/* ⚠️ A PANEL IN THE FLOW SHOVED THE LIST DOWN THE PAGE. This was a
-          `<section>` between the header and the products, so opening the form
-          pushed everything a creator was looking at out from under them — and on
-          a phone the list they were comparing against left the screen entirely.
-          The form is a task on top of the library, not a new region of it.
-
-          ⚖️ THE LIST STAYS MOUNTED BEHIND IT. Replacing the page would lose
-          scroll position and any card state on cancel; a creator who opens the
-          form to add a second product is usually looking at the first. */}
+      {/* ⚖️ ONE ADD-PRODUCT POP-UP, the same one Create opens (components/add). Link first,
+          options and prices and the field switches are their own pop-ups from it. */}
       {addingNew && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-[rgba(6,6,8,0.72)] backdrop-blur-[8px] md:items-start md:p-8 md:pt-10"
-          // ⚠️ THE BACKDROP DELIBERATELY DOES NOT CLOSE, and that is not an
-          // oversight. This form holds typed answers and uploaded photos; a
-          // mis-aimed click outside it would discard work with no undo, which is
-          // the most expensive accident this screen can have. Escape still
-          // closes — a11y requires it and it is a deliberate keypress — and so
-          // do Cancel and the × below.
-          onMouseDown={(ev) => ev.stopPropagation()}
-        >
-          {/* ⚖️ `bg-ink2`, NOT `bg-ink`. `ink` is the PAGE background, so a dialog
-              painted in it is a dialog with no visible edge against the thing it
-              sits on — which is exactly what `product-library-is-readable`
-              refuses, and it caught this on the first run. */}
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="add-product-title"
-            className="pl-pop w-full max-w-[640px] rounded-t-[24px] border border-white/10 bg-[#131318] px-5 pb-[calc(20px+env(safe-area-inset-bottom))] pt-[18px] shadow-[0_50px_120px_-40px_rgba(0,0,0,0.9)] md:rounded-[28px] md:border-white/[0.14] md:bg-[#17171D] md:px-[26px] md:py-[22px]"
-          >
-          <div className="flex items-start justify-between gap-3">
-            {/* Laptop canvas D20 / D21: the door she came in by names the form. */}
-            <span className="flex flex-col gap-[5px]">
-              <h2 id="add-product-title" className="m-0 text-[22px] font-bold tracking-[-0.02em] md:text-[24px] md:font-extrabold">
-                {addKind === 'own' ? 'Add what you sell' : addKind === 'promote' ? 'A brand you work with' : 'Add a product'}
-              </h2>
-              {addKind !== 'any' && (
-                <span className="text-[14.5px] leading-[1.45] text-sand">
-                  {addKind === 'own' ? 'Twin only says what you put here.' : 'Twin adds the right disclosure every time.'}
-                </span>
-              )}
-            </span>
-            <button
-              type="button"
-              aria-label="Close"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-white/[0.12] text-[18px] leading-none text-sand hover:text-cream md:rounded-full md:bg-[#13131A]"
-              onClick={() => setAddingNew(false)}
-            >×</button>
-          </div>
-          {/* ── GIVE TWIN SOMETHING TO INSPECT ──────────────────────────────
-              ⚠️ THE OLD FLOW ASKED A CREATOR TO DESCRIBE THEIR OWN PRODUCT INTO
-              A BLANK BOX, which is both the slowest way in and the least
-              accurate: people summarise their product differently every time,
-              and the summary is what the writer then had to work from.
-              ⚖️ A LINK IS ONE PASTE AND IT IS THE THING ITSELF. Twin reads the
-              page and comes back with what it found; the creator corrects only
-              what matters. The questions that remain are the two that cannot be
-              read off a page at all — what their relationship to it is, and
-              whether they have used it — because those are permissions, and a
-              permission read off a web page is a permission nobody granted. */}
-          <StartFromLink
-            initialUrl={addPrefillUrl}
-            kind={addKind}
-            busy={claimBusy}
-            onCancel={() => setAddingNew(false)}
-            onClaim={(a) => void claim(null, a)}
-          />
-          </section>
-        </div>
+        <AddProductPopup
+          ownerId={session?.user?.id ?? null}
+          brands={brands ?? []}
+          brandTies={brandTies}
+          brandId={addingToBrand}
+          whose={addKind === 'promote' ? 'affiliate' : addKind === 'own' ? 'own' : undefined}
+          prefillUrl={addPrefillUrl}
+          onClose={() => { setAddingNew(false); setAddingToBrand(null) }}
+          onAdded={(p) => {
+            setEntities((prev) => [...(prev ?? []).filter((x) => x.id !== p.id), p])
+            setAddingNew(false); setAddingToBrand(null); setJustAdded(cardTitle(p))
+          }}
+        />
       )}
 
       {/* ⚖️ THE THIRD ADD BUTTON LIVED HERE, between the tabs and the list,
@@ -2484,22 +2247,8 @@ export default function ProductLibrary() {
               </section>
             )}
             {addingBrand && (
-              <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-[rgba(6,6,8,0.72)] backdrop-blur-[8px] md:items-start md:p-8 md:pt-10">
-                <section role="dialog" aria-modal="true" aria-labelledby="add-brand-title"
-                  className="pl-pop flex w-full max-w-[600px] flex-col gap-[18px] rounded-t-[24px] border border-white/10 bg-[#131318] px-5 pb-[calc(20px+env(safe-area-inset-bottom))] pt-6 md:rounded-[28px] md:border-white/[0.14] md:bg-[#17171D] md:px-[26px] md:py-6">
-                  <span className="flex items-start gap-3">
-                    <span className="flex flex-grow flex-col gap-1">
-                      <b id="add-brand-title" className="text-[22px] tracking-[-0.02em] md:text-[24px] md:font-extrabold">Tell your twin about your brand</b>
-                      <span className="text-[13.5px] leading-[1.45] text-[#B7AE9F] md:text-[14.5px]">A business you own. Its products sit under it, and you can make videos about the whole brand.</span>
-                    </span>
-                    <button type="button" aria-label="Close" onClick={() => setAddingBrand(false)}
-                      className="pl-tap flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-white/10 text-[16px] text-cream md:rounded-full md:bg-[#13131A]">×</button>
-                  </span>
-                  <BrandForm initial={suggestion ?? { name: '', website: null, description: null }}
-                    isSuggestion={suggestion !== null} onSave={saveBrandAndLink}
-                    onCancel={() => setAddingBrand(false)} />
-                </section>
-              </div>
+              <AddBrandPopup ownerId={session?.user?.id ?? null}
+                onClose={() => setAddingBrand(false)} onSaved={(b, tie) => { void afterBrandSaved(b, tie) }} />
             )}
             {brands.length > 0 && (
               <section className="flex flex-col gap-[10px] md:gap-3">
@@ -2802,637 +2551,7 @@ function FactOrigin({ fact }: { fact: ProductFact }) {
  *  paste. That is the escalation this whole page exists to refuse.
  */
 
-/** What the community form holds while it is being filled in.
- *
- *  ⚖️ STRINGS RATHER THAN `string | null` FOR THE TEXT FIELDS, because a
- *  controlled input needs a string — and `buildCommunityMap` is what turns a
- *  blank one back into the absent answer it represents. The three states are
- *  preserved by the BUILDER, not by the form state, which is the only place
- *  they can be tested. */
-interface CommunityAnswers {
-  platform: CommunityPlatform | null
-  url: string
-  name: string
-  surfaceIds: string[]
-  memberCount: string
-  price: string
-  cadence: string
-  proofItems: CommunityProofItem[]
-}
 
-const EMPTY_COMMUNITY: CommunityAnswers = {
-  platform: null, url: '', name: '', surfaceIds: [],
-  memberCount: '', price: '', cadence: '', proofItems: [],
-}
-
-/**
- * THE COMMUNITY QUESTIONS, ASKED ONLY OF A COMMUNITY.
- *
- * ⚠️ A COMMUNITY IS NOT ONE THING TO FILM, which is what makes it the only type
- * that earns extra questions. A book is the book; a dashboard is the dashboard.
- * A community is an about page AND a feed AND a classroom AND a calendar, each
- * proving something different — so "show your community" leaves the creator to
- * choose, and they open the feed, which is the weakest of them.
- *
- * ⚖️ AND THIS COMPONENT DECIDES NOTHING. Every string comes from `CAPTURE_COPY`,
- * every option list from the shared module, and the map is built by
- * `buildCommunityMap`. That split is deliberate: wording is the part that has to
- * be tested, because a label that quietly starts asking for a screen recording is
- * a defect nobody sees in a screenshot.
- */
-function CommunityQuestions({ value, onChange }: {
-  value: CommunityAnswers
-  onChange: (next: CommunityAnswers) => void
-}) {
-  const surfaces = surfaceChoices(value.platform)
-  const set = (patch: Partial<CommunityAnswers>) => onChange({ ...value, ...patch })
-
-  // ⚠️ SWITCHING PLATFORM CLEARS THE TICKS, and the creator sees it happen. The
-  // builder drops pages the new platform does not offer anyway; clearing them
-  // here means the screen never shows a Classroom tick for a WhatsApp group,
-  // which would be a promise the shot list cannot keep.
-  const pickPlatform = (p: CommunityPlatform) =>
-    set({ platform: p, surfaceIds: [], proofItems: [] })
-
-  const toggleSurface = (id: string) => {
-    const has = value.surfaceIds.includes(id)
-    const next = has ? value.surfaceIds.filter((s) => s !== id) : [...value.surfaceIds, id]
-    // ⚖️ UNTICKING A PAGE TAKES ITS POINTED-AT THING WITH IT. `needsCovering`
-    // decides the privacy line FROM the page, so an item left behind on an
-    // unticked page would be judged against a page that no longer exists.
-    set({ surfaceIds: next, proofItems: value.proofItems.filter((i) => next.includes(i.surface)) })
-  }
-
-  const proof = value.proofItems[0] ?? null
-  const setProof = (patch: Partial<CommunityProofItem>) => {
-    const base: CommunityProofItem = proof ?? { label: '', surface: value.surfaceIds[0] ?? '', privacy: 'blur' }
-    set({ proofItems: [{ ...base, ...patch }] })
-  }
-
-  return (
-    <div className="space-y-3 rounded-lg border border-white/10 bg-white/[0.02] p-3">
-      <Choices
-        label={CAPTURE_COPY.platform}
-        options={PLATFORM_CHOICES.map((c) => ({ value: c.value, label: c.label }))}
-        chosen={value.platform}
-        onPick={pickPlatform}
-      />
-
-      <div>
-        <label className="text-xs font-medium uppercase tracking-wide text-stone" htmlFor="community-url">
-          {CAPTURE_COPY.url}
-        </label>
-        <input
-          id="community-url"
-          type="url"
-          inputMode="url"
-          value={value.url}
-          onChange={(e) => set({ url: e.target.value })}
-          placeholder="https://…"
-          className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-cream outline-none placeholder:text-stone/60 focus:border-signature"
-        />
-      </div>
-
-      <div>
-        <label className="text-xs font-medium uppercase tracking-wide text-stone" htmlFor="community-name">
-          {CAPTURE_COPY.name}
-        </label>
-        <input
-          id="community-name"
-          type="text"
-          value={value.name}
-          onChange={(e) => set({ name: e.target.value })}
-          className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-cream outline-none focus:border-signature"
-        />
-      </div>
-
-      {/* ⚠️ CHECKBOXES RATHER THAN A TEXT BOX, and the reason is not tidiness: a
-          surface name the creator typed is one no writer can match and no check
-          can verify. Twenty seconds of ticking turns "show your community" into
-          "open your Classroom tab". */}
-      <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-stone">{CAPTURE_COPY.surfaces}</p>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {surfaces.map((sf) => {
-            const on = value.surfaceIds.includes(sf.id)
-            return (
-              <button
-                key={sf.id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => toggleSurface(sf.id)}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs ${
-                  on ? 'border-signature bg-signature/15 text-cream' : 'border-white/15 bg-white/5 text-sand'
-                }`}
-              >
-                {sf.label}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* ⚠️ EVERY NUMBER A SCRIPT SAYS MUST EXIST HERE FIRST. Twin never scrapes
-          these: a figure read off a page six weeks ago and repeated as fact is a
-          wrong number said confidently, which is worse than no number. Blank
-          stays blank — an untouched field is UNANSWERED, and the writer stays
-          silent rather than guessing. */}
-      <div className="grid gap-2 sm:grid-cols-3">
-        {([
-          ['community-members', CAPTURE_COPY.memberCount, value.memberCount, (v: string) => set({ memberCount: v })],
-          ['community-price', CAPTURE_COPY.price, value.price, (v: string) => set({ price: v })],
-          ['community-cadence', CAPTURE_COPY.cadence, value.cadence, (v: string) => set({ cadence: v })],
-        ] as const).map(([id, label, v, onSet]) => (
-          <div key={id}>
-            <label className="text-[11px] text-stone" htmlFor={id}>{label}</label>
-            <input
-              id={id}
-              type="text"
-              value={v}
-              onChange={(e) => onSet(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-sm text-cream outline-none focus:border-signature"
-            />
-            <button
-              type="button"
-              onClick={() => onSet(RATHER_NOT_SAY)}
-              className="mt-1 text-[11px] text-stone underline decoration-white/20 underline-offset-2 hover:text-cream"
-            >
-              {RATHER_NOT_SAY}
-            </button>
-          </div>
-        ))}
-      </div>
-      <p className="text-[11px] text-stone">{FIGURE_HINT}</p>
-
-      {/* ⚖️ THE POINTED-AT THING IS OPTIONAL AND ONLY OFFERED ONCE A PAGE EXISTS
-          TO PUT IT ON. Asking "where is it?" before anything is ticked would
-          offer an empty list, which reads as a broken form rather than an
-          optional question. */}
-      {value.surfaceIds.length > 0 && (
-        <div className="space-y-2 border-t border-white/10 pt-3">
-          <div>
-            <label className="text-xs font-medium uppercase tracking-wide text-stone" htmlFor="community-proof">
-              {CAPTURE_COPY.proofLabel}
-            </label>
-            <input
-              id="community-proof"
-              type="text"
-              value={proof?.label ?? ''}
-              onChange={(e) => setProof({ label: e.target.value })}
-              className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-cream outline-none focus:border-signature"
-            />
-          </div>
-
-          {(proof?.label ?? '').trim() !== '' && (
-            <>
-              <Choices
-                label={CAPTURE_COPY.proofWhere}
-                options={surfaces
-                  .filter((sf) => value.surfaceIds.includes(sf.id))
-                  .map((sf) => ({ value: sf.id, label: sf.label }))}
-                chosen={proof?.surface ?? null}
-                onPick={(v) => setProof({ surface: v })}
-              />
-              {/* ⚠️ ABSENT IS NOT PERMISSION. Nothing here defaults to "mine":
-                  an unanswered question resolves to covering the names, because
-                  filming a page without covering publishes a member's words to
-                  an audience that member never agreed to. */}
-              <Choices
-                label={CAPTURE_COPY.proofPrivacy}
-                options={PRIVACY_CHOICES.map((c) => ({ value: c.value, label: c.label }))}
-                chosen={proof?.privacy ?? null}
-                onPick={(v: ShotPrivacy) => setProof({ privacy: v })}
-              />
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function StartFromLink({ onCancel, onClaim, busy, initialUrl, initialName, initialSummary, kind = 'any', submitLabel }: {
-  /** What Twin already found about it (a claimed suggestion), pre-filled and editable. */
-  initialName?: string
-  initialSummary?: string
-  /** The claim-from-suggestion door names its button differently; nothing else differs. */
-  submitLabel?: string
-  /** ⚖️ WHICH DOOR SHE CAME IN BY. "+ Something you promote" only offers the
-   *  promoted relationships; "Add a product" inside a brand only her own. A
-   *  choice the door already answered is a choice she can get wrong (reported
-   *  2026-09-23: an affiliate item filed under her own products). */
-  kind?: 'own' | 'promote' | 'any'
-  onCancel: () => void
-  /** Pre-filled when the brand IS the product: its own website. */
-  initialUrl?: string
-  busy: boolean
-  // ⚠️ THE SHARED CLAIM SHAPE, NOT A COPY OF IT. This prop used to restate
-  // the field list by hand, and that is exactly how `offer` came to exist on
-  // the opened product and not on this form: 0222 widened `EntityAttestation`
-  // and nobody widened the duplicate. See `ProductClaim`.
-  onClaim: (a: ProductClaim) => void
-}) {
-  const [url, setUrl] = useState(initialUrl ?? '')
-  // ⚖️ UPLOADED AS THEY ARE PICKED, NOT ON SUBMIT. A submit that also had to
-  // carry several megabytes can fail halfway, and the creator would be told
-  // their product could not be added when the real problem was one photo.
-  const [imagePaths, setImagePaths] = useState<string[]>([])
-  const [uploading, setUploading] = useState(false)
-  const [imgErr, setImgErr] = useState<string | null>(null)
-  const [name, setName] = useState(initialName ?? '')
-  // ⚠️ THE FALLBACK, IN THE CREATOR'S OWN WORDS. Not the summary Twin might read
-  // off a page -- the one thing that survives a page that cannot be read at all,
-  // because the worker turns this into a `user_confirmed` fact exactly where
-  // extraction itself produced nothing. See `worker/src/jobs/extractProduct.ts`.
-  const [summary, setSummary] = useState(initialSummary ?? '')
-  // ⚠️⚠️ ASKED AT ADD TIME, WHICH IT NEVER WAS. The field existed on the OPENED
-  // product ("What does it cost, and what do they get?") and not on this form,
-  // so the price had to be discovered by opening a product you had just made.
-  // Reported 2026-09-22: "there's no option of offer, so it's not being listed,
-  // not being added, and not being used in script."
-  const [offer, setOffer] = useState('')
-  const [stories, setStories] = useState<ProductStories>({ almostWentWrong: null, customersSay: null, howItsMade: null })
-  const [relationship, setRelationship] = useState<EntityRelationship | null>(null)
-  const [type, setType] = useState<EntityType | null>(null)
-  const [personalUse, setPersonalUse] = useState<PersonalUse | null>(null)
-  // ⚠️ ASKED HERE SO THE PRODUCT IS NOT BORN UNSHOWABLE. #497 made the claim
-  // inherit the ACCOUNT default; this is the better answer, about THIS thing,
-  // and `attestedEntity` prefers an explicit flag over the default.
-  const [showability, setShowability] = useState<Showability | null>(null)
-  // ⚠️ ONLY A COMMUNITY IS ASKED THESE, and the state exists regardless so
-  //  switching type away and back does not silently lose what was typed.
-  const [community, setCommunity] = useState<CommunityAnswers>(EMPTY_COMMUNITY)
-
-  const link = url.trim()
-  // ⚖️ REFUSED HERE SO THE CREATOR IS TOLD NOW, not after a job fails silently
-  // on the worker minutes later. `requestProductExtraction` refuses the same
-  // shape; this is the copy that reaches a person.
-  const linkLooksReal = looksLikeLink(link)
-  // ⚠️ A NAME IS REQUIRED ONLY WHEN THERE IS NO LINK. With one, extraction
-  // supplies it; without one, nothing else will, and a nameless entity reaches
-  // the prompt as "the product".
-  // ⚠️ PHOTOS COUNT AS SOMETHING TO INSPECT. A product with no page and three
-  // pictures is a complete submission; demanding a name for it would make the
-  // typing mandatory again in the one case where the pictures say more.
-  const named = link !== '' || imagePaths.length > 0 || name.trim() !== ''
-  // ⚠️ REQUIRE ONLY WHAT IS ACTUALLY ASKED, OR THE FORM CANNOT BE SUBMITTED AT
-  // ALL. The old gate demanded `personalUse` from everyone; now that an owner is
-  // never asked it, demanding it would leave them staring at a disabled button
-  // with no visible field to fill — the worst kind of dead end, because nothing
-  // on screen says what is missing.
-  const ctx = { type, relationship }
-  const capability = type !== null && relationship !== null ? capabilityQuestion(ctx) : null
-  // ⚠️ A COMMUNITY MUST CARRY A USABLE MAP OR IT IS NOT READY. `buildCommunityMap`
-  // returns null rather than a half-map, so this is the same test every consumer
-  // downstream applies — and `whatIsMissing` names the gaps below, because a
-  // disabled button with no reason is this page's oldest bug and shipped once.
-  const communityMap = type === 'COMMUNITY' ? buildCommunityMap(community) : null
-  const communityGaps = type === 'COMMUNITY' ? whatIsMissing(community) : []
-  const ready = named && linkLooksReal && !uploading && relationship !== null
-    && type !== null
-    && (!asksPersonalUse(ctx) || personalUse !== null)
-    && (capability === null || showability !== null)
-    && (type !== 'COMMUNITY' || communityMap !== null)
-
-  const addPhotos = async (files: FileList | null) => {
-    if (!files || files.length === 0) return
-    setUploading(true); setImgErr(null)
-    try {
-      for (const file of Array.from(files).slice(0, 4 - imagePaths.length)) {
-        const dataUrl: string = await new Promise((res, rej) => {
-          const r = new FileReader()
-          r.onload = () => res(String(r.result)); r.onerror = rej
-          r.readAsDataURL(file)
-        })
-        const path = await uploadProductImage(dataUrl)
-        setImagePaths((prev) => [...prev, path])
-      }
-    } catch (e) {
-      setImgErr(e instanceof Error ? e.message : 'That image could not be uploaded.')
-    } finally { setUploading(false) }
-  }
-
-  return (
-    <div className="mt-3 space-y-3 rounded-lg bg-white/[0.03] p-3 md:mt-4 md:space-y-4 md:bg-transparent md:p-0">
-      {/* ⚠️ RELATIONSHIP FIRST (Maya #10). Three add buttons led to near-
-          identical forms; now one "Add a product" asks this before anything
-          else, and the rest of the form adapts to the answer. */}
-      <Choices
-        label="What is your relationship to it?"
-        options={RELATIONSHIP_CHOICES.filter((o) => kind === 'any'
-          || (kind === 'promote' ? (o.value === 'AFFILIATE' || o.value === 'SPONSOR')
-            : (o.value === 'OWN_PRODUCT' || o.value === 'OWN_SERVICE')))}
-        chosen={relationship}
-        onPick={(v) => setRelationship(v)}
-      />
-      {/* Laptop canvas D21: a paid tie says, before saving, what Twin will do.
-          True to the writer: disclosureRequiredFor() is true for both, and a
-          paid script without a disclosure is refused. */}
-      {(relationship === 'SPONSOR' || relationship === 'AFFILIATE') && (
-        <p className="m-0 rounded-[16px] border border-[rgba(101,229,216,0.3)] bg-[rgba(101,229,216,0.08)] px-[14px] py-3 text-[14px] leading-[1.45] text-cream">
-          Every script about this says it is {relationship === 'SPONSOR' ? 'sponsored' : 'an affiliate link'}. You can’t turn it off.
-        </p>
-      )}
-      {/* ── THE ORDER IS THE INSTRUCTION, AND IT WAS BACKWARDS ─────────────
-          ⚠️ REPORTED: the link came first and is OPTIONAL; the name came
-          second and is what the card is titled by. So the first thing asked
-          was the thing a creator is least likely to have to hand, and the
-          required answer looked like an afterthought.
-
-          ⚖️ THE OLD ORDER HAD A REAL ARGUMENT AND IT IS NARROWED, NOT
-          DISCARDED. "Link first" existed because a creator asked to summarise
-          their own product from memory writes something different every time,
-          and that becomes the only thing the writer knows. True — which is why
-          the link is still here and still reads the page. It just is not the
-          FIRST question, because a form opens with what the person already
-          knows, and everyone knows what they call their own product. */}
-
-      {/* ⚖️ THE NAME IS OFFERED, NOT REQUIRED, ONLY WHEN A LINK CAN SUPPLY ONE.
-          Some products have no page — a service, a community, something not
-          launched — and refusing those would make the link the price of entry. */}
-      <div>
-        <label className="text-xs font-medium uppercase tracking-wide text-stone" htmlFor="product-name">
-          {link ? 'Name (what you call it on camera)' : 'What do you call it?'}
-        </label>
-        <input
-          id="product-name"
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={link ? 'Twin will read this from the page' : 'e.g. Twin'}
-          className="mt-2 min-h-11 w-full rounded-[12px] border border-white/10 bg-white/5 px-3 py-2 text-sm text-cream outline-none placeholder:text-stone/60 focus:border-signature md:min-h-[50px] md:rounded-[16px] md:border-white/[0.14] md:bg-[#0F0F14] md:px-4 md:text-[15.5px]"
-        />
-      </div>
-
-      {/* ⚠️ THE SENTENCE THAT SURVIVES A PAGE THAT CANNOT BE READ. Evidently
-          common — see the "we could not start reading that page" report — and
-          until now a failed scrape left the entity with nothing at all to fall
-          back on. The worker turns this into the entity's first fact exactly
-          where extraction itself produced nothing; see `extractProduct.ts`. */}
-      <div>
-        <label className="text-xs font-medium uppercase tracking-wide text-stone" htmlFor="product-summary">
-          In one line, what is it and who is it for?
-        </label>
-        <input
-          id="product-summary"
-          type="text"
-          value={summary}
-          onChange={(e) => setSummary(e.target.value)}
-          /* ⚠️ KEPT AS AN EXAMPLE, AND THE `e.g.` IS WHAT MAKES IT ONE. This
-             sits in "Add a product", where nothing has been saved yet and the
-             box is unambiguously empty — unlike the library card, where the
-             same shape of text read as a stored value. */
-          placeholder="e.g. an editing app for creators who film on their phone"
-          className="mt-2 min-h-11 w-full rounded-[12px] border border-white/10 bg-white/5 px-3 py-2 text-sm text-cream outline-none placeholder:text-stone/60 focus:border-signature md:min-h-[50px] md:rounded-[16px] md:border-white/[0.14] md:bg-[#0F0F14] md:px-4 md:text-[15.5px]"
-        />
-        <p className="mt-1 text-xs text-stone">
-          Used if the page cannot be read — Twin will not leave this product with nothing.
-        </p>
-      </div>
-      {/* ⚖️ THE SAME QUESTION THE OPENED PRODUCT ASKS, IN THE SAME WORDS. Two
-          wordings for one field is how a creator concludes they are two fields.
-          Optional here exactly as it is there: a price nobody typed is not a
-          price, and `recordedOffer` stores null rather than an empty string. */}
-      <div>
-        {/* ⚠️ 2026-09-23 "add and edit show different fields": this was one
-            free-text box while the opened product had option/price rows. Both
-            now render the same `OfferEditor` (components/ProductFields.tsx),
-            stored as the same `offer` text. */}
-        <p className="text-xs font-medium uppercase tracking-wide text-stone">Options &amp; prices</p>
-        <p className="mt-0.5 text-xs text-stone">What does it cost, and what do they get? One row per size or style.</p>
-        <div id="product-offer">
-          <OfferEditor value={offer || null} found={[]} onSave={(v) => setOffer(v ?? '')} />
-        </div>
-        <p className="mt-1 text-xs text-stone">
-          Optional. Used when a script names the offer — including more than one
-          price or variant, if that is how you sell it.
-        </p>
-      </div>
-
-
-      <Choices
-        label="What is it?"
-        options={TYPE_CHOICES}
-        chosen={type}
-        onPick={(v) => setType(v)}
-      />
-
-      {/* ⚠️ THE TWO PERMISSION QUESTIONS. Neither is derivable from the other and
-          neither is readable off a page — see this component's own note. */}
-      {/* ⚠️ ASKED OF AN OWNER TOO, AND THAT IS A REVERSAL. This used to read
-          "owning a thing already authorises 'we built this', so asking an owner
-          is not a permission question, it is noise." That conflated two facts:
-          OWNERSHIP IS COMMERCIAL, USE IS EXPERIENTIAL. A bakery owner may be
-          coeliac; a supplement founder may not take them. `NEEDS_PERSONAL_USE`
-          in questionRegistry carries the full reasoning and the production
-          measurement that forced it.
-
-          ⚖️ AND AN OWNER'S "NO" IS A REAL ANSWER, NOT A FAILURE STATE, so the
-          wording asks the natural question rather than an entitlement one. */}
-      {asksPersonalUse(ctx) && (
-      <Choices
-        label={ownsIt(ctx.relationship) ? 'Do you use this yourself?' : 'Have you actually used it yourself?'}
-        options={[
-          // ⚠️ THIS SAID `'DENIED' as PersonalUse`, AND THE CAST IS WHAT HID IT.
-          // `PersonalUse` is CONFIRMED | NOT_CONFIRMED, and the database agrees:
-          // `product_entities_personal_use_known` is CHECK (personal_use IN
-          // ('CONFIRMED','NOT_CONFIRMED')). `attestedEntity` passes the value
-          // straight through, so answering honestly sent 'DENIED' to the insert
-          // and the constraint refused it — a creator telling the truth about an
-          // affiliate product could not add it at all.
-          //
-          // ⚖️ NO CAST HERE, ON PURPOSE. Typed as PersonalUse, a third value is a
-          // compile error rather than a runtime refusal nobody sees until a
-          // creator hits it.
-          { value: 'CONFIRMED', label: ownsIt(ctx.relationship) ? 'Yes, I use it' : 'Yes, I have used it' },
-          // ⚠️ ONE NEGATIVE OPTION, COVERING BOTH "no" AND "I'd rather not say".
-          // Different sentences, the SAME permission — neither licenses a
-          // first-person claim — and the column stores exactly two states
-          // (`product_entities_personal_use_known`). Two buttons writing one
-          // value would BOTH render as chosen, which is worse than one button
-          // that is honest about what it covers.
-          { value: 'NOT_CONFIRMED', label: ownsIt(ctx.relationship) ? 'No, or I\u2019d rather not say' : 'No, I have not' },
-        ]}
-        chosen={personalUse}
-        onPick={(v) => setPersonalUse(v)}
-      />
-      )}
-
-      {/* ⚠️ ONE CAPABILITY QUESTION, CHOSEN BY WHAT THE THING IS — the fix for
-          the flow's most visible carelessness. A book is an object in the room
-          and a SaaS product is a thing on a screen, so "can you record your
-          screen" and "can you have it with you" are different favours to ask.
-          A service is asked NEITHER, because there is nothing to point a camera
-          at. The registry decides; this only renders. */}
-      {capability !== null && (
-        <Choices
-          label={CAPABILITY_PROMPT[capability]}
-          options={CAPABILITY_CHOICES}
-          chosen={showability}
-          onPick={(v) => setShowability(v)}
-        />
-      )}
-
-      {/* ⚠️ ONLY A COMMUNITY GETS THESE. Asking a book which of its pages you can
-          open on a phone is the kind of question that teaches creators the form
-          is not paying attention. */}
-      {type === 'COMMUNITY' && (
-        <CommunityQuestions value={community} onChange={setCommunity} />
-      )}
-
-
-      {/* ── WHAT TWIN CAN READ, LAST AND OPTIONAL ────────────────────────────
-          ⚖️ BOTH OF THESE GIVE TWIN SOMETHING TO READ RATHER THAN ASKING THE
-          CREATOR TO BE THE EXTRACTOR, so they sit together at the end: by here
-          the product exists as far as the form is concerned, and anything
-          supplied only makes it better known. */}
-
-      {/* ⚖️ PHOTOGRAPHS ESTABLISH WHAT A THING IS AND WHAT IT LOOKS LIKE, and
-          nothing else — not its price, not what it does for anyone. The wording
-          says so plainly, because a creator who uploads a pricing screenshot
-          expecting Twin to learn the price should find that out here rather than
-          from a script that never mentions it. */}
-      <div>
-        <span className="text-xs font-medium uppercase tracking-wide text-stone">
-          Photos of it (optional)
-        </span>
-        <p className="mt-1 text-xs text-stone">
-          Up to four. Twin uses these to know what it looks like, so a scene can show it.
-          It will not take prices or promises from a picture.
-        </p>
-        <input
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          multiple
-          disabled={uploading || imagePaths.length >= 4}
-          onChange={(e) => { void addPhotos(e.target.files); e.target.value = '' }}
-          className="mt-2 block w-full text-xs text-stone file:mr-3 file:rounded-lg file:border file:border-white/15 file:bg-white/5 file:px-3 file:py-1.5 file:text-xs file:text-cream"
-        />
-        {uploading && <p className="mt-1 text-xs text-stone">Uploading…</p>}
-        {imagePaths.length > 0 && (
-          <p className="mt-1 text-xs text-teal">{imagePaths.length} photo{imagePaths.length === 1 ? '' : 's'} ready</p>
-        )}
-        {/* ⚖️ A WRONG PICK CAN BE TAKEN BACK HERE TOO, before it is ever stored. */}
-        {imagePaths.length > 0 && (
-          <ul className="mt-1 flex flex-wrap gap-2 text-xs text-stone">
-            {imagePaths.map((p, i) => (
-              <li key={p}>
-                Photo {i + 1}{' '}
-                <button type="button" className="underline hover:text-coral" aria-label={`Remove photo ${i + 1} before adding`}
-                  onClick={() => setImagePaths((prev) => prev.filter((x) => x !== p))}>Remove</button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {imgErr && <p className="mt-1 text-xs text-coral">{imgErr}</p>}
-      </div>
-
-      <div>
-        <label className="text-xs font-medium uppercase tracking-wide text-stone" htmlFor="product-link">
-          Paste a link to it
-        </label>
-        <p className="mt-1 text-xs text-stone">
-          Its website, store page, or app listing. Twin will read it and tell you what it
-          found — you only correct what is wrong.
-        </p>
-        <input
-          id="product-link"
-          // ⚠️ type="text", NOT "url": a url input tells the browser a bare
-          // domain like thedogdaysco.com is invalid. `normalizeLink` adds https://.
-          type="text"
-          inputMode="url"
-          autoCapitalize="off"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="yourshop.com/your-product"
-          className="mt-2 min-h-11 w-full rounded-[12px] border border-white/10 bg-white/5 px-3 py-2 text-sm text-cream outline-none placeholder:text-stone/60 focus:border-signature md:min-h-[50px] md:rounded-[16px] md:border-white/[0.14] md:bg-[#0F0F14] md:px-4 md:text-[15.5px]"
-        />
-        {!linkLooksReal && (
-          <p className="mt-1 text-xs text-coral">That does not look like a web address — try something like twinai.com/shop</p>
-        )}
-      </div>
-      {/* ⚖️ THE BUTTON SAYS WHY IT IS DISABLED. The old gate demanded a field
-          that was never rendered, leaving a dead button and nothing on screen
-          saying what was missing — the worst kind of dead end. */}
-      {/* ── OPTIONAL, AND THE SAME THREE QUESTIONS AS THE OPENED PRODUCT ── */}
-      <details className="rounded-lg border border-white/10 p-3">
-        <summary className="cursor-pointer text-xs font-medium uppercase tracking-wide text-stone">In your words (optional)</summary>
-        <div className="mt-3">
-          <StoryFields idPrefix="add-story" value={stories}
-            promoted={relationship === 'AFFILIATE' || relationship === 'SPONSOR'}
-            onCommit={(key, v) => setStories((p) => ({ ...p, [key]: v || null }))} />
-        </div>
-      </details>
-      {communityGaps.length > 0 && (
-        <p className="text-xs text-stone">
-          Still needed: {communityGaps.join(' · ')}
-        </p>
-      )}
-
-      <div className="flex gap-2 pt-1">
-        <button
-          type="button"
-          disabled={!ready || busy}
-          onClick={() => onClaim({
-            relationship: relationship!,
-            // ⚖️ NOT_CONFIRMED WHEN THE QUESTION WAS NEVER ASKED, which is the
-            // literal truth: nobody confirmed personal use, because for an owner
-            // it is not a permission question at all. It must not become
-            // CONFIRMED by default — that would manufacture a first-hand
-            // experience claim out of silence.
-            personalUse: asksPersonalUse(ctx) ? personalUse! : 'NOT_CONFIRMED',
-            type: type!,
-            name: name.trim(), creatorSummary: summary.trim() || null, offer: offer.trim() || null, productUrl: normalizeLink(link) || null, imagePaths, stories,
-            // ⚠️ THE ANSWER ABOUT THIS PRODUCT, WHICH BEATS THE ACCOUNT DEFAULT.
-            // `attestedEntity` derives showability from flags, so the flag that
-            // matches the question asked is the one sent.
-            // ⚠️ THE MAP TRAVELS WITH THE CLAIM OR IT IS LOST. Everything the
-            // creator ticked lives only in this component's state until here;
-            // `claimProductEntity` writes it to `community_map`, and writes null
-            // when it is not usable rather than failing the whole insert.
-            communityMap,
-            // ⚠️ THE ANSWER TRAVELS AS THE ANSWER, NOT AS A BOOLEAN. This form
-            // has offered "Usually / Sometimes / No" since it shipped and then
-            // sent SOMETIMES through as `false`, which `inferShowability` read
-            // as a denial and stored as NEVER -- so a creator who said "I can
-            // usually show it" got talking-only scripts. The flags still travel,
-            // because they are the honest pre-fill for anything that did not
-            // ask; `answeredShowability` prefers the answer where one was given.
-            showability,
-            // ⚠️ AND "NOT SURE" TRAVELS AS null, NOT AS false. `answeredShowability`
-            // returns `inferShowability(type, flags)` for an UNKNOWN answer —
-            // it is the ONE answer that does not win over the flags — and
-            // `inferShowability` reads `false` as NEVER and null as UNKNOWN.
-            // So `showability === 'ALWAYS'` would have turned the option a
-            // creator picks to say "I do not know yet" into a stored denial,
-            // silently forbidding every scene that shows the thing. The null
-            // check has to precede the coercion, here as everywhere.
-            // ⚠️ `place` SENDS THE OBJECT FLAG, because `inferShowability`
-            // reads a BUSINESS through `canFilmObjects` — what is filmed is
-            // the room, which is the same permission as holding a thing up.
-            // A third flag would be a second authority on one fact.
-            flags: capability === 'physical' || capability === 'place'
-              ? { canFilmObjects: capabilityFlag(showability) }
-              : capability === 'screen' ? { canRecordScreen: capabilityFlag(showability) }
-                : undefined,
-          })}
-          className="btn-gradient rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
-        >{busy ? 'Adding…' : submitLabel ?? ((link || imagePaths.length > 0) ? 'Add it and take a look' : 'Add it')}</button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-stone"
-        >Cancel</button>
-      </div>
-      {link && (
-        <p className="text-xs text-stone">
-          Reading the page takes a few minutes and happens in the background. Nothing it
-          finds is used in a script until you confirm it.
-        </p>
-      )}
-    </div>
-  )
-}
 
 /** A labelled row of single-choice chips. Extracted because three of them in one
  *  form is where copy-paste starts producing three slightly different behaviours. */

@@ -130,23 +130,6 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..
 const LIBRARY = readFileSync(join(REPO, 'apps/web/src/pages/ProductLibrary.tsx'), 'utf8')
 
 describe('the Product Library sends the answer', () => {
-  it('the claim payload carries showability, not only the flags', () => {
-    // ⚖️ ASSERTS THE KEY IS IN THE PAYLOAD, NOT ITS LINE. Pinning the whole
-    // literal is the over-specific trap this repo has already been bitten by:
-    // one more field on the object and a correct file fails.
-    // ⚠️ ANCHORED ON THE CALL, NOT ON A BRACE. The first cut looked for the
-    // next `})}` from anywhere in the file and found one hundreds of lines
-    // EARLIER than the payload, so it read a slice that could never contain the
-    // field and failed on correct code. The test was wrong, not the wiring.
-    // ⚠️ ANCHORED ON A LINE ONLY THE PAYLOAD HAS. `onClaim({` matched an
-    // EARLIER call site, and `})}` matched a brace hundreds of lines before the
-    // object — both read a slice that could never contain the field and failed
-    // on correct code. `asksPersonalUse(ctx)` appears once, inside this payload.
-    const at = LIBRARY.indexOf('personalUse: asksPersonalUse(ctx)')
-    expect(at).toBeGreaterThan(-1)
-    const claim = LIBRARY.slice(at, at + 2000)
-    expect(claim).toMatch(/\bshowability,/)
-  })
 
   it('the panel asks the question in the words the type deserves', () => {
     expect(LIBRARY).toMatch(/CAPABILITY_PROMPT\[/)
