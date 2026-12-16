@@ -459,7 +459,7 @@ async function main() {
       // a slow Gemini read can never delay a creator's job being claimed.
       kickBrainSweep(log)
       // GALLERY FACTS: same terms. Every public row gets its length read so only
-      // checked, recreatable videos ever reach a creator (0335).
+      // checked, recreatable videos ever reach a creator (0338).
       kickGalleryFacts(log)
       // TEST VIEWERS: same terms — detached, one script per kick, every 15s.
       kickAudienceTests(log)
