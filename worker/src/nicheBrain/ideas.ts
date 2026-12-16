@@ -8,6 +8,7 @@ import { db } from '../db.js'
 import { geminiJson, geminiEmbed } from '../gemini.js'
 import { modelForTask } from '../modelRouting.js'
 import { IDEAS_SCHEMA, IDEAS_SYSTEM, normalizeIdeas } from './ideasParse.js'
+import { loadHerMemoryRows, readHerMemory, pickStories } from '../generated/herMemory.js'
 
 export const IDEAS_INTERVAL_MS = 10 * 60 * 1000
 type Log = (level: string, msg: string, extra?: Record<string, unknown>) => void
@@ -46,12 +47,17 @@ export async function runIdeaWriter(log: Log): Promise<void> {
       // Owner 2026-10-01: her sub-niche's own researched dates, news, products, questions (0259).
       nkey ? db.from('niche_research').select('items').eq('niche_key', nkey).maybeSingle() : Promise.resolve({ data: null }),
     ])
+    // Second brain (owner 12 Dec): ideas start from her best unused stories, read through the one memory reader.
+    const memory = readHerMemory(await loadHerMemoryRows(db, v.voice_id))
+    const stories = pickStories(memory, 8)
+    const storyIds = new Set(stories.map((s) => s.id))
     const emb = await geminiEmbed([sub, niche, String(p.audience ?? '')].filter(Boolean).join(' | '))
     const notes = emb
       ? (await db.rpc('brain_brief_scoped', { p_embedding: `[${emb.join(',')}]`, p_owner: v.owner_id, p_k: 18 })).data
       : []
     const prompt = [
       `CREATOR DNA: ${j({ niche, sub_niche: sub, audience: p.audience, formats: p.formats, tone: p.voice ?? p.tone, goal: p.goal }, 1200)}`,
+      `HER UNUSED STORIES (id: her words; build ideas on these first): ${j(stories.map((s) => `${s.id}: ${s.text}`), 3000)}`,
       `PRODUCTS (use these ids only): ${j(products, 1500)}`,
       `HER TRACK RECORD: ${j(record, 2500)}`,
       `RISING IN HER LANE: ${j((Array.isArray(trends) ? trends : []).filter((t: { kind?: string }) => t.kind !== 'moment').slice(0, 6), 800)}`,
@@ -64,13 +70,13 @@ export async function runIdeaWriter(log: Log): Promise<void> {
       `NICHE PATTERNS: ${j((Array.isArray(notes) ? notes : []).map((n: { kind: string; title: string; is_hers?: boolean }) => `${n.kind}${n.is_hers ? ' (hers)' : ''}: ${n.title}`), 2500)}`,
     ].join('\n\n')
     const raw = await geminiJson(IDEAS_SYSTEM, prompt, IDEAS_SCHEMA, 60_000, 0, modelForTask('read'))
-    const ideas = normalizeIdeas(raw, productIds)
+    const ideas = normalizeIdeas(raw, productIds, storyIds)
     if (ideas.length === 0) { log('info', 'ideas', { event: 'ideas', voice: v.voice_id, written: 0 }); return }
     const { error: insErr } = await db.from('creator_ideas').insert(
       ideas.map((i) => ({ ...i, owner_id: v.owner_id, voice_id: v.voice_id, batch_day: day })),
     )
     if (insErr) throw new Error(insErr.message)
-    log('info', 'ideas', { event: 'ideas', voice: v.voice_id, written: ideas.length })
+    log('info', 'ideas', { event: 'ideas', voice: v.voice_id, written: ideas.length, from_her_stories: ideas.filter((i) => i.story_ref).length, unused_stories: memory.unusedStories, running_low: memory.runningLow })
   } catch (err) {
     log('error', 'ideas_failed', { voice: v.voice_id, error: err instanceof Error ? err.message.slice(0, 200) : String(err) })
   }
