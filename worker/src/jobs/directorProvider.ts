@@ -168,9 +168,13 @@ export async function callDirectorOnce(
       // discarded the moment this function returns. Reading it cannot fail the
       // call any harder than it has already failed, so it is best-effort.
       let body = ''
-      let full = ''
-      try { full = await res.text(); body = full.slice(0, DIRECTOR_DETAIL_MAX) } catch { /* body unreadable */ }
-      if (res.status === 429) noteQuotaRefusal(DIRECTOR_MODEL, parseGeminiError(429, full))
+      const forQuota = res.status === 429 ? res.clone() : null
+      try { body = (await res.text()).slice(0, DIRECTOR_DETAIL_MAX) } catch { /* body unreadable */ }
+      if (forQuota) {
+        let full = ''
+        try { full = await forQuota.text() } catch { /* unreadable: parse sees no named quota */ }
+        noteQuotaRefusal(DIRECTOR_MODEL, parseGeminiError(429, full))
+      }
       throw new DirectorProviderError(
         `director provider HTTP ${res.status}`,
         'director_provider_http',
