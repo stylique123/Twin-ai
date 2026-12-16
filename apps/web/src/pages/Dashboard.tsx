@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom'
 import { Eye, Check, ChevronDown, Trophy, Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import {
-  claimQualifier, getDashboardStats, getReferralCode, getBrandStats, listBrandVoices, listConnections, listGenerations, listPosts,
+  claimQualifier, getDashboardStats, getReferralCode, inviteLink, getBrandStats, listBrandVoices, listConnections, listGenerations, listPosts,
   recordPostStats, validateClaim, resolveFinishedOutputsResult,
   type BrandStats, type DashboardStats, type FinishedOutput, type OutcomeClaim, type PlatformConnection, type Post,
 } from '../lib/api'
@@ -384,7 +384,7 @@ function InviteCard() {
   const [code, setCode] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   useEffect(() => { getReferralCode().then(setCode).catch(() => {}) }, [])
-  const link = code ? `${window.location.origin}/auth?mode=signup&ref=${code}` : ''
+  const link = code ? inviteLink(window.location.origin, code) : ''
   const copy = async () => {
     if (!link) return
     try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1600) } catch { /* clipboard blocked */ }
