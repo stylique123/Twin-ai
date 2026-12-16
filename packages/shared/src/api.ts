@@ -1293,6 +1293,22 @@ export async function deletePost(postId: string): Promise<void> {
   if (error) throw error
 }
 
+// Change the time of scheduled posts (the `social` function's `move` action).
+export async function movePosts(postIds: string[], scheduledFor: string): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('social', { body: { action: 'move', post_ids: postIds, scheduled_for: scheduledFor } })
+  if (error) throw new Error(await readInvokeError(error))
+  if ((data as { error?: string } | null)?.error) throw new Error((data as { error: string }).error)
+}
+
+/** One 1/3/7-day view check of a post. Rows exist only once the worker has run the check. */
+export interface PostViewCheck { post_id: string; day: 1 | 3 | 7; views: number | null; likes: number | null; checked_at: string }
+export async function listPostViewChecks(postIds: string[]): Promise<PostViewCheck[]> {
+  if (!postIds.length) return []
+  const { data, error } = await supabase.from('post_view_checks').select('post_id, day, views, likes, checked_at').in('post_id', postIds).order('day')
+  if (error) return []
+  return (data ?? []) as PostViewCheck[]
+}
+
 // ---- Social connections (one-click posting) ----------------------------
 // The token columns are locked down server-side; we only ever read the descriptor.
 export interface PlatformConnection {

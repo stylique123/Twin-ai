@@ -36,8 +36,8 @@
 // stops the moment it settles, exactly like Result.tsx. Nothing on this screen
 // is estimated: a fact the server does not send is left out, not drawn.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, Play } from 'lucide-react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { ChevronLeft } from 'lucide-react'
 import { UnscriptedClaims } from '../../components/UnscriptedClaims'
 import {
   buildReviewOverlay, cancelEditProject, getOutputBundle, getReviewBundle, isEmptyReviewOverlay,
@@ -261,18 +261,10 @@ export default function V2EditReview() {
   const project = ob && ob.state !== 'absent' ? ob.project : null
   const generationId = project?.generation_id ?? bundle?.generationId ?? null
   const resultTo = generationId ? `/result/${generationId}` : '/dashboard'
-  const output = ob?.state === 'ready' ? ob.output : null
   const failure = ob?.state === 'failed' ? ob.failure : null
   const stepIdx = project ? (STEP_OF[project.status] ?? 0) : 0
   const running = phase === 'run' || phase === 'loading'
   const showSteps = running || phase === 'review'
-
-  const downloadVideo = () => {
-    if (!output) return
-    const href = output.videoUrl + (output.videoUrl.includes('?') ? '&' : '?') + 'download=twinai-video.mp4'
-    const a = document.createElement('a'); a.href = href; a.rel = 'noopener'
-    document.body.appendChild(a); a.click(); a.remove()
-  }
 
   // ── review rows ────────────────────────────────────────────────────────
   const rows = (bundle?.sentences ?? []).map((s) => {
@@ -303,9 +295,7 @@ export default function V2EditReview() {
   const cutSum = `${cutN} ${cutN === 1 ? 'sentence' : 'sentences'} cut · ${zoomN} ${zoomN === 1 ? 'zoom' : 'zooms'}`
   const reviewReady = phase === 'review' && !!bundle && bundle.status === 'awaiting_review'
 
-  const playerLabel = phase === 'done'
-    ? (output?.durationMs != null ? `Finished · ${mmss(output.durationMs)}` : 'Finished')
-    : 'Your recording · Raw take'
+  const playerLabel = 'Your recording · Raw take'
 
   // ── pieces shared by both layouts ──────────────────────────────────────
   const segs = (h: string, gap: string) => (
@@ -437,6 +427,10 @@ export default function V2EditReview() {
   )
 
   // ── layout ─────────────────────────────────────────────────────────────
+  // ONE EDITED-VIDEO SCREEN (owner 16 Dec): once the edit is ready it plays, downloads
+  // and posts from the script screen (Result), never from a second copy here.
+  if (phase === 'done') return <Navigate to={resultTo} replace />
+
   return (
     <div className="edt-root relative w-full bg-ink font-sans text-cream">
       {/* ── PHONE (MEdit) ── */}
@@ -449,7 +443,6 @@ export default function V2EditReview() {
         </header>
         <div className="flex items-center gap-3.5 px-5">
           <div className="relative h-[132px] w-[74px] shrink-0 overflow-hidden rounded-[14px] border border-white/[0.08] bg-placeholder">
-            {output && <video src={output.videoUrl} poster={output.coverUrl ?? undefined} muted playsInline preload="metadata" className="absolute inset-0 h-full w-full object-cover" />}
             {running && <div className="edt-scan edt-scan-sm" aria-hidden />}
           </div>
           <div className="flex flex-grow flex-col gap-1.5">
@@ -470,17 +463,6 @@ export default function V2EditReview() {
             <div className="flex flex-col gap-1.5">
               {transcriptState}
               {reviewReady && (<>{reviewIntro(true)}<UnscriptedClaims projectId={projectId} />{noSpeech}{reviewList(true)}</>)}
-            </div>
-          )}
-          {phase === 'done' && (
-            <div className="edt-pop flex flex-col gap-3">
-              {output && (
-                <video src={output.videoUrl} poster={output.coverUrl ?? undefined} controls playsInline preload="metadata"
-                  className="h-[300px] w-full rounded-[18px] bg-placeholder object-cover" />
-              )}
-              <span className="text-[13.5px] leading-[1.5] text-sand-muted">
-                {output?.durationMs != null && `${mmss(output.durationMs)} · `}Every word is one you said.
-              </span>
             </div>
           )}
           {(phase === 'fail' || phase === 'missing') && (
@@ -511,15 +493,6 @@ export default function V2EditReview() {
                 className="edt-cta edt-gbtn min-h-[44px] rounded-[14px] border-0 p-[15px] text-[16px] font-bold text-ink disabled:opacity-50">
                 {makeLabel}
               </button>
-            </div>
-          )}
-          {phase === 'done' && (
-            <div className="flex flex-col gap-2">
-              <Link to={resultTo} className="edt-cta edt-gbtn flex min-h-[44px] justify-center rounded-[14px] p-[15px] text-[16px] font-bold text-ink no-underline">Schedule or post it →</Link>
-              <span className="flex gap-2">
-                {output && <button type="button" onClick={downloadVideo} className="edt-ghost min-h-[44px] flex-1 rounded-xl border border-white/[0.12] p-3 text-[14px] font-semibold text-sand-soft">Download</button>}
-                <Link to={resultTo} className="edt-ghost flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-white/[0.12] p-3 text-[14px] font-semibold text-sand-soft">Edit again</Link>
-              </span>
             </div>
           )}
           {(phase === 'fail' || phase === 'missing') && (
@@ -565,13 +538,6 @@ export default function V2EditReview() {
         <div className="flex min-h-0 flex-grow justify-center gap-16 px-10 pb-[30px] pt-[34px]">
           <section className="edt-pop flex w-[340px] shrink-0 flex-col gap-3.5">
             <div className="relative h-[604px] w-[340px] overflow-hidden rounded-[26px] border border-white/[0.08] bg-placeholder shadow-[0_40px_90px_-40px_rgba(0,0,0,0.9)]">
-              {output && (
-                <video src={output.videoUrl} poster={output.coverUrl ?? undefined} controls playsInline preload="metadata"
-                  className="absolute inset-0 h-full w-full object-cover" />
-              )}
-              {!output && phase === 'done' && (
-                <span className="absolute bottom-5 left-1/2 -ml-7 flex h-14 w-14 items-center justify-center rounded-full bg-cream/90 text-ink"><Play className="h-5 w-5" /></span>
-              )}
               <span className="pointer-events-none absolute left-3.5 top-3.5 rounded-full bg-black/55 px-2.5 py-[5px] text-[12px] font-semibold">{playerLabel}</span>
               {running && <div className="edt-scan" aria-hidden />}
             </div>
@@ -628,18 +594,6 @@ export default function V2EditReview() {
               </div>
             )}
 
-            {phase === 'done' && (
-              <div className="edt-pop flex flex-col gap-4">
-                <p className="m-0 text-[15.5px] leading-[1.55] text-sand-muted">
-                  {output?.durationMs != null && `Cut to ${mmss(output.durationMs)}. `}Every word is one you said.
-                </p>
-                <Link to={resultTo} className="edt-cta edt-gbtn flex min-h-[44px] justify-center rounded-[14px] p-4 text-[16px] font-bold text-ink no-underline">Schedule or post it →</Link>
-                <div className="flex gap-2">
-                  {output && <button type="button" onClick={downloadVideo} className="edt-ghost min-h-[44px] flex-1 rounded-xl border border-white/[0.12] px-4 py-3 text-[14px] font-semibold text-sand-soft">Download</button>}
-                  <Link to={resultTo} className="edt-ghost flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-white/[0.12] px-4 py-3 text-[14px] font-semibold text-sand-soft">Edit again</Link>
-                </div>
-              </div>
-            )}
 
             {(phase === 'fail' || phase === 'missing') && (
               <div className="edt-pop flex flex-col gap-2.5 rounded-2xl border border-coral/30 bg-coral/[0.07] p-5">

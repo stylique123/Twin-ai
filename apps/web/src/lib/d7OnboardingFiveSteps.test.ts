@@ -171,8 +171,8 @@ describe('5. desiredFormats is out of onboarding and into the Gallery', () => {
     expect(EDGE).toMatch(/DESIRED_FORMAT_PREMISE/)
   })
 
-  it('now lives on the Gallery as a filter', () => {
-    expect(GALLERY).toMatch(/DESIRED_FORMATS/)
-    expect(GALLERY).toMatch(/formatFilter/)
+  it('the Gallery filters by what the video does (chips), not the old format select', () => {
+    expect(GALLERY).toMatch(/What the video does/)
+    expect(GALLERY).not.toMatch(/formatFilter|Kind of video/)
   })
 })

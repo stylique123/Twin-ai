@@ -1,6 +1,4 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { checkPostLink } from './postLink'
 
 describe('checkPostLink', () => {
@@ -43,14 +41,5 @@ describe('checkPostLink', () => {
     expect(checkPostLink('https://evil.example.com/?u=tiktok.com/@a/video/123', 'tiktok').ok).toBe(false)
     expect(checkPostLink('not a link at all', 'tiktok').ok).toBe(false)
     expect(checkPostLink('javascript:alert(1)', 'tiktok').ok).toBe(false)
-  })
-})
-
-describe('the Post screen saves the link', () => {
-  const POST = readFileSync(join(import.meta.dirname, '..', 'pages', 'Post.tsx'), 'utf8')
-  it('checks the link before marking posted, and passes it as externalUrl', () => {
-    expect(POST).toMatch(/const link = checkPostLink\(postLink, manPlat\)/)
-    expect(POST).toMatch(/if \(!link\.ok\) \{ setLinkErr\(link\.reason\); return \}/)
-    expect(POST).toMatch(/markPosted\(\{ generationId: id, platform: manPlat, caption: captionValue, externalUrl: link\.url \?\? undefined \}\)/)
   })
 })

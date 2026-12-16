@@ -6,51 +6,39 @@
 // the connected ones. What the server cannot do yet is left off the screen
 // (see the PR's "Backend needed"):
 //   - the "WHY THURSDAY 7:30 PM" card: nothing measures when her audience is on,
-//   - "Change time" on a queued post: there is no call to move a scheduled post,
 //   - Facebook: the `social` function has no Facebook adapter.
 // "Best time" is offered only when the plan's `best_time` reads as a clock time.
+// Two paths (owner 16 Dec): connected = Post now / Schedule, then Scheduled
+// (change or cancel); not connected = Connect an account, or "I posted it
+// myself" + her link. Views show only once a view-check row exists.
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import {
-  getGeneration, listConnections, logEvent, startConnect, schedulePost, schedulePosts, markPosted,
+  getGeneration, listConnections, logEvent, startConnect, schedulePost, schedulePosts, listPosts, movePosts, deletePost, listPostViewChecks,
   resolveFinishedOutputsResult, getOutputBundle, loadCapabilities, approvalState, approvalBlockReason,
   parseBestTime, nextOccurrence, toDateInputValue, toTimeInputValue,
-  type PlatformConnection, type Post as PostRow,
+  type PlatformConnection, type Post as PostRow, type PostViewCheck,
 } from '../lib/api'
 import type { Generation, Platform, FinishedOutput } from '../lib/types'
 import { cn } from '../lib/cn'
-import { checkPostLink } from '../lib/postLink'
+import IPostedIt from '../components/IPostedIt'
 import '../styles/onboarding.css'
 import '../styles/post.css'
 
 const PLATFORMS: Platform[] = ['tiktok', 'instagram', 'youtube', 'linkedin']
 const NAME: Record<string, string> = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube', linkedin: 'LinkedIn' }
-const LINK_HINT: Record<string, string> = {
-  tiktok: 'https://www.tiktok.com/@you/video/…',
-  instagram: 'https://www.instagram.com/reel/…',
-  youtube: 'https://youtube.com/shorts/…',
-  linkedin: 'https://www.linkedin.com/feed/update/…',
-}
 const ICON: Record<string, string> = {
   tiktok: 'M15 3v10.5a3.5 3.5 0 1 1-3.5-3.5M15 3c.5 2.5 2.3 4 5 4',
   instagram: 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   youtube: 'M3 8a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM10 9l5 3-5 3z',
   linkedin: 'M4 4h16v16H4zM8 10v6M8 7v.01M12 16v-6M12 13a2 2 0 0 1 4 0v3',
 }
-// Where "Post it yourself" sends her: each platform's own upload page.
-const UPLOAD_URL: Record<string, string> = {
-  tiktok: 'https://www.tiktok.com/upload',
-  instagram: 'https://www.instagram.com/',
-  youtube: 'https://studio.youtube.com/',
-  linkedin: 'https://www.linkedin.com/feed/',
-}
-
 // Each platform's own published caption limit: a fact about the platform, not
 // advice. Moved here from the script screen's old per-platform rows.
 const CAPTION_LIMIT: Record<string, number> = { instagram: 2200, tiktok: 2200, youtube: 5000, linkedin: 3000 }
 
-type When = 'best' | 'now' | 'pick'
+type When = 'now' | 'pick'
 
 function whenLabel(d: Date, now = new Date()): string {
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase()
@@ -99,15 +87,14 @@ export default function Post() {
   const [pick, setPick] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const [scheduled, setScheduled] = useState<{ rows: PostRow[]; at: Date } | null>(null)
+  const [mine, setMine] = useState<PostRow[]>([])
+  const [checks, setChecks] = useState<PostViewCheck[]>([])
   const [unconfigured, setUnconfigured] = useState(false)
   const [connBusy, setConnBusy] = useState<string | null>(null)
-  // "Post it yourself": 0 closed, 1 explained, 2 app opened, 3 marked as posted.
-  const [man, setMan] = useState(0)
-  const [copied, setCopied] = useState(false)
-  const [manBusy, setManBusy] = useState(false)
-  const [postLink, setPostLink] = useState('')
-  const [linkErr, setLinkErr] = useState<string | null>(null)
+  const [selfPosted, setSelfPosted] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
+  const [editAt, setEditAt] = useState('')
+  const [rowBusy, setRowBusy] = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
@@ -131,6 +118,12 @@ export default function Post() {
         loadCapabilities(g.id).then((c) => { if (live) setNeedsApproval(c.needs_approval.value) }).catch(() => {})
       })
       .catch(() => { if (live) setNotFound(true) })
+    listPosts().then((all) => {
+      if (!live) return
+      const rows = all.filter((p) => p.generation_id === id)
+      setMine(rows)
+      void listPostViewChecks(rows.filter((r) => r.status === 'posted').map((r) => r.id)).then((c) => { if (live) setChecks(c) })
+    }).catch(() => {})
     listConnections().then((c) => { if (live) setConns(c) }).catch(() => { if (live) setConns([]) })
     return () => { live = false }
   }, [id])
@@ -155,10 +148,10 @@ export default function Post() {
     return c ? nextOccurrence(c, new Date()) : null
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gen, chosen[0]])
-  const whenValue: When = when ?? (best ? 'best' : 'now')
+  const whenValue: When = when ?? 'now'
   const pickDate = pick ? new Date(pick) : null
   const past = whenValue === 'pick' && !!pickDate && pickDate.getTime() <= Date.now()
-  const at: Date | null = whenValue === 'best' ? best : whenValue === 'now' ? null : pickDate
+  const at: Date | null = whenValue === 'now' ? null : pickDate
 
   const approvalBlock = approvalBlockReason(needsApproval, approvalState(gen, finished))
   const ytMissing = ticks.youtube && !ytValue.trim()
@@ -179,7 +172,7 @@ export default function Post() {
           caption: captionValue, title: ticks.youtube ? ytValue : undefined,
         })
       for (const p of chosen) void logEvent('post_scheduled', { platform: p, generation_id: id })
-      setScheduled({ rows, at: when })
+      setMine((m) => [...rows, ...m])
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not schedule. Try again.')
     } finally { setBusy(false) }
@@ -196,27 +189,22 @@ export default function Post() {
     finally { setConnBusy(null) }
   }
 
-  // "Post it yourself" uses the first ticked account, else the first one.
-  const manPlat = chosen[0] ?? PLATFORMS[0]
-  const openApp = async () => {
-    let ok = false
-    try { await navigator.clipboard.writeText(captionValue); ok = true } catch { ok = false }
-    setCopied(ok)
-    window.open(UPLOAD_URL[manPlat], '_blank', 'noopener')
-    setMan(2)
-  }
-  const markAsPosted = async () => {
-    const link = checkPostLink(postLink, manPlat)
-    if (!link.ok) { setLinkErr(link.reason); return }
-    setLinkErr(null)
-    setManBusy(true); setErr(null)
+  const changeTime = async (row: PostRow) => {
+    const d = editAt ? new Date(editAt) : null
+    if (!d || d.getTime() <= Date.now()) { setErr('Pick a later time.'); return }
+    setRowBusy(row.id); setErr(null)
     try {
-      await markPosted({ generationId: id, platform: manPlat, caption: captionValue, externalUrl: link.url ?? undefined })
-      void logEvent('post_logged', { platform: manPlat, generation_id: id, has_link: link.url !== null })
-      setMan(3)
-    }
-    catch (e) { setErr(e instanceof Error ? e.message : 'Could not save that. Try again.') }
-    finally { setManBusy(false) }
+      await movePosts([row.id], d.toISOString())
+      setMine((m) => m.map((r) => (r.id === row.id ? { ...r, scheduled_for: d.toISOString() } : r)))
+      setEditId(null)
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Could not change the time. Try again.') }
+    finally { setRowBusy(null) }
+  }
+  const cancelRow = async (row: PostRow) => {
+    setRowBusy(row.id); setErr(null)
+    try { await deletePost(row.id); setMine((m) => m.filter((r) => r.id !== row.id)) }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Could not cancel. Try again.') }
+    finally { setRowBusy(null) }
   }
 
   if (notFound) return <Navigate to="/history" replace />
@@ -234,24 +222,16 @@ export default function Post() {
   const normal = !noconn && !nokey
   const dur = duration(video?.ms)
 
-  const status = (scheduled?.rows ?? []).map((row) => {
-    const c = connOf(row.platform)
-    const k: 'q' | 'att' | 'wait' = c?.status === 'connected' ? 'q' : c ? 'att' : 'wait'
-    const name = NAME[row.platform] ?? row.platform
-    return {
-      key: row.id, platform: row.platform, k,
-      t: k === 'q' ? `Queued with ${name}` : k === 'att' ? `Your ${name} connection expired` : `Waiting for you to connect ${name}`,
-      sub: k === 'q' ? whenLabel(scheduled!.at) : k === 'att' ? 'Reconnect, then we post it' : 'Posts automatically once connected',
-      dot: k === 'q' ? '#65E5D8' : k === 'att' ? '#FF5B7B' : '#FFB347',
-      fixLbl: k === 'att' ? `Reconnect ${name}` : `Connect ${name}`,
-    }
-  })
-  const attN = status.filter((x) => x.k !== 'q').length
+  const live = mine
+  const waiting = live.filter((r) => r.status === 'scheduled' || r.status === 'outstand_queued' || r.status === 'posting')
+  const postedRows = live.filter((r) => r.status === 'posted')
+  const failedRows = live.filter((r) => r.status === 'failed')
+  const hasPosts = live.length > 0
+  const showForm = normal && waiting.length === 0
 
   const whens: { k: When; t: string; sub: string }[] = [
-    ...(best ? [{ k: 'best' as When, t: 'Best time', sub: whenLabel(best) }] : []),
-    { k: 'now', t: 'Right now', sub: 'As soon as it’s ready' },
-    { k: 'pick', t: 'Pick a time', sub: pickDate ? whenLabel(pickDate) : '' },
+    { k: 'now', t: 'Post now', sub: 'As soon as it’s ready' },
+    { k: 'pick', t: 'Schedule', sub: pickDate ? whenLabel(pickDate) : 'Pick a day and time' },
   ]
 
   /* ─── Pieces shared by both layouts ─── */
@@ -314,7 +294,7 @@ export default function Post() {
                 className={cn('pst-row flex flex-1 flex-col gap-[2px] rounded-[12px] border text-left text-cream', mobile ? 'px-[10px] py-[9px]' : 'px-3 py-[10px]')}
                 style={{ borderColor: sel ? 'rgba(255,91,123,0.6)' : 'rgba(255,255,255,0.09)', background: sel ? 'rgba(255,91,123,0.08)' : 'transparent' }}>
                 <span className={cn('flex items-center gap-[6px] font-semibold', mobile ? 'text-[13px]' : 'text-[13.5px]')}>
-                  {w.t}{w.k === 'best' && !mobile && <span className="h-[6px] w-[6px] rounded-[9px] bg-teal" />}
+                  {w.t}
                 </span>
                 <span className="text-[12px] text-label">{w.sub}</span>
               </button>
@@ -322,7 +302,10 @@ export default function Post() {
           })}
         </div>
         {whenValue === 'pick' && (
-          <input type="datetime-local" aria-label="Date and time" className={cn('pst-fld pst-pop', past && 'pst-bad')} value={pick} min={localInput(new Date())} onChange={(e) => setPick(e.target.value)} />
+          <>
+            <input type="datetime-local" aria-label="Day and time" className={cn('pst-fld pst-pop', past && 'pst-bad')} value={pick} min={localInput(new Date())} onChange={(e) => setPick(e.target.value)} />
+            {best && <button type="button" onClick={() => setPick(localInput(best))} className="pst-text self-start border-0 bg-transparent p-0 text-[12.5px] text-[#8FEDE3] underline">Use the best time: {whenLabel(best)}</button>}
+          </>
         )}
         {past && <span className="pst-pop text-[13px] text-[#FF8FA4]">That time has already passed. Pick a later one.</span>}
       </div>
@@ -331,82 +314,74 @@ export default function Post() {
     </div>
   )
 
-  const statusBlock = (mobile: boolean) => scheduled && (
+  const viewsOf = (postId: string) => checks.filter((c) => c.post_id === postId && c.views !== null)
+  const postsBlock = (mobile: boolean) => hasPosts && (
     <div className={cn('pst-pop flex flex-col', mobile ? 'gap-2' : 'gap-[10px]')}>
-      <span className="flex items-center justify-between">
-        <span className="pst-lbl">STATUS</span>
-        {!mobile && (attN > 0
-          ? <span className="rounded-full bg-[rgba(255,91,123,0.12)] px-[9px] py-[3px] text-[12px] font-semibold text-[#FF8FA4]">{attN}{attN === 1 ? ' needs attention' : ' need attention'}</span>
-          : <span className="text-[12px] font-semibold text-[#8FEDE3]">All set</span>)}
-      </span>
-      {status.map((x) => (
-        <div key={x.key} className={cn(mobile ? 'flex items-center gap-[10px] rounded-[12px] bg-card p-3' : 'pst-card flex flex-col gap-2 px-[14px] py-[13px]')}>
-          <span className={cn('flex gap-[10px]', mobile ? 'flex-grow items-center' : 'items-start')}>
-            <span className={cn('h-2 w-2 shrink-0 rounded-[9px]', !mobile && 'mt-[5px]')} style={{ background: x.dot }} />
-            <span className="flex flex-grow flex-col gap-[2px]">
-              <span className={cn('font-semibold', mobile ? 'text-[13.5px]' : 'text-[14px]')}>{x.t}</span>
-              <span className="text-[12px] text-label">{x.sub}</span>
+      {waiting.length > 0 && <span className="pst-lbl">SCHEDULED</span>}
+      {waiting.map((row) => {
+        const c = connOf(row.platform)
+        const name = NAME[row.platform] ?? row.platform
+        const when = row.scheduled_for ? whenLabel(new Date(row.scheduled_for)) : ''
+        const needConn = !c || c.status !== 'connected'
+        return (
+          <div key={row.id} className={cn('flex flex-col gap-2', mobile ? 'rounded-[12px] bg-card p-3' : 'pst-card px-[14px] py-[13px]')}>
+            <span className="flex items-start gap-[10px]">
+              <span className="mt-[5px] h-2 w-2 shrink-0 rounded-[9px]" style={{ background: needConn ? '#FFB347' : '#65E5D8' }} />
+              <span className="flex flex-grow flex-col gap-[2px]">
+                <span className="text-[14px] font-semibold">{name} · {when}</span>
+                <span className="text-[12px] text-label">{needConn ? `Connect ${name} so we can post it` : row.status === 'posting' ? 'Posting now' : 'Scheduled. We post it for you.'}</span>
+              </span>
             </span>
-          </span>
-          {x.k !== 'q' && (
-            <span className={cn(!mobile && 'pl-[18px]')}>
-              <button type="button" onClick={() => connect(x.platform)} disabled={connBusy !== null}
-                className={cn(x.k === 'att' ? 'pst-btnL' : 'pst-btnG', 'px-3 py-[7px] text-[12.5px]')}>
-                {connBusy === x.platform ? <Loader2 className="h-4 w-4 animate-spin" /> : mobile ? (x.k === 'att' ? 'Reconnect' : 'Connect') : x.fixLbl}
+            {needConn && (
+              <button type="button" onClick={() => connect(row.platform)} disabled={connBusy !== null} className="pst-btnG self-start px-3 py-[7px] text-[12.5px]">
+                {connBusy === row.platform ? <Loader2 className="h-4 w-4 animate-spin" /> : `Connect ${name}`}
               </button>
-            </span>
-          )}
+            )}
+            {editId === row.id ? (
+              <span className="flex flex-col gap-2">
+                <input type="datetime-local" aria-label="New day and time" className="pst-fld" value={editAt} min={localInput(new Date())} onChange={(e) => setEditAt(e.target.value)} />
+                <span className="flex gap-2">
+                  <button type="button" onClick={() => void changeTime(row)} disabled={rowBusy === row.id} className="pst-btnL px-3 py-[7px] text-[12.5px]">Save time</button>
+                  <button type="button" onClick={() => setEditId(null)} className="pst-text border-0 bg-transparent text-[12.5px] text-label">Never mind</button>
+                </span>
+              </span>
+            ) : row.status === 'scheduled' && (
+              <span className="flex gap-3 text-[12.5px]">
+                <button type="button" onClick={() => { setEditId(row.id); setEditAt(row.scheduled_for ? localInput(new Date(row.scheduled_for)) : '') }} className="pst-text border-0 bg-transparent p-0 text-cream underline">Change time</button>
+                <button type="button" onClick={() => void cancelRow(row)} disabled={rowBusy === row.id} className="pst-text border-0 bg-transparent p-0 text-[#FF8FA4] underline">Cancel post</button>
+              </span>
+            )}
+          </div>
+        )
+      })}
+      {failedRows.map((row) => (
+        <div key={row.id} className={cn('flex flex-col gap-1', mobile ? 'rounded-[12px] bg-card p-3' : 'pst-card px-[14px] py-[13px]')}>
+          <span className="text-[14px] font-semibold text-[#FF8FA4]">{NAME[row.platform] ?? row.platform} did not post</span>
+          {row.error && <span className="text-[12px] text-label">{row.error}</span>}
+          <button type="button" onClick={() => void cancelRow(row)} disabled={rowBusy === row.id} className="pst-text self-start border-0 bg-transparent p-0 text-[12.5px] text-cream underline">Remove it and try again</button>
         </div>
       ))}
+      {postedRows.map((row) => (
+        <div key={row.id} className={cn('flex flex-col gap-1', mobile ? 'rounded-[12px] bg-card p-3' : 'pst-card px-[14px] py-[13px]')}>
+          <span className="text-[14px] font-semibold text-[#8FEDE3]">✓ Posted on {NAME[row.platform] ?? row.platform}</span>
+          {viewsOf(row.id).map((c) => (
+            <span key={c.day} className="text-[12.5px] text-label">{c.views!.toLocaleString()} views · checked {c.day} {c.day === 1 ? 'day' : 'days'} after you posted</span>
+          ))}
+        </div>
+      ))}
+      {err && <span className="text-[13px] text-[#FF8FA4]">{err}</span>}
       <Link to="/history" className="pst-link pst-text self-start text-[13px] text-[#B7AE9F]">See how it did after posting →</Link>
     </div>
   )
 
-  const manual = (mobile: boolean) => (
-    <>
-      {man === 1 && (
-        <div className={cn('pst-pop flex flex-col', mobile ? 'gap-2 rounded-[16px] bg-card p-4' : 'pst-card gap-[10px] p-[18px]')}>
-          <b className="text-[15px]">Post it yourself</b>
-          <span className={cn('leading-[1.5] text-[#B7AE9F]', mobile ? 'text-[13px]' : 'text-[13.5px]')}>
-            {mobile ? 'We open the app and copy your caption. Come back and mark it as posted.' : 'We open the app and copy your caption. Paste it, post, then come back and mark it as posted.'}
-          </span>
-          <button type="button" onClick={openApp} className="pst-btnL p-[10px]">Open {NAME[manPlat]} · copy caption</button>
-          {!mobile && <button type="button" onClick={() => setMan(0)} className="pst-text justify-center border-0 bg-transparent text-[12.5px] text-label">Never mind</button>}
-        </div>
-      )}
-      {man === 2 && (
-        <div className={cn('pst-pop flex flex-col', mobile ? 'gap-2 rounded-[16px] bg-card p-4' : 'pst-card gap-[10px] p-[18px]')}>
-          {copied && <span className={cn('text-[#8FEDE3]', mobile ? 'text-[12.5px]' : 'text-[13px]')}>{mobile ? '✓ Caption copied' : `✓ Caption copied · ${NAME[manPlat]} opened`}</span>}
-          {!mobile && <b className="text-[15px]">Posted it?</b>}
-          <label className="flex flex-col gap-[6px] text-[12.5px] text-[#B7AE9F]">
-            Link to your post (optional, so Twin can see its views)
-            <input
-              type="url"
-              inputMode="url"
-              autoComplete="off"
-              value={postLink}
-              onChange={(e) => { setPostLink(e.target.value); setLinkErr(null) }}
-              placeholder={LINK_HINT[manPlat] ?? 'https://'}
-              aria-invalid={linkErr ? true : undefined}
-              className="rounded-[10px] border border-white/10 bg-white/[0.03] px-3 py-[9px] text-[13.5px] text-cream placeholder:text-label"
-            />
-          </label>
-          {linkErr && <span role="alert" className="text-[12.5px] text-coral">{linkErr}</span>}
-          <button type="button" onClick={markAsPosted} disabled={manBusy} className="pst-btnL p-[10px]">
-            {manBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Mark as posted'}
-          </button>
-        </div>
-      )}
-      {man === 3 && (mobile
-        ? <span className="pst-pop text-[14px] font-semibold text-[#8FEDE3]">✓ Marked as posted on {NAME[manPlat]}</span>
-        : (
-          <div className="pst-card pst-pop flex flex-col gap-[6px] p-[18px]">
-            <b className="text-[15px] text-[#8FEDE3]">✓ Marked as posted on {NAME[manPlat]}</b>
-            <span className="text-[13px] text-[#B7AE9F]">It’s on your calendar now.</span>
-          </div>
-        ))}
-    </>
-  )
+  // Not connected, or posted by hand: ONE path. Her link, so views can find the video.
+  const manual = (mobile: boolean) => selfPosted
+    ? <span className="pst-pop text-[14px] font-semibold text-[#8FEDE3]">✓ Saved. We check your views 1, 3 and 7 days after you post.</span>
+    : (
+      <IPostedIt generationId={id} onPosted={() => { setSelfPosted(true); void listPosts().then((all) => setMine(all.filter((p) => p.generation_id === id))) }}
+        trigger="I posted it myself"
+        triggerClassName={cn('pst-text border-0 bg-transparent text-[13px] text-[#B7AE9F] underline', mobile ? 'p-[6px] self-center' : 'self-start px-1')} />
+    )
 
   const download = video?.url
     ? <a href={video.url} download className="pst-btnL">Download video</a>
@@ -420,7 +395,7 @@ export default function Post() {
           <Link to={`/result/${id}`} aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-white/[0.05] text-cream">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
           </Link>
-          <h1 className="m-0 flex-grow text-[16px] font-bold">Schedule a post</h1>
+          <h1 className="m-0 flex-grow text-[16px] font-bold">Post your video</h1>
         </header>
         <div className="flex min-h-0 flex-grow flex-col gap-[18px] overflow-y-auto px-5 pb-4 pt-1">
           <div className="flex items-center gap-3">
@@ -440,25 +415,22 @@ export default function Post() {
           )}
           {noconn && (
             <div className="flex flex-col gap-2 rounded-[16px] bg-card p-4">
-              <b className="text-[15px]">Connect an account first</b>
-              <span className="text-[13.5px] leading-[1.45] text-[#B7AE9F]">Connect once. After that, scheduling is one tap.</span>
-              <Link to="/calendar" className="pst-btnL p-[11px]">Connect accounts</Link>
+              <b className="text-[15px]">Connect an account</b>
+              <span className="text-[13.5px] leading-[1.45] text-[#B7AE9F]">Connect once. After that, posting is one tap. Or post it yourself and paste the link below.</span>
+              <Link to="/calendar" className="pst-btnL p-[11px]">Connect an account</Link>
             </div>
           )}
-          {normal && !scheduled && form(true)}
-          {statusBlock(true)}
-          {manual(true)}
+          {showForm && form(true)}
+          {postsBlock(true)}
         </div>
         <div className="pst-foot flex flex-col gap-2 border-t border-white/[0.05] px-5 pt-3">
-          {normal && !scheduled && (
+          {showForm && (
             <button type="button" onClick={go} disabled={!canGo}
               className="ob-cta ob-gbtn min-h-11 rounded-[14px] border-0 p-[15px] text-[16px] font-bold text-ink disabled:opacity-40">
               {busy ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : cta}
             </button>
           )}
-          {man === 0 && (
-            <button type="button" onClick={() => setMan(1)} className="pst-text justify-center border-0 bg-transparent p-[6px] text-[13px] text-[#B7AE9F] underline">Post it yourself instead</button>
-          )}
+          {manual(true)}
         </div>
       </div>
 
@@ -497,8 +469,8 @@ export default function Post() {
 
           <section className="flex w-[560px] flex-col gap-[18px]">
             <div className="flex flex-col gap-[6px]">
-              <h1 className="m-0 text-[34px] font-bold tracking-[-0.03em]">Schedule a post</h1>
-              <p className="m-0 text-[14.5px] text-[#B7AE9F]">One video, as many accounts as you like, one time.</p>
+              <h1 className="m-0 text-[34px] font-bold tracking-[-0.03em]">Post your video</h1>
+              <p className="m-0 text-[14.5px] text-[#B7AE9F]">Post it now or pick a day and time. No link needed.</p>
             </div>
             {nokey && (
               <div className="pst-card pst-pop flex flex-col gap-2 p-5">
@@ -506,39 +478,34 @@ export default function Post() {
                 <span className="text-[14px] leading-[1.5] text-[#B7AE9F]">Scheduling isn’t set up on this workspace yet. You can still download the video and post it yourself.</span>
                 <span className="mt-1 flex gap-2">
                   {download}
-                  <button type="button" onClick={() => setMan(1)} className="pst-btnG">Post it yourself</button>
                 </span>
               </div>
             )}
             {noconn && (
               <div className="pst-card pst-pop flex flex-col gap-2 p-5">
-                <b className="text-[16px]">Connect an account to post from here</b>
-                <span className="text-[14px] leading-[1.5] text-[#B7AE9F]">Connect TikTok, Instagram, YouTube or LinkedIn once. After that, scheduling is one click.</span>
-                <Link to="/calendar" className="pst-btnL mt-1 self-start">Connect accounts</Link>
+                <b className="text-[16px]">Connect an account, or post it yourself</b>
+                <span className="text-[14px] leading-[1.5] text-[#B7AE9F]">Connect TikTok, Instagram, YouTube or LinkedIn once. After that, posting is one click. Posted it by hand? Paste your link and we check your views.</span>
+                <Link to="/calendar" className="pst-btnL mt-1 self-start">Connect an account</Link>
               </div>
             )}
             {normal && (
               <>
                 {form(false)}
-                {!scheduled && (
+                {showForm && (
                   <div className="flex items-center gap-[14px]">
                     <button type="button" onClick={go} disabled={!canGo}
                       className="ob-cta ob-gbtn min-h-11 flex-grow rounded-[14px] border-0 p-[15px] text-[15.5px] font-bold text-ink disabled:opacity-40">
                       {busy ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : cta}
                     </button>
-                    <button type="button" onClick={() => setMan(1)} className="pst-text pst-link border-0 bg-transparent px-1 text-[13.5px] text-[#B7AE9F] underline">Post it yourself</button>
                   </div>
                 )}
               </>
             )}
-            {noconn && man === 0 && (
-              <button type="button" onClick={() => setMan(1)} className="pst-text pst-link self-start border-0 bg-transparent px-1 text-[13.5px] text-[#B7AE9F] underline">Post it yourself</button>
-            )}
+            {manual(false)}
           </section>
 
           <aside className="flex w-[330px] shrink-0 flex-col gap-[14px]">
-            {statusBlock(false)}
-            {manual(false)}
+            {postsBlock(false)}
           </aside>
         </div>
       </div>
