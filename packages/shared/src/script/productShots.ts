@@ -27,6 +27,8 @@
  * Pure: no I/O, no model call. The Deno copy is GENERATED.
  */
 
+import { FACE_TO_LENS, FRONT_SECTION } from './beatCamera.js'
+
 export type ShowKind = 'in_hand' | 'second_screen' | 'at_work' | 'talk_only'
 export type ShowDevice = 'laptop' | 'second_phone'
 
@@ -224,11 +226,6 @@ export interface ShotBeat {
   [k: string]: unknown
 }
 
-/** A move made to the lens: right for the front camera, wrong for the back. */
-const SELFIE_MOVE = /\b(?:chest height|beside (?:your|her) face|next to (?:your|her) (?:face|head)|eye contact|into the lens|to the lens|at the lens|lean(?:s|ing)? in|nods?|smiles? at|palms? up|open (?:both )?hands)\b/i
-/** A move only the back camera can film. */
-const BACK_MOVE = /\b(?:back camera|rear camera|close[- ]?up|over (?:your|her) shoulder|laptop|on (?:the|its|her|your) screen|tap(?:s|ping)? (?:through|on)|scroll(?:s|ing)?)\b/i
-const FACE_SECTION = /\b(hook|re-?hook|cta|call to action|close|closing|outro|ask|sign[- ]?off)\b/i
 const SHOWS_IT = /\b(?:hold(?:s|ing)?|open(?:s|ing)?|pour(?:s|ing)?|unbox\w*|tip(?:s|ping)?|twist(?:s|ing)?|cut(?:s|ting)?|bite|spread(?:s|ing)?|press(?:es|ing)?|swatch\w*|rub(?:s|bing)?|plug(?:s|ging)?|switch(?:es|ing)? (?:it )?on|lift(?:s|ing)?|turn(?:s|ing)? (?:the|it)|show(?:s|ing)? (?:the|it|off)|scroll(?:s|ing)?|tap(?:s|ping)?|taste(?:s|ing)?|appl(?:y|ies|ying)|wear(?:s|ing)?|back camera|close[- ]?up)\b/i
 
 const TALK = 'Look into the lens and talk it through, hands relaxed.'
@@ -250,8 +247,6 @@ export interface ShotResult<T> {
   device: ShowDevice | null
   /** Beats that show the product. */
   shown: number[]
-  /** Beats whose camera was changed to match their action. */
-  camerasFixed: number
   /** Show directions removed because the product is not shown in this video. */
   removed: number
   reason: 'shown' | 'not_named' | 'talk_only' | 'no_product'
@@ -270,26 +265,13 @@ export interface ShotResult<T> {
  */
 export function applyProductShots<T extends ShotBeat>(script: readonly T[], i: ShotInput & { goal?: unknown; row?: string }): ShotResult<T> {
   const out = script.map((b) => b)
-  const base = { script: out, kind: i.pick.kind, device: i.pick.device, shown: [] as number[], camerasFixed: 0, removed: 0 }
+  const base = { script: out, kind: i.pick.kind, device: i.pick.device, shown: [] as number[], removed: 0 }
   const words = productWordsOf(i.productName)
   const spoken = out.map((b, k) => (text(b?.line).trim() ? k : -1)).filter((k) => k >= 0)
   const first = spoken[0] ?? -1, last = spoken[spoken.length - 1] ?? -1
-  const isEdge = (k: number) => k === first || k === last || FACE_SECTION.test(text(out[k]?.section))
+  const isEdge = (k: number) => k === first || k === last || FRONT_SECTION.test(text(out[k]?.section))
 
-  // 4 first: the camera follows the action, on every beat.
-  let camerasFixed = 0
-  for (const k of spoken) {
-    const b = out[k]
-    const act = text(b.action_posing)
-    const cam = text(b.camera).toLowerCase()
-    let want: 'front' | 'back' | null = null
-    if (cam !== 'front' && cam !== 'back') want = !isEdge(k) && BACK_MOVE.test(act) ? 'back' : 'front'
-    else if (cam === 'back' && (isEdge(k) || (SELFIE_MOVE.test(act) && !BACK_MOVE.test(act)))) want = 'front'
-    else if (cam !== 'back' && !isEdge(k) && BACK_MOVE.test(act)) want = 'back'
-    if (want && want !== cam) { out[k] = { ...b, camera: want }; camerasFixed += 1 }
-  }
-
-  if (!clean(i.productName) || !words.length) return { ...base, camerasFixed, reason: 'no_product' }
+  if (!clean(i.productName) || !words.length) return { ...base, reason: 'no_product' }
 
   if (i.pick.kind === 'talk_only') {
     let removed = 0
@@ -301,7 +283,7 @@ export function applyProductShots<T extends ShotBeat>(script: readonly T[], i: S
         removed += 1
       }
     }
-    return { ...base, camerasFixed, removed, reason: 'talk_only' }
+    return { ...base, removed, reason: 'talk_only' }
   }
 
   const shown: number[] = []
@@ -313,7 +295,7 @@ export function applyProductShots<T extends ShotBeat>(script: readonly T[], i: S
   if (proofAt !== undefined) {
     const b = out[proofAt]
     const act = text(b.action_posing)
-    const already = text(b.camera).toLowerCase() === 'back' && SHOWS_IT.test(act) && !SELFIE_MOVE.test(act)
+    const already = text(b.camera).toLowerCase() === 'back' && SHOWS_IT.test(act) && !FACE_TO_LENS.test(act)
     const shot = proofShot(i, text(b.line))
     out[proofAt] = already
       ? { ...b, in_frame: shot.in_frame, set_up_first: shot.set_up_first }
@@ -337,26 +319,5 @@ export function applyProductShots<T extends ShotBeat>(script: readonly T[], i: S
       }
     }
   }
-  return { ...base, script: out, shown, camerasFixed, reason: shown.length ? 'shown' : 'not_named' }
-}
-
-/**
- * Every spoken beat names ONE camera. Measured 10 Dec: on live-38-3, 22 of 25
- * scripts shipped beats with no camera at all (beats added or rewritten after
- * the camera step). A beat with no camera is her face unless its own action is
- * a back-camera move. Run last, right before the script is saved.
- */
-export function fillBeatCameras<T extends ShotBeat>(script: readonly T[]): { script: T[]; filled: number } {
-  const spoken = script.map((b, k) => (text(b?.line).trim() ? k : -1)).filter((k) => k >= 0)
-  const first = spoken[0] ?? -1, last = spoken[spoken.length - 1] ?? -1
-  let filled = 0
-  const out = script.map((b, k) => {
-    if (!spoken.includes(k)) return b
-    const cam = text(b.camera).toLowerCase()
-    if (cam === 'front' || cam === 'back') return b
-    filled += 1
-    const edge = k === first || k === last || FACE_SECTION.test(text(b.section))
-    return { ...b, camera: !edge && BACK_MOVE.test(text(b.action_posing)) ? 'back' : 'front' }
-  })
-  return { script: out, filled }
+  return { ...base, script: out, shown, reason: shown.length ? 'shown' : 'not_named' }
 }

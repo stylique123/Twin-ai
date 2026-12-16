@@ -1,50 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ensureProductShown, showsProduct, showModeOf, hookPromise, hookPayoff, newNumbers, payoffRepairPrompt,
+  hookPromise, hookPayoff, newNumbers, payoffRepairPrompt,
   closeGoalOf, closeFits, goalCloseSentence, ensureGoalClose,
 } from '../blueprintFinish'
 import { shouldExtendScript } from '../scriptIntegrity'
 
 const words = ['Signature', 'Blend']
-
-describe('the product is shown in one or two beats about it (part-3-product: 16%)', () => {
-  const script = [
-    { section: 'Hook', line: 'My cart nearly closed in March.', action_posing: 'Leans in.' },
-    { section: 'Story', line: 'The rain kept everyone away for a week.', action_posing: 'Shakes her head.' },
-    { section: 'Reveal', line: 'Then the Signature Blend started selling out by noon.', action_posing: 'Smiles at the lens.' },
-    { section: 'Detail', line: 'The Signature Blend is roasted every Monday.', action_posing: 'Nods.' },
-    { section: 'CTA', line: 'Come find the cart this weekend.', action_posing: 'Points.' },
-  ]
-  it('a physical product with no show action gets one on the beat that first names it, from its shape', () => {
-    const r = ensureProductShown(script, { productName: 'Signature Blend', productWords: words, mode: 'physical', shape: 'bag' })
-    expect(r.reason).toBe('added')
-    expect(r.added).toBe(2)
-    expect(String(r.script[2].action_posing)).toMatch(/Hold the Signature Blend.*pour/)
-    expect((r.script[2] as { camera?: unknown }).camera).toBe('back')
-    expect(r.script[3]).toBe(script[3])
-  })
-  it('an app is the back camera on a screen the extractor saw, never an invented one', () => {
-    const app = script.map((b) => ({ ...b, line: String(b.line).replace(/Signature Blend/g, 'Brewlog') }))
-    const r = ensureProductShown(app, { productName: 'Brewlog', productWords: ['Brewlog'], mode: showModeOf('APP', 'ALWAYS', ['roast calendar: every batch by day']), screens: ['roast calendar: every batch by day'] })
-    expect(r.reason).toBe('added')
-    expect(String(r.script[2].action_posing)).toBe('Flip to the back camera on the roast calendar of Brewlog; scroll it slowly while she talks.')
-    expect((r.script[2] as { camera?: unknown }).camera).toBe('back')
-    expect(showModeOf('SAAS', 'ALWAYS', [])).toBe('none')
-    expect(ensureProductShown(app, { productName: 'Brewlog', productWords: ['Brewlog'], mode: 'none' }).reason).toBe('not_showable')
-  })
-  it('a script that already shows it is left alone; more than two shows outside a teach row are trimmed to two', () => {
-    const shown = script.map((b, i) => (i >= 1 && i <= 3 ? { ...b, line: `${b.line} Signature Blend.`, action_posing: 'Holds the Signature Blend up.' } : b))
-    const r = ensureProductShown(shown, { productName: 'Signature Blend', productWords: words, mode: 'physical' })
-    expect(r.reason).toBe('already_shown')
-    expect(r.trimmed).toBe(1)
-    expect((r.script[3] as { camera?: unknown }).camera).toBe('front')
-    expect(ensureProductShown(shown, { productName: 'Signature Blend', productWords: words, mode: 'physical', row: 'teach' }).trimmed).toBe(0)
-  })
-  it('a product never named is not forced in', () => {
-    const r = ensureProductShown(script.slice(0, 2), { productName: 'Signature Blend', productWords: words, mode: 'physical' })
-    expect(r.reason).toBe('not_named')
-  })
-})
 
 describe('the body pays off the hook (part-3-product: 46%)', () => {
   it('reads the promise: a count, a question, a claim', () => {
@@ -118,41 +79,6 @@ describe('the close fits the goal (part-3-product: 56%)', () => {
     expect(a.changed).toBe('appended')
     expect(a.script[2].line).toBe('Link in bio. So remember: grind finer when the shot runs fast.')
     expect(ensureGoalClose(s, 'sell', {}).changed).toBe('none')
-  })
-})
-
-describe('showsProduct: a gesture is not a product shot (part-5 batch)', () => {
-  it('reads her gestures as not showing the product', () => {
-    for (const a of [
-      'Raise open palms briefly on both sides to picture the slow deliberate ritual',
-      'Lean forward slightly toward the lens to mark the shift in focus, opening hands outward with palms up.',
-      'Holds eye contact and lifts her chin on the last word',
-      'Turn the head slightly toward the lens',
-      'Tap her temple twice',
-      'Hold an open, relaxed posture with direct gaze at the lens.',
-      'Hold direct eye contact with hands relaxed at waist height',
-      'Offer an open single hand gesture toward camera before smiling softly.',
-      'Raise one hand to chest height, counting off pour over and drip',
-    ]) expect(showsProduct(a, ['Encore', 'Grinder'])).toBe(false)
-  })
-  it('still reads real product shots', () => {
-    for (const a of [
-      'Holds the bag of House Espresso up to the lens',
-      'Pours the concentrate from the bottle over ice',
-      'Opens the bag and scoops the beans',
-      'Hold the Encore Grinder (batch) up to the lens at chest height and turn it',
-      'Lifts it toward the lens',
-    ]) expect(showsProduct(a, ['Encore', 'Grinder'])).toBe(true)
-  })
-  it('adds a product beat when only gestures were there', () => {
-    const script = [
-      { line: 'Who my cold brew concentrate is for.', action_posing: 'Stand upright', section: 'hook' },
-      { line: 'Our Cold Brew Concentrate is steeped for a full day.', action_posing: 'Raise open palms briefly', section: 'body' },
-      { line: 'Find it on the site.', action_posing: 'Drop hands', section: 'close' },
-    ]
-    const r = ensureProductShown(script, { productName: 'Cold Brew Concentrate', productWords: ['Cold', 'Brew', 'Concentrate'], mode: 'physical' })
-    expect(r.reason).toBe('added')
-    expect(r.added).toBe(1)
   })
 })
 
