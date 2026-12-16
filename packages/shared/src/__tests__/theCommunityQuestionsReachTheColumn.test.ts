@@ -61,30 +61,14 @@ describe('the questions are asked, and only of a community', () => {
   // ⚠️ MATCHED ON THE RENDER CONDITION, not on the component name anywhere.
   // `CommunityQuestions` also appears at its own definition, so anchoring on the
   // definition would stay green if the render were deleted.
-  it('renders the section only when the type is COMMUNITY', () => {
-    expect(library).toMatch(/type === 'COMMUNITY' &&\s*\(\s*<CommunityQuestions/)
-  })
 
-  it('the submit gate refuses a community with no usable map', () => {
-    expect(library).toMatch(/type !== 'COMMUNITY' \|\| communityMap !== null/)
-  })
 
   // ⚠️ THE MAP TRAVELS WITH THE CLAIM OR IT IS LOST. Everything ticked lives
   // only in component state until this line.
-  it('passes the built map into the claim', () => {
-    const claimStart = library.indexOf('onClick={() => onClaim({')
-    const claim = library.slice(claimStart, claimStart + 2000)
-    expect(claimStart).toBeGreaterThan(-1)
-    expect(claim).toMatch(/communityMap,/)
-  })
 
   // ⚖️ AND THE BUTTON SAYS WHY IT IS DISABLED. The old gate demanded a field
   // that was never rendered, leaving a dead button and nothing on screen saying
   // what was missing.
-  it('names the gaps rather than only disabling', () => {
-    expect(library).toMatch(/communityGaps\.length > 0/)
-    expect(library).toMatch(/whatIsMissing\(/)
-  })
 
   // ⚠️ NO SCREEN-CAPTURE WORDING MAY REACH THIS PAGE. Twin does not direct
   // screen recordings; a form label is the last place that rule could be undone

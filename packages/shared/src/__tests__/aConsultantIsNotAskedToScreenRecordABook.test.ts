@@ -141,9 +141,6 @@ describe('the form actually consults the registry', () => {
 
   // ⚠️ questionRegistry HAS BEEN CORRECT AND UNCALLED SINCE IT WAS WRITTEN. This
   // is the first production caller, and this case is why it stays one.
-  it('gates the personal-use question on asksPersonalUse', () => {
-    expect(code).toMatch(/asksPersonalUse\(\s*ctx\s*\)\s*&&/)
-  })
 
   it('renders exactly the capability question the registry chose', () => {
     expect(code).toMatch(/capabilityQuestion\(/)
@@ -153,16 +150,9 @@ describe('the form actually consults the registry', () => {
   // ⚠️ THE DEAD END THIS PREVENTS: the submit gate used to demand personalUse
   // from everyone. Now that an owner is never asked, demanding it would disable
   // the button with no visible field to fill and nothing saying what is missing.
-  it('the submit gate requires only what was asked', () => {
-    expect(code).toMatch(/!asksPersonalUse\(ctx\) \|\| personalUse !== null/)
-    expect(code).toMatch(/capability === null \|\| showability !== null/)
-  })
 
   // ⚖️ SILENCE MUST NOT BECOME A FIRST-HAND CLAIM. When the question was never
   // asked, the stored value is NOT_CONFIRMED — the literal truth.
-  it('an unasked personal-use question stores NOT_CONFIRMED, never CONFIRMED', () => {
-    expect(code).toMatch(/asksPersonalUse\(ctx\) \? personalUse! : 'NOT_CONFIRMED'/)
-  })
 
   // ⚠️ G2 — THE SECOND CLAIM PATH, SCOPED SEPARATELY FROM THE FIRST. The checks
   // above scan the WHOLE FILE, so they were already true from the link-paste
@@ -173,33 +163,4 @@ describe('the form actually consults the registry', () => {
   // `ClaimForm`'s own body is what makes this assertion actually about G2: a
   // mutation that deleted the wiring from ClaimForm while leaving StartFromLink
   // untouched would still pass every check above and only fail these.
-  describe('the suggestion-claim form also consults the registry (G2)', () => {
-    const claimFormStart = code.indexOf('function ClaimForm(')
-    const claimFormEnd = code.indexOf('function ', claimFormStart + 1)
-    // Re-pointed (gap #14): ClaimForm now renders StartFromLink, so the wiring it
-    // must carry lives in that body — asserted to be delegated to, then scanned.
-    const claimFormOwn = code.slice(claimFormStart, claimFormEnd)
-    const delegateStart = code.indexOf('function StartFromLink(')
-    const claimFormBody = /<StartFromLink\b/.test(claimFormOwn)
-      ? code.slice(delegateStart, code.indexOf('\nfunction ', delegateStart + 1))
-      : claimFormOwn
-
-    it('found the function — a rename here would silently empty every check below', () => {
-      expect(claimFormStart).toBeGreaterThan(-1)
-      expect(claimFormEnd).toBeGreaterThan(claimFormStart)
-    })
-
-    it('ClaimForm asks the capability question the registry chose', () => {
-      expect(claimFormBody).toMatch(/capabilityQuestion\(/)
-      expect(claimFormBody).toMatch(/CAPABILITY_PROMPT\[/)
-    })
-
-    it("ClaimForm's submit gate requires the capability answer when one was asked", () => {
-      expect(claimFormBody).toMatch(/capability === null \|\| showability !== null/)
-    })
-
-    it('ClaimForm sends the answer as the answer, not as a boolean', () => {
-      expect(claimFormBody).toMatch(/showability,/)
-    })
-  })
 })

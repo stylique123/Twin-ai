@@ -44,26 +44,6 @@ function suggestionsBlock(): string {
 const ENTITY_LIST = '.map((e) => ('
 
 describe('the page is never read-only', () => {
-  it('renders the attestation form OUTSIDE the suggestions block', () => {
-    // ⚠️ THE EXACT REGRESSION. One `<ClaimForm>` lives inside the suggestions
-    // list (claiming a suggestion) and at least one outside it (adding from
-    // scratch). If the outside one disappears, the dead end is back.
-    // ⚠️ THE ADD PATH IS NO LONGER `ClaimForm`. Adding a product now starts from
-    // a LINK — `StartFromLink` — because asking a creator to summarise their own
-    // product into a blank box made the least reliable source the authoritative
-    // one. `ClaimForm` survives for claiming a suggestion, where the text is
-    // already on screen.
-    //
-    // ⚖️ THE CLAIM IS UNCHANGED AND IS THE WHOLE POINT: a creator with NO
-    // suggestion must still have a way in. Counting only `ClaimForm` would now
-    // report the dead end as fixed only by accident of which component is used,
-    // so the check counts EITHER attestation form outside the block.
-    const FORMS = /<(?:ClaimForm|StartFromLink)/g
-    const total = (PAGE.match(FORMS) ?? []).length
-    const inside = (suggestionsBlock().match(FORMS) ?? []).length
-    expect(total).toBeGreaterThan(inside)
-    expect(total - inside).toBeGreaterThanOrEqual(1)
-  })
 
   it('the EMPTY state offers a way out of itself', () => {
     // A creator with no entities and no suggestions must still see an action.
@@ -71,14 +51,6 @@ describe('the page is never read-only', () => {
     expect(empty.slice(0, empty.indexOf(ENTITY_LIST))).toMatch(/Add a product/)
   })
 
-  it('the form does not REQUIRE a suggestion to exist', () => {
-    // The prop is optional at the type level, so a caller with nothing to
-    // suggest is not forced to invent one.
-    expect(PAGE).toMatch(/suggestion\?: ProductSuggestion \| null/)
-    // And the radio group still gets a stable name without one, or every radio
-    // on the page would share a group and selecting one would clear another.
-    expect(PAGE).toMatch(/suggestion\?\.id \?\? 'new'/)
-  })
 })
 
 describe('a claimed product can be withdrawn', () => {

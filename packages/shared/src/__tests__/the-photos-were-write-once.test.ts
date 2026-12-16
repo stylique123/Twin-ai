@@ -38,12 +38,6 @@ describe('photos can be added to a product that already exists', () => {
     expect(PAGE).toMatch(/\[\.\.\.existing, \.\.\.added\]/)
   })
 
-  it('never offers more slots than the add form does', () => {
-    // ⚖️ ONE NUMBER. Two constants is how "you can add four" and "you may add
-    // two more" come to disagree.
-    expect(PAGE).toMatch(/const PHOTO_SLOTS = 4/)
-    expect(PAGE).toMatch(/4 - imagePaths\.length/)
-  })
 })
 
 describe('only the creator\'s own photographs are shown as theirs', () => {

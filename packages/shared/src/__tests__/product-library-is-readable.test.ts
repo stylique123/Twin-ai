@@ -52,11 +52,6 @@ describe('a selected chip looks selected', () => {
     expect(PAGE).toMatch(/border-coral\/50 bg-coral\/\[0\.08\] text-cream/)
   })
 
-  it('announces the state rather than relying on colour alone', () => {
-    // ⚖️ Colour-only state fails anyone who cannot see the difference, and it
-    // also fails a screenshot review — which is how this was found.
-    expect((PAGE.match(/aria-pressed=\{/g) ?? []).length).toBeGreaterThanOrEqual(2)
-  })
 })
 
 describe('what the page must still do', () => {

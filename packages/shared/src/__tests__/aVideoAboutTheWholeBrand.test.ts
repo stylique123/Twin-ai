@@ -30,8 +30,8 @@ describe('a video about the whole brand', () => {
     // (a) RE-POINTED TO THE FINAL CREATE (owner, 10 Dec): one product row on
     // the Goal screen. Confirmed-only, brands before products, one radiogroup.
     expect(CREATE).toMatch(/loadBrands\(\)[\s\S]{0,120}b\.filter\(\(x\) => x\.confirmed/)
-    expect(CREATE).toMatch(/aria-label="Which product\?"[\s\S]{0,200}\{brands\.map\(\(b\) => productRow\(`\$\{BRAND_CHOICE_PREFIX\}\$\{b\.id\}`/)
-    expect(CREATE.indexOf('{brands.map(')).toBeLessThan(CREATE.indexOf('{own.map('))
+    expect(CREATE).toMatch(/aria-label="Which product\?"[\s\S]{0,300}\{brands\.map\(\(b\) => \{[\s\S]{0,700}productRow\(`\$\{BRAND_CHOICE_PREFIX\}\$\{b\.id\}`/)
+    expect(CREATE.indexOf('{brands.map(')).toBeLessThan(CREATE.indexOf('{aloneOwn.map('))
     expect(EDGE).toMatch(/from\('brands'\)\.select\('id, name'\)\.eq\('owner_id', ownerId\)\.eq\('confirmed', true\)/)
   })
   it('never looks a brand id up as a product', () => {

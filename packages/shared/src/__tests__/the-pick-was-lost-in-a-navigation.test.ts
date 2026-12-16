@@ -48,7 +48,7 @@ describe('the pick is held, not navigated on', () => {
 
   it('the screen shows what she chose, where she chose it', () => {
     expect(rowFn).toMatch(/aria-checked=\{productId === id\}/)
-    expect(rowFn).toMatch(/className=\{row\(productId === id\)\}/)
+    expect(rowFn).toMatch(/className=\{cn\(row\(productId === id\)/)
   })
 
   it('the build carries the product AND a subject the guard accepts', () => {

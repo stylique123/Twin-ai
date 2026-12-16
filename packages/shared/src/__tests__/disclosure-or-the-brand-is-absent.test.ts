@@ -149,11 +149,11 @@ describe('the obligation is reachable, and it is checked', () => {
     // Goal screen lists every live product that is not her own with its tie
     // named, so an affiliate or sponsored one is choosable.
     expect(EDGE).toMatch(/\.in\('relationship', \['OWN_PRODUCT', 'OWN_SERVICE', 'AFFILIATE', 'SPONSOR'\]\)/)
-    expect(CREATE).toMatch(/const others = pickable\.filter\(\(p\) => !own\.includes\(p\)\)/)
+    expect(CREATE).toMatch(/const aloneOthers = alone\.filter\(\(p\) => !own\.includes\(p\)\)/)
     // 13 Dec: grouped picker ("You promote"); each paid tie still names itself.
     // The tag and the disclosure line now come from one shared map
     // (apps/web/src/lib/productKind.ts), read by Create and the library alike.
-    expect(CREATE).toMatch(/\{others\.map\(\(p\) => \{\s*const kind = productKindOf\(p\)/)
+    expect(CREATE).toMatch(/\{aloneOthers\.map\(\(p\) => \{\s*const kind = productKindOf\(p\)/)
     expect(CREATE).toMatch(/KIND_PROMISE\[kind\]/)
     expect(KIND).toMatch(/case 'SPONSOR': return 'sponsor'/)
     expect(KIND).toMatch(/case 'AFFILIATE': return 'affiliate'/)
