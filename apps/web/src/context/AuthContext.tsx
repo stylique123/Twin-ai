@@ -4,9 +4,18 @@ import { supabase } from '../lib/supabase'
 import { getProfileStrict, redeemReferral, REFERRAL_CODE_KEY } from '../lib/api'
 import type { Profile } from '../lib/types'
 
+// The user's own paid-state row (RLS: select own). null = never paid.
+export interface SubscriptionState {
+  status: string
+  plan: string
+  current_period_end: string | null
+  cancel_at_period_end: boolean
+}
+
 interface AuthState {
   session: Session | null
   profile: Profile | null
+  subscription: SubscriptionState | null
   loading: boolean
   authError: string | null
   profileLoading: boolean
@@ -19,6 +28,7 @@ interface AuthState {
 const Ctx = createContext<AuthState>({
   session: null,
   profile: null,
+  subscription: null,
   loading: true,
   authError: null,
   profileLoading: false,
@@ -48,6 +58,7 @@ async function doSignOut() {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [subscription, setSubscription] = useState<SubscriptionState | null>(null)
   const [loading, setLoading] = useState(true)
   const [authError, setAuthError] = useState<string | null>(null)
   const [profileLoading, setProfileLoading] = useState(false)
@@ -197,6 +208,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // LIVE PLAN + CREDITS. Every screen reads this one profile, so keeping it
+  // fresh here makes a payment, a plan change, a refill, a cancel, a referral
+  // bonus or a credit spend show everywhere at once, with no reload.
+  //  1. Realtime on the user's own profiles / subscriptions rows (the webhook
+  //     writes them; RLS lets a user see only their own row).
+  //  2. A silent re-read when the tab comes back, in case the socket slept.
+  const userId = session?.user?.id ?? null
+  useEffect(() => {
+    if (!userId) { setSubscription(null); return }
+    let stop = false
+    const readSubscription = async () => {
+      const { data } = await supabase
+        .from('subscriptions')
+        .select('status, plan, current_period_end, cancel_at_period_end')
+        .eq('user_id', userId)
+        .maybeSingle()
+      if (!stop) setSubscription((data as SubscriptionState | null) ?? null)
+    }
+    void readSubscription()
+    const channel = supabase
+      .channel(`account-${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` },
+        (payload) => {
+          // Never drop the loaded profile for a partial payload: merge the new row over it.
+          if (payload.new && typeof payload.new === 'object') {
+            setProfile((prev) => (prev ? ({ ...prev, ...(payload.new as Partial<Profile>) } as Profile) : prev))
+          }
+        })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'subscriptions', filter: `user_id=eq.${userId}` },
+        () => { void readSubscription() })
+      .subscribe()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') { void refreshProfile(true); void readSubscription() }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      stop = true
+      document.removeEventListener('visibilitychange', onVisible)
+      void supabase.removeChannel(channel)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId])
+
   const signOut = async () => {
     // Clear local state FIRST so the UI (route guards, nav) flips to logged-out
     // instantly, never waiting on the network round-trip or the auth listener.
@@ -213,6 +267,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={{
       session,
       profile,
+      subscription,
       loading,
       authError,
       profileLoading,
