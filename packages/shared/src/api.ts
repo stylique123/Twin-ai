@@ -2885,6 +2885,28 @@ function readBrandRow(r: BrandRow): Brand {
 
 /** Her brands, oldest first. Empty when the migration is unapplied, never a throw
  *  — a missing brand must cost the brand box, not the whole Product Library. */
+export type BrandTie = 'own' | 'affiliate' | 'sponsored'
+
+/** Separate, fail-open read: a database without 0337 has no `tie` column, and every brand is hers. */
+export async function loadBrandTies(): Promise<Record<string, BrandTie>> {
+  try {
+    const { data, error } = await supabase.from('brands').select('id, tie')
+    if (error || !data) return {}
+    const out: Record<string, BrandTie> = {}
+    for (const r of data as Array<{ id: string; tie?: string | null }>) {
+      out[r.id] = r.tie === 'affiliate' || r.tie === 'sponsored' ? r.tie : 'own'
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+export async function saveBrandTie(brandId: string, tie: BrandTie): Promise<void> {
+  const { error } = await supabase.from('brands').update({ tie }).eq('id', brandId)
+  if (error) throw new Error('The brand was saved, but who it belongs to could not be.')
+}
+
 export async function loadBrands(): Promise<Brand[]> {
   // ⚠️ THE TRY COVERS THE CLIENT LOOKUP TOO. `supabase` throws synchronously
   // when no client was initialised (a page rendered in a test harness), and

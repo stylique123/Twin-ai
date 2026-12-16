@@ -51,3 +51,9 @@ grant select, insert, update, delete on public.product_variants to authenticated
 alter table public.product_entities
   add column if not exists hidden_fields text[] not null default '{}';
 grant update (hidden_fields) on public.product_entities to authenticated;
+
+-- A brand is her own, one she promotes as an affiliate, or one that sponsors her.
+-- Existing brands are hers. Products added under a brand start from its tie.
+alter table public.brands
+  add column if not exists tie text not null default 'own'
+  check (tie in ('own','affiliate','sponsored'));

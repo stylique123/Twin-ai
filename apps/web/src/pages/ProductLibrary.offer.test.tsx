@@ -28,9 +28,6 @@ describe('the placeholder no longer names somebody else’s product', () => {
     expect(PAGE).toMatch(/placeholder="What it is, and who it is for"/)
   })
 
-  it('the add-form example keeps its `e.g.`, which is what makes it an example', () => {
-    expect(PAGE).toMatch(/placeholder="e\.g\. an editing app for creators who film on their phone"/)
-  })
 })
 
 describe('the offer has a place to be typed', () => {

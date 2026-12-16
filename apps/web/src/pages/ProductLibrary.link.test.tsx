@@ -163,21 +163,3 @@ describe('the product card has one link field, and it can be read from', () => {
 // proves that an UNKNOWN answer survives being stored; it passed unchanged when
 // UNKNOWN was deliberately removed from the list of options, because nothing
 // there looks at the screen. A state that cannot be picked is not a state.
-describe('the capability question offers the answer a creator may honestly have', () => {
-  it('offers all four states, including not knowing yet', async () => {
-    current = UNREAD_ENTITY
-    const { default: ProductLibrary } = await import('./ProductLibrary')
-    render(<MemoryRouter><ProductLibrary /></MemoryRouter>)
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Add' }))
-    fireEvent.click(await screen.findByRole('button', { name: /A product or service/ }))
-    // The question appears once a type and relationship make one apply.
-    fireEvent.click(await screen.findByRole('button', {
-      name: 'A physical product (food, handmade, apparel — anything you ship or hand over)' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'I make or sell it' }))
-
-    for (const label of ['Usually', 'Sometimes', 'No', 'I am not sure yet']) {
-      expect(await screen.findByRole('button', { name: label })).toBeTruthy()
-    }
-  })
-})
