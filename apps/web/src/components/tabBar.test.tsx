@@ -31,6 +31,6 @@ describe('the phone tab bar never covers a step’s own button', () => {
     const { readFileSync } = await import('node:fs')
     const { join } = await import('node:path')
     const src = readFileSync(join(__dirname, '..', 'pages', 'v2', 'V2Create.tsx'), 'utf8')
-    expect(src).toMatch(/useHideTabBar\(start !== null\)/)
+    expect(src).toMatch(/useHideTabBar\(start !== null && !laptop\)/)
   })
 })
