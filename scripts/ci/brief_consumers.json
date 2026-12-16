@@ -153,8 +153,9 @@
       "unwiredReason": "Asked at onboarding when she sells (owner, 11 Dec; Persona §4 Q3). Read by the Persona thread's panel builder into audience_profile objections (her words outrank niche lines); feeds the writer's objection line through audience_profile. Not yet merged."
     },
     "roleModels": {
-      "readBy": [],
-      "unwiredReason": "Asked at onboarding, optional (owner, 11 Dec; Idol). Read by the Idol thread's worker job, which builds the role-model style profile (style only, never their words). Not yet merged."
+      "readBy": [
+        "supabase/functions/generate-blueprint/index.ts"
+      ]
     }
   }
 }
