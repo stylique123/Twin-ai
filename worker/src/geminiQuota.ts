@@ -244,3 +244,56 @@ export function quotaSummary(e: GeminiQuotaError): string {
   ].filter(Boolean)
   return bits.join(' ')
 }
+
+// ── COOLDOWN: A REFUSED MODEL IS NOT ASKED AGAIN UNTIL THE WAIT IS OVER ─────────
+//
+// ⚠️ 16 Dec, prod: on a free-tier key the worker logged `panel_build_failed` and
+// `brain_sweep_stopped` ("Gemini 429 class=daily ... retryAfterMs≈69,000,000", a
+// 19-hour wait) EVERY MINUTE. `planRetry` correctly says "no retry" inside one
+// call, but nothing remembered the refusal, so every sweep tick, job and panel
+// build asked Google again. A daily refusal is a statement about the allowance:
+// one answer settles it for every caller until the time Google named.
+//
+// ⚖️ Keyed by MODEL, because Google's free-tier limits are per model: a refusal
+// on one model says nothing about another. Short-window refusals are NOT
+// remembered (the inline wait handles those). In memory only: a restart asks
+// once and learns again, which is the honest cost of not persisting a guess.
+
+export const MAX_COOLDOWN_MS = 26 * 3600_000
+/** `unknown` with no named wait: ask again after this. */
+export const UNKNOWN_COOLDOWN_MS = 15 * 60_000
+/** `daily` with no named wait. */
+export const DAILY_FALLBACK_COOLDOWN_MS = 6 * 3600_000
+
+const cooldownUntil = new Map<string, { until: number; cls: QuotaClass }>()
+
+/** How long this refusal should keep the model quiet; 0 = do not remember it. */
+export function cooldownMsFor(e: GeminiQuotaError): number {
+  const cls = classifyQuota(e)
+  if (cls === 'short_window') return 0
+  const named = e.retryDelayMs !== undefined && e.retryDelayMs > 0 ? e.retryDelayMs : undefined
+  if (cls === 'daily') return Math.min(named ?? DAILY_FALLBACK_COOLDOWN_MS, MAX_COOLDOWN_MS)
+  return Math.min(named ?? UNKNOWN_COOLDOWN_MS, MAX_COOLDOWN_MS)
+}
+
+/** Remember a refusal that `planRetry` decided not to retry. */
+export function noteQuotaRefusal(model: string, e: GeminiQuotaError, now = Date.now()): void {
+  const ms = cooldownMsFor(e)
+  if (ms <= 0) return
+  const prev = cooldownUntil.get(model)
+  if (prev && prev.until > now + ms) return
+  cooldownUntil.set(model, { until: now + ms, cls: classifyQuota(e) })
+}
+
+/** The error to throw INSTEAD of calling Google while the model is cooling down, else null.
+ *  Keeps the `Gemini 429 class=... retryAfterMs=` shape so `quotaRequeue` still reads it. */
+export function quotaCooldownError(model: string, now = Date.now()): Error | null {
+  const c = cooldownUntil.get(model)
+  if (c === undefined) return null
+  const left = c.until - now
+  if (left <= 0) { cooldownUntil.delete(model); return null }
+  return new Error(`Gemini 429 class=${c.cls} retryAfterMs=${left} model=${model} — cooling down after an earlier refusal, not asked again`)
+}
+
+/** Test hook. */
+export function resetQuotaCooldowns(): void { cooldownUntil.clear() }

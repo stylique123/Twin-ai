@@ -5,6 +5,7 @@
 // double-charge or double-edit. This is deliberately NOT worker/src/gemini.ts
 // (which retries). Model is the frozen DIRECTOR_MODEL constant, never env.
 import { env } from '../env.js'
+import { noteQuotaRefusal, parseGeminiError, quotaCooldownError } from '../geminiQuota.js'
 import {
   DIRECTOR_MODEL, DECISION_PACING, DECISION_MUSIC, DECISION_HOOK,
   CAPTION_PRESET_IDS, TRANSITION_POLICIES, ZOOM_INTENSITIES, ZOOM_REASON_CODES,
@@ -144,6 +145,9 @@ export async function callDirectorOnce(
       thinkingConfig: { thinkingBudget: DIRECTOR_THINKING_BUDGET_TOKENS },
     },
   })
+  // A model Google already refused for the day is not asked again (still one call, no retry).
+  const cooling = quotaCooldownError(DIRECTOR_MODEL)
+  if (cooling) throw new DirectorProviderError('director provider HTTP 429', 'director_provider_http', `HTTP 429: ${cooling.message}`.slice(0, DIRECTOR_DETAIL_MAX))
   const ctrl = new AbortController()
   let timedOut = false
   const timer = setTimeout(() => { timedOut = true; ctrl.abort() }, timeoutMs)
@@ -164,7 +168,13 @@ export async function callDirectorOnce(
       // discarded the moment this function returns. Reading it cannot fail the
       // call any harder than it has already failed, so it is best-effort.
       let body = ''
+      const forQuota = res.status === 429 ? res.clone() : null
       try { body = (await res.text()).slice(0, DIRECTOR_DETAIL_MAX) } catch { /* body unreadable */ }
+      if (forQuota) {
+        let full = ''
+        try { full = await forQuota.text() } catch { /* unreadable: parse sees no named quota */ }
+        noteQuotaRefusal(DIRECTOR_MODEL, parseGeminiError(429, full))
+      }
       throw new DirectorProviderError(
         `director provider HTTP ${res.status}`,
         'director_provider_http',
