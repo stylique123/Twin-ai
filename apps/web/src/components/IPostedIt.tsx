@@ -49,7 +49,7 @@ export default function IPostedIt({ generationId, onPosted, triggerClassName = L
           <div data-testid="i-posted-it-form"
             className="flex w-full max-w-[480px] flex-col gap-3 rounded-t-[22px] border border-white/10 bg-[#121116] p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] text-cream md:rounded-[22px]">
             <b id="posted-title" className="text-[19px]">I posted it</b>
-            <span className="text-[14px] text-sand">Paste the link to this video. Twin checks its views 1, 3 and 7 days from now.</span>
+            <span className="text-[14px] text-sand">We check your views 1, 3 and 7 days after you post. Paste your video link so we can find it.</span>
             <label className={`flex min-h-12 items-center gap-2 rounded-[14px] border bg-row px-4 ${problem ? 'border-amber-soft' : 'border-white/10'}`}>
               <Link2 className="h-4 w-4 shrink-0 text-label" aria-hidden />
               <input type="url" inputMode="url" value={link} onChange={(e) => { setLink(e.target.value); setErr(null) }} autoFocus

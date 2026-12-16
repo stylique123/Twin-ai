@@ -10,7 +10,7 @@ import {
   projectShape, shapeSummary, shapeSummaryLine, shapeLabel,
   loadProductEntities, galleryCreatorView, emptyReferenceProfile,
   loadPreScriptBrief, assembleCreatorProfile, briefToProfileAnswers,
-  DESIRED_FORMATS, remixOffer, mayPromiseRemix, type CreatorProfile, type DesiredFormat,
+  remixOffer, mayPromiseRemix, type CreatorProfile,
   type GalleryItem, type ReferenceProfile, type FillableEntity,
 } from '../lib/api'
 import { decideGallery } from '../lib/galleryDecisions'
@@ -57,62 +57,30 @@ const NICHE_SIGNALS: Record<string, string[]> = {
 // browsing filter, not a commitment: a creator can change their mind on
 // every visit instead of being locked into a day-one guess.
 //
-// Same vocabulary as onboarding used to show (`DESIRED_FORMATS`), minus
-// `recommend` — "let Twin suggest" is an abstention everywhere else and has
-// nothing to filter FOR here. The labels are the Gallery's own words: they
-// describe what a card LOOKS like ("a review", "a walk-and-talk") rather than
-// what a creator wants to make, which is a different (if related) sentence.
-// Derived from the shared union rather than retyped, so a new format added to
-// `DESIRED_FORMATS` shows up here automatically (as "unlabelled" if nobody has
-// filled in `FORMAT_LABEL` / `FORMAT_SIGNALS` yet) instead of silently
-// vanishing from the Gallery filter.
-const GALLERY_FORMATS: readonly DesiredFormat[] = DESIRED_FORMATS.filter(
-  (f): f is DesiredFormat => f !== 'recommend',
-)
-
-// A total Record over `DesiredFormat` (including `recommend`, even though it
-// is never offered as a chip) rather than a narrowed type — `DESIRED_FORMATS`
-// is a plain string tuple with no per-member type to filter against, and a
-// total map is what keeps this in sync with the shared union without a cast.
-const FORMAT_LABEL: Record<DesiredFormat, string> = {
-  talking_head: 'Talking to camera',
-  educational: 'Explainers',
-  founder: 'Behind the business',
-  review: 'Reviews & comparisons',
-  product: 'Product spotlights',
-  story: 'Stories & experiences',
-  opinion: 'Opinions & takes',
-  pov: 'POV / skits',
-  trend: 'Trends',
-  walking: 'Walking & talking',
-  recommend: '',
+// "What the video does" chips (owner 16 Dec). Read from the deep read's `goal`
+// and `has_story` only; a video not yet read matches no chip but still shows
+// under All. Counts come from the loaded rows, and a chip with 0 is hidden.
+type VideoKind = 'all' | 'teaches' | 'story' | 'sells' | 'connects' | 'entertains'
+const KIND_CHIPS: ReadonlyArray<{ id: VideoKind; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'teaches', label: 'Teaches' },
+  { id: 'story', label: 'Tells a story' },
+  { id: 'sells', label: 'Sells' },
+  { id: 'connects', label: 'Connects' },
+  { id: 'entertains', label: 'Entertains' },
+]
+const GOAL_KIND: Record<string, VideoKind> = {
+  educate: 'teaches', authority: 'teaches',
+  sell: 'sells', leads: 'sells',
+  conversations: 'connects', followers: 'connects', personal_brand: 'connects',
+  entertain: 'entertains',
 }
-
-// ⚠️ BEST-EFFORT, NOT A TAXONOMY. Cards in this gallery (the curated FEATURED
-// set and community submissions) carry no `format` column — retrofitting one
-// onto every existing row is a migration this task does not need. The filter
-// instead reads the same free text a creator already reads (`label`, `hook`,
-// `why`), which is honest about what it can and cannot know: a card whose
-// text does not mention any signal for the selected kind simply is not
-// offered, rather than being guessed into a bucket it may not belong to.
-const FORMAT_SIGNALS: Record<DesiredFormat, string[]> = {
-  talking_head: ['talking', 'to camera', 'straight to camera', 'monologue'],
-  educational: ['explain', 'teaches', 'how to', 'tutorial', 'breakdown', 'lesson'],
-  founder: ['founder', 'business', 'behind the scenes', 'behind-the-scenes', 'factory', 'company'],
-  review: ['review', 'comparison', 'verdict', 'unbox'],
-  product: ['product', 'demo', 'showcase', 'spotlight'],
-  story: ['story', 'day in', 'vlog', 'narrative', 'arc'],
-  opinion: ['opinion', 'take', 'reacts', 'callout', 'stitch'],
-  pov: ['pov', 'skit', 'bit', 'scene'],
-  trend: ['trend', 'viral', 'current', 'right now'],
-  walking: ['walk', 'walking', 'stroll'],
-  recommend: [],
-}
-
-function cardMatchesFormat(c: { label: string; hook: string; why: string }, format: DesiredFormat): boolean {
-  if (format === 'recommend') return true
-  const blob = `${c.label} ${c.hook} ${c.why}`.toLowerCase()
-  return (FORMAT_SIGNALS[format] ?? []).some((s) => blob.includes(s))
+function kindsOf(c: { goal: string | null; hasStory: boolean | null }): VideoKind[] {
+  const k: VideoKind[] = []
+  if (c.hasStory) k.push('story')
+  const g = c.goal ? GOAL_KIND[c.goal] : undefined
+  if (g) k.push(g)
+  return k
 }
 
 // Natural neighbors: when the creator's own niche is sparse, surface these next so
@@ -168,6 +136,7 @@ function resolveNiche(userNiche: string, known: string[]): string {
 interface Card {
   id: string; niche: string; platform: string; label: string; creator: string
   hook: string; why: string; reach: string; loves: string; accent: string; poster: string; url: string
+  goal: string | null; hasStory: boolean | null
   // 0106's assessment, when a card has one; null-valued for every row nobody
   // has looked at, which is never "requires nothing".
   requirements?: ReferenceRequirements | null
@@ -214,7 +183,7 @@ function fromDb(it: GalleryItem): Card {
   const fallbackWhy = mayPromiseRemix(it.platform)
     ? `A proven ${it.niche || 'niche'} format that earned real reach. Tap Remix and TwinAI rebuilds its hook, pacing and structure as an original in your voice — you keep the idea, not the footage.`
     : `A proven ${it.niche || 'niche'} format that earned real reach. Worth watching for the idea — Twin cannot rebuild this one yet.`
-  return { id: it.id, niche: it.niche, platform: it.platform, label: it.title || 'Community pick', creator: it.creator || 'creator', hook: it.title || it.url, why: it.why || fallbackWhy, reach: it.reach || '·', loves: it.likes || '·', accent: skin.accent, poster: skin.poster, url: it.url,
+  return { id: it.id, niche: it.niche, platform: it.platform, label: it.title || 'Community pick', creator: it.creator || 'creator', hook: it.title || it.url, why: it.why || fallbackWhy, reach: it.reach || '·', loves: it.likes || '·', accent: skin.accent, poster: skin.poster, url: it.url, goal: it.goal ?? null, hasStory: it.has_story ?? null,
     // Carried through as-is, INCLUDING the nulls. `?? null` rather than a
     // default: undefined and null both mean nobody has assessed this card, and
     // inventing `false` here would undo 0106's whole point one layer up.
@@ -363,14 +332,7 @@ export default function Gallery() {
     .filter(Boolean).join(' ').trim()
   const userSubNiche = voiceSubNiche.trim()
   const [niche, setNiche] = useState<string>('All')
-  // The board's tabs. Only tabs with real data behind them are offered: "Close
-  // niches" needs a niche to be close TO and at least one card there; "Your own
-  // videos" and "Saved" have no data source yet and are not shown.
-  const [tab, setTab] = useState<'niche' | 'close'>('niche')
-  // D7: the onboarding "what kinds of videos" question, now a browsing filter
-  // instead of a signup commitment. `null` = no format filter (every card).
-  // It sits where the board shows its sort line, in the same type.
-  const [formatFilter, setFormatFilter] = useState<DesiredFormat | null>(null)
+  const [kind, setKind] = useState<VideoKind>('all')
   const [q, setQ] = useState('')
   // Playbook format filter (no longer hijacks the search box — that left "hook"
   // stuck in search). null = no format filter.
@@ -622,20 +584,6 @@ export default function Gallery() {
   // right behaviour, but it used to happen SILENTLY: the tab still said "For
   // you" and the creator read a page of other people's niches as if we had
   // chosen it for them. `widened` is that fact, and it has a reader below.
-  // "Close niches": cards the read corpus placed in her wider category, else
-  // cards whose niche label is a neighbour of hers. Real labels only — with no
-  // niche of her own there is nothing to be close to, and the tab is not shown.
-  const isClose = useMemo(() => (c: Card) => {
-    const m = brainMatch.get(c.url)
-    if (m) return m === 'bucket'
-    return related.includes(c.niche)
-  }, [brainMatch, related])
-  const closeAvailable = useMemo(
-    () => (!!myNiche || !!mySubNiche) && all.some((c) => isClose(c)),
-    [all, isClose, myNiche, mySubNiche],
-  )
-  useEffect(() => { if (!closeAvailable && tab === 'close') setTab('niche') }, [closeAvailable, tab])
-
   const { cards: shown, widened } = useMemo(() => {
     let out = all
     let widened = false
@@ -643,9 +591,8 @@ export default function Gallery() {
       const needle = q.trim().toLowerCase().replace(/^@/, '')
       out = out.filter((c) => (searchBlobs.get(c.id) ?? '').includes(needle))
     }
-    const isForYou = tab === 'niche' && ((!!mySubNiche && niche === mySubNiche) || (!!myNiche && niche === myNiche))
-    if (tab === 'close') out = out.filter(isClose)
-    if (formatFilter) out = out.filter((c) => cardMatchesFormat(c, formatFilter))
+    const isForYou = ((!!mySubNiche && niche === mySubNiche) || (!!myNiche && niche === myNiche))
+    if (kind !== 'all') out = out.filter((c) => kindsOf(c).includes(kind))
     const brainRank = (c: Card) => {
       const m = brainMatch.get(c.url)
       return m === 'sub_niche' ? 0 : m === 'niche' ? 1 : m === 'bucket' ? 2 : 3
@@ -688,7 +635,7 @@ export default function Gallery() {
     const relevanceOf = (c: Card) =>
       (isForYou ? (3 - rank(c)) * 1_000_000 : 0) + (place.get(c.id) ?? 0)
     return { cards: diversify(out, relevanceOf), widened }
-  }, [all, myNiche, mySubNiche, niche, tab, isClose, formatFilter, q, searchBlobs, related, factsById, decisions, brainMatch])
+  }, [all, myNiche, mySubNiche, niche, kind, q, searchBlobs, related, factsById, decisions, brainMatch])
 
   // Only the cards actually on screen need a thumbnail. YouTube thumbnails derive
   // straight from the video id; TikTok needs an oembed round-trip; Instagram keeps
@@ -768,10 +715,13 @@ export default function Gallery() {
   const titleOf = (c: Card) => (c.label && c.label !== 'Community pick' ? c.label : c.hook && c.hook !== c.url ? c.hook : '')
   const handleOf = (c: Card) => (c.creator && c.creator !== 'creator' ? c.creator : '')
   const viewsOf = (c: Card) => (c.reach && c.reach !== '·' ? c.reach : '')
-  const tabs: { id: 'niche' | 'close'; label: string }[] = [
-    { id: 'niche', label: 'Your niche' },
-    ...(closeAvailable ? [{ id: 'close' as const, label: 'Close niches' }] : []),
-  ]
+  const kindCounts = useMemo(() => {
+    const n: Record<VideoKind, number> = { all: all.length, teaches: 0, story: 0, sells: 0, connects: 0, entertains: 0 }
+    for (const c of all) for (const k of kindsOf(c)) n[k]++
+    return n
+  }, [all])
+  const kindChips = KIND_CHIPS.filter((k) => k.id === 'all' || kindCounts[k.id] > 0)
+  useEffect(() => { if (kind !== 'all' && kindCounts[kind] === 0) setKind('all') }, [kind, kindCounts])
   const notice = 'rounded-[12px] border border-[rgba(255,179,71,0.2)] bg-[rgba(255,179,71,0.07)] px-[14px] py-[11px] text-[13.5px] text-amber-soft'
 
   return (
@@ -795,47 +745,28 @@ export default function Gallery() {
           />
         </div>
 
-        <div className="pin d2 flex items-center gap-[7px] overflow-x-auto px-5 [scrollbar-width:none] md:gap-2 md:overflow-visible md:px-0" role="tablist" aria-label="Which videos">
-          {tabs.map((t) => {
-            const on = tab === t.id
+        <div className="pin d2 flex items-center gap-[7px] overflow-x-auto px-5 [scrollbar-width:none] md:gap-2 md:overflow-visible md:px-0" role="group" aria-label="What the video does">
+          <span className="shrink-0 text-[13px] text-label">What the video does</span>
+          {kindChips.map((t) => {
+            const on = kind === t.id
             return (
               <button
                 key={t.id}
                 type="button"
-                role="tab"
-                aria-selected={on}
-                onClick={() => { setShowAll(false); setTab(t.id) }}
+                aria-pressed={on}
+                onClick={() => { setShowAll(false); setKind(t.id) }}
                 className={cn(
                   'app-chip app-hit shrink-0 rounded-full border px-[13px] py-2 text-[13px] font-semibold md:px-[15px] md:py-[9px] md:text-[14px]',
                   on ? 'border-transparent bg-cream text-ink' : 'border-white/[0.1] bg-transparent text-sand-muted',
                 )}
               >
-                {t.label}
+                {t.label} <span className="opacity-60">{kindCounts[t.id]}</span>
               </button>
             )
           })}
-          <span className="grow" />
-          <label className="relative hidden shrink-0 items-center gap-1 text-[13px] text-label md:flex">
-            Kind of video:
-            <select
-              value={formatFilter ?? ''}
-              onChange={(e) => { setShowAll(false); setFormatFilter((e.target.value || null) as DesiredFormat | null) }}
-              className="app-hit cursor-pointer appearance-none bg-transparent font-bold text-sand-soft outline-none [field-sizing:content]"
-            >
-              <option value="" className="bg-ink2 text-cream">Any</option>
-              {GALLERY_FORMATS.map((f) => (
-                <option key={f} value={f} className="bg-ink2 text-cream">{FORMAT_LABEL[f]}</option>
-              ))}
-            </select>
-          </label>
         </div>
 
-        {tab === 'close' && brainMatch.size === 0 && related.length > 0 && (
-          <div className={cn(notice, 'ob-pop mx-5 md:mx-0')} data-testid="gallery-close-notice">
-            Close niches are included too: {related.join(', ')}.
-          </div>
-        )}
-        {tab === 'niche' && brainMatch.size > 0 && closeCount < 12 && (
+        {brainMatch.size > 0 && closeCount < 12 && (
           <div className={cn(notice, 'mx-5 md:mx-0')} data-testid="gallery-thin-niche-notice">
             Twin has found {closeCount === 0 ? 'no videos' : closeCount === 1 ? 'one video' : `${closeCount} videos`} close to your niche so far.
             More are added as Twin reads new videos.
@@ -855,9 +786,9 @@ export default function Gallery() {
 
         {shown.length === 0 ? (
           <div className="mx-5 rounded-[16px] border border-white/[0.07] bg-[#111115] p-12 text-center text-[14px] text-sand-muted md:mx-0">
-            {formatFilter
-              ? <>Nothing tagged as {FORMAT_LABEL[formatFilter].toLowerCase()} yet. <button type="button" className="underline" onClick={() => setFormatFilter(null)}>Clear that filter</button>.</>
-              : 'Nothing here for that yet. Paste a video you love in Create.'}
+            {kind !== 'all'
+              ? <>No videos like that in your niche yet. <button type="button" className="underline" onClick={() => setKind('all')}>Show all</button>.</>
+              : <>Twin has not found a checked video in your niche yet. New ones appear as Twin checks them. You can also paste a video you love in Create.</>}
           </div>
         ) : (
           <div className="pin d3 mx-5 grid grid-cols-2 gap-[10px] md:mx-0 md:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:grid-cols-5">
