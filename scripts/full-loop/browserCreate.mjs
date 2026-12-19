@@ -37,7 +37,13 @@ const step = async (name, fn) => {
 }
 let resultId = null
 let putBack = false
-const stopShown = () => page.getByText(/Your video was put back|script writer is unavailable|That didn.t work/).first().isVisible().catch(() => false)
+// A stop that offers "Answer it/them" is the writer asking one more thing (409), not a real stop.
+const stopShown = async () => {
+  const shown = await page.getByText(/Your video was put back|script writer is unavailable|That didn.t work/).first().isVisible().catch(() => false)
+  if (!shown) return false
+  await page.waitForTimeout(2000)
+  return !(await page.getByRole('button', { name: /^Answer (it|them)$/ }).count())
+}
 try {
   await step('sign in through /auth', async () => {
     await page.goto(`${WEB}/auth`)
