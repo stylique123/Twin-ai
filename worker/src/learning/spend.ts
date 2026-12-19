@@ -73,3 +73,26 @@ export async function recordSpend(feature: string, model: string, u: GeminiUsage
   if (error) throw new Error(`learning_spend insert: ${error.message}`)
   return usd
 }
+
+// ── THE DAILY CALL BUDGET (14 Dec: prod runs on a FREE-tier Gemini key until the paid one returns) ──
+//
+// Free tier = about 20 calls per model per day, shared with LIVE WRITES. Background
+// learning must never eat that: the deep read stops after LEARNING_DAILY_CALLS
+// paid-feature calls since 00:00 UTC (default 6, well under 20). When the paid key
+// is back the owner raises it (or sets a big number); nothing else changes.
+
+export const DEFAULT_DAILY_CALLS = 6
+
+export function dailyCallCap(v: string | undefined = process.env.LEARNING_DAILY_CALLS): number {
+  const t = String(v ?? '').trim()
+  const n = Number(t)
+  return t !== '' && Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_DAILY_CALLS
+}
+
+/** True while fewer than the daily cap of the given features' calls were made today (UTC). A failed read = no. */
+export async function underDailyCalls(features: readonly string[], now: Date = new Date()): Promise<boolean> {
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString()
+  const { count, error } = await db.from('learning_spend').select('id', { count: 'exact', head: true }).in('feature', [...features]).gte('at', since)
+  if (error || count === null) return false
+  return count < dailyCallCap()
+}

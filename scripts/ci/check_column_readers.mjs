@@ -314,6 +314,16 @@ export const REGISTRY = {
       + 'clean-up PR 1, one flow). Tables are not dropped: dropping data is the owner\'s call. '
       + 'DECIDE with the owner: keep as history or drop the table.',
   },
+  'brain_links.from_id': {
+    why: 'Kept data: the niche brain sweep wrote topic-to-note links (44,499 rows on prod) that '
+      + 'nothing ever read; the writer stopped in PR 1576 (deep audit N19). Table and rows stay '
+      + 'because dropping data is the owner\'s call. DECIDE with the owner: drop the table or keep.',
+  },
+  'brain_links.to_id': {
+    why: 'Kept data: the niche brain sweep wrote topic-to-note links (44,499 rows on prod) that '
+      + 'nothing ever read; the writer stopped in PR 1576 (deep audit N19). Table and rows stay '
+      + 'because dropping data is the owner\'s call. DECIDE with the owner: drop the table or keep.',
+  },
   'creator_knowledge.superseded_reason': {
     why: 'Audit trail for 0282: why a fact was retired (duplicate, or a claim held until she confirms '
       + 'a softer wording). Read by hand when a decision is undone. WIRE with the My Twin "Left out" list.',

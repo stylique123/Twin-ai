@@ -102,4 +102,4 @@ yt-dlp>=2026.8.19
 # has to be raised to follow. `check_impersonation_pin.mjs` fails the build if
 # the ceiling is ever dropped.
 curl-cffi>=0.10,<0.16
-youtube-transcript-api>=0.6.2
+youtube-transcript-api>=1.0.0

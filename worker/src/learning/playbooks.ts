@@ -3,8 +3,9 @@
 // Free: SQL and arithmetic, no model call. Every hour (owner wants playbooks as soon as reads land).
 
 import { db } from '../db.js'
-import { nicheBucketOf } from '../generated/nicheBucket.js'
-import { buildPlaybook, GOALS, type PlaybookInput } from './deepReadParse.js'
+import { BUCKET_PATTERNS, nicheBucketOf } from '../generated/nicheBucket.js'
+import { buildPlaybook, type PlaybookInput } from './deepReadParse.js'
+import { PURPOSE_GOALS } from '../generated/factPurpose.js'
 import { TOP_PER_NICHE } from './deepRead.js'
 import { setFromLook, summariseSet, type SetLook, type SetSummary } from './setRead.js'
 
@@ -30,13 +31,44 @@ export function playbookRows(rows: readonly TopDoneRow[], now = new Date().toISO
   // videos. Key: '<scope key>' or '<scope key>#<goal>'; the writer picks
   // niche+goal, then niche, then bucket+goal, then bucket.
   const emit = (scope: 'niche' | 'bucket', scopeKey: string, label: string | null, bucket: string | null, rs: readonly TopDoneRow[]) => {
-    for (const goal of [null, ...GOALS]) {
+    for (const goal of [null, ...PURPOSE_GOALS]) {
       const p = buildPlaybook(rs, goal)
       if (p) out.push({ key: goal ? `${scopeKey}#${goal}` : scopeKey, scope, scope_key: scopeKey, goal, label, bucket, videos: p.videos, playbook: p, computed_at: now })
     }
   }
   for (const [key, { label, rows: rs }] of byNiche) emit('niche', key, label, nicheBucketOf(label), rs)
   for (const [bucket, rs] of byBucket) emit('bucket', `bucket:${bucket}`, bucket, bucket, rs)
+  return withPooledFallbacks(out, rows, now)
+}
+
+/** The goals the Create flow can ask a playbook for (createFlowV1 V1_OF): sell,
+ *  teach→educate, story→personal_brand, leads, conversation→conversations. */
+export const FLOW_PLAYBOOK_GOALS = ['sell', 'educate', 'personal_brand', 'leads', 'conversations'] as const
+
+/** EVERY BUCKET × GOAL GETS A ROW, OR THE WRITER FALLS OFF THE END (13 Dec). The
+ *  writer looks up niche#goal, niche, bucket#goal, bucket and needs ≥10 videos
+ *  at the first hit. On prod 3 of 12 buckets had any row at all and only
+ *  `educate` had one per goal; the free-text niche labels (≈80 of them for 144
+ *  reads) never reach 10 alone. So a bucket × goal with no row of its own gets
+ *  the POOLED playbook: the same goal across every niche. Structure only (hook
+ *  moves, beat order, timings), never words, so pooling is safe; `pooled: true`
+ *  is stamped on it. A bucket's own playbook always wins; a pool still needs
+ *  MIN_PLAYBOOK_VIDEOS, because a pattern of six is an anecdote. */
+export function withPooledFallbacks<R extends { key: string; scope: 'niche' | 'bucket'; scope_key: string; goal: string | null; label: string | null; bucket: string | null; videos: number; playbook: unknown; computed_at: string }>(
+  rows: R[], reads: readonly TopDoneRow[], now: string,
+): R[] {
+  const have = new Set(rows.map((r) => r.key))
+  const out = [...rows]
+  for (const { bucket } of BUCKET_PATTERNS) {
+    for (const goal of [null, ...FLOW_PLAYBOOK_GOALS]) {
+      const key = goal ? `bucket:${bucket}#${goal}` : `bucket:${bucket}`
+      if (have.has(key)) continue
+      const p = buildPlaybook(reads, goal)
+      if (!p) continue
+      out.push({ key, scope: 'bucket', scope_key: `bucket:${bucket}`, goal, label: bucket, bucket, videos: p.videos, playbook: { ...p, pooled: true }, computed_at: now } as R)
+      have.add(key)
+    }
+  }
   return out
 }
 
