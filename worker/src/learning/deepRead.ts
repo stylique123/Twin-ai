@@ -25,7 +25,8 @@ import { readCachedTranscript } from '../transcriptCache.js'
 import { sampleFrames } from '../frameSample.js'
 import { readEarlyAnswer, EARLY_LOOK_FRAMES, type EarlyLookResult } from '../earlyLookRules.js'
 import { SET_PROMPT, SET_SYSTEM, readSet, type SetLook } from './setRead.js'
-import { canSpend, recordSpend } from './spend.js'
+import { canSpend, recordSpend, underDailyCalls } from './spend.js'
+import { pickByNeed } from './goalNeed.js'
 import {
   DEEP_READ_SCHEMA, DEEP_READ_SYSTEM, DEEP_READ_VERSION, deepReadPrompt, measuredWpm, normalizeDeepRead, spokenEnglish,
 } from './deepReadParse.js'
@@ -179,11 +180,20 @@ export async function runCorpusDeepRead(log: Log): Promise<void> {
     return
   }
   capLogged = false
+  // The prod Gemini key is free-tier for now (~20 calls/model/day, shared with live
+  // writes): the deep read takes only a small daily slice (spend.ts DAILY CALL BUDGET).
+  if (!(await underDailyCalls(['corpus_look', 'corpus_deep_read']))) return
   if (await creatorsBusy()) return
-  const { data, error } = await db.rpc('corpus_deep_read_next', { p_limit: DEEP_READ_PER_TICK, p_per_niche: TOP_PER_NICHE })
+  // Ask for the database's top 20 and read the DEEP_READ_PER_TICK of them whose goal
+  // is still short of a playbook (goalNeed.ts); with no short goal that is the top 2.
+  const { data, error } = await db.rpc('corpus_deep_read_next', { p_limit: 20, p_per_niche: TOP_PER_NICHE })
   if (error) { log('error', 'corpus_deep_read_next_failed', { error: error.message }); return }
-  const todo = (Array.isArray(data) ? data : []) as Candidate[]
-  if (todo.length === 0) return
+  const ranked = (Array.isArray(data) ? data : []) as Candidate[]
+  if (ranked.length === 0) return
+  const doneByGoal: Record<string, number> = {}
+  const { data: doneRows } = await db.from('corpus_deep_reads').select('goal').eq('status', 'done').range(0, 4999)
+  for (const r of (doneRows ?? []) as Array<{ goal: string | null }>) if (r.goal) doneByGoal[r.goal] = (doneByGoal[r.goal] ?? 0) + 1
+  const todo = pickByNeed(ranked, doneByGoal, DEEP_READ_PER_TICK)
   const { data: prior } = await db.from('corpus_deep_reads').select('gallery_item_id').in('gallery_item_id', todo.map((c) => c.gallery_item_id)).eq('status', 'failed')
   const failedBefore = new Set(((prior ?? []) as Array<{ gallery_item_id: string }>).map((r) => r.gallery_item_id))
   const model = modelForTask('read')
