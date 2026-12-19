@@ -37,6 +37,12 @@ jobs:
       - run: npm ci
       - name: Typecheck all workspaces
         run: npm run typecheck
+      # REACH MAP (owner, 13 Dec): a PR may not leave code nothing uses, add a
+      # second copy, or add a test-only switch. Known leftovers are listed by
+      # name in scripts/ci/reach_baseline.json, each with an owner; the list may
+      # only shrink. Full inventory: node scripts/ci/reach_map.mjs --report out.json
+      - name: Reach map (no unreached code, no second copy, no test-only switch)
+        run: node scripts/ci/reach_map.mjs
       # ⚠️ HERE, NOT IN `no-legacy-editor`, AND THE FIRST ATTEMPT PUT IT THERE.
       # That job runs `actions/checkout` and NOTHING else — no `npm ci`, no
       # node_modules — because every other guard in it is a dependency-free node
