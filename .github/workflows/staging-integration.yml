@@ -1026,7 +1026,7 @@ jobs:
         # produces identically.
         run: node scripts/staging-integration/phase8.mjs
 
-      - name: Run Phase 13 (views after posting: posted link to views to snapshot)
+      - name: Run Phase 13 (views after posting - posted link to views to snapshot)
         # Pulls the exact view functions out of the migration files (one source)
         # and proves the SQL chain. The Apify read is not run here.
         env:
