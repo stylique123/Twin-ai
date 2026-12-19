@@ -18197,7 +18197,12 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
     // provider error, unparseable JSON. Those refund exactly as they always did.
     // This path exists for one shape: a valid script, and a throw somewhere in
     // the 792 lines that were only ever meant to describe it.
-    if (rescue) {
+    // A WRITER REPLY WITH NO SPOKEN LINES (a bare "{}") IS NOT A SCRIPT (full-path harness, 14 Dec): the rescue handed it over
+    // as a 200, charged 1, with nothing to say and no refund. Rescue only a script that has spoken lines; otherwise fall
+    // through to the failure path below, which stops and refunds.
+    const rescueSpoken = (((rescue?.bp as { script?: unknown } | null | undefined)?.script ?? []) as Array<{ line?: unknown }>)
+      .filter((b) => typeof b?.line === 'string' && b.line.trim().split(/\s+/).length >= 3).length
+    if (rescue && rescueSpoken > 0) {
       try {
         // The same injection defence the success path runs, on the same
         // allowlist, documented as never throwing. Skipping it to save a script
