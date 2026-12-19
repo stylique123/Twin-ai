@@ -352,6 +352,9 @@ const SOURCES = [
   ['packages/shared/src/script/referenceGate.ts', 'supabase/functions/_shared/referenceGate.ts'],
   // The worker's ingest refuses a reference with it (it has no runtime @twinai/shared).
   ['packages/shared/src/script/referenceGate.ts', 'worker/src/generated/referenceGate.ts'],
+  // Hooks and endings from winners (Hook thread, 11 Dec): ~8 hooks from her niche's moves, fact gate, blind pick; the goal's ending.
+  ['packages/shared/src/script/hookCraft.ts', 'supabase/functions/_shared/hookCraft.ts'],
+  ['packages/shared/src/script/playbookRead.ts', 'supabase/functions/_shared/playbookRead.ts'],
 ]
 
 /** Destinations the Node worker imports, which resolve `.js` — not Deno. */
