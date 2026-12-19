@@ -8,7 +8,7 @@ import {
 } from '../apifyGuard.js'
 import { planCreatorRead, mergeByVideoId, videoIdOf } from '../creatorReadCache.js'
 import {
-  redditScanV2Enabled, runRedditScanV2, buildPainMap, dueForScan, batchedScanInput, newerThanLastScan, livePatterns,
+  runRedditScanV2, buildPainMap, dueForScan, batchedScanInput, newerThanLastScan, livePatterns,
   type ScannedThread,
 } from '../nicheBrain/redditScanV2.js'
 
@@ -187,13 +187,6 @@ const th = (i: number, community: string, topic = 'fixture pain'): ScannedThread
 })
 
 describe('reddit scan v2', () => {
-  it('is off by default and never runs while off', async () => {
-    expect(redditScanV2Enabled(undefined)).toBe(false)
-    expect(redditScanV2Enabled('1')).toBe(false)
-    const run = vi.fn()
-    expect(await runRedditScanV2({ niches: vi.fn(), run, topicOf: () => 'x', save: vi.fn() }, false)).toEqual({ ran: false, patterns: 0 })
-    expect(run).not.toHaveBeenCalled()
-  })
   it('batches every due niche into one run, ~25 each, only due ones', () => {
     const due = dueForScan([
       { niche_key: 'a', communities: ['fa'], last_scan_at: null },

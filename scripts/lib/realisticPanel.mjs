@@ -197,11 +197,8 @@ function painMapPromptBlock(m) {
     "USE: a hook angle, a question to ask her, or a reality check. NEVER as proof, a statistic, a quote, or something SHE experienced."
   ].join("\n");
 }
-function redditScanV2Allowed(input) {
-  if (input.account !== "test" && input.account !== "panel") return { allowed: false, reason: "real_creator_never" };
-  const on = String(input.ownerFlag ?? "").trim().toLowerCase();
-  if (on !== "on" && on !== "1" && on !== "true") return { allowed: false, reason: "owner_flag_off" };
-  return { allowed: true, reason: "owner_flag_on" };
+function redditScanV2Allowed() {
+  return { allowed: true, reason: "on_for_everyone" };
 }
 const PERSONA_MIN_CORRELATION = 0.5;
 function pearson(xs, ys) {
