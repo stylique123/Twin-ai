@@ -12,7 +12,11 @@ if [ "$swap" = "off" ]; then echo "ci model swap: off"; exit 0; fi
 # the free models, by run number, so one model's 20 a day are not spent by every run.
 if [ "$swap" = "auto" ]; then
   # The Director's gemini-3.5-flash is swapped too: it shares the same 20 a day.
-  read -ra pool <<< "${CI_GEMINI_POOL:-gemini-4-hydrogen gemini-3.5-flash-lite}"
+  read -ra pool0 <<< "${CI_GEMINI_POOL:-gemini-4-hydrogen gemini-3.5-flash-lite}"
+  # gemini-4-hydrogen is a thinking model with a low per-minute limit and 503s often; 19 Dec its daily 20 ran out and
+  # phases 7/8 failed with 429 on every run it was picked. Keep it out of the rotation unless it is all there is.
+  pool=(); for m in "${pool0[@]}"; do [ "$m" = "gemini-4-hydrogen" ] || pool+=("$m"); done
+  [ "${#pool[@]}" -ge 2 ] || pool=("${pool0[@]}")
   k=$(( ${GITHUB_RUN_NUMBER:-0} % ${#pool[@]} ))
   a="${pool[$k]}"; b="${pool[$(( (k + 1) % ${#pool[@]} ))]}"
   swap="gemini-3.8-flash=$a,gemini-3.7-flash=$b,gemini-3.5-flash=$b"
