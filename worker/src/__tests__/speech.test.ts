@@ -242,6 +242,22 @@ describe('speech candidate contract (proposals, never removals)', () => {
     expect(first.evidenceCodes).toContain('vad_ambiguous')
   })
 
+  it('a pause VAD only partly hears speech in is cut at its VAD-clear core (vad_core_of_ambiguous)', async () => {
+    const { buildSpeechAnalysis } = await import('../jobs/editorSpeech.js')
+    const br = fixtureBridge()
+    // VAD hears speech in 1.3-2.1 of the 1.3-2.8 gap (47% non-speech: ambiguous),
+    // but 2.1-2.8 (700 ms = silenceMinMs) has none. Before: skipped whole.
+    br.vad_segments = [{ start: 0.3, end: 2.1 }, { start: 2.8, end: 8.8 }]
+    const a = buildSpeechAnalysis(asset, br, opts) as Record<string, any>
+    const first = a.candidates.filter((c: any) => c.kind === 'silence')[0]
+    expect([first.startMs, first.endMs]).toEqual([2100, 2800])
+    expect(first.evidence.class).toBe('removable')
+    expect(first.confidence).toBe('medium')
+    expect(first.evidenceCodes).toContain('vad_core_of_ambiguous')
+    // never inside VAD speech
+    expect(first.startMs).toBeGreaterThanOrEqual(2100)
+  })
+
   it('detects dead air the ASR bridged: VAD gap with NO word gap (speech-rules-3)', async () => {
     const { buildSpeechAnalysis } = await import('../jobs/editorSpeech.js')
     const br = fixtureBridge()

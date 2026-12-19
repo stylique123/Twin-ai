@@ -424,6 +424,11 @@ jobs:
         # Runs even when phase 1 is red, so one red phase never hides another.
         if: matrix.group == 'p12' && !cancelled()
         run: node scripts/staging-integration/phase2.mjs
+      - name: Phase 13 (views after posting - posted link to views to snapshot)
+        if: matrix.group == 'p12' && !cancelled()
+        env:
+          STAGING_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: node scripts/staging-integration/phase13-views.mjs
       - name: Phase ${{ matrix.group }}
         if: matrix.group != 'p12'
         run: node scripts/staging-integration/phase${MATRIX_GROUP#p}.mjs
