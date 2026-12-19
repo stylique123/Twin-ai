@@ -411,6 +411,18 @@ if (SELFTEST) {
       first.page === 'started_failing' && decideHeartbeat(persisted, dead(30 * 60_000)).page === null)
   }
 
+  // ⚠️ THE DAILY FULL RUN MUST HAPPEN EVEN WHEN GITHUB SKIPS HOUR 6 (14 Dec: it did not for 2 days).
+  {
+    const H = 3600_000, now = Date.UTC(2026, 11, 14, 7, 50)
+    const due = (o) => fullRunDue({ event: 'schedule', hourUtc: 7, fullHourUtc: 6, lastScriptAtMs: now - 30 * H, nowMs: now, ...o })
+    check('hour 6 is a full run', due({ hourUtc: 6, lastScriptAtMs: now - H }) === true)
+    check('a manual dispatch is a full run', due({ event: 'workflow_dispatch', lastScriptAtMs: now - H }) === true)
+    check('hour 7 with no script for 30h is a full run (the skipped-hour case)', due({}) === true)
+    check('hour 7 with no script ever is a full run', due({ lastScriptAtMs: null }) === true)
+    check('hour 7 with a script 2h ago is only a health check', due({ lastScriptAtMs: now - 2 * H }) === false)
+    check('before the full hour, never a full run on the gap rule', due({ hourUtc: 3 }) === false)
+  }
+
   // ── THE MONITOR'S OWN CHANNEL, THROUGH THIS RUNNER ──────────────────────
   //
   // ⚖️ THE FAILURE THIS GUARDS WAS NOT A WRONG ANSWER, IT WAS NO ANSWER. So
@@ -620,10 +632,10 @@ async function runVariant(mode) {
     }
   }
   const body = mode === 'reference'
-    ? { reference_url: REFERENCE_URL, transcript_id, goal: HEARTBEAT_GOAL, selected_product_id: 'none', readiness_answers: HEARTBEAT_ANSWERS, ...ASSESS_OPTIONS }
+    ? { start: 'reference', skip_questions: true, reference_url: REFERENCE_URL, transcript_id, goal: HEARTBEAT_GOAL, selected_product_id: 'none', readiness_answers: HEARTBEAT_ANSWERS, ...ASSESS_OPTIONS }
     // ⚠️ AUDIT 2026-10-02: the writer reads `reference_note`; `idea` was never a
     // field it accepts, so every idea beat was a 400 "describe your idea".
-    : { reference_note: IDEA_SENTENCE, goal: HEARTBEAT_GOAL, selected_product_id: 'none', readiness_answers: HEARTBEAT_ANSWERS, ...ASSESS_OPTIONS }
+    : { start: 'idea', skip_questions: true, reference_note: IDEA_SENTENCE, goal: HEARTBEAT_GOAL, selected_product_id: 'none', readiness_answers: HEARTBEAT_ANSWERS, ...ASSESS_OPTIONS }
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/generate-blueprint`, {
       method: 'POST',
@@ -677,7 +689,17 @@ async function runVariant(mode) {
 // call: it proves the function boots, signs the account in and reaches the
 // database. A manual dispatch is always a full run.
 const FULL_HOUR_UTC = Number(process.env.HEARTBEAT_FULL_HOUR_UTC ?? '6')
-const FULL_RUN = process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' || new Date().getUTCHours() === FULL_HOUR_UTC
+// ⚠️ "THE 06 UTC RUN" NEVER CAME (T27/T59, 14 Dec): GitHub fires an hourly cron
+// only a few times a day, and none of the last 5 fell in hour 6, so no full run
+// (and no generation) happened for two days while every run said "ok". A full
+// run now also happens when the heartbeat account has made no script in the
+// last 20 hours, at any hour from FULL_HOUR_UTC on.
+export function fullRunDue({ event, hourUtc, fullHourUtc, lastScriptAtMs, nowMs }) {
+  if (event === 'workflow_dispatch') return true
+  if (hourUtc === fullHourUtc) return true
+  if (hourUtc < fullHourUtc) return false
+  return lastScriptAtMs == null || nowMs - lastScriptAtMs >= 20 * 60 * 60 * 1000
+}
 
 async function runHealth() {
   const started = Date.now()
@@ -701,6 +723,11 @@ async function runHealth() {
 }
 
 const prev = await loadPageState(db)
+const lastScript = await db.from('generations').select('created_at').eq('is_heartbeat', true)
+  .order('created_at', { ascending: false }).limit(1).maybeSingle()
+// An unreadable lookup must not turn every hour into a paid run: treat it as "recent".
+const lastScriptAtMs = lastScript.error ? Date.now() : (lastScript.data?.created_at ? Date.parse(lastScript.data.created_at) : null)
+const FULL_RUN = fullRunDue({ event: process.env.GITHUB_EVENT_NAME, hourUtc: new Date().getUTCHours(), fullHourUtc: FULL_HOUR_UTC, lastScriptAtMs, nowMs: Date.now() })
 
 // ⚠️ THE REFERENCE VARIANT IS EVALUATED FIRST AND THE IDEA VARIANT ALWAYS RUNS.
 // Short-circuiting on a healthy reference run would skip the path that has no
