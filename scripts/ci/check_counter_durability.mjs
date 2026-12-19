@@ -313,6 +313,10 @@ const EVENTS = {
     kind: 'counter_ephemeral',
     why: 'Home views (owner 10 Dec): posts due a 1/3/7-day check, voices read, posts with views, failed reads this cycle. Durable per post in post_view_checks (views, failure, checked_at) and post_stat_snapshots, so every count is a query.',
   },
+  requeue_quota_dead: {
+    kind: 'counter_ephemeral',
+    why: 'Background jobs (assess_reference, remine_knowledge) that died on a quota error and were queued again this cycle. Durable as the jobs rows themselves (payload.quota_requeues, quota_requeued_at), so every count is a query.',
+  },
   account_rescan: {
     kind: 'counter_ephemeral',
     why: 'Learning loops L3: re-scans queued this cycle (monthly / quota_retry counts only). Durable as the scrape_dna jobs rows themselves (payload.reason, keep_profile), so every count is a query.',
