@@ -4,7 +4,8 @@
 
 import { db } from '../db.js'
 import { nicheBucketOf } from '../generated/nicheBucket.js'
-import { buildPlaybook, GOALS, type PlaybookInput } from './deepReadParse.js'
+import { buildPlaybook, type PlaybookInput } from './deepReadParse.js'
+import { PURPOSE_GOALS } from '../generated/factPurpose.js'
 import { TOP_PER_NICHE } from './deepRead.js'
 import { setFromLook, summariseSet, type SetLook, type SetSummary } from './setRead.js'
 
@@ -30,7 +31,7 @@ export function playbookRows(rows: readonly TopDoneRow[], now = new Date().toISO
   // videos. Key: '<scope key>' or '<scope key>#<goal>'; the writer picks
   // niche+goal, then niche, then bucket+goal, then bucket.
   const emit = (scope: 'niche' | 'bucket', scopeKey: string, label: string | null, bucket: string | null, rs: readonly TopDoneRow[]) => {
-    for (const goal of [null, ...GOALS]) {
+    for (const goal of [null, ...PURPOSE_GOALS]) {
       const p = buildPlaybook(rs, goal)
       if (p) out.push({ key: goal ? `${scopeKey}#${goal}` : scopeKey, scope, scope_key: scopeKey, goal, label, bucket, videos: p.videos, playbook: p, computed_at: now })
     }
