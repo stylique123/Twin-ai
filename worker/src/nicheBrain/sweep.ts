@@ -26,6 +26,7 @@ import { runPlaybookRefresh } from '../learning/playbooks.js'
 import { runVocabularyRefresh } from '../learning/vocabulary.js'
 import { runProductResearch } from '../learning/productResearch.js'
 import { runAccountRescan } from './accountRescan.js'
+import { runRequeueQuotaDead } from './requeueQuotaDead.js'
 import { runRemineSweep } from './remineSweep.js'
 import { runPostViewsCheck } from '../learning/postViews.js'
 import { MAX_SOURCES, embedText, notesFromRead, place, relationFor, type NoteDraft } from './librarian.js'
@@ -183,6 +184,8 @@ export function kickBrainSweep(log: Log): void {
     await step('product_research', runProductResearch)
     // L3 (owner, 10 Dec): re-read real creators' accounts monthly.
     await step('account_rescan', runAccountRescan)
+    // 19 Dec: background jobs that died on a Gemini quota wall get another go after the reset.
+    await step('requeue_quota_dead', runRequeueQuotaDead)
     // Owner, 11 Dec: re-read her stored transcripts when the extractor changes (stories, best lines, phrases).
     await step('remine_sweep', runRemineSweep)
     // Home (owner, 10 Dec): her post's views 1, 3 and 7 days after she posts.
