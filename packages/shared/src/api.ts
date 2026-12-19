@@ -1442,6 +1442,17 @@ export interface DnaPollResult {
   status: 'building' | 'ready' | 'failed'
   profile?: VoiceProfile
   error?: string
+  /** Set when the voice is ready but its latest scan finished ok:false (kept material). */
+  scan_notice?: { kind: 'last_scan_failed'; cause?: string }
+}
+
+/** "Try again" on a failed or half-finished scan: queues one fresh scan for this voice. */
+export async function retryDnaScan(brandVoiceId: string): Promise<{ status: string; retried?: boolean }> {
+  const { data, error } = await supabase.functions.invoke('dna-poll', {
+    body: { brand_voice_id: brandVoiceId, retry: true },
+  })
+  if (error) throw new Error(await readInvokeError(error))
+  return data as { status: string; retried?: boolean }
 }
 
 export async function pollDna(brandVoiceId: string): Promise<DnaPollResult> {

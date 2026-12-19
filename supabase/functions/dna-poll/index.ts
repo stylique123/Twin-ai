@@ -124,7 +124,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: 'Polling too fast. Slow down and try again shortly.' }, 429)
   }
 
-  let body: { brand_voice_id?: string }
+  let body: { brand_voice_id?: string; retry?: boolean }
   try {
     body = await req.json()
   } catch {
@@ -143,8 +143,52 @@ Deno.serve(async (req: Request) => {
     .single()
   if (!voice) return json({ error: 'Brand voice not found' }, 404)
 
+  // RETRY (19 Dec): the creator pressed "try again" on a failed or half-finished
+  // scan. Queue one fresh scrape_dna for THIS voice (ownership already checked
+  // above), at most 3 an hour, never while one is still open.
+  if (body.retry === true) {
+    const { data: ok } = await admin.rpc('check_rate_limit', {
+      p_user: user.id, p_action: 'dna_retry', p_max: 3, p_window_secs: 3600,
+    })
+    if (ok === false) return json({ error: 'Too many retries. Try again in a little while.' }, 429)
+    const { data: open } = await admin
+      .from('jobs').select('id').eq('owner_id', user.id)
+      .in('type', ['build_dna', 'scrape_dna']).in('status', ['queued', 'running'])
+      .contains('payload', { brand_voice_id: voiceId }).limit(1).maybeSingle()
+    if (!open) {
+      await admin.from('brand_voices').update({ status: 'building', error: null }).eq('id', voiceId).eq('status', 'failed')
+      await admin.from('jobs').insert({
+        owner_id: user.id, type: 'scrape_dna', status: 'queued', max_attempts: 3,
+        payload: { brand_voice_id: voiceId, handle: voice.handle, platform: voice.platform, owner_id: user.id, reason: 'user_retry' },
+      })
+    }
+    return json({ status: voice.status === 'failed' ? 'building' : voice.status, retried: !open })
+  }
+
   // Already settled — nothing to advance.
-  if (voice.status === 'ready') return json({ status: 'ready', profile: voice.profile })
+  if (voice.status === 'ready') {
+    // ⚠️ READY IS NOT "THE LAST SCAN WORKED" (19 Dec). 33 of 33 scans since 15 Dec
+    // settled `done` with ok:false while the voice stayed ready on kept material,
+    // and nothing told the creator. Say it, with the classified cause, so the
+    // screen can show "your last scan didn't finish" and offer a retry.
+    const { data: lastScan } = await admin
+      .from('jobs')
+      .select('result')
+      .in('type', ['build_dna', 'scrape_dna'])
+      .eq('owner_id', user.id)
+      .contains('payload', { brand_voice_id: voiceId })
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    const r = lastScan?.result as { ok?: unknown; scan_cause?: unknown } | null
+    if (r && r.ok === false) {
+      return json({
+        status: 'ready', profile: voice.profile,
+        scan_notice: { kind: 'last_scan_failed', ...(typeof r.scan_cause === 'string' ? { cause: r.scan_cause } : {}) },
+      })
+    }
+    return json({ status: 'ready', profile: voice.profile })
+  }
   if (voice.status === 'failed') {
     // Self-heal legacy drift: a voice that carries a fully-built profile but was
     // stamped 'failed' by an earlier failed refresh is actually usable — repair it
