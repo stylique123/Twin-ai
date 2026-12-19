@@ -754,6 +754,12 @@ jobs:
         run: |
           node scripts/ci/check_knowledge_sources_agree.mjs --selftest
           node scripts/ci/check_knowledge_sources_agree.mjs
+      # One source per writer rule (owner, 14 Dec): lengths, the seconds→profile
+      # picker and the beat plan's rule set each live in one place.
+      - name: Rule sources (one source per writer rule)
+        run: |
+          node scripts/ci/check_rule_sources.mjs --selftest
+          node scripts/ci/check_rule_sources.mjs
       # ⚠️ AND ASK BEATS, WHERE THE COST WAS A CREATOR READING TWIN'S QUESTION
       # ALOUD. Four sites escalate a beat to `needs_user`; two set `ask` and
       # empty `line`, two wrote the question INTO `line`. `line` is the spoken

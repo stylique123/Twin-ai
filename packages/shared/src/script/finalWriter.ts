@@ -12,7 +12,7 @@
 import { overlap } from './meaningOverlap.js'
 import {
   chooseStory, eventFit, questionRulesOk, relevantItems, needsFor, foSlug, knownPieces, storyAnchor, NEXT_STEP_PLACES,
-  FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO, ORPHAN_OPENER,
+  FIRST_PERSON_HISTORY, FACTS_ONLY_MAX_QUESTIONS, STORY_ORIGINS, FIRST_PERSON_PRONOUN, SELF_INTRO,
   feelingsOf, productScope, otherProductWords, ctaCheck, numbersOf, statesAFact, resolveSourceIds, scriptThin, STORY_PIECES, pieceKey, askPart, thinStopBody,
   type StoryPiece, type FoQuestion, type FoRequest, type WriterItem, type FoNextStep,
 } from './factsOnly.js'
@@ -1540,18 +1540,22 @@ export function goalEnding(goal: string | null, hasCta: boolean): string {
  * and her planned lines; the closest few become the words her fact-free craft lines (the hook frame, the line to the viewer,
  * a bridge) may use. Never a fact about her: her facts still come word for word from her items only.
  */
+/** At most this many outside audience phrases reach one script, hook and bridge lines only (second brain, owner 12 Dec). */
+export const MAX_AUDIENCE_PHRASES = 2
 const AUDIENCE_ORIGINS = new Set(['background', 'outside_research', 'outside_moment', 'niche_note', 'audience_question', 'outside', 'audience', 'niche', 'world'])
 const AUDIENCE_PREFIX = /^(?:Her audience says \(outside research, never her experience\):|Her audience:|Her niche:|Her content pillar:|Reddit \w*:|Niche \w*:)\s*/i
-export function audienceWordsFrom(items: readonly WriterItem[], plan: BeatPlan, note: string, max = 6): string[] {
+export function audienceWordsFrom(items: readonly WriterItem[], plan: BeatPlan, note: string, max = 1 + MAX_AUDIENCE_PHRASES): string[] {
   const want = craftTopic([note, ...plan.beats.filter((b) => !b.optional).map((b) => b.text)])
   const seen = new Set<string>()
   // A question a TEST viewer asked (the old viewer panel filed them as niche objections, body 'asked by a test viewer') is not her audience.
   const rows = items.filter((it) => it.layer === 'background' && !it.opinion && !it.profile && AUDIENCE_ORIGINS.has(String(it.origin)) && !/asked by a test viewer/i.test(String(it.text ?? '')))
     .map((it, i) => ({ t: String(it.text ?? '').replace(AUDIENCE_PREFIX, '').replace(/\s+/g, ' ').trim(), i, aud: /^Her audience:/i.test(String(it.text ?? '')) }))
     .filter((r) => r.t.length >= 8 && r.t.length <= 240 && !seen.has(r.t.toLowerCase()) && (seen.add(r.t.toLowerCase()), true))
+    // An outside phrase is a short line in THEIR words: never first person (it would read as her claim), at most 14 words.
+    .filter((r) => r.aud || (r.t.split(/\s+/).length <= 14 && !/\b(?:I|my|me|we|our)\b/.test(r.t)))
     .map((r) => ({ ...r, s: tok(r.t).map(stemW).filter((w) => w.length > 2 && !COMMON.has(w) && want.has(w)).length }))
   const aud = rows.filter((r) => r.aud).slice(0, 1)
-  const rest = rows.filter((r) => !r.aud).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, Math.max(0, max - aud.length))
+  const rest = rows.filter((r) => !r.aud).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, Math.min(MAX_AUDIENCE_PHRASES, Math.max(0, max - aud.length)))
   return [...aud, ...rest].map((r) => r.t)
 }
 /** The words her audience's own lines add to a craft line's topic: never a word about other people, never a number or a quantity. */
@@ -1622,33 +1626,12 @@ export function renderWidePlan(plan: BeatPlan): string {
   ].join('\n')
 }
 
-/** The plan, as the writer is told it. */
+/** The plan, as the writer is told it. ONE copy of the writer rules: the wide plan's (C16, 14 Dec). The edge always widens
+ *  the plan first, so the old non-wide rule set (shorter hook options, "OPTIONAL ... to make it long enough")
+ *  was a second, contradicting copy that only tests and the offline harness could reach. */
 export function renderBeatPlan(plan: BeatPlan): string {
   if (!plan.beats.length) return ''
-  if (plan.writerOrder) return renderWidePlan(plan)
-  const role: Record<PlanRole, string> = { lead: 'lead story', answer: 'her answer', support: 'supporting story', fact: 'her fact', opinion: 'her stated opinion', product: 'product fact', cta: 'call to action, as written' }
-  return [
-    'BEAT PLAN. This is the content of the script, built from her own words. Every beat above OPTIONAL is said; you choose the order the goal needs and make it sound like her, speaking.',
-    ...plan.beats.filter((b) => !b.optional).map((b) => `${b.n}. [${b.ref}] (${role[b.role]}${b.item ? `, item ${b.item}` : ''}) "${b.text}"`),
-    ...(plan.beats.some((b) => b.optional) ? ['OPTIONAL (also hers): ONE THREAD. Use the ones that serve the SAME point as the beats above (her rule, her steps, her lesson, a detail of the same story) to make the script long enough; leave the rest out, even if true.', ...plan.beats.filter((b) => b.optional).map((b) => `${b.n}. [${b.ref}] (${role[b.role]}, optional) "${b.text}"`)] : []),
-    ...(plan.shape === 'list' ? [`FORMAT (from the reference): a list. Beats marked "item k" are the list's items, said in this order, each as its own beat.`] : []),
-    ...(plan.hookPromise ? [`THE REFERENCE'S HOOK PROMISE: ${plan.hookPromise}. The first beat keeps that promise with her own line.`] : []),
-    ...(plan.pacing?.length ? [`PACING (the request asks to copy the reference's pacing): the reference moves like this, in order: ${plan.pacing.map((x, k) => `${k + 1}) ${x}`).join(' ')}. Follow its order of moves and its sentence length with her planned lines only; never say anything the reference says.`] : []),
-    'HOW TO WRITE IT:',
-    '- THE ONE HARD RULE: every fact (event, number, time, name, person, result, feeling, a claim about her, her customers or her product) is one planned beat of hers, said with the same meaning. Keep every number, name, time and feeling exactly as planned. Never add a new event, number, feeling, result, advice or product claim, and never join two events into one.',
-    ((pk) => pk
-      ? `- LINE 1 IS THE HOOK: one full spoken sentence of 6 to 14 words (a subject and a verb, never a fragment like "One week of peeling."): planned beat ${pk.n} ("${pk.text}") cut down to its sharpest words of hers (its number, result or reaction exactly as planned), said first. Then tell the story from its start, in plan order; when you reach beat ${pk.n}, say only what the hook did not. Never open on a setup or background line, a greeting, who she is, "In this video" or "Did you know".`
-      : '- LINE 1 IS THE HOOK: one full spoken sentence of 6 to 14 words (never a fragment): her most concrete planned line, cut to its sharpest words. Never a setup line, a greeting, "In this video" or "Did you know".')(hookBeat(plan)),
-    '- After the hook: every beat above OPTIONAL is said; a story is told in its own order; the rest in the order the goal below needs. Her answers that are only a time, a place or who was there are context: never a line of their own ("It was that winter.") and never joined into another sentence; say them only where her own planned sentence already does. Never join two planned beats into one sentence. Every line is a full spoken sentence (or two short ones); no fragments.',
-    '- CRAFT LINES: you may add short lines of your own that carry NO fact, to make it a video: a bridge ("Here\'s the part you don\'t see."), the turn ("So here\'s what changed after that."), one line to the viewer in the request\'s own words ("If your cheeks sting by lunch, this one\'s for you."), and the ending below. A craft line has no number, name, event, feeling or claim, says nothing about other people, and promises the viewer nothing. Each craft line is 6 to 14 words, speaks to the viewer or frames the story, and never says "I", "my", "we" or "our". At most one craft line for every two planned beats. Its `source_ids` is [] and its `layer_tag` is "style".',
-    '- Make it read as one person talking: plain connecting words between beats. Say each thing once. Remove her spoken filler ("mind you", "in my experience", "honestly", "kind of"); her signature word ("look") at most once.',
-    goalEnding(plan.goal ?? null, plan.beats.some((b) => b.role === 'cta')),
-    '- Set `source_ids` to the planned beat\'s ref, and `layer_tag` to "fact" (or "opinion" for her stated opinion).',
-    '- `hook_options`: 3 to 5 different openings, each a different angle (the moment, the result, the contrast), each ONE line of 12 words or fewer: a planned line of hers cut to its sharpest words (her number and result exactly as planned), or a craft line naming the viewer\'s problem in the request\'s words. Never start one with "I think", "In my experience", "Honestly", "So", "Look" or "Did you know". Never a product spec line.',
-    plan.beats.some((b) => b.role === 'cta' && b.origin === 'her_cta') ? '- End on her own call to action, said her way for this video: the same ask and the same place to go, in one short sentence. Add no link, number, name or offer.' :
-    plan.beats.some((b) => b.role === 'cta') ? '- End on the planned call to action, word for word, after the goal\'s ending.' : '- There is no call to action on file: never invent an offer, a link or a "DM me".',
-    `LENGTH: the plan holds about ${plan.beats.some((b) => b.optional) ? plan.beats.filter((b) => !b.optional && b.role !== 'cta').reduce((n, b) => n + wc(b.text), 0) : plan.words} spoken words; say all of it, plus any optional lines of hers that serve the same point (her rule, her steps, her lesson). Never longer than ${plan.budget.max} words. Craft lines never pad, and never add a line to reach a length: a short true script is right.`,
-  ].join('\n')
+  return renderWidePlan(plan)
 }
 
 // ── 5b. THE FACT-FREE CRAFT LAYER, AND WHAT NEVER SHIPS ───────────────────
@@ -1769,7 +1752,6 @@ export interface PlanCheckOpts {
 /** A line that only announces what comes next says nothing. */
 /** "Here is what changed after that.": a promise the next line rarely keeps (the blind grader marked it filler 4 times in offline real12). */
 const HERE_IS = /^(?:so,?\s+)?here(?:'s| is| are)\b/i
-const ANNOUNCE = /^(?:here(?:'s| is| are)|this is|that is|that's|let me|now for|so remember)\b/i
 /** Her story turned into a promise to the viewer ("…can cut your inbox in half") is advice she never gave. */
 const SECOND_PERSON = /\b(?:you|your|yours|you'll|you're|you've)\b/i
 const ADVICE = /^(?:stop|don'?t|do not|never|always|start|try|make sure|remember to|you (?:should|need to|have to|must))\b/i
@@ -2440,7 +2422,6 @@ export function classifyRequest(note0: unknown): RequestKind {
 }
 /** A line of hers that dates itself as recent: only such a line is an update on file. */
 const RECENT_NEWS = /\b(?:this (?:week|month)|today|yesterday|last (?:week|month)|as of|just (?:launched|released|added|changed|shipped|moved|switched|started|updated))\b/i
-const STEP_LIKE = /\b(?:first|then|next|after|before|finally|step|steps|once|until)\b/i
 const CHANGE_LIKE = /\b(?:before|after|used to|now|since|until|no longer|stopped|started|halved|doubled|went from|instead|anymore|finally)\b/i
 const SAYS_OPINION = /\bi (?:think|believe|reckon|find|don'?t think|do not think)\b|\bin my (?:experience|view|opinion)\b/i
 export interface RequestNeed { kind: Exclude<RequestKind, 'topic'>; /** What is missing, in a few words. */ what: string }
@@ -2998,6 +2979,12 @@ export function finishScript<B extends { section?: unknown; line?: unknown; sour
  * The first spoken sentence (the hook line), the call to action and a question are never cut.
  */
 export interface FinalCleanupRecord { repeat: number; story_repeat: number }
+/** A sentence that opens with an earlier sentence's first 6 or more words is a near-copy of it (clean-up step D: 3 of 296 replayed scripts). */
+export function sameFirstWords(a: string, b: string): boolean {
+  const w = (t: string) => t.toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]+/g) ?? []
+  const x = w(a), y = w(b)
+  return x.length >= 6 && y.length >= 6 && x.slice(0, 6).join(' ') === y.slice(0, 6).join(' ')
+}
 export function finalRepeatCleanup<B extends { section?: unknown; line?: unknown; source_ids?: unknown }>(beats: readonly B[], plan: BeatPlan, items: readonly WriterItem[] = [], productNames: readonly string[] = []): { beats: B[]; record: FinalCleanupRecord } {
   const rec: FinalCleanupRecord = { repeat: 0, story_repeat: 0 }
   const storyOfSource = new Map<string, string>()
@@ -3016,7 +3003,7 @@ export function finalRepeatCleanup<B extends { section?: unknown; line?: unknown
     const keep: string[] = []
     for (const sn of sents) {
       if (first || isCta || /\?\s*$/.test(sn)) { first = false; keep.push(sn); kept.push({ text: sn, story }); continue }
-      if (kept.some((k) => nearDuplicate(k.text, sn) || repeatsMeaning(sn, k.text, productNames))) { rec.repeat++; continue }
+      if (kept.some((k) => nearDuplicate(k.text, sn) || sameFirstWords(k.text, sn) || repeatsMeaning(sn, k.text, productNames))) { rec.repeat++; continue }
       if (story && PAST_EVENT.test(sn) && kept.some((k) => k.story && k.story !== story && sameEvent(sn, k.text, common))) { rec.story_repeat++; continue }
       keep.push(sn); kept.push({ text: sn, story })
     }
@@ -3149,7 +3136,6 @@ export function hookPieces(sentence: string): string[] {
   return out
 }
 /** A hook that promises or claims ("the best…", "you will never…"). */
-const CLAIM_HOOK = /\b(?:you(?:'ll| will)|will change|changed my life|guarantee|secret to|the truth about|nobody tells you|no one tells you)\b/i
 export function hookOk(h: string): boolean {
   const t = String(h ?? '').trim()
   if (!t || wc(t) < 4 || wc(t) > HOOK_WHOLE_MAX_WORDS) return false
@@ -3173,7 +3159,6 @@ export function buildHooks(plan: BeatPlan, items: readonly WriterItem[], modelHo
   // A script that is only her product's facts opens on one of them: still her own stated line, never a made one.
   const factsOnly = hers.length === 0
   const own = factsOnly ? plan.beats.filter((b) => b.role === 'product') : hers
-  const planText = own.map((b) => b.text).join(' ')
   // 6 (owner, 10 Dec): 3 TO 5 HOOKS. With one event planned, her OTHER tellings of that same event (kept out of the script as repeats) still give
   // her own opening lines about it. Each is traced to its source row exactly like a planned line; nothing else is ever a hook.
   const leadB = plan.beats.find((b) => b.role === 'lead')
@@ -3819,3 +3804,4 @@ export function directionCards(i: { note: string; items: readonly WriterItem[]; 
   out.push(card('result_first', result, 'A result you saw, with a number if you have one.', 'Lead with what changed.'))
   return i.all ? out : out.slice(0, 3)
 }
+

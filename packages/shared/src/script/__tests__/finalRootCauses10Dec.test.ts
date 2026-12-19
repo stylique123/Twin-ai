@@ -118,9 +118,9 @@ describe('1. no filling to a word target: the budget is a ceiling', () => {
   it('the writer is never told a length to reach, and the check never adds an unused beat to reach one', () => {
     const w = world('flowdesk', 'flowdesk', 'FlowDesk')
     const prompt = renderBeatPlan(w.plan)
-    // The only length it hears is what the plan holds, and the ceiling (never a target to reach).
-    expect(prompt.replace(/LENGTH: the plan holds about \d+ spoken words/, '')).not.toMatch(/about \d+\+? (?:spoken )?words|at least \d+ words|aim for \d+/i)
-    expect(prompt).toMatch(/never add a line to reach a length/i)
+    // The only length it hears is the one soft range with its ceiling (C16, 14 Dec: the live wide plan's rule), never padding.
+    expect(prompt.replace(/LENGTH: about \d+-\d+ spoken words, never more than \d+/, '')).not.toMatch(/about \d+\+? (?:spoken )?words|at least \d+ words|aim for \d+/i)
+    expect(prompt).toMatch(/If her thread is short, the script is short/)
     const lead = w.plan.beats.filter((b) => b.role === 'lead').map((b) => ({ section: 'Story', line: b.text, source_ids: [b.source] }))
     expect(checkAgainstPlan(lead, w.plan, w.items, w.ckOpts).record.lengthened).toBe(0)
   })
