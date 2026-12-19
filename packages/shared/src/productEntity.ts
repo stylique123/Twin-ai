@@ -163,8 +163,10 @@ export function isShowability(v: unknown): v is Showability {
  *
  * WHICH FLAG DEPENDS ON THE TYPE, and that is the whole mapping:
  *
- *   SAAS · DIGITAL  → `canRecordScreen`. Showing software means capturing a
- *                     screen; there is no object to hold.
+ *   SAAS · DIGITAL  → no account flag. The shot is the phone pointed at a
+ *                     screen (talking-head only, 13 Dec 2026), so only the
+ *                     creator's answer about THIS product decides; until then
+ *                     it is UNKNOWN.
  *   PHYSICAL        → `canFilmObjects`. Showing it means having it in the room.
  *   SERVICE         → NEVER, and not because of a flag. A service has no
  *                     physical referent to point a camera at — "show the
@@ -182,7 +184,7 @@ export function isShowability(v: unknown): v is Showability {
  */
 export function inferShowability(
   type: EntityType,
-  flags: { canRecordScreen?: boolean | null; canFilmObjects?: boolean | null } = {},
+  flags: { canFilmObjects?: boolean | null } = {},
 ): Showability {
   // ⚖️ WHAT IS FILMABLE AT ALL. A service and a community have nothing to point
   // a camera at, so no capability answer can make them showable — that is a fact
@@ -217,8 +219,13 @@ export function inferShowability(
   // holding a product up, not the permission to show a screen. Routing it to
   // `canRecordScreen` would have asked a baker whether she can screen-record
   // her bakery.
-  const filmedInTheRoom = type === 'PHYSICAL_PRODUCT' || type === 'BUSINESS'
-  const flag = filmedInTheRoom ? flags.canFilmObjects : flags.canRecordScreen
+  // ⚠️ EVERYTHING ELSE IS SHOWN ON A SCREEN, AND NO ACCOUNT FLAG DECIDES IT.
+  // The old `can_record_screen` answer asked whether they could screen-record,
+  // and Twin is talking-head only: the shot is the phone pointed at a screen.
+  // Only the creator's answer about this product (`answeredShowability`)
+  // settles it, so the inference stays UNKNOWN.
+  if (!filmedInTheRoom(type)) return 'UNKNOWN'
+  const flag = flags.canFilmObjects
   if (flag === true) return 'ALWAYS'
   if (flag === false) return 'NEVER'
   // Unanswered. Not a denial, and not a permission.
@@ -229,21 +236,18 @@ export function inferShowability(
  * Does the CREATOR's own answer decide this type's showability, or does the
  * type decide it for them?
  *
- * ⚖️ `inferShowability` IS ASKED, NEVER RE-DERIVED. A second hand-written list
- * of "types you can film" is exactly the drift this file keeps catching, and
- * `screenAnswerIsUsed` in productQuestions.ts already settled the idiom: put the
- * flag in both positions and see whether the answer moves the outcome. A type
- * whose showability is the same either way is a type whose answer is discarded.
- *
- * ⚠️ BOTH FLAGS GO IN TOGETHER because `inferShowability` picks the one that
- * matches the type -- objects read `canFilmObjects`, screens read
- * `canRecordScreen`. Passing only one would report OTHER as undecidable purely
- * because we handed it the physical flag.
+ * Every type except SERVICE (never showable) and COMMUNITY (always: the phone
+ * held up to the feed). For those two the kind decides and nothing is asked.
  */
 export function capabilityAnswerIsUsed(type: EntityType): boolean {
-  const yes = inferShowability(type, { canRecordScreen: true, canFilmObjects: true })
-  const no = inferShowability(type, { canRecordScreen: false, canFilmObjects: false })
-  return yes === 'ALWAYS' && no === 'NEVER'
+  return type !== 'SERVICE' && type !== 'COMMUNITY'
+}
+
+/** Is this type filmed as a thing in the room (the object flag), rather than on
+ *  a screen? A business is filmed where the work happens, which is the same
+ *  permission as holding a product up. */
+export function filmedInTheRoom(type: EntityType): boolean {
+  return type === 'PHYSICAL_PRODUCT' || type === 'BUSINESS'
 }
 
 /**
@@ -272,7 +276,7 @@ export function capabilityAnswerIsUsed(type: EntityType): boolean {
 export function answeredShowability(
   type: EntityType,
   answer: unknown,
-  flags: { canRecordScreen?: boolean | null; canFilmObjects?: boolean | null } = {},
+  flags: { canFilmObjects?: boolean | null } = {},
 ): Showability {
   const inferred = inferShowability(type, flags)
   if (!isShowability(answer) || answer === 'UNKNOWN') return inferred
@@ -375,7 +379,7 @@ export function mintFromWorkKind(
     now?: string
     /** The capability answers, so showability is PRE-FILLED rather than asked.
      *  Absent means unanswered, which yields UNKNOWN — never a denial. */
-    flags?: { canRecordScreen?: boolean | null; canFilmObjects?: boolean | null }
+    flags?: { canFilmObjects?: boolean | null }
     /** ⚠️ THE FINER ANSWER THEY ALREADY GAVE, which reached nothing until now.
      *  See `refinedEntityType`: a creator selling a course said so on the scan
      *  step and was minted SAAS anyway. */
@@ -522,7 +526,7 @@ export interface EntityAttestation {
    *  typed it. Absent means they were not asked or left it blank. */
   offer?: string | null
   productUrl?: string | null
-  flags?: { canRecordScreen?: boolean | null; canFilmObjects?: boolean | null }
+  flags?: { canFilmObjects?: boolean | null }
   /** ⚠️ THE THREE-WAY ANSWER THE FORM ALREADY SHOWS THEM. Absent means they
    *  were not asked, and the flags pre-fill it instead -- see
    *  `answeredShowability` for why a boolean could not carry SOMETIMES. */

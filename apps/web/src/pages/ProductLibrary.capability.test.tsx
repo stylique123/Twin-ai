@@ -51,7 +51,7 @@ describe('every option the capability question offers survives being stored', ()
   })
 
   it('leaves a screen product answer alone too', () => {
-    expect(answeredShowability('SAAS', 'UNKNOWN', { canRecordScreen: capabilityFlag('UNKNOWN') }))
+    expect(answeredShowability('SAAS', 'UNKNOWN', {}))
       .toBe('UNKNOWN')
   })
 

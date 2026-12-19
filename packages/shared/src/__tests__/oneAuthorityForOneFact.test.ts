@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { capabilityQuestion, screenAnswerIsUsed, CAPABILITY_PROMPT, CAPABILITY_ASKED } from '../productQuestions'
-import { inferShowability, ENTITY_TYPES } from '../productEntity'
+import { ENTITY_TYPES, capabilityAnswerIsUsed, filmedInTheRoom } from '../productEntity'
 import type { EntityType } from '../productEntity'
 
 const ask = (type: EntityType) => capabilityQuestion({ type, relationship: 'OWN_PRODUCT' })
@@ -41,7 +41,7 @@ describe('one authority decides whether a screen answer is used', () => {
   // The regression proper: these two are the types that were unaskable.
   it.each(['MARKETPLACE', 'OTHER'] as const)(
     '%s can now be asked on the Library surface too', (t) => {
-      expect(inferShowability(t, { canRecordScreen: true })).toBe('ALWAYS')
+      expect(screenAnswerIsUsed(t)).toBe(true)
       expect(ask(t)).toBe('screen')
     })
 
@@ -53,12 +53,11 @@ describe('one authority decides whether a screen answer is used', () => {
   // types is the drift this file documents elsewhere; if inferShowability ever
   // changes which types consume the answer, the question must follow it without
   // anybody remembering to edit a list.
-  it('every type that infers ALWAYS from a screen answer is asked, with no list to maintain', () => {
+  it('every type whose screen answer is used is asked, with no list to maintain', () => {
     for (const t of ENTITY_TYPES) {
-      const consumed = inferShowability(t as EntityType, { canRecordScreen: true }) === 'ALWAYS'
-        && inferShowability(t as EntityType, { canRecordScreen: false }) === 'NEVER'
+      const consumed = capabilityAnswerIsUsed(t as EntityType) && !filmedInTheRoom(t as EntityType)
       expect(screenAnswerIsUsed(t as EntityType)).toBe(consumed)
-      if (consumed && t !== 'PHYSICAL_PRODUCT') expect(ask(t as EntityType)).toBe('screen')
+      if (consumed) expect(ask(t as EntityType)).toBe('screen')
     }
   })
 

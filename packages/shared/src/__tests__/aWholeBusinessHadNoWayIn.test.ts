@@ -42,7 +42,7 @@ describe('a whole business had no way in', () => {
     // baker whether she can screen-record her bakery.
     expect(inferShowability('BUSINESS', { canFilmObjects: true })).toBe('ALWAYS')
     expect(inferShowability('BUSINESS', { canFilmObjects: false })).toBe('NEVER')
-    expect(inferShowability('BUSINESS', { canRecordScreen: true })).toBe('UNKNOWN')
+    expect(inferShowability('BUSINESS')).toBe('UNKNOWN')
   })
 
   it('is asked a question that fits, rather than one of the two that do not', () => {

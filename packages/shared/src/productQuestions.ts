@@ -25,7 +25,7 @@ import {
 } from './questionRegistry'
 import type { EntityType, EntityRelationship } from './productEntity'
 // The showability rule is the AUTHORITY on whether a screen answer is used.
-import { inferShowability } from './productEntity'
+import { capabilityAnswerIsUsed, filmedInTheRoom } from './productEntity'
 
 /**
  * ⚠️ `MARKETPLACE` AND `OTHER` MAP TO NULL, AND THAT IS A DECISION RATHER THAN A
@@ -164,23 +164,12 @@ export function capabilityQuestion(c: ProductFormContext): CapabilityAsked | nul
   return screenAnswerIsUsed(c.type) ? 'screen' : null
 }
 
-/** Would the showability rule actually CONSUME a `canRecordScreen` answer for
- *  this type? The single authority on that is `inferShowability` itself, asked
- *  rather than re-derived — a second hand-written list of screen types is
- *  exactly the drift this file already documents elsewhere. */
+/** Does the creator's per-product screen answer decide this type's showability?
+ *  Every type that is shown on a screen (not SERVICE, not COMMUNITY, not a thing
+ *  in the room). Since 13 Dec 2026 no account flag pre-fills it: the shot is the
+ *  phone pointed at a screen, so the answer about this product is the only one. */
 export function screenAnswerIsUsed(type: EntityType): boolean {
-  // ⚠️ TWO CONDITIONS AGAIN, AND THE SECOND ONE IS NOW FALSIFIABLE. It was
-  // removed a few hours ago for the right reason: deleting it left every case
-  // green, because at the time no type answered ALWAYS to true without answering
-  // NEVER to false, and a verdict nothing can falsify is a failure.
-  //
-  // ⚖️ COMMUNITY IS NOW EXACTLY THAT TYPE. It is ALWAYS showable whatever the
-  // screen answer says, because the shot is a phone held up beside the face --
-  // so the answer changes nothing and must not be asked for. One condition would
-  // ask it anyway. The clause is back because reality grew the case it needed,
-  // not because it looks more careful.
-  return inferShowability(type, { canRecordScreen: true }) === 'ALWAYS'
-    && inferShowability(type, { canRecordScreen: false }) === 'NEVER'
+  return capabilityAnswerIsUsed(type) && !filmedInTheRoom(type)
 }
 
 /** What the creator actually reads. Plain English, and the wording differs
@@ -195,9 +184,8 @@ export function screenAnswerIsUsed(type: EntityType): boolean {
  *  screen recorder but owns a laptop and a phone CAN. The old question sorted
  *  them the wrong way round.
  *
- *  ⚖️ THE STORED FIELD IS STILL `canRecordScreen` / `can_record_screen`. Renaming
- *  it means a migration over live rows for no behavioural gain. What had to be
- *  true is the sentence a creator reads, and that is what changed. */
+ *  ⚖️ THE ANSWER IS STORED AS THE PRODUCT'S OWN `showability`. The account-level
+ *  `can_record_screen` flag no longer feeds it (13 Dec 2026). */
 /** The three shapes a capability question can take. One per kind of shot.
  *
  *  ⚖️ A LIST FIRST AND A TYPE FROM IT, like `ENTITY_TYPES`, so a test can

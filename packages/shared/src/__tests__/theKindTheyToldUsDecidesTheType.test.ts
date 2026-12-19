@@ -104,7 +104,7 @@ describe('the mint uses it, and showability follows the REFINED type', () => {
   it('showability is derived from the refined type, not the coarse one', () => {
     const e = mintFromWorkKind('saas', {
       ownProductKind: 'physical',
-      flags: { canRecordScreen: true, canFilmObjects: false },
+      flags: { canFilmObjects: false },
     })
     expect(e?.type).toBe('PHYSICAL_PRODUCT')
     // Can record a screen but cannot hold the object: a physical product must
