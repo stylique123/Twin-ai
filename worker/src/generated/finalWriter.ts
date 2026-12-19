@@ -907,6 +907,12 @@ export function finalThinQuestion(req: FoRequest, lead: { id: string; text: stri
   if (pm) out.push(pm)
   const fs = firstStoryQuestion(req)
   if (fs) out.push(fs)
+  // NEVER A DEAD END (browser test, 14 Dec): a creator with stories, answers and facts had every question above already asked, so the
+  // thin stop showed "put back" with no question. The stop knows what is missing (a story, her view), so it asks for that, once more,
+  // under keys that are new to her: her view, how she does it, then one more real moment for this request.
+  out.push(...requestKindQuestions(req))
+  const note = String(req.note ?? '').replace(/\s+/g, ' ').trim()
+  if (note && hasRealWords(note)) out.push({ key: `mn:fo:more:${foSlug(note)}`, kind: 'story', question: `For ${quote(note)}: tell one more real moment that fits it, a different one from before. What happened, and what did you do?` })
   return out.find((q) => !asked.has(q.key) && !GENERIC_QUESTION.test(q.question)) ?? null
 }
 /** A request may still ask: not skipped, and fewer than 3 questions asked in it so far. */

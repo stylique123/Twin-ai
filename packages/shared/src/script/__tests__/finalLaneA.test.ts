@@ -293,7 +293,16 @@ describe('8. stops. Root causes: a plan with nothing in it was still sent to the
     expect(q1.question).toMatch(/Harbor Fog Scarf/)
     const q2 = finalThinQuestion(req, null, { askedKeys: [q1.key] })
     expect(q2?.key).not.toBe(q1.key)
-    expect(finalThinQuestion(req, null, { askedKeys: [q1.key, q2!.key] })).toBeNull()
+    // 14 Dec: a thin stop is never a dead end, so after the first two it still asks for her view / one more moment, each key once, then none.
+    const asked = [q1.key, q2!.key]
+    for (let i = 0; i < 8; i++) {
+      const q = finalThinQuestion(req, null, { askedKeys: asked })
+      if (!q) break
+      expect(asked).not.toContain(q.key)
+      asked.push(q.key)
+    }
+    expect(finalThinQuestion(req, null, { askedKeys: asked })).toBeNull()
+    expect(asked.length).toBeLessThanOrEqual(6)
   })
   it('every stop is logged with its reason and what to add, and the reply carries the reason', () => {
     expect(EDGE).toContain("const stopLog = { event: 'final_stop', where: 'gap', reason: String((d as { reason?: unknown }).reason ?? 'no_material'), plan_words: fwGapWords, what_to_add: steps.map((x) => x.kind)")

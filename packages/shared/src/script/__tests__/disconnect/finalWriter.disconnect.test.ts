@@ -139,6 +139,12 @@ describe('FINAL_WRITER: the old path is untouched when it is off', () => {
     // Spread after the gate's own extras on both enqueues, so it wins.
     expect(EDGE.match(/Object\.assign\((?:inventionRecheck|rescueRecheck)\.ledger, factsOnlyGateExtras\(\)\)/g)).toHaveLength(2)
   })
+  it('a writer reply with no spoken lines is never rescued: it stops and refunds (14 Dec, bare "{}" reply)', () => {
+    // The rescue hands over the saved script only when that script has spoken lines; otherwise the catch falls to the refund + 500/503.
+    expect(EDGE).toContain('const rescueSpoken = ')
+    expect(EDGE).toContain('if (rescue && rescueSpoken > 0) {')
+    expect(EDGE.match(/\n    if \(rescue\) \{/g)).toBeNull()
+  })
   it('on the final path there is one check: no trace pass, no second final check, no assembly', () => {
     const block = EDGE.slice(EDGE.indexOf('if (fwPlan) {'), EDGE.indexOf('      } else {\n        let foPolish: unknown = null'))
     expect(block.length).toBeGreaterThan(500)

@@ -88,7 +88,7 @@ describe('the catch saves before it refunds', () => {
   it('attempts the save FIRST — order is the entire fix', () => {
     // ⚠️ A refund is not a repair. It returns the credit and destroys the work,
     // and the complaint was never "you charged me".
-    const save = EDGE.indexOf('if (rescue) {', CATCH)
+    const save = EDGE.indexOf('if (rescue && rescueSpoken > 0) {', CATCH)
     expect(save).toBeGreaterThan(CATCH)
     expect(save).toBeLessThan(REFUND)
   })
