@@ -1,15 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import {
-  normalizeCreatorType, creatorTypeHookBlock, pickNichePack, nichePackBlock, bannedClaimHits, CREATOR_TYPE_VALUES,
-} from '../writerGuidance'
-import { loadCreatorTypeRules, rulesForCreator } from '../creatorTypeRules'
-import { validateNichePack } from '../nichePack'
+import { normalizeCreatorType, CREATOR_TYPE_VALUES } from '../writerGuidance'
+import { rulesForCreator } from '../creatorTypeRules'
 
 const repo = join(__dirname, '..', '..', '..', '..', '..')
-const rules = loadCreatorTypeRules()
-const pack = JSON.parse(readFileSync(join(__dirname, '..', 'fixtures/nichePacks/fictional-hand-poured-candles.json'), 'utf8'))
 
 describe('legacy creator type names map onto the W12.2 types', () => {
   it('maps the names used in the repo', () => {
@@ -31,45 +26,5 @@ describe('legacy creator type names map onto the W12.2 types', () => {
   })
   it('rulesForCreator accepts a legacy name when the flag is on', () => {
     expect(rulesForCreator('coach_consultant', { CREATOR_TYPE_RULES: 'on' })?.label).toBe('Coach or consultant')
-  })
-})
-
-describe('creator type hook block (CREATOR_TYPE_RULES)', () => {
-  it('is empty with the flag off, for an unknown type, or with bad rules', () => {
-    expect(creatorTypeHookBlock('coach', undefined, rules)).toBe('')
-    expect(creatorTypeHookBlock('coach', 'true', rules)).toBe('')
-    expect(creatorTypeHookBlock('wizard', 'on', rules)).toBe('')
-    expect(creatorTypeHookBlock('coach', 'on', { types: { coach: { label: 'x' } } })).toBe('')
-    expect(creatorTypeHookBlock('coach', 'on', null)).toBe('')
-  })
-  it('renders the data for the type when on', () => {
-    const b = creatorTypeHookBlock('physical_product', 'on', rules)
-    expect(b).toMatch(/^CREATOR TYPE: Maker or product seller/)
-    expect(b).toContain('visual_reveal_verdict')
-    expect(b).toContain('hook -> show_it -> specific_reason -> where_to_get_it')
-    expect(b).toContain('Default close: where to buy.')
-  })
-})
-
-describe('niche pack in the writer (NICHE_PACKS)', () => {
-  it('never picks a fictional pack for a real creator', () => {
-    expect(pickNichePack([pack], 'hand-poured candles for gifts', 'maker')).toBeNull()
-  })
-  it('picks by niche words and type when fictional is allowed (tests only)', () => {
-    expect(pickNichePack([pack], 'Hand-poured candles for gifts', 'maker', true)?.id).toBe(pack.id)
-    expect(pickNichePack([pack], 'Hand-poured candles', 'entertainer', true)).toBeNull()
-    expect(pickNichePack([pack], 'sourdough bread', 'maker', true)).toBeNull()
-    expect(pickNichePack([pack], '', 'maker', true)).toBeNull()
-  })
-  it('renders the block only with the flag on', () => {
-    expect(nichePackBlock(pack, undefined)).toBe('')
-    expect(nichePackBlock(null, 'on')).toBe('')
-    const b = nichePackBlock(pack, 'on')
-    expect(b).toContain('Niche words to use: pour, cure time')
-    expect(b).toContain('Never make these kinds of claim: health claim')
-  })
-  it('finds banned claims in written lines', () => {
-    expect(bannedClaimHits(pack, ['A calm evening', 'This candle heals you'])).toEqual([{ line: 1, reason: 'health claim' }])
-    expect(bannedClaimHits(null, ['heals'])).toEqual([])
   })
 })

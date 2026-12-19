@@ -5,54 +5,7 @@
 //
 // Env: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (all the
 // local stack's own values, printed by `supabase status`; never real keys).
-import { readFileSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
-import { createClient } from '@supabase/supabase-js'
-import { productKnowledge } from '../ops/seedFictionalPanel.mjs'
-
-const URL_ = process.env.SUPABASE_URL
-const ANON = process.env.SUPABASE_ANON_KEY
-const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY
-if (!URL_ || !ANON || !SERVICE) throw new Error('missing local stack env')
-if (!/^http:\/\/(127\.0\.0\.1|localhost)/.test(URL_)) throw new Error('core loop runs only against the local throwaway stack')
-
-const admin = createClient(URL_, SERVICE, { auth: { persistSession: false } })
-let failures = 0
-const check = (name, ok, detail) => { console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : `  ${detail ?? ''}`}`); if (!ok) failures++ }
-const chk = (label, r) => { if (r.error) throw new Error(`${label}: ${r.error.message}`); return r.data }
-
-async function seed() {
-  const fx = JSON.parse(readFileSync(new URL('../ops/fixtures/fictional-panel.json', import.meta.url), 'utf8')).creators[0]
-  const email = `loop+${Date.now()}@loop.invalid`
-  const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true, password: randomUUID() + randomUUID() })
-  if (error) throw new Error(`createUser: ${error.message}`)
-  const owner = data.user.id
-  const now = Date.now(); const ts = new Date(now).toISOString()
-  chk('profile', await admin.from('profiles').update({ display_name: fx.display_name, credits: 50, onboarded: true }).eq('id', owner))
-  const brand = chk('brand', await admin.from('brands').insert({ owner_id: owner, name: fx.brand.name, description: fx.brand.description, confirmed: true, forbidden_claims: fx.brand.forbidden_claims ?? [] }).select('id').single())
-  const voice = chk('voice', await admin.from('brand_voices').insert({ owner_id: owner, handle: fx.handle, platform: 'tiktok', label: fx.brand.name, profile: fx.voice, status: 'ready', is_default: true, ownership: 'own' }).select('id').single())
-  chk('knowledge', await admin.from('creator_knowledge').insert(fx.stories.map((s) => ({
-    owner_id: owner, voice_id: voice.id, brand_id: brand.id, kind: s.kind, text: s.text,
-    basis: 'stated', source: 'asked', confidence: 1, times_seen: 1, sensitive: false, fact_scope: 'account',
-    creator_confirmed_at: ts, privacy_checked_at: ts, last_observed_at: ts,
-  }))))
-  const p = fx.products[0]
-  const prod = chk('product', await admin.from('product_entities').insert({
-    owner_id: owner, voice_id: voice.id, brand_id: brand.id, name: p.name, type: p.type, relationship: p.relationship,
-    offer: p.offer, source: 'user_answer', user_confirmed: true, personal_use: 'CONFIRMED', showability: p.type === 'PHYSICAL_PRODUCT' ? 'ALWAYS' : 'SOMETIMES',
-    availability: 'in_stock', knowledge: productKnowledge(fx.key, p, now), knowledge_extracted_at: ts,
-  }).select('id').single())
-  return { owner, email, product: { id: prod.id, name: p.name }, fx }
-}
-
-async function signIn(email) {
-  const { data, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email })
-  if (error) throw new Error(`generateLink: ${error.message}`)
-  const c = createClient(URL_, ANON, { auth: { persistSession: false } })
-  const { data: s, error: e2 } = await c.auth.verifyOtp({ token_hash: data.properties.hashed_token, type: 'magiclink' })
-  if (e2) throw new Error(`verifyOtp: ${e2.message}`)
-  return s.session.access_token
-}
+import { URL_, ANON, admin, check, chk, seedCreator as seed, signIn, credits, finish } from './lib.mjs'
 
 async function call(token, body) {
   const t0 = Date.now()
@@ -64,7 +17,6 @@ async function call(token, body) {
   console.log(`    -> ${body.mode ?? 'write'} ${res.status} in ${Date.now() - t0} ms`)
   return { status: res.status, json, text }
 }
-const credits = async (owner) => chk('credits', await admin.from('profiles').select('credits').eq('id', owner).single()).credits
 const spends = async (owner) => chk('credit_events', await admin.from('credit_events').select('id, delta, reason').eq('user_id', owner)).filter((e) => Number(e.delta) < 0)
 
 async function main() {
@@ -120,6 +72,11 @@ async function main() {
   console.log(`    questions asked: ${asked}`)
   const bp = r.json?.blueprint
   check('write returns a script', r.status === 200 && !!(r.json?.id) && !!bp, `${r.status} ${r.text.slice(0, 300)}`)
+  // The real writer must have written it. When the model is down the edge
+  // delivers a plan-built fallback (and charges for it), which would pass every
+  // check above: a green core loop has to mean the writer actually ran.
+  const degraded = chk('ops_events', await admin.from('ops_events').select('detail').eq('user_id', s.owner).eq('kind', 'writer_degraded'))
+  check('the real writer wrote it (no writer_degraded fallback)', degraded.length === 0, JSON.stringify(degraded[0]?.detail ?? {}))
   const c1 = await credits(s.owner)
   const sp = await spends(s.owner)
   check('the write charged exactly once', sp.length === 1, JSON.stringify(sp))
@@ -135,7 +92,6 @@ async function main() {
   check('replay returns the same script', again.status === 200 && again.json?.id === r.json?.id, `${again.status}`)
   check('replay did not charge', (await credits(s.owner)) === c1)
 
-  console.log(`\nCORE LOOP: ${failures === 0 ? 'PASSED' : `FAILED (${failures})`}`)
-  process.exit(failures === 0 ? 0 : 1)
+  finish('CORE LOOP')
 }
 main().catch((e) => { console.error(e); process.exit(1) })

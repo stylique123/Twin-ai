@@ -1,0 +1,47 @@
+# editor-real-take: one REAL recorded take (a real face and a real voice, not
+# espeak) through the whole AI edit — upload, inspect, speech, Director, compile,
+# render, validate — on a throwaway backend inside the runner. Never touches
+# hosted staging or production. Reports what the edit actually did (cuts,
+# captions, zooms, title, length) and uploads the finished video + frames.
+#
+# Runs when real-take.json changes on any non-main branch. Which clip: scripts/staging-integration/real-take.json ({url, start}). A url
+# of "search:<words>" only lists Wikimedia Commons video candidates.
+name: editor-real-take
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: ['scripts/staging-integration/real-take.json']
+
+jobs:
+  cfg:
+    runs-on: ${{ (!github.event.repository.private || !vars.CI_RUNNER) && 'ubuntu-24.04' || vars.CI_RUNNER }}
+    outputs:
+      url: ${{ steps.c.outputs.url }}
+      start: ${{ steps.c.outputs.start }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        run: |
+          set -eu
+          f=scripts/staging-integration/real-take.json
+          url=$(jq -r '.url // ""' "$f")
+          case "$url" in
+            search:*)
+              # List candidates only (no edit run): duration, size, licence, url.
+              q=$(jq -rn --arg q "filetype:video ${url#search:}" '$q|@uri')
+              curl -sS -A 'twin-ci-real-take/1 (ci)' "https://commons.wikimedia.org/w/api.php?format=json&action=query&generator=search&gsrnamespace=6&gsrlimit=50&gsrsearch=$q&prop=imageinfo&iiprop=url|size|extmetadata&iiextmetadatafilter=LicenseShortName" \
+                | jq -r '.query.pages[]?.imageinfo[0] | "\(.duration // 0 | floor)s \(.width)x\(.height) \(.extmetadata.LicenseShortName.value) \(.url)"'
+              url="" ;;
+          esac
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "start=$(jq -r '.start // 0' "$f")" >> "$GITHUB_OUTPUT"
+  run:
+    needs: cfg
+    if: needs.cfg.outputs.url != ''
+    uses: ./.github/workflows/full-loop-check.yml
+    with:
+      real_take_url: ${{ needs.cfg.outputs.url }}
+      real_take_start: ${{ needs.cfg.outputs.start }}
+    secrets: inherit

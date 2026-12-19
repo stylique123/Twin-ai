@@ -2,16 +2,11 @@
 // "Kiln Notes"); no model is called, nothing is paid. The attempt durations
 // below are seconds only (script_attempts, panels 8 and 9): no script text.
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import {
-  WRITER_TOTAL_END_MS, writerTimeoutFallbackOn, degradedBlueprint, generalScript,
-  fitLogNormal, simulateWriterFailuresPer24, type AttemptObs,
-} from '../writerTimeout.js'
 import { ASYNC_WRITER_END_MS, WRITER_HEDGE_AT_MS, asyncPolishOn, runHedged, applyPolishRewrites, polishEditorPrompt } from '../asyncPolish.js'
 import {
   dedupeSpokenLines, dedupByStoryItem, holdSpokenFloor, refillToFloor, spokenLineCount, SPOKEN_LINE_FLOOR,
   withAuditPatterns, type LedgerItem, type RepairAuditEntry,
 } from '../inventionGate.js'
-import { assemblePlanB, planBInputFromLedger, planBScript, planBEligible } from '../planner/planBAssembly.js'
 
 const item = (o: Partial<LedgerItem> & Pick<LedgerItem, 'id' | 'origin' | 'text'>): LedgerItem => ({
   product_id: null, field: null, numbers: [], first_party: true, live: false, source_label: o.origin, ...o,
@@ -25,27 +20,12 @@ const ledger: LedgerItem[] = [
   item({ id: 'p1', origin: 'product_fact', product_id: KILN, field: 'description', text: 'Kiln Notes: A short letter every month about one glaze test' }),
 ]
 
-// ── 1. the writer end, the degraded result, the simulation ─────────────────
-
-const cut = (s: number): AttemptObs => ({ s, cut: true })
-const ok = (s: number): AttemptObs => ({ s, cut: false })
-// Panel 8 (sequential: attempt 0 capped at 65 s, fallback at 55 s) and panel 9 (hedged, 84 s end).
-const PRIMARY: AttemptObs[] = [
-  ...Array(9).fill(cut(65)), ...[53.9, 41.3, 30.8, 38.4, 61.7, 46.5, 56.3, 32.3, 60.0, 28.9, 43.3, 64.4, 36.9, 53.4, 50.5].map(ok),
-  ...[71.5, 74.0, 56.3, 75.2, 69.1, 56.9, 75.9, 66.3, 63.9, 76.0, 74.4, 62.3].map(cut),
-  ...[36.0, 73.3, 56.2, 46.7, 47.0, 44.4, 30.5, 46.5, 59.2, 28.3, 39.0, 37.4].map(ok),
-]
-const FALLBACK: AttemptObs[] = [
-  ...Array(4).fill(cut(55)), ...[50.6, 50.6, 50.7, 44.8, 41.8].map(ok),
-  ...[54.1, 54.1, 54.3, 54.1, 54.3, 54.1, 17.9, 51.8, 33.3, 24.2, 25.9, 21.6, 8.3, 25.2, 36.6, 6.0, 17.2, 16.4].map(cut),
-  ...[33.8, 47.2, 35.3, 44.9, 41.4, 40.1].map(ok),
-]
+// ── 1. the writer end ───────────────────────────────────────────────────────
 
 describe('1. the writer may run to 125 s; a slow writer never 500s', () => {
   afterEach(() => { vi.useRealTimers() })
   it('the end is 125 s and the hedge still starts at 30 s', () => {
-    expect(ASYNC_WRITER_END_MS).toBe(WRITER_TOTAL_END_MS)
-    expect(WRITER_TOTAL_END_MS).toBe(125_000)
+    expect(ASYNC_WRITER_END_MS).toBe(125_000)
     expect(WRITER_HEDGE_AT_MS).toBe(30_000)
   })
   it('a writer that needs 100 s now returns (it was cut at 84 s on panel 9)', async () => {
@@ -60,46 +40,7 @@ describe('1. the writer may run to 125 s; a slow writer never 500s', () => {
     await vi.runAllTimersAsync()
     const r = await p
     expect(r.text).toBe('{}')
-    expect(Date.now() - startedAt).toBeLessThanOrEqual(WRITER_TOTAL_END_MS)
-  })
-  it('the kill switch: on under async polish, off with WRITER_TIMEOUT_FALLBACK=off or async off', () => {
-    expect(writerTimeoutFallbackOn(asyncPolishOn(true, undefined), undefined)).toBe(true)
-    expect(writerTimeoutFallbackOn(asyncPolishOn(true, undefined), 'off')).toBe(false)
-    expect(writerTimeoutFallbackOn(asyncPolishOn(false, undefined), undefined)).toBe(false)
-  })
-  it('with her material: the Plan B body, every line sourced, marked degraded', () => {
-    const inB = planBInputFromLedger(ledger, { id: 's1', text: STORY }, KILN, 'standard')
-    expect(planBEligible(inB)).toBe(true)
-    const lines = planBScript(assemblePlanB(inB).lines, STORY).script
-    const d = degradedBlueprint({ planB: lines, subject: 'Kiln Notes' })
-    expect(d.record).toMatchObject({ reason: 'writer_timeout', source: 'plan_b' })
-    const bp = d.blueprint as { script: Array<{ line: string; source_ids?: string[] }>; concept: { premise: string }; packaging: { titles: string[]; thumbnail: { concept: string } }; degraded: unknown }
-    expect(bp.script.length).toBeGreaterThanOrEqual(3)
-    expect(bp.script.every((b) => (b.source_ids ?? []).length > 0)).toBe(true)
-    expect(bp.concept.premise).toBeTruthy()
-    expect(bp.packaging.titles.length).toBeGreaterThan(0)
-    expect(bp.degraded).toEqual(d.record)
-  })
-  it('without material: the general version, three lines, no bracket, still complete', () => {
-    const d = degradedBlueprint({ planB: [], subject: 'Kiln Notes', offer: null })
-    expect(d.record.source).toBe('general')
-    const lines = (d.blueprint.script as Array<{ line: string }>).map((b) => b.line)
-    expect(lines).toEqual(generalScript('Kiln Notes', null).map((b) => b.line))
-    expect(spokenLineCount(d.blueprint.script as Array<{ line: string }>)).toBeGreaterThanOrEqual(SPOKEN_LINE_FLOOR)
-    expect(lines.join(' ')).not.toMatch(/[[\]{}<>]/)
-  })
-  it('simulation on the panel 8 + 9 attempt durations: expected writer failures per 24', () => {
-    const p = fitLogNormal(PRIMARY)
-    const f = fitLogNormal(FALLBACK)
-    const before = simulateWriterFailuresPer24(p, f, { endMs: 84_000, fallbackCapMs: 55_000 })
-    const after = simulateWriterFailuresPer24(p, f, { endMs: WRITER_TOTAL_END_MS, fallbackCapMs: Infinity })
-    // Counts only.
-    console.log(JSON.stringify({ event: 'panel9_writer_sim', primary: p, fallback: f, per24_at_84s: Number(before.toFixed(2)), per24_at_125s: Number(after.toFixed(2)), per24_500s_after: 0 }))
-    // The old setting reproduces panel 9's 6 of 24 within noise.
-    expect(before).toBeGreaterThan(3)
-    expect(before).toBeLessThan(9)
-    expect(after).toBeLessThan(before / 3)
-    expect(after).toBeLessThanOrEqual(1)
+    expect(Date.now() - startedAt).toBeLessThanOrEqual(ASYNC_WRITER_END_MS)
   })
 })
 
