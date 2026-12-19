@@ -19,14 +19,23 @@ if [ "$swap" = "auto" ]; then
 fi
 files=$(git ls-files 'supabase/functions/*.ts' 'worker/src/*.ts' 'worker/model_routing_v1.json' | grep -v -e '\.test\.ts$' -e '/__tests__/')
 IFS=',' read -ra pairs <<< "$swap"
+# All swaps in ONE pass via placeholders, so a target that equals a later "from" is never rewritten twice
+# (13 Dec: gemini-3.8->3.7 then 3.7->3.5 chained and put the writer on the capped 3.5 model).
+exprs1=(); exprs2=(); i=0
 for p in "${pairs[@]}"; do
   from="${p%%=*}"; to="${p#*=}"
   [ -n "$from" ] && [ -n "$to" ] || continue
   n=$(grep -l -- "$from" $files | wc -l || true)
-  # Exact model id only: "gemini-3.8-flash" never touches "gemini-3.8-flash-lite".
-  echo "$files" | xargs sed -i -E "s/${from//./\\.}([\"'\`])/${to}\1/g"
   echo "ci model swap: $from -> $to in $n files"
+  # Exact model id only: "gemini-3.8-flash" never touches "gemini-3.8-flash-lite".
+  exprs1+=(-e "s/${from//./\\.}([\"'\`])/@@SWAP${i}@@\1/g")
+  exprs2+=(-e "s/@@SWAP${i}@@/${to}/g")
+  i=$((i + 1))
 done
+if [ "$i" -gt 0 ]; then
+  echo "$files" | xargs sed -i -E "${exprs1[@]}"
+  echo "$files" | xargs sed -i -E "${exprs2[@]}"
+fi
 # The Director gets its own model. Phase 8 calls it 2-3 times inside a minute (happy, cancel, flag-off control); on
 # one shared preview model the third call was refused (run 49040126531, C1 director_provider_http) while the first
 # two passed. The lite model has the higher per-minute free limit, so the Director stays on it in every run.
