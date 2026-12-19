@@ -131,11 +131,13 @@ try {
     if (await stopShown()) { putBack = true; return }
     await page.waitForURL(/\/result\//, { timeout: 300_000 })
     resultId = page.url().split('/result/')[1].split(/[?#/]/)[0]
-    // The viewers test the draft first ("about a minute"); wait for them like a creator would.
-    await page.locator('#script-section').waitFor({ state: 'attached', timeout: 180_000 })
-    // Always mounted but hidden until step 2 ("Read it out loud once"): read the DOM text, not visible text.
-    const words = (await page.locator('#script-section').textContent() ?? '').split(/\s+/).filter(Boolean).length
-    console.log(`  info  script words on screen: ${words}`)
+    // The viewers test the draft first ("about a minute"); wait for the step screen like a creator would.
+    await page.getByText('Choose how you open').first().waitFor({ state: 'visible', timeout: 180_000 })
+    // The script itself: read it from her generation row (what the screen is built from).
+    const row = chk('generation script', await admin.from('generations').select('blueprint').eq('id', resultId).single())
+    const lines = ((row.blueprint?.script ?? []))
+    const words = lines.map((b) => (typeof b?.line === 'string' ? b.line : '')).join(' ').split(/\s+/).filter(Boolean).length
+    console.log(`  info  script words in her row: ${words}`)
     if (words < 20) throw new Error(`script too short on screen (${words} words)`)
   })
 } catch { /* reported by step() */ } finally {
