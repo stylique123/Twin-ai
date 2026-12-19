@@ -14,3 +14,15 @@ export function nextQuotaPayload(payload: unknown, nowIso: string): Record<strin
   return { ...p, quota_requeues: n + 1, quota_requeued_at: nowIso }
 }
 
+
+/** Gemini's daily quota resets at midnight Pacific = 08:00 UTC in winter (07:00 in summer; 08:00 is the later, safe one). */
+export const QUOTA_RESET_UTC_HOUR = 8
+
+/** True once the first reset after `failedAtIso` has passed, so a retry cannot hit the same day's wall. */
+export function quotaResetPassed(failedAtIso: string, now: Date): boolean {
+  const t = new Date(failedAtIso)
+  if (Number.isNaN(t.getTime())) return false
+  const next = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate(), QUOTA_RESET_UTC_HOUR))
+  if (next.getTime() <= t.getTime()) next.setUTCDate(next.getUTCDate() + 1)
+  return now.getTime() >= next.getTime()
+}

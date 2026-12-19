@@ -6,11 +6,11 @@
 // about the job, so it is worth one more try later.
 //
 // ⚖️ BOUNDED: only these two background types, only a quota-shaped error, only
-// jobs idle for QUOTA_REQUEUE_AFTER_MS, and at most MAX_QUOTA_REQUEUES goes per
+// jobs whose day's quota has since reset (08:00 UTC), and at most MAX_QUOTA_REQUEUES goes per
 // job (counted in payload.quota_requeues), so a wall that never lifts cannot
 // loop. Creator jobs (scrape_dna etc.) have their own path (account rescan).
 import { db } from '../db.js'
-import { isQuotaError, nextQuotaPayload } from './requeueQuotaDeadParse.js'
+import { isQuotaError, nextQuotaPayload, quotaResetPassed } from './requeueQuotaDeadParse.js'
 
 type Log = (level: string, msg: string, extra?: Record<string, unknown>) => void
 
@@ -26,7 +26,7 @@ export async function runRequeueQuotaDead(log: Log): Promise<void> {
   const cutoff = new Date(Date.now() - QUOTA_REQUEUE_AFTER_MS).toISOString()
   const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString()
   const { data, error } = await db.from('jobs')
-    .select('id, type, error, payload')
+    .select('id, type, error, payload, updated_at')
     .in('type', [...QUOTA_REQUEUE_TYPES])
     .eq('status', 'failed')
     .lt('updated_at', cutoff)
@@ -37,6 +37,8 @@ export async function runRequeueQuotaDead(log: Log): Promise<void> {
   const now = new Date().toISOString()
   for (const j of data ?? []) {
     if (!isQuotaError(j.error)) continue
+    // Only after the daily quota has reset since it failed, or the retry hits the same wall.
+    if (!quotaResetPassed(String(j.updated_at), new Date())) continue
     const payload = nextQuotaPayload(j.payload, now)
     if (!payload) continue
     const { error: upErr } = await db.from('jobs')
