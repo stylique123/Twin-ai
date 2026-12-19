@@ -6118,6 +6118,12 @@ function attemptRecorder(
       } catch (e) { console.warn('script attempt not recorded:', e); return null }
     },
     async settled(id, outcome, failure) {
+      // Visible in the edge log (CI prints it): the provider's HTTP status and
+      // message, with any key-shaped text removed. No key values are logged.
+      if (failure) {
+        console.warn('writer attempt failed:', failure.code,
+          failure.detail.replace(/key=[^&\s"']+/gi, 'key=[redacted]').replace(/AIza[0-9A-Za-z_-]{20,}/g, '[redacted]'))
+      }
       if (!id) return
       try {
         await admin.from('script_attempts').update({
