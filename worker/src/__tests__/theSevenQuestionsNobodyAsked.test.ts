@@ -220,7 +220,7 @@ describe('the pass runs, and it runs alongside the general one', () => {
     // answers and the general pass are BOTH in what the re-mine stores.
     expect(REMINE).toMatch(/\.\.\.targeted,\n\s+\.\.\.general,/)
     expect(REMINE).toMatch(/const mined = mineTranscripts\(texts\)/)
-    expect(EXTRACTOR_VERSION).toBe(4)
+    expect(EXTRACTOR_VERSION).toBe(5)
   })
 })
 
