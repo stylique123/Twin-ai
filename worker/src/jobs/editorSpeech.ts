@@ -289,9 +289,14 @@ export function buildSpeechAnalysis(
     // is dropped — natural pause.
     let s = r.s; let e = r.e
     let cls: string; let confidence: 'high' | 'medium' | 'low'; const codes = ['silence_gap', ...r.src]
-    if (!vadClear) { cls = 'uncertain'; confidence = 'low'; codes.push('vad_ambiguous') }
-    else {
-      let core: [number, number] | null = null
+    // The largest stretch inside the region that VAD hears NO speech in. For a
+    // clear region this is the cut. For an ambiguous region (VAD hears speech
+    // somewhere in it) it is still safe to cut when it is itself at least
+    // silenceMinMs: its boundaries sit between VAD speech segments, so no cut
+    // can land inside speech. Before this, a pause VAD only partly heard speech
+    // in was skipped whole (3 of 6 pauses in the real-footage run).
+    let core: [number, number] | null = null
+    {
       let cursor = r.s
       for (const v of sortedVadAll) {
         if (v.endMs <= r.s || v.startMs >= r.e) continue
@@ -300,10 +305,14 @@ export function buildSpeechAnalysis(
         cursor = Math.max(cursor, Math.min(v.endMs, r.e))
       }
       if (r.e - cursor > (core ? core[1] - core[0] : 0)) core = [cursor, r.e]
-      if (!core || core[1] - core[0] < opts.silenceMinMs) continue // no safe core — natural pause
+    }
+    const coreOk = !!core && core[1] - core[0] >= opts.silenceMinMs
+    if (!vadClear && !coreOk) { cls = 'uncertain'; confidence = 'low'; codes.push('vad_ambiguous') }
+    else {
+      if (!coreOk || !core) continue // no safe core: natural pause
       s = core[0]; e = core[1]
-      codes.push('vad_core')
-      if (e - s >= DEAD_AIR_MS) { cls = 'dead_air'; confidence = 'high'; codes.push('gap_dead_air', 'vad_nonspeech') }
+      codes.push(vadClear ? 'vad_core' : 'vad_core_of_ambiguous')
+      if (vadClear && e - s >= DEAD_AIR_MS) { cls = 'dead_air'; confidence = 'high'; codes.push('gap_dead_air', 'vad_nonspeech') }
       else { cls = 'removable'; confidence = 'medium'; codes.push('gap_removable', 'vad_nonspeech') }
     }
     const gapMs = e - s
