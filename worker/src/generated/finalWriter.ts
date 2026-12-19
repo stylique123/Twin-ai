@@ -2624,6 +2624,55 @@ export function leadFitUser(note: unknown, story: unknown): string { return `REQ
 export function parseLeadFit(text: unknown): boolean | null {
   try { const j = JSON.parse(String(text ?? '')) as { fits?: unknown }; return typeof j.fits === 'boolean' ? j.fits : null } catch { return null }
 }
+/**
+ * ONE THREAD, CHECKED ON THE WRITTEN SCRIPT (finish plan 19 Dec, lane D; owner 13 Dec "one main thread").
+ * The grader's top complaint on low scripts is drift: a tip, a fact, an opinion or a second story the viewer cannot link
+ * to the request (A1 run: n62 washing instructions in a yarn lesson, n66 label reading in a patch-test lesson, n45 factory
+ * anecdotes in "balm or cream"). Word-overlap rules could not tell drift from a needed line (replay 19 Dec: price lines,
+ * CTAs and method steps were flagged), so one flash-lite call names the off-thread lines and code cuts them under guards.
+ * Fail-open: no answer, nothing cut. Replaces the old oneStory cut the final path skipped.
+ */
+export const ONE_THREAD_SYSTEM = 'You edit a short talking-head video script. You get the creator\'s REQUEST (what the video is about), its GOAL, and the script as numbered LINES. List the lines that leave the script\'s one thread: a line about a different subject than the request and the script\'s main story, which a viewer would not connect to them (an unrelated tip, fact, opinion, or a second story about something else). A line that sets up, tells, explains, proves or pays off the request or the main story is ON the thread, and so are the product\'s name, offer, price and the call to action. When unsure, leave the line on. Reply ONLY JSON {"off":[line numbers]}.'
+export function oneThreadUser(note: unknown, goal: unknown, lines: readonly string[]): string {
+  return `REQUEST: ${String(note ?? '').trim()}\nGOAL: ${String(goal ?? '').trim() || 'not given'}\nLINES:\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`
+}
+/** The off-thread line numbers (1-based, in range, deduped); null when the reply cannot be read (the caller then cuts nothing). */
+export function parseOneThread(text: unknown, n: number): number[] | null {
+  try {
+    const j = JSON.parse(String(text ?? '')) as { off?: unknown }
+    if (!Array.isArray(j.off)) return null
+    return [...new Set(j.off.map((x) => Number(x)).filter((x) => Number.isInteger(x) && x >= 1 && x <= n))].sort((a, b) => a - b)
+  } catch { return null }
+}
+/** The spoken lines the check reads, in order (the numbers it answers with are their places, from 1). */
+export function oneThreadLines(beats: ReadonlyArray<{ line?: unknown }>): string[] {
+  return beats.map((b) => (typeof b?.line === 'string' ? b.line.trim() : '')).filter(Boolean)
+}
+export const ONE_THREAD_MAX_SHARE = 1 / 3
+/**
+ * Cuts the lines the one-thread check named. Never the first spoken line, never the call to action, never a line of her
+ * lead story or its answers, never more than a third of the spoken lines, and never below the thin bar: when the guards
+ * would leave too little, nothing is cut. Returns the cut count.
+ */
+export function cutOffThread<B extends { section?: unknown; line?: unknown; source_ids?: unknown }>(beats: readonly B[], off: readonly number[] | null, plan: BeatPlan): { beats: B[]; cut: number; named: number } {
+  const named = off?.length ?? 0
+  if (!named) return { beats: [...beats], cut: 0, named }
+  const leadSources = new Set(plan.beats.filter((pb) => plan.lead && pb.story === plan.lead).map((pb) => pb.source))
+  const drop = new Set<number>()
+  let k = 0
+  beats.forEach((b, i) => {
+    if (!(typeof b?.line === 'string' && b.line.trim())) return
+    k++
+    if (k === 1 || !off!.includes(k) || String(b.section ?? '') === 'CTA') return
+    const srcs = Array.isArray(b.source_ids) ? b.source_ids.map(String) : []
+    if (srcs.some((x) => leadSources.has(x))) return
+    drop.add(i)
+  })
+  if (!drop.size || drop.size > Math.floor(k * ONE_THREAD_MAX_SHARE)) return { beats: [...beats], cut: 0, named }
+  const out = beats.filter((_, i) => !drop.has(i))
+  if (finalScriptThin(out).thin) return { beats: [...beats], cut: 0, named }
+  return { beats: out, cut: drop.size, named }
+}
 export function finishScript<B extends { section?: unknown; line?: unknown; source_ids?: unknown }>(beats: readonly B[], plan: BeatPlan, opts: FinishOpts = {}): { beats: B[]; record: FinishRecord } {
   const rec: FinishRecord = { filler_removed: 0, fillers_kept: [], duplicates: 0, broken: 0, clipped_joined: 0, moved: 0, unanswered_dropped: 0, leaks: 0, fragments: 0, opening: 'fresh' }
   // Her own short lines ("Same message, two cards.") may stand without a verb; nothing else may.

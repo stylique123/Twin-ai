@@ -113,7 +113,7 @@ import { sharpenQuestions, playbookMoves, buyerLines as qBuyerLines } from '../_
 import { withV1Stop, haveMissing, validateV1, mapGoal, isV1Goal, V1_OF, targetSecondsV1, referenceUnreadStop, angleFromDirection, ingredientOf, v1Directions, type WriterGoal, createModeOf } from '../_shared/createFlowV1.ts'
 import { withHerRoleModels } from '../_shared/roleModelsRead.ts'
 import { readHerMemory, pickStories, cutGapFillerViolations, nichePlaybookKeys, readNichePlaybook, type NichePlaybook, type KnowledgeRow as MemoryKnowledgeRow } from '../_shared/herMemory.ts'
-import { NEXT_STEP_KEY, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
+import { NEXT_STEP_KEY, finalStopBody, askOutcomeAfterSave, missingColumn, withoutLinkColumns, qeQuestionLink, emptyQuestionStep, type QuestionStep, type QeRequestCtx, nagGuard, angleWords, type QeStepInput, type RequestPicture, renderRequestState, storyRowsOf, selectStories, emphasise, finalGapStep, finalNextSteps, finalModelCall, finalScriptThin, buildBeatPlan, widenPlan, audienceWordsFrom, playbookLines, type WriterPlaybook, LEAD_FIT_SYSTEM, leadFitUser, parseLeadFit, renderBeatPlan, checkAgainstPlan, finishScript, buildHooks, fillersIn, metaInstruction, scriptFromPlan, planLineHooks, hookReport, finalMayAsk, refillFromPlan, finalAfterCheckAsk, finalAfterCheckQuestion, finalNoAskStop, finalRepeatCleanup, ONE_THREAD_SYSTEM, oneThreadUser, parseOneThread, oneThreadLines, cutOffThread, flowStepOf, directionCards, yesNoRequest, finalFloorWords, recentLeadIds, scriptRepeatsRecent, requestFormat, referenceReadForPlan, type PlanReference, type FinalFormat, type StorySelection, type FlowState, type BeatPlan } from '../_shared/finalWriter.ts'
 // Her items that are stories or frameworks (panel 13b ask rule and final pass).
 const PANEL_STORY_KINDS = new Set(['experience', 'story', 'event', 'framework', 'opinion', 'belief', 'lesson', 'mistake'])
 import { renderWriterLoop, answersForThisVideo, pillarsFrom, sampleLinesFrom, profileForSeconds as loopProfileForSeconds } from '../_shared/writerLoop.ts'
@@ -17629,6 +17629,22 @@ ${fwOn ? `${goalRulesLine}- beat_plan: one entry per script beat, in the BEAT PL
             }
             console.log(JSON.stringify({ event: 'final_cleanup_last', ...rc.record, panel: !!isPanel, cleanup_v1: true }))
           } catch { /* a cleanup never fails a build */ }
+          // ONE THREAD (lane D, 19 Dec): one flash-lite call names lines that drift off the request and her main story; code cuts
+          // them under guards (never the hook, the CTA or her lead story; at most a third; never under the bar). 6 s cap, fail-open.
+          try {
+            const otLines = oneThreadLines(bpo.script as Array<{ line?: unknown }>)
+            let otOff: number[] | null = null
+            if (otLines.length >= 4) {
+              const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', { method: 'POST', signal: AbortSignal.timeout(6000), headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+                body: JSON.stringify({ systemInstruction: { parts: [{ text: ONE_THREAD_SYSTEM }] }, contents: [{ role: 'user', parts: [{ text: oneThreadUser(reference_note, fwPlan.goal, otLines) }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 80 } }) })
+              const j = res.ok ? await res.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> } : null
+              otOff = parseOneThread(j?.candidates?.[0]?.content?.parts?.map((x) => x.text ?? '').join('') ?? '', otLines.length)
+            }
+            const ot = cutOffThread(bpo.script as Array<Record<string, unknown>>, otOff, fwPlan)
+            if (ot.cut) bpo.script = ot.beats
+            bpo.one_thread = { checked: otOff !== null, named: ot.named, cut: ot.cut }
+            console.log(JSON.stringify({ event: 'feature_fired', feature: 'one_thread', checked: otOff !== null, named: ot.named, cut: ot.cut }))
+          } catch { /* fail-open: a failed check never fails a build */ }
           // Hook options: built in code from her planned beats (plus the writing call's own, under the same rules), each through the same check. No model call.
           const fwModelHooks = Array.isArray(bpo.hook_options) ? (bpo.hook_options as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim()) : []
           // Owner, 8 Dec: never a copy of the script's own first line; three kinds of hook first.
