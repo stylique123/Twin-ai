@@ -125,7 +125,8 @@ try {
     if (await stopShown()) { putBack = true; return }
     await page.waitForURL(/\/result\//, { timeout: 300_000 })
     resultId = page.url().split('/result/')[1].split(/[?#/]/)[0]
-    await page.locator('#script-section').waitFor({ timeout: 30_000 })
+    // The viewers test the draft first ("about a minute"); wait for them like a creator would.
+    await page.locator('#script-section').waitFor({ timeout: 180_000 })
     const words = (await page.locator('#script-section').innerText()).split(/\s+/).filter(Boolean).length
     console.log(`  info  script words on screen: ${words}`)
     if (words < 20) throw new Error(`script too short on screen (${words} words)`)
