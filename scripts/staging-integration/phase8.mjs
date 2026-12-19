@@ -604,6 +604,60 @@ async function main() {
     }
   }
 
+  // ---- R. the review step: pause, she approves with one strike, it renders --
+  // EDITOR_REVIEW_GATE_ENABLED has never run anywhere outside unit tests. The
+  // owner chose (12 Dec) to switch it on for everyone, so before that switch
+  // this proves the whole loop through the SAME calls the screen makes: the
+  // edit parks at awaiting_review, she reads her words (RLS read as herself),
+  // strikes the first two, submits through editor_submit_review, and the
+  // render that comes out has her strike in it.
+  console.log('\n== R. review step: park, strike, submit, render ==')
+  {
+    const reviewBuf = await makeFixture(dir, 'review')
+    const { gen, assetId } = await mintReady(client, user.id, reviewBuf)
+    const pid = await startProject(client, gen, assetId)
+    const w = startWorker('p8-review', { ...RENDER_ENV, EDITOR_REVIEW_GATE_ENABLED: 'true' })
+    try {
+      let p = null
+      const t0 = Date.now()
+      for (;;) {
+        p = await getProject(pid)
+        if (!p || ['awaiting_review', 'completed', 'failed', 'cancelled'].includes(p.status)) break
+        if (Date.now() - t0 > 600_000) break
+        await sleep(700)
+      }
+      check('R1 the edit PARKS at awaiting_review instead of rendering', p?.status === 'awaiting_review', p?.status)
+      check('R2 nothing was rendered before she approved', p?.output_asset_id == null, String(p?.output_asset_id))
+      if (p?.status === 'awaiting_review') {
+        const { data: speechRow, error: speechErr } = await client.from('media_analyses').select('result')
+          .eq('source_asset_id', assetId).eq('component', 'speech').is('component_digest', null).maybeSingle()
+        const words = Array.isArray(speechRow?.result?.words) ? speechRow.result.words : []
+        check('R3 she can read her own words while it waits', !speechErr && words.length >= 4,
+          speechErr?.message ?? `${words.length} words`)
+        const overlay = { schemaVersion: 1, removeWordRanges: [{ startWordIndex: 0, endWordIndex: 1 }],
+          keepSelections: [], respellWords: [], dropZoomAnchors: [] }
+        // The previous run must settle before the RPC accepts (review_not_ready).
+        let sub = null
+        for (let i = 0; i < 20; i++) {
+          sub = await client.rpc('editor_submit_review', { p_project: pid, p_overlay: overlay, p_spoken_word_count: words.length })
+          if (!sub.error || !/review_not_ready/.test(sub.error.message)) break
+          await sleep(1500)
+        }
+        check('R4 her review is accepted', !sub?.error, sub?.error?.message)
+        const done = await waitSettled(pid, 600_000, 'p8-review')
+        check('R5 after review the edit completes with a video', done.status === 'completed' && done.output_asset_id != null,
+          `${done.status} ${done.failure_code ?? ''}`)
+        const codes = (await getEvents(pid)).map((e) => e.message_code)
+        check('R6 the event log records the pause and the submit',
+          codes.includes('awaiting_review') && codes.includes('review_submitted'), codes.join(','))
+        const plan = (await editPlans(pid)).find((x) => x.plan)?.plan
+        const struck = (plan?.timeline?.removals ?? []).filter((x) => x.origin === 'review_edit')
+        check('R7 her strike is IN the render (a review_edit removal)', struck.length >= 1,
+          JSON.stringify((plan?.timeline?.removals ?? []).map((x) => x.origin)))
+      }
+    } finally { stopWorker(w) }
+  }
+
   // ---- E. the controlled zoom sweep: the SLOPE, not the tolerance ---------
   //
   // ⚠️ ADVISORY. It REPORTS and never fails the phase. Every step is inferred
