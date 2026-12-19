@@ -1026,6 +1026,13 @@ jobs:
         # produces identically.
         run: node scripts/staging-integration/phase8.mjs
 
+      - name: Run Phase 13 (views after posting: posted link to views to snapshot)
+        # Pulls the exact view functions out of the migration files (one source)
+        # and proves the SQL chain. The Apify read is not run here.
+        env:
+          STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+        run: node scripts/staging-integration/phase13-views.mjs
+
       # ⚠️⚠️ THE MATRIX HAD NO TEARDOWN AT ALL. Its last act was to kill the
       # worker and exit, and it had been doing that since 2026-07-17. Measured
       # on 2026-09-10: staging was 842 MB against production's 137 MB, SIX
