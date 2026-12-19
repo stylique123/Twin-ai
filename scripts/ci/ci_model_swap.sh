@@ -16,6 +16,14 @@ if [ "$swap" = "auto" ]; then
   k=$(( ${GITHUB_RUN_NUMBER:-0} % ${#pool[@]} ))
   a="${pool[$k]}"; b="${pool[$(( (k + 1) % ${#pool[@]} ))]}"
   swap="gemini-3.8-flash=$a,gemini-3.7-flash=$b,gemini-3.5-flash=$b"
+  # The Director rotates through the same pool (no model variable to maintain): the next pool model that is not one
+  # the writer uses in this run. gemini-4-hydrogen is skipped (low per-minute limit; it refused the Director's burst).
+  auto_director=""
+  for off in 2 3 4 5 6 7; do
+    c="${pool[$(( (k + off) % ${#pool[@]} ))]}"
+    [ "$c" = "$a" ] || [ "$c" = "$b" ] || [ "$c" = "gemini-4-hydrogen" ] && continue
+    auto_director="$c"; break
+  done
 fi
 files=$(git ls-files 'supabase/functions/*.ts' 'worker/src/*.ts' 'worker/model_routing_v1.json' | grep -v -e '\.test\.ts$' -e '/__tests__/')
 IFS=',' read -ra pairs <<< "$swap"
@@ -39,7 +47,7 @@ fi
 # The Director gets its own model. Phase 8 calls it 2-3 times inside a minute (happy, cancel, flag-off control); on
 # one shared preview model the third call was refused (run 49040126531, C1 director_provider_http) while the first
 # two passed. The lite model has the higher per-minute free limit, so the Director stays on it in every run.
-director="${CI_DIRECTOR_MODEL:-gemini-3.5-flash-lite}"
+director="${CI_DIRECTOR_MODEL:-${auto_director:-gemini-3.5-flash-lite}}"
 if [ -n "$director" ] && [ -f worker/src/jobs/directorContract.ts ]; then
   sed -i -E "s/(DIRECTOR_MODEL *= *['\"])gemini-[0-9a-z.-]+(['\"])/\1${director}\2/" worker/src/jobs/directorContract.ts
   echo "ci model swap: Director -> $(grep -oE "DIRECTOR_MODEL *= *['\"][^'\"]+" worker/src/jobs/directorContract.ts | head -1)"
