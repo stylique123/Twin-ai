@@ -18,16 +18,20 @@ if [ "$swap" = "auto" ]; then
   pool=(); for m in "${pool0[@]}"; do [ "$m" = "gemini-4-hydrogen" ] || pool+=("$m"); done
   [ "${#pool[@]}" -ge 2 ] || pool=("${pool0[@]}")
   k=$(( ${GITHUB_RUN_NUMBER:-0} % ${#pool[@]} ))
-  a="${pool[$k]}"; b="${pool[$(( (k + 1) % ${#pool[@]} ))]}"
-  swap="gemini-3.8-flash=$a,gemini-3.7-flash=$b,gemini-3.5-flash=$b"
+  a="${pool[$k]}"; b="${pool[$(( (k + 1) % ${#pool[@]} ))]}"; c="${pool[$(( (k + 2) % ${#pool[@]} ))]}"
+  # Three names, three different models when the pool has them: phase 8 runs several workers at once and two names on
+  # one model put all of that on one free per-minute limit (20 Dec: moments_failed 429 right after the daily reset).
+  [ "${#pool[@]}" -ge 3 ] || c="$b"
+  swap="gemini-3.8-flash=$a,gemini-3.7-flash=$b,gemini-3.5-flash=$c"
   # The Director rotates through the same pool (no model variable to maintain): the next pool model that is not one
   # the writer uses in this run. gemini-4-hydrogen is skipped (low per-minute limit; it refused the Director's burst).
   auto_director=""
-  for off in 2 3 4 5 6 7; do
-    c="${pool[$(( (k + off) % ${#pool[@]} ))]}"
-    [ "$c" = "$a" ] || [ "$c" = "$b" ] || [ "$c" = "gemini-4-hydrogen" ] && continue
-    auto_director="$c"; break
+  for off in 3 4 5 6 7 8; do
+    cand="${pool[$(( (k + off) % ${#pool[@]} ))]}"
+    if [ "$cand" = "$a" ] || [ "$cand" = "$b" ] || [ "$cand" = "$c" ] || [ "$cand" = "gemini-4-hydrogen" ]; then continue; fi
+    auto_director="$cand"; break
   done
+
 fi
 files=$(git ls-files 'supabase/functions/*.ts' 'worker/src/*.ts' 'worker/model_routing_v1.json' | grep -v -e '\.test\.ts$' -e '/__tests__/')
 IFS=',' read -ra pairs <<< "$swap"
