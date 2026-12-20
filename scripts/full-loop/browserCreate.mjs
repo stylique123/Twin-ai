@@ -25,6 +25,15 @@ const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath
 const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
 const consoleErrors = []
 page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)) })
+// What the edge answered to the write, in words (status + code/stop/error only; no tokens, no bodies).
+const writeReplies = []
+page.on('response', async (r) => {
+  if (!/generate-blueprint/.test(r.url()) || r.request().method() !== 'POST') return
+  try {
+    const b = await r.json()
+    writeReplies.push(`${r.status()} code=${b?.code ?? '-'} stop=${b?.stop_reason ?? b?.reason ?? '-'} step=${b?.flow_step ?? '-'} questions=${Array.isArray(b?.questions) ? b.questions.length : 0} error=${String(b?.error ?? '').slice(0, 120)}`)
+  } catch { writeReplies.push(`${r.status()} (no json)`) }
+})
 const step = async (name, fn) => {
   try { await fn(); check(name, true) } catch (e) {
     check(name, false, (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 300))
@@ -37,7 +46,13 @@ const step = async (name, fn) => {
 }
 let resultId = null
 let putBack = false
-const stopShown = () => page.getByText(/Your video was put back|script writer is unavailable|That didn.t work/).first().isVisible().catch(() => false)
+// A stop that offers "Answer it/them" is the writer asking one more thing (409), not a real stop.
+const stopShown = async () => {
+  const shown = await page.getByText(/Your video was put back|script writer is unavailable|That didn.t work/).first().isVisible().catch(() => false)
+  if (!shown) return false
+  await page.waitForTimeout(2000)
+  return !(await page.getByRole('button', { name: /^Answer (it|them)$/ }).count())
+}
 try {
   await step('sign in through /auth', async () => {
     await page.goto(`${WEB}/auth`)
@@ -125,9 +140,13 @@ try {
     if (await stopShown()) { putBack = true; return }
     await page.waitForURL(/\/result\//, { timeout: 300_000 })
     resultId = page.url().split('/result/')[1].split(/[?#/]/)[0]
-    await page.locator('#script-section').waitFor({ timeout: 30_000 })
-    const words = (await page.locator('#script-section').innerText()).split(/\s+/).filter(Boolean).length
-    console.log(`  info  script words on screen: ${words}`)
+    // The viewers test the draft first ("about a minute"); wait for the step screen like a creator would.
+    await page.waitForFunction(() => /Choose how you open/.test(document.body.innerText), null, { timeout: 420_000 })
+    // The script itself: read it from her generation row (what the screen is built from).
+    const row = chk('generation script', await admin.from('generations').select('blueprint').eq('id', resultId).single())
+    const lines = ((row.blueprint?.script ?? []))
+    const words = lines.map((b) => (typeof b?.line === 'string' ? b.line : '')).join(' ').split(/\s+/).filter(Boolean).length
+    console.log(`  info  script words in her row: ${words}`)
     if (words < 20) throw new Error(`script too short on screen (${words} words)`)
   })
 } catch { /* reported by step() */ } finally {
@@ -149,5 +168,6 @@ if (resultId) {
   check('never charged twice (<= 1 debit)', ev.length <= 1, { debits: ev.length })
   check('real write charged once (1 debit)', ev.length === 1 && after < before, { before, after, debits: ev.length })
 }
+if (writeReplies.length) console.log(`  info  generate-blueprint replies: ${writeReplies.slice(-6).join(' || ')}`)
 if (consoleErrors.length) console.log(`  info  browser console errors (${consoleErrors.length}): ${consoleErrors.slice(0, 5).join(' | ')}`)
 finish('Suite 6 - Create in a real browser')
