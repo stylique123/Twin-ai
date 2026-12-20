@@ -23,13 +23,22 @@ if [ "$swap" = "auto" ]; then
   # one model put all of that on one free per-minute limit (20 Dec: moments_failed 429 right after the daily reset).
   [ "${#pool[@]}" -ge 3 ] || c="$b"
   swap="gemini-3.8-flash=$a,gemini-3.7-flash=$b,gemini-3.5-flash=$c"
+  # 20 Dec, measured after the daily reset: the writer on the real gemini-3.8-flash / 3.7-flash got 503 "high demand" and
+  # 429, and the 3.5-flash name swapped to another model 429'd phase 8. The run where every editor job passed kept
+  # 3.5-flash as is with the Director on flash-lite. So when the pool has both, the writer names go to 3.5-flash and
+  # flash-lite, the 3.5-flash name stays, and the Director is flash-lite.
+  pool_has() { local x; for x in "${pool[@]}"; do [ "$x" = "$1" ] && return 0; done; return 1; }
+  if pool_has gemini-3.5-flash && pool_has gemini-3.5-flash-lite; then
+    swap="gemini-3.8-flash=gemini-3.5-flash,gemini-3.7-flash=gemini-3.5-flash-lite"
+    auto_director="gemini-3.5-flash-lite"
+  fi
   # The Director rotates through the same pool (no model variable to maintain): the next pool model that is not one
   # the writer uses in this run. gemini-4-hydrogen is skipped (low per-minute limit; it refused the Director's burst).
-  auto_director=""
+  auto_director="${auto_director:-}"
   for off in 3 4 5 6 7 8; do
     cand="${pool[$(( (k + off) % ${#pool[@]} ))]}"
     if [ "$cand" = "$a" ] || [ "$cand" = "$b" ] || [ "$cand" = "$c" ] || [ "$cand" = "gemini-4-hydrogen" ]; then continue; fi
-    auto_director="$cand"; break
+    [ -n "$auto_director" ] || auto_director="$cand"; break
   done
 
 fi
